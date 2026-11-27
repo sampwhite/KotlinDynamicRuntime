@@ -65,6 +65,8 @@ val CreationPage = FC<Props> {
             allowCreateForUser = createsForOthers
             onDesignEdited = { creationScope.launch { reread() } }
             onDesignToggle = toggleDesign
+            // Opened with an ftype in its address (issue #1904): the form starts with it chosen.
+            givenFtype = routeParams()[HP.ftype]
             onDrawnFtype = { type ->
                 drawnFtype = type
                 creationScope.launch { reread(type) }

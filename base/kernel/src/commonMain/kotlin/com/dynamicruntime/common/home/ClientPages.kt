@@ -19,7 +19,8 @@ class ClientPage(val page: String, val path: String, val about: String)
 object ClientPages {
     val all: List<ClientPage> = listOf(
         ClientPage(HMENU.pageHome, "", "Home."),
-        ClientPage(HMENU.pageNewForm, "forms/new", "The New form: starts a form, with the client's creation workflow. For anyone signed in."),
+        ClientPage(HMENU.pageNewForm, "forms/new", "The New form: starts a form, with the client's creation workflow. For anyone signed in. " +
+            "`?${HMENU.newFormFtypeParam}=<id>` after its path starts it with that form type chosen."),
         ClientPage(HMENU.pageForms, "forms", "The forms list: a person's own, or every form for an administrator or an editor."),
         ClientPage(HMENU.pageWorkflows, "workflows", "The client's workflows, with how many forms are in each."),
         ClientPage(HMENU.pageFiles, "files", "The files forms hold."),

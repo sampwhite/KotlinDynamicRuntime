@@ -103,6 +103,12 @@ external interface WorkflowFormProps : Props {
     var allowCreateForUser: Boolean?
 
     /**
+     * The ftype a creation page was opened with (issue #1904), from its address: chosen as the page opens when a task
+     * offers it. Null or empty for none.
+     */
+    var givenFtype: String?
+
+    /**
      * Puts the form into this **normal workflow** (issue #791), offered as Engage in place of Edit when the view
      * says the form may engage ([WorkflowView.canEngage]). The page owns the call and the reload after it.
      */
@@ -176,7 +182,8 @@ class ApproveRefusal(val taskId: String, val error: DisplayError, val lead: Stri
  * required trait (an API caller can) returns `saved=false` naming the unmet traits, and each named section says so.
  */
 val WorkflowForm = FC<WorkflowFormProps> { props ->
-    val wf = props.view
+    // The view as it arrived; what the page draws ([wf], below) follows the ftype chosen in it (issue #1904).
+    val base = props.view
     val gedraId = props.gedraId
     val isEdit = gedraId != null
     // A link in the workflow's copy to a document opens it in the app (issue #1136).
@@ -185,7 +192,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
     // Seed every task's fields from its current entries (empty for a creation view). Trait ids are unique across
     // a workflow's tasks, so one map serves them all.
-    val presentation = prefillPresentationOf(wf)
+    val presentation = prefillPresentationOf(base)
     val seeded: Map<String, Map<String, Any?>> = presentation.working
 
     // A creation form is always editable; a core details edit starts read-only (the "View Info" view) unless the URL
@@ -193,17 +200,23 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // A normal workflow's tasks are worked on only once the form is engaged and while the workflow is still
     // calculated (issue #791): before, the page offers Engage; after it closes (frozen), what it recorded stands.
     // The one task on screen when the core details workflow shows a task at a time (issue #700), else null -- what Edit is offered on.
-    val railMode = isEdit && wf.tasks.size > 1 && props.onSelectTask != null
-    val shownTask = if (railMode) wf.tasks.firstOrNull { it.id == props.activeTask } ?: wf.tasks.firstOrNull() else null
-    var editing by useState(if (isEdit) props.initialEditing == true && wf.offersEdit(shownTask) else true)
+    val railMode = isEdit && base.tasks.size > 1 && props.onSelectTask != null
+    fun shownIn(view: WorkflowView) = if (railMode) view.tasks.firstOrNull { it.id == props.activeTask } ?: view.tasks.firstOrNull() else null
+    var editing by useState(if (isEdit) props.initialEditing == true && base.offersEdit(shownIn(base)) else true)
     // The user a create is being made for (issue #727), when an admin picked one; null is the self-create.
     // Meaningful only on a creation form; a core details edit never reads it.
     var pickedUser by useState<AdminUser?>(null)
     // Each of the four states a save settles is also held by its setter, which a save's continuation updates with a
     // transform: it runs after two round trips (the save, then the view's re-read, issue #827), and the values its
     // closure captured at the click are stale by then if the user typed on meanwhile.
-    val valuesState = useState(seeded)
+    // A page opened with its ftype given (issue #1904) starts with it chosen.
+    val valuesState = useState(withGivenFtype(base, seeded, props.givenFtype))
     var valuesByTrait by valuesState
+    // What the page draws: each task that switches with the ftype draws the one chosen now (issue #1904), so everything
+    // below -- the checks, the required marks, the save, and "unsaved" -- goes by what is drawn. What was typed for
+    // another ftype stays in [valuesByTrait], drawn again if it is chosen again, and is not sent.
+    val wf = drawnFor(base, valuesByTrait)
+    val shownTask = shownIn(wf)
     // The page's data grids (issue #1885), each in its trait's scope: saved with its task, their unsaved rows unsaved.
     val drafts = useTableDrafts()
     val updateValues = valuesState.component2()
@@ -240,7 +253,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // filled defaults, a field leaving the set the first time it is touched (below) and a "reset" putting it
     // back. `offer` defaults are not seeded here -- they are not shown until applied, so they are never
     // "suggested". Empty for a form that carries no prefill, which is every form but the demo today.
-    val suggestedState = useState(wf.tasks.flatMap { it.traits }.associate { t ->
+    val suggestedState = useState(base.tasks.flatMap { it.allTraits }.associate { t ->
         t.traitId to suggestedFilledFields(presentation, t.traitId)
     }.filterValues { it.isNotEmpty() })
     var suggestedByTrait by suggestedState
@@ -259,11 +272,12 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     val updateStored = storedState.component2()
     // A view read again in place may draw a trait this form has not: its form's type was changed by a save, or Design View
     // draws another type (issue #1903). Seeded from that view as the first was, or its stored data would be drawn empty and
-    // a save would replace it. One drawn before keeps what it holds, typed or not.
-    val drawnTraits = useRef(wf.tasks.flatMap { it.traits }.map { it.traitId }.toSet())
-    useEffect(wf) {
+    // a save would replace it. One drawn before keeps what it holds, typed or not. Every trait a switch of ftype may draw
+    // counts (issue #1904), since the first view seeded them all.
+    val drawnTraits = useRef(base.tasks.flatMap { it.allTraits }.map { it.traitId }.toSet())
+    useEffect(base) {
         val drawn = drawnTraits.current ?: emptySet()
-        val arrived = wf.tasks.flatMap { it.traits }.map { it.traitId }.toSet() - drawn
+        val arrived = base.tasks.flatMap { it.allTraits }.map { it.traitId }.toSet() - drawn
         if (arrived.isEmpty()) return@useEffect
         drawnTraits.current = drawn + arrived
         val values = presentation.working.filterKeys { it in arrived }
@@ -442,9 +456,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         // Client-side schema check per trait first; a failure keeps the save from leaving. A Save checks the
         // task's traits as a whole, so every failure shows from here on (issue #718), and a clean check clears
         // what an earlier one left.
-        // A trait locked for this caller (issue #857) is not theirs to send: it stays as stored, and a save that
-        // named it would be refused whole.
-        val checks = task.traits.filterNot { it.traitId in wf.lockedTraits }
+        // Not a trait locked for this caller, nor one whose value is settled: they stay as stored (`savedTraits`).
+        val checks = wf.savedTraits(task)
             .associate { it.traitId to checkTrait(it, byTrait[it.traitId] ?: emptyMap()) }
         failuresByTrait = failuresByTrait + checks.mapValues { it.value.failures }
         wholeChecked = wholeChecked + checks.keys
@@ -883,8 +896,10 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                             type = trait.type
                             this.values = shownBy?.takeIf { it.shownTraits != null }?.shownValues?.get(trait.traitId) ?: valuesOf(trait.traitId)
                             // A step this caller may not save (issue #856) or that has no save of this page's kind (issue
-                            // #817), or a trait locked for them (issue #857), stays read-only while the rest is edited.
-                            editable = editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits
+                            // #817), a trait locked for them (issue #857), or one whose value is settled (issue #1904), stays
+                            // read-only while the rest is edited.
+                            editable = editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits &&
+                                trait.traitId !in wf.fixedTraits
                             friendly = true
                             // In the read-only "View Info" view, show a trait's derived data values (issue #712) --
                             // an expense report's total, computed by the backend -- rather than hiding them; the flag is

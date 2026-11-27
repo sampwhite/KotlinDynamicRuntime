@@ -325,6 +325,19 @@ object WVF {
      */
     const val keptToOwner = "keptToOwner"
 
+    /**
+     * On a task that collects its form's ftype's traits and draws the ftype too, where the ftype may still be chosen
+     * (issue #1904): what the task draws for each ftype the caller may choose, each its `ftypeId` (absent for no ftype)
+     * and its `traits` as the task's are -- so the page redraws as the ftype is chosen, with no request.
+     */
+    const val byFtype = "byFtype"
+
+    /**
+     * On a view resolved against a form (issue #1904): the traits drawn read-only because their value is settled -- the
+     * form's ftype, when it may not be left. Absent when there are none. Not sent by a save.
+     */
+    const val fixedTraits = "fixedTraits"
+
     /** On a locked trait (issue #857): its name as the pages head it -- its title, else its id humanized. */
     const val traitName = "traitName"
 

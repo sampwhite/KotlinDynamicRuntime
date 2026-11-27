@@ -165,6 +165,9 @@ object HP {
      */
     const val report = HMENU.reportParam
 
+    /** The New form's ftype to start with chosen (issue #1904); the kernel's name, since copy and menus write it. */
+    const val ftype = HMENU.newFormFtypeParam
+
     /**
      * How many rows a growing listing shows (issue #1315): the forms listing, the Users page and a report's run. Absent
      * means the first batch; written only past it, so an untouched listing's address stays bare.

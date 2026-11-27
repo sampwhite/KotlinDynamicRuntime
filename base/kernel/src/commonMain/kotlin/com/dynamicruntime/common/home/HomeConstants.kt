@@ -423,6 +423,12 @@ object HMENU {
     const val pageOperator = "operator"
     const val pageCfacts = "cfacts"
     const val pageNewForm = "newForm"
+
+    /**
+     * The New form's address parameter naming the ftype it starts with chosen (issue #1904): `/wa/forms/new?ftype=lead`,
+     * so a menu item or a link in copy opens a form of one kind. An ftype the caller may not choose is not chosen.
+     */
+    const val newFormFtypeParam = "ftype"
     const val pageForms = "forms"
     const val pageWorkflows = "workflows"
     const val pageClients = "clients"
