@@ -526,7 +526,7 @@ class AssistantTurnsTest : StringSpec({
         model.add({ ScriptedModel.textResponse("A review of each memo, then.") })
         val conversationId = send(admin, "Plan a review of each memo.")
         val used = service.usedThisMonth(cxt, "asstdelete")
-        // Another administrator of the client cannot see it, so cannot delete it.
+        // Another administrator of the client may read it (issue #1941), but not delete it.
         val deputy = TestUser.create(cxt, "deputy@asstdelete.test", level = ROLE.admin, userClient = "asstdelete")
         deputy.expectError(EXC.notFound, ACNV.deletePath, mapOf(ACNV.conversationId to conversationId))
 
@@ -616,9 +616,39 @@ class AssistantTurnsTest : StringSpec({
         }
         fromSandbox(admin) { admin.expectError(EXC.tooManyRequests, ACNV.messagePath, message("x4", "Hi.")) }[EP.errorCode] shouldBe
             ACNV.turnLimitCode
-        // Another administrator's conversation is not this one's to read.
-        val other = TestUser.create(cxt, "deputy@$client.test", level = ROLE.admin, userClient = client)
-        other.expectError(EXC.notFound, ACNV.conversationPath, args = mapOf(ACNV.conversationId to "old1526"))
+        // Issue #1941: another administrator of the client reads this one's conversations, under its author's name, and
+        // cannot go on with one, stop its turn, or delete it.
+        val other = TestUser.create(cxt, "deputy@$client.test", level = ROLE.admin, userClient = client, name = "Dana Deputy")
+        AssistantStore.insertConversation(
+            cxt,
+            mapOf(
+                ACNV.conversationId to "deputy1941", "client" to client, PF.userId to other.userId, ACNV.title to "Theirs",
+                ATBL.toolsetVersion to AssistantPrompt.versionOf(cxt, client),
+            ),
+        )
+        val adminSees = admin.getItems(ACNV.conversationsPath).associateBy { it[ACNV.conversationId] }
+        adminSees.getValue("old1526")[ACNV.own] shouldBe true
+        adminSees.getValue("deputy1941").let {
+            it[ACNV.own] shouldBe false
+            it[ACNV.authorName] shouldBe "Dana Deputy"
+            it[ACNV.authorEmail] shouldBe "deputy@$client.test"
+        }
+        other.getData(ACNV.conversationPath, mapOf(ACNV.conversationId to "old1526"))[ACNV.conversation].toJsonMapOrEmpty()
+            .let {
+                it[ACNV.title] shouldBe "Old"
+                it[ACNV.own] shouldBe false
+                // An author with no name of their own is shown by their address alone.
+                it.containsKey(ACNV.authorName) shouldBe false
+                it[ACNV.authorEmail].toString() shouldContain "@"
+            }
+        other.getItems(ACNV.conversationsPath).single { it[ACNV.conversationId] == "deputy1941" }[ACNV.own] shouldBe true
+        val ofAdmin = mapOf(ACNV.conversationId to "old1526")
+        other.expectError(EXC.notFound, ACNV.cancelPath, ofAdmin)
+        other.expectError(EXC.notFound, ACNV.deletePath, ofAdmin)
+        fromSandbox(other) {
+            other.expectError(EXC.notFound, ACNV.messagePath, ofAdmin + mapOf(ACNV.clientMessageId to "x5", ACNV.text to "Hi."))
+        }
+        admin.getItems(ACNV.conversationsPath).map { it[ACNV.conversationId] } shouldContain "old1526"
     }
 
     "the page's status says whether the assistant can be used, and from the sandbox the person's conversations go on" {

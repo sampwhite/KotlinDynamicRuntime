@@ -128,7 +128,7 @@ object ACNV {
     /** One conversation's messages after a point, and its turns: what the page polls. */
     const val conversationPath = "/${SECT.clientAdmin}/assistant/conversation"
 
-    /** The caller's conversations, most recent first. */
+    /** The conversations in the caller's client, theirs and its other administrators' (issue #1941), most recent first. */
     const val conversationsPath = "/${SECT.clientAdmin}/assistant/conversations"
 
     /** Asks a running turn to stop at its next step. */
@@ -175,6 +175,18 @@ object ACNV {
     const val title = "title"
     const val readOnly = "readOnly"
     const val running = "running"
+
+    /** Whether a conversation is the caller's own, which only they may go on with, stop, or delete (issue #1941). */
+    const val own = "own"
+
+    /**
+     * The name of the administrator who held a conversation (issue #1941), when they have one that is not their address:
+     * shown over [authorEmail], as the forms list's User column shows a form's owner.
+     */
+    const val authorName = "authorName"
+
+    /** The address of the administrator who held a conversation (issue #1941). */
+    const val authorEmail = "authorEmail"
     const val messages = "messages"
     const val turns = "turns"
     const val status = "status"

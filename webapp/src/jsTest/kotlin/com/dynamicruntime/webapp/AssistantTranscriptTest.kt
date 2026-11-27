@@ -320,6 +320,53 @@ class AssistantTranscriptTest {
         assertTrue(!showsExamples(null, none, "", "This month's allowance is used up."))
         // Nor before the list has been read.
         assertTrue(!showsExamples(null, null, "", null))
+        // Other administrators' conversations are not the person's start (issue #1941).
+        assertTrue(showsExamples(null, listOf(ConversationSummary("c9", "Theirs", false, false, null, own = false, authorEmail = "dana@x.test")), "", null))
+    }
+
+    @Test
+    fun otherAdministratorsConversationsAreListedUnderTheirNamesAndOpenToBeRead() {
+        fun mine(id: String) = ConversationSummary(id, "Mine $id", false, false, null)
+        fun theirs(id: String, author: String) =
+            ConversationSummary(id, "Theirs $id", false, false, null, own = false, authorName = author, authorEmail = "${author.lowercase()}@x.test")
+        fun shape(groups: List<ConversationGroup>) = groups.map { g -> g.heading to g.choices.map { it.first } }
+
+        // With none of others', the person's are listed without a heading, as before.
+        assertEquals(listOf(null to listOf("a", "b")), shape(conversationGroups(listOf(mine("a"), mine("b")), null, null)))
+        // Others' follow the person's, a group per author in the order of their latest.
+        val listed = listOf(theirs("d1", "Dana"), mine("a"), theirs("p1", "Pat"), theirs("d2", "Dana"))
+        assertEquals(
+            listOf("Yours" to listOf("a"), "Dana's" to listOf("d1", "d2"), "Pat's" to listOf("p1")),
+            shape(conversationGroups(listed, null, null)),
+        )
+        // No group for the person when they have none, and one just begun is theirs until the list is read again.
+        assertEquals(listOf("Pat's" to listOf("p1")), shape(conversationGroups(listOf(theirs("p1", "Pat")), null, null)))
+        val begun = conversationGroups(listOf(theirs("p1", "Pat")), "new", mine("new"))
+        assertEquals(listOf("Yours" to listOf("new"), "Pat's" to listOf("p1")), shape(begun))
+        assertEquals("Mine new", begun.first().choices.single().second)
+
+        // An author with no name of their own is grouped under their address.
+        val unnamed = ConversationSummary("u1", "Unnamed", false, false, null, own = false, authorEmail = "lee@x.test")
+        assertEquals(listOf("lee@x.test's" to listOf("u1")), shape(conversationGroups(listOf(unnamed), null, null)))
+
+        // Another's opens for review only, saying who held it as the forms list shows an owner; the person's own says nothing.
+        reviewOnlyOf(theirs("p1", "Pat"))!!.let {
+            assertEquals("Pat", it.who)
+            assertEquals("pat@x.test", it.email)
+            assertTrue(it.text.contains("can't add to it"))
+        }
+        reviewOnlyOf(unnamed)!!.let {
+            assertEquals("lee@x.test", it.who)
+            assertNull(it.email)
+        }
+        assertEquals("A former administrator", ConversationSummary("f1", "Gone", false, false, null, own = false).authorLabel)
+        assertNull(reviewOnlyOf(mine("a")))
+        assertNull(reviewOnlyOf(null))
+        assertEquals("Only Pat can go on with this conversation. Start a new one to ask for something.", notOwnText(theirs("p1", "Pat")))
+        assertNull(notOwnText(mine("a")))
+        assertNull(notOwnText(null))
+        // And a tab comes back to it, as to the person's own.
+        assertEquals("p1", restoredConversation("p1", listOf(theirs("p1", "Pat"))))
     }
 
     @Test
@@ -392,6 +439,15 @@ class AssistantTranscriptTest {
         )
         assertEquals("c1", read.summary.conversationId)
         assertTrue(read.summary.running)
+        // Unsaid is not the person's own: the backend always says (issue #1941).
+        assertFalse(read.summary.own)
+        parseConversationSummary(
+            mapOf(ACNV.conversationId to "c2", ACNV.own to true, ACNV.authorName to "Dana", ACNV.authorEmail to "dana@x.test"),
+        ).let {
+            assertTrue(it.own)
+            assertEquals("Dana", it.authorName)
+            assertEquals("dana@x.test", it.authorEmail)
+        }
         assertEquals(1L, read.messages.single().seq)
         assertEquals("Hi", read.messages.single().blocks.single()[ABLK.text])
         assertEquals(ACNV.statusRunning, read.turns.single().status)

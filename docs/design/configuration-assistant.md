@@ -353,6 +353,12 @@ The page polls `GET /clientAdmin/assistant/conversation?conversationId&afterSeq`
 renews the session nor logs each call) and lists `GET /clientAdmin/assistant/conversations`. Every assistant endpoint
 is session-only: no API key, and not the assistant itself, can start a turn or spend the budget.
 
+**A client's administrators read one another's conversations** (issue #1941), so one who comes to a client sees how
+its configuration was asked for, and why the assistant chose what it did. The list holds every conversation in the
+client, each saying whether it is the caller's own and naming who held it, and any of them may be read. Going on with
+one, stopping its turn, and deleting it stay its author's (`AssistantTurns.ownConversation`), and a conversation stays
+readable after its author leaves the client, as the configuration it made stays.
+
 **Storage**, all in the database, so a poll reaching any node finds the same conversation:
 `AssistantConversations` (its running turn, if any, its version, and its title, the start of its first message),
 `AssistantMessages` (the transcript, as the model's API reads it), and `AssistantTurns` (what the administrator wrote,
@@ -392,8 +398,8 @@ which is the operator's -- when it resets (the first of next month in UTC, shown
 notice. Its panels:
 
 - **Sandbox**, only while there is none: turning one on, confirmed, through the Clients page's own call.
-- **Conversation**: the person's conversations to reopen, the transcript, Send and Stop, and "What is sent to Anthropic"
-  beside a conversation's first message. The tool results the API stores as the person's are joined to their calls, and
+- **Conversation**: the person's conversations to reopen and the client's other administrators' to read, the
+  transcript, Send and Stop, and "What is sent to Anthropic" beside a conversation's first message. The tool results the API stores as the person's are joined to their calls, and
   an answer's calls collapse into one line ("Looked at: workflows, bundle `flows`", "Drafted `flows` (v3)") that opens
   to each call and its result. The model's notes show muted. It polls every 1.5 seconds while a turn runs, reading only
   the messages after the last it has, backing off after a failed read rather than stopping, and nothing when idle.

@@ -43,7 +43,7 @@ assistant on, its panels (`assistantPanels` -- Sandbox only for a client with no
 Allowance) are its top links and, once the conversation makes the page long, a side menu beside the card.
 
 **Where a person starts** (issue #1569). A self-serve client's create lands here when the new client's menu offers
-the page (`landingAfterCreate`, on the create card). On a new conversation, for a person with none yet, the
+the page (`landingAfterCreate`, on the create card). On a new conversation, for a person with none of their own yet, the
 Conversation panel offers a few example requests under the box (`assistantExamples`, `showsExamples`): each fills the
 box and puts the focus back in it. Filling the box hides them, until it is cleared again, which is deliberate: they are
 a way to start, not a menu. The list of conversations is read again as soon as a first message makes one, so a new
@@ -59,12 +59,18 @@ Panels, by the rules of "Page structure" in `webapp/CLAUDE.md`:
    takes the same switch (issue #1677), which stores the flag as an overlay of its definition; one whose code turns its
    sandbox on already has it, so the panel is not drawn.
 2. **Conversation** (live): the conversation picker (the person's conversations, and "New conversation", and beside an
-   open one, **Delete…**, a danger link behind a `Popconfirm` saying the words cannot be brought back and what it used
+   open one of their own, **Delete…**, a danger link behind a `Popconfirm` saying the words cannot be brought back and what it used
    still counts, disabled while a turn runs: it moves the page to a new conversation and reads the list again, issue
-   #1755), the transcript, the text box, **Send**, and **Stop** while a turn runs. Ctrl or Cmd+Enter sends. The send
+   #1755), the transcript, the text box, **Send**, and **Stop** while a turn runs. **Other administrators'
+   conversations** (issue #1941) follow the person's in the picker, a group per author under their name (their address
+   when they have none), the person's own then under "Yours" (`conversationGroups`; with none of others' the list has no
+   headings). Another's opens for review only: just above the transcript, a "Review only" tag beside who held it -- their
+   name over their address, as the forms list's User column shows an owner -- and that it cannot be added to, stopped,
+   or deleted (`reviewOnlyOf`). The box is closed, saying only they can go on with it (`notOwnText`), there is no Stop
+   or Delete…, and a turn running in it does not hold the picker, as one in the person's own does. Ctrl or Cmd+Enter sends. The send
    is blocked, saying why, when the conversation is read-only, the month's allowance is used up, or there is no
    sandbox. "What is sent to Anthropic" is a `Disclosure` beside the first message of a conversation, the status's
-   `dataNotice`. The last turn's ending, when it did not run to its end, is said under the transcript (`turnEndText`).
+   `dataNotice`, and that the client's other administrators can read the conversation (`conversationsSharedText`). The last turn's ending, when it did not run to its end, is said under the transcript (`turnEndText`).
 3. **Drafts from this conversation** (view): each bundle a `patch_config` write made, at its latest version, with the
    workflows its edits added or changed; the bundle a wording or menu save landed in (issue #1763), which its answer's
    `configName` names; and the included traits when `set_included_traits` succeeded (`draftsOf`). A dry run or a
@@ -113,7 +119,7 @@ it. Choosing another conversation does not add a history entry. The tab remember
 `sessionStorage` under `assistantConversationKey(client)` -- per client, the sandbox sharing its parent's, as the status
 names the parent from inside it -- so coming back to the page through the menu or Home, whose links name no
 conversation, reopens it. The page restores once, after the status and the list have both been read, and only when
-the address names none, reopening the remembered one while it is still in the person's list (`restoredConversation`);
+the address names none, reopening the remembered one while it is still in the list, the person's own or another's (`restoredConversation`);
 a new conversation is remembered as none. Writing waits for that restore, or the new conversation the page starts on
 would overwrite what it is about to read. Another tab keeps its own, and a browser refusing storage opens the page as
 before.
