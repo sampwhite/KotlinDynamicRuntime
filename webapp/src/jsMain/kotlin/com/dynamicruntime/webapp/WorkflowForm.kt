@@ -5,6 +5,7 @@ import com.dynamicruntime.common.gedra.workflow.TraitLockCopy
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfPhase
 import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.schema.LAYSTR
 import com.dynamicruntime.common.schema.SLDM
 import com.dynamicruntime.common.schema.SchFailure
@@ -875,7 +876,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             // savers, so the step is already read-only for them and said to be someone else's above.
             wf.lockedTraits[trait.traitId]?.takeIf { task.canSave }?.let { held ->
                 p {
-                    className = ClassName("subtitle")
+                    className = ClassName("heads-up")
                     +"Locked by ${held.joinToString(" and ") { it.label }}; it can't be changed here."
                 }
             }
@@ -928,6 +929,16 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                             }
                             onFieldCommit = { path -> onFieldCommit(trait, path) }
                         }
+                    }
+                }
+            }
+            // Under the form's type (issue #1904): that a type it can't leave is chosen, or that it is settled.
+            if (trait.traitId == GT.ftype && shownBy == null) {
+                val editable = editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits
+                ftypeNote(wf, task, valuesByTrait, editable, shellFacts.ftypeWords)?.let { note ->
+                    p {
+                        className = ClassName("heads-up")
+                        +note
                     }
                 }
             }

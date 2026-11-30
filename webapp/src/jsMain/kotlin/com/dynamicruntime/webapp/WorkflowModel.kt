@@ -8,6 +8,7 @@ import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.gedra.GSRC
 import com.dynamicruntime.common.gedra.headingLine
 import com.dynamicruntime.common.gedra.workflow.CDF
@@ -146,6 +147,8 @@ data class WfTaskView(
      * it draws for each ftype the caller may choose, by id, `""` for none. Empty on any other task; see [drawnFor].
      */
     val byFtype: Map<String, List<WfTraitView>> = emptyMap(),
+    /** Of [byFtype]'s ftypes, those that settle the form's ftype once it is saved, by id to label (issue #1904). */
+    val settlingFtypes: Map<String, String> = emptyMap(),
 ) {
     /** Every trait the task may draw: [traits], then those only another ftype brings. */
     val allTraits: List<WfTraitView> get() = (traits + byFtype.values.flatten()).distinctBy { it.traitId }
@@ -366,6 +369,39 @@ fun withGivenFtype(view: WorkflowView, seeded: Map<String, Map<String, Any?>>, g
     return seeded + (GT.ftype to (seeded[GT.ftype].orEmpty() + (GT.ftypeField to given)))
 }
 
+/**
+ * What a form says under its type when the type can't be changed later (issue #1904), from the shell's copy (the home
+ * file's `ftype` namespace): [settles] while such a type is chosen, a template over `type`, and [settled] once it is.
+ * As shipped until the copy arrives.
+ */
+data class FtypeWords(val settles: String = HFRAG.defaultFtypeSettles, val settled: String = HFRAG.defaultFtypeSettled) {
+    companion object {
+        fun of(copy: Copy): FtypeWords = FtypeWords(
+            settles = copy.opt(HFRAG.ftypeNs, HFRAG.ftypeSettles)?.ifBlank { null } ?: HFRAG.defaultFtypeSettles,
+            settled = copy.opt(HFRAG.ftypeNs, HFRAG.ftypeSettled)?.ifBlank { null } ?: HFRAG.defaultFtypeSettled,
+        )
+    }
+}
+
+/**
+ * The note under the form's ftype in [task] of [view] while it is [editable] -- being edited, the ftype aside -- (issue
+ * #1904), or null for none: that it is settled, on a form whose ftype may not be left, else that the ftype chosen in
+ * [values] will be once the form is saved. Where a person learns that a choice can't be undone, worked out from the
+ * configuration so no copy has to repeat it. Pure.
+ */
+fun ftypeNote(
+    view: WorkflowView,
+    task: WfTaskView,
+    values: Map<String, Map<String, Any?>>,
+    editable: Boolean,
+    words: FtypeWords = FtypeWords(),
+): String? {
+    if (!editable) return null
+    if (GT.ftype in view.fixedTraits) return words.settled
+    val label = task.settlingFtypes[chosenFtype(values)] ?: return null
+    return words.settles.analyzeTemplate(evaluateWith = mapOf("type" to label)).value ?: words.settles
+}
+
 /** A task's [WVF.status] map as a [WfTaskStatus], or null when the task carried none. */
 private fun parseTaskStatus(raw: Any?): WfTaskStatus? {
     val s = raw.toJsonMapOrEmpty()
@@ -414,6 +450,10 @@ fun parseWorkflowView(results: Map<String, Any?>): WorkflowView? {
             byFtype = t[WVF.byFtype].toJsonListOfMaps().associate { alt ->
                 alt[FTYPE.ftypeId].toOptStr().orEmpty() to
                     alt[WFD.traits].toJsonListOfMaps().map { parseTraitRef(it, defTypes, fieldLayouts) }
+            },
+            settlingFtypes = t[WVF.byFtype].toJsonListOfMaps().filter { it[WVF.settles] == true }.associate { alt ->
+                val id = alt[FTYPE.ftypeId].toOptStr().orEmpty()
+                id to (alt[FTYPE.label].toOptStr() ?: id)
             },
         )
     }

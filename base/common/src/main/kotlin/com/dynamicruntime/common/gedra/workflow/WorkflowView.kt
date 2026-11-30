@@ -285,15 +285,18 @@ fun resolveWorkflowView(
         // Where the ftype may still be chosen here (issue #1904): what the task draws for each, and the defaults of the
         // traits only another ftype brings, so the page draws a switch with no request and seeds what it draws.
         ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes)?.let { alternatives ->
-            raw[WVF.byFtype] = alternatives.map { (ftypeId, resolved) ->
-                val byId = resolved.traits.associateBy { it.traitId }
+            raw[WVF.byFtype] = alternatives.map { alt ->
+                val byId = alt.task.traits.associateBy { it.traitId }
                 linkedMapOf<String, Any?>().apply {
-                    ftypeId?.let { put(FTYPE.ftypeId, it) }
-                    put(WFD.traits, resolved.displayOrder.mapNotNull { byId[it] }.map { traitView(it) })
+                    alt.ftypeId?.let { put(FTYPE.ftypeId, it) }
+                    alt.type?.let { put(FTYPE.label, it.label) }
+                    // Choosing it settles the form's ftype once saved, which the page says as it is chosen.
+                    if (alt.type?.mayLeave == false) put(WVF.settles, true)
+                    put(WFD.traits, alt.task.displayOrder.mapNotNull { byId[it] }.map { traitView(it) })
                 }
             }
             val seen = presented.mapNotNull { it[GE.traitId].toOptStr() }.toMutableSet()
-            presented = presented + alternatives.flatMap { (_, resolved) -> runPrefillData(cxt, resolved, ownerAttributes, entries) }
+            presented = presented + alternatives.flatMap { runPrefillData(cxt, it.task, ownerAttributes, entries) }
                 .filter { seen.add(it[GE.traitId].toOptStr().orEmpty()) }
         }
         if (presented.isNotEmpty()) raw[WVF.entries] = presented
@@ -371,6 +374,9 @@ fun resolveWorkflowView(
     return view
 }
 
+/** One ftype a page may switch to (issue #1904): its id ([type] when defined), null for none, and what the task collects for it. */
+internal class FtypeAlternative(val ftypeId: String?, val type: FTypeDef?, val task: WfTask)
+
 /**
  * What [task] of [declared] collects for each ftype the caller may still choose on this page (issue #1904), with null for
  * no ftype: the task as [WfDeclared.forFtype] resolves it, the one rule the save and the status go by, so the page only
@@ -385,7 +391,7 @@ internal fun ftypeAlternatives(
     task: WfTask,
     formEntries: List<Map<String, Any?>>,
     drawnTypes: DrawnFTypes?,
-): List<Pair<String?, WfTask>>? {
+): List<FtypeAlternative>? {
     if (!task.ftypeTraits || task.trait(GT.ftype) == null || drawnTypes?.asked != null) return null
     val service = FTypeService.getOrNull(cxt) ?: return null
     val types = service.forClient(cxt.client).takeIf { it.isNotEmpty() } ?: return null
@@ -394,7 +400,8 @@ internal fun ftypeAlternatives(
     val written = declared.written
     val choices = service.choicesFor(cxt, cxt.client, current).map { it.value }
     return (listOf<String?>(null) + choices).mapNotNull { id ->
-        written.forFtype(id?.let { types[it] }).def.task(task.id)?.let { id to it }
+        val type = id?.let { types[it] }
+        written.forFtype(type).def.task(task.id)?.let { FtypeAlternative(id, type, it) }
     }
 }
 

@@ -736,6 +736,21 @@ object HFRAG {
     const val defaultEntryLabel = $$"Entry ${n}"
 
     /**
+     * The home file's namespace for what a form says under its type when the type cannot be changed later (issue #1904):
+     * [ftypeSettles] while such a type is chosen, a template over `type`, its label; [ftypeSettled] once the form's type
+     * is settled.
+     */
+    const val ftypeNs = "ftype"
+    const val ftypeSettles = "settles"
+    const val ftypeSettled = "settled"
+
+    /** [ftypeSettles] as the home file ships it, which a form says until the shell's copy arrives. */
+    const val defaultFtypeSettles = $$"Once the form is saved, its type stays ${type} and can't be changed."
+
+    /** [ftypeSettled] as the home file ships it. */
+    const val defaultFtypeSettled = "This form's type was settled when it was saved, and can't be changed."
+
+    /**
      * The key of a "What is this?" explanation (issue #1337), in the namespace of the copy it explains -- in this
      * file and in a page's own ([PFRAG]), as the profile file's `users.whatIsThis` is. Empty, the link is not offered.
      */

@@ -333,6 +333,13 @@ object WVF {
     const val byFtype = "byFtype"
 
     /**
+     * On an entry of [byFtype] (issue #1904): true when choosing that ftype settles the form's ftype once it is saved --
+     * one that may not be left -- so the page says so as it is chosen. Absent otherwise. Each entry also has the ftype's
+     * `label`.
+     */
+    const val settles = "settles"
+
+    /**
      * On a view resolved against a form (issue #1904): the traits drawn read-only because their value is settled -- the
      * form's ftype, when it may not be left. Absent when there are none. Not sent by a save.
      */

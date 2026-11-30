@@ -433,6 +433,11 @@ ftype is chosen again, and is not sent. One save stores the ftype and its traits
 - **Where it does not switch:** a task that collects the traits but leaves the ftype to another task (it goes by the
   stored one until that task is saved), a form whose ftype may not be left -- drawn read-only, and not sent
   (`WVF.fixedTraits`, `savedTraits`) -- and Design View drawn for an ftype it was asked for.
+- **A choice that can't be undone says so** (`ftypeNote`, a `.heads-up` line), under the type while the page is edited: an ftype that may not
+  be left is marked in the view (`WVF.settles`, beside each choice's `label`), and while it is chosen the page says the
+  type stays that once saved; on a form whose ftype is settled, it says it was settled when saved. Worked out from the
+  configuration, so no copy has to repeat it; the words are the home file's `ftype` namespace (`FtypeWords`, through
+  `ShellFacts`), which a client may reword.
 - **Opened with an ftype:** `/wa/forms/new?ftype=<id>` (`HMENU.newFormFtypeParam`, `HP.ftype`) starts with it chosen,
   when the page offers it (`withGivenFtype`), so a menu item (`openPath`) or a link in copy opens a form of one kind.
 - A client with many ftypes sends more than it draws; fetching an ftype's part as it is chosen could replace that later

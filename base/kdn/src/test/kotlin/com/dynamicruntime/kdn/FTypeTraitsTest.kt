@@ -449,6 +449,12 @@ class FTypeTraitsTest : StringSpec({
         )
         site.admin.getData(site.view).byFtype("start").shouldNotBeNull().keys.toList() shouldContainExactly
             listOf(null, "lead", "video", "memo", "note", "vip", "settled")
+        // Each with its label, and the one that may not be left says that choosing it settles the form's type.
+        creation.task("start")[WVF.byFtype].toJsonListOfMaps().filter { it[FTYPE.ftypeId] != null }
+            .associate { it[FTYPE.ftypeId] to listOf(it[FTYPE.label], it[WVF.settles]) } shouldBe mapOf(
+            "lead" to listOf("Lead", null), "video" to listOf("Video", null), "memo" to listOf("Memo", null),
+            "note" to listOf("Note", null), "settled" to listOf("Settled", true),
+        )
         // Its schema closure covers them all, so a switch needs no request.
         creation[SCH.dDefs].toJsonMapOrEmpty().keys.map { it.substringAfterLast('.') }.toSet().let {
             it.containsAll(setOf("AskData", "ContactData", "ClipData", "RemarksData")) shouldBe true

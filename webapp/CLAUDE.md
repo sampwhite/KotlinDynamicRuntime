@@ -454,6 +454,15 @@ Disclosures are `Disclosure`, its contents drawn only once opened, and kept once
 than dropped, so an editor inside keeps its unsaved work (issue #1922): closed to start unless `initiallyOpen`, and
 opened by `openWhen`, which is how `MoreOptions` opens itself.
 
+## Heads-up lines (issue #1904)
+
+A line a person should be aware of, that is neither an error nor part of a field's own description, is drawn with the
+`.heads-up` class: a step brighter than a description (`--text-dim`), behind a 2-pixel indigo bar, on a line of its own.
+The workflow form's two today are the note under a form type that can't be changed once saved (`ftypeNote`) and "Locked
+by …; it can't be changed here." Not indigo text, since that reads as a link (see Buttons and links), not bold, which
+competes with a field's label, and not appended to a description, which a client writes and may make any length. An error
+stays `.error-text`.
+
 ## Times in tables (issue #1141)
 
 A table column shows a time **relative to now** (`RelativeTime.kt`): `just now` within a minute either way, then two

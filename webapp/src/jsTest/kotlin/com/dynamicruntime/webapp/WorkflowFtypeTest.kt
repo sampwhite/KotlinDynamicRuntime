@@ -23,8 +23,12 @@ class WorkflowFtypeTest {
 
     private fun String.capitalize() = replaceFirstChar { it.uppercase() }
 
-    private fun alternative(ftypeId: String?, vararg traits: Map<String, Any?>) = buildMap {
-        ftypeId?.let { put(FTYPE.ftypeId, it) }
+    private fun alternative(ftypeId: String?, vararg traits: Map<String, Any?>, settles: Boolean = false) = buildMap {
+        ftypeId?.let {
+            put(FTYPE.ftypeId, it)
+            put(FTYPE.label, it.capitalize())
+        }
+        if (settles) put(WVF.settles, true)
         put(WFD.traits, traits.toList())
     }
 
@@ -56,7 +60,7 @@ class WorkflowFtypeTest {
                                 listOf(
                                     alternative(null, ftypeRef),
                                     alternative("lead", ftypeRef, ref("ask"), ref("contact")),
-                                    alternative("video", ftypeRef, ref("contact", required = false), ref("clip")),
+                                    alternative("video", ftypeRef, ref("contact", required = false), ref("clip"), settles = true),
                                 ),
                             )
                             put(WVF.entries, listOf(mapOf(GE.traitId to "clip", GE.data to mapOf("text" to "Ada"), GE.source to GSRC.prefill)))
@@ -103,6 +107,27 @@ class WorkflowFtypeTest {
         assertEquals(chosen("video"), withGivenFtype(view, chosen("video"), "lead"))
         assertEquals(emptyMap(), withGivenFtype(view, emptyMap(), null))
         assertEquals(emptyMap(), withGivenFtype(view(switches = false), emptyMap(), "lead"))
+    }
+
+    @Test
+    fun theFormSaysWhenAnFtypeCannotBeChangedLater() {
+        val view = view()
+        val task = view.tasks.single()
+        assertEquals(mapOf("video" to "Video"), task.settlingFtypes)
+        // Said while such an ftype is chosen, and only while the page is edited.
+        assertEquals(
+            "Once the form is saved, its type stays Video and can't be changed.", ftypeNote(view, task, chosen("video"), editable = true),
+        )
+        assertEquals(null, ftypeNote(view, task, chosen("lead"), editable = true))
+        assertEquals(null, ftypeNote(view, task, emptyMap(), editable = true))
+        assertEquals(null, ftypeNote(view, task, chosen("video"), editable = false))
+        // A client's words, over the ftype's label.
+        val words = FtypeWords(settles = "Fixed as ${'$'}{type}.", settled = "Fixed.")
+        assertEquals("Fixed as Video.", ftypeNote(view, task, chosen("video"), editable = true, words))
+        // A form whose ftype is settled says so, whatever its values hold.
+        val fixed = view(fixed = true)
+        assertEquals("Fixed.", ftypeNote(fixed, fixed.tasks.single(), chosen("lead"), editable = true, words))
+        assertEquals(null, ftypeNote(fixed, fixed.tasks.single(), chosen("lead"), editable = false, words))
     }
 
     @Test
