@@ -50,8 +50,11 @@ items name a fact that exists only while its module is loaded, which is why they
 
 Every block is checked when the node starts, and a client's overlays again when its configuration is written: an
 overlay names a block somebody registered, every fact a condition names is declared, every call names a function the
-application has, with that function's number of arguments, and nesting is one level, under a header with no action. A
-fault costs only the layer it is in, as [Checked at boot](#checked-at-boot) describes.
+application has, with that function's number of arguments, an `openPage` call names a page document the client has,
+every action given as a string (a menu item's, a card's, or a card link's) names a page an action may name, and nesting
+is one level, under a header with no action. An address given where a page's name belongs (`/forms/new` for `newForm`)
+is refused with the name to give. A fault costs only the layer it is in, as [Checked at boot](#checked-at-boot)
+describes.
 
 ## The design
 
@@ -221,6 +224,11 @@ The functions a block may name are the **`UiActions`** registry, each declared i
 **arity** (`HACT.logout`, `HACT.setEnvDebug`, and their neighbors). Shared code because the reference is backend
 data and the implementation is frontend code, so neither side can check the other without a common list, and a
 misspelled name would otherwise be a click that silently does nothing.
+
+The pages a route may name are declared beside them, as **`UiPages`** (issue #1909): the pages a client's people are
+sent to (`ClientPages`, which the menu and home cards guide lists), the deployment's own, and a component's, such as the
+configuration assistant's. A route naming none of them was a click that opened Home and said nothing, so it is refused
+like a misspelled function. A webapp test holds the list to the route table, so a page added to one alone fails it.
 
 The registry is hardwired on purpose. A configuration may only name a function a developer wrote, so a wish for a
 conditional argument, or for two calls in a row, is answered with a new named function rather than a richer

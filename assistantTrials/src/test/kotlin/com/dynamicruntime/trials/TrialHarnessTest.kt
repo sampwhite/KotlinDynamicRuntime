@@ -727,9 +727,10 @@ class TrialHarnessTest : StringSpec({
     }
 
     "a walk says what is broken, and goes on with the rest" {
-        // Home's card opens nothing, as every run's did until the guide said how (issue #1869), and nobody is pointed at the
-        // form until someone starts its review (issue #1895). The report counts, and totals nothing.
-        val plain = notMet(walk(Walked(highlight = false, totaled = false, card = mapOf(UIB.action to "/forms/new"))))
+        // Home's card opens nothing: it has no words for a button, as every run's had until the guide said how (issue #1869).
+        // Their address for a page is refused at the write now (issue #1909). Nobody is pointed at the form until someone
+        // starts its review (issue #1895). The report counts, and totals nothing.
+        val plain = notMet(walk(Walked(highlight = false, totaled = false, card = mapOf(UIB.action to HMENU.pageNewForm))))
         plain.keys shouldBe setOf(WalkStep.start, WalkStep.report, WalkStep.home)
         plain.getValue(WalkStep.start) shouldContain "varied: It waited on nobody; the reviewer started it all the same."
         plain.getValue(WalkStep.report) shouldContain "varied: 'By area' counts the form, and totals no field it gave."

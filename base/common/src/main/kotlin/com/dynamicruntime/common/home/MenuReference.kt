@@ -125,14 +125,16 @@ action. In a client with a sandbox, the write is made from the sandbox, and is a
 
 ## The pages an action opens
 
-An action's string is a page's **name**, from this table, and never its address: `"$${HMENU.pageNewForm}"` opens the New form,
-where `"/forms/new"` names no page, and opens Home. A link written in Markdown, as in a card's words or a page's, is the
-other way around: it gives the page's address, `[Start a form](/wa/forms/new)`, which works wherever the app is served.
+An action's string is a page's **name**, from this table, and never its address: `"$${HMENU.pageNewForm}"` opens the New form.
+A string that names no page is refused when the configuration is written, and an address given in its place, such as
+`"/forms/new"`, is refused with the name to give instead. A link written in Markdown, as in a card's words or a page's, is
+the other way around: it gives the page's address, `[Start a form](/wa/forms/new)`, which works wherever the app is
+served.
 
 $${pageTable()}
 
 A page decides for itself who may use it, so an item that opens one belongs under a condition its readers meet. A
-component's pages and the deployment's own are not in the table.
+component's pages and the deployment's own are not in the table, though an action may name them too.
 
 ## Changing an item with the menu editor
 
