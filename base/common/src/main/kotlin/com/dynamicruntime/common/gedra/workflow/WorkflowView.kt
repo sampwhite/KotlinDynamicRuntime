@@ -13,6 +13,7 @@ import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.FTypeDef
 import com.dynamicruntime.common.gedra.FTypeService
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraTrait
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.schema.SCH
@@ -280,7 +281,24 @@ fun resolveWorkflowView(
         // with any prefillData defaults (issue #679). A default enriches only the *presented* set, never the
         // `entries` above that `taskFacts` and `taskStatus` judge completeness and validity from -- a person never
         // entered it, so it must not count toward requiredness. A real value always wins over a default.
-        val presented = runPrefillData(cxt, task, ownerAttributes, entries)
+        var presented = runPrefillData(cxt, task, ownerAttributes, entries)
+        // Where the ftype may still be chosen here (issue #1904): what the task draws for each, and the defaults of the
+        // traits only another ftype brings, so the page draws a switch with no request and seeds what it draws.
+        ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes)?.let { alternatives ->
+            raw[WVF.byFtype] = alternatives.map { alt ->
+                val byId = alt.task.traits.associateBy { it.traitId }
+                linkedMapOf<String, Any?>().apply {
+                    alt.ftypeId?.let { put(FTYPE.ftypeId, it) }
+                    alt.type?.let { put(FTYPE.label, it.label) }
+                    // Choosing it settles the form's ftype once saved, which the page says as it is chosen.
+                    if (alt.type?.mayLeave == false) put(WVF.settles, true)
+                    put(WFD.traits, alt.task.displayOrder.mapNotNull { byId[it] }.map { traitView(it) })
+                }
+            }
+            val seen = presented.mapNotNull { it[GE.traitId].toOptStr() }.toMutableSet()
+            presented = presented + alternatives.flatMap { runPrefillData(cxt, it.task, ownerAttributes, entries) }
+                .filter { seen.add(it[GE.traitId].toOptStr().orEmpty()) }
+        }
         if (presented.isNotEmpty()) raw[WVF.entries] = presented
         // The content pipeline, per task: the request facts (hoisted) plus this task's own, then drop anything
         // gated on a cfact they do not satisfy, and put each selector's chosen branch in its place.
@@ -343,6 +361,7 @@ fun resolveWorkflowView(
         (FTYPE.optionsSource to { c: KdrCxt, _: String -> FTypeService.get(c).choicesFor(c, client, ftypeOf(formEntries)) })
     view[SCH.dDefs] = resolveOptionsSources(cxt, defs, sources)
     if (lockedTraits.isNotEmpty()) view[WVF.lockedTraits] = lockedTraits
+    fixedTraitsOf(cxt, formEntries).takeIf { it.isNotEmpty() }?.let { view[WVF.fixedTraits] = it }
     if (keptToOwner) view[WVF.keptToOwner] = true
     if (declared.def.entry == WfEntry.normal) view[WVF.phase] = WorkflowPhases.of(cxt, client, declared.def).name
     formFacts?.let { f ->
@@ -353,6 +372,44 @@ fun resolveWorkflowView(
         }
     }
     return view
+}
+
+/** One ftype a page may switch to (issue #1904): its id ([type] when defined), null for none, and what the task collects for it. */
+internal class FtypeAlternative(val ftypeId: String?, val type: FTypeDef?, val task: WfTask)
+
+/**
+ * What [task] of [declared] collects for each ftype the caller may still choose on this page (issue #1904), with null for
+ * no ftype: the task as [WfDeclared.forFtype] resolves it, the one rule the save and the status go by, so the page only
+ * picks the list for the ftype chosen. Null where the page does not switch: a task that does not collect its form's
+ * ftype's traits, or does not draw the ftype itself (it is then chosen and saved elsewhere, and this task goes by the
+ * stored one), a form whose ftype may not be left, a client with no ftypes, and Design View drawing an ftype it was asked
+ * for. The choices are those the ftype field offers ([FTypeService.choicesFor]), so the page can draw every one it offers.
+ */
+internal fun ftypeAlternatives(
+    cxt: KdrCxt,
+    declared: WfDeclared,
+    task: WfTask,
+    formEntries: List<Map<String, Any?>>,
+    drawnTypes: DrawnFTypes?,
+): List<FtypeAlternative>? {
+    if (!task.ftypeTraits || task.trait(GT.ftype) == null || drawnTypes?.asked != null) return null
+    val service = FTypeService.getOrNull(cxt) ?: return null
+    val types = service.forClient(cxt.client).takeIf { it.isNotEmpty() } ?: return null
+    val current = ftypeOf(formEntries)
+    if (types[current]?.mayLeave == false) return null
+    val written = declared.written
+    val choices = service.choicesFor(cxt, cxt.client, current).map { it.value }
+    return (listOf<String?>(null) + choices).mapNotNull { id ->
+        val type = id?.let { types[it] }
+        written.forFtype(type).def.task(task.id)?.let { FtypeAlternative(id, type, it) }
+    }
+}
+
+/** The traits a view of a form holding [formEntries] draws read-only (issue #1904): its ftype, when it may not be left. */
+internal fun fixedTraitsOf(cxt: KdrCxt, formEntries: List<Map<String, Any?>>): List<String> {
+    val current = ftypeOf(formEntries) ?: return emptyList()
+    val type = FTypeService.getOrNull(cxt)?.forClient(cxt.client)?.get(current) ?: return emptyList()
+    return if (type.mayLeave) emptyList() else listOf(GT.ftype)
 }
 
 /**

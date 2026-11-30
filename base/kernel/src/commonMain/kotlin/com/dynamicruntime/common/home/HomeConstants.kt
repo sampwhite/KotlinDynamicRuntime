@@ -423,6 +423,12 @@ object HMENU {
     const val pageOperator = "operator"
     const val pageCfacts = "cfacts"
     const val pageNewForm = "newForm"
+
+    /**
+     * The New form's address parameter naming the ftype it starts with chosen (issue #1904): `/wa/forms/new?ftype=lead`,
+     * so a menu item or a link in copy opens a form of one kind. An ftype the caller may not choose is not chosen.
+     */
+    const val newFormFtypeParam = "ftype"
     const val pageForms = "forms"
     const val pageWorkflows = "workflows"
     const val pageClients = "clients"
@@ -728,6 +734,21 @@ object HFRAG {
 
     /** [formEntryLabel] as the home file ships it, which a form says until the shell's copy arrives. */
     const val defaultEntryLabel = $$"Entry ${n}"
+
+    /**
+     * The home file's namespace for what a form says under its type when the type cannot be changed later (issue #1904):
+     * [ftypeSettles] while such a type is chosen, a template over `type`, its label; [ftypeSettled] once the form's type
+     * is settled.
+     */
+    const val ftypeNs = "ftype"
+    const val ftypeSettles = "settles"
+    const val ftypeSettled = "settled"
+
+    /** [ftypeSettles] as the home file ships it, which a form says until the shell's copy arrives. */
+    const val defaultFtypeSettles = $$"Once the form is saved, its type stays ${type} and can't be changed."
+
+    /** [ftypeSettled] as the home file ships it. */
+    const val defaultFtypeSettled = "This form's type was settled when it was saved, and can't be changed."
 
     /**
      * The key of a "What is this?" explanation (issue #1337), in the namespace of the copy it explains -- in this

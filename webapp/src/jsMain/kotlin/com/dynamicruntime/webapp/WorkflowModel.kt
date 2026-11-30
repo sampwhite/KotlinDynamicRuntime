@@ -5,7 +5,10 @@ import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.gedra.DSV
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.gedra.GSRC
 import com.dynamicruntime.common.gedra.headingLine
 import com.dynamicruntime.common.gedra.workflow.CDF
@@ -105,7 +108,7 @@ class WfTaskStatus(
  * resolved against an existing form (a core details edit, issue #659) — that task's **current entries**, the source a
  * page seeds its fields from. A creation view carries none, so [entries] defaults empty.
  */
-class WfTaskView(
+data class WfTaskView(
     val id: String,
     val label: String,
     val traits: List<WfTraitView>,
@@ -139,7 +142,17 @@ class WfTaskView(
     val approval: WfApprovalView? = null,
     /** The task's facts for this caller (issues #786, #788) -- `kdr:reviewer` for a reviewer, `kdr:isCta`, and so on. */
     val facts: Set<String> = emptySet(),
+    /**
+     * Where the task draws the form's ftype and collects its traits, and the ftype may still be chosen (issue #1904): what
+     * it draws for each ftype the caller may choose, by id, `""` for none. Empty on any other task; see [drawnFor].
+     */
+    val byFtype: Map<String, List<WfTraitView>> = emptyMap(),
+    /** Of [byFtype]'s ftypes, those that settle the form's ftype once it is saved, by id to label (issue #1904). */
+    val settlingFtypes: Map<String, String> = emptyMap(),
 ) {
+    /** Every trait the task may draw: [traits], then those only another ftype brings. */
+    val allTraits: List<WfTraitView> get() = (traits + byFtype.values.flatten()).distinctBy { it.traitId }
+
     /**
      * Whether this caller is a reviewer of the task (issue #787). The approve button follows [canApprove] instead
      * (issue #1595), since an approval's rule may name the owner rather than a reviewer.
@@ -216,7 +229,7 @@ class WfApprovalStepView(
  * from its current [WfTaskView.entries]); [entry] says which (`WfEntry.name`, e.g.
  * `"creation"`/`"coreDetails"`/`"normal"`).
  */
-class WorkflowView(
+data class WorkflowView(
     val workflowId: String,
     val entry: String,
     val showTaskList: Boolean,
@@ -272,6 +285,11 @@ class WorkflowView(
      */
     val keptToOwner: Boolean = false,
     /**
+     * The traits drawn read-only because their value is settled (issue #1904) -- the form's ftype, when it may not be
+     * left -- and left out of a save.
+     */
+    val fixedTraits: Set<String> = emptySet(),
+    /**
      * The Design View block (issue #972): where the workflow and each type the page draws were declared. Present only
      * when this caller asked for Design View and the backend honored it -- null on every ordinary view.
      */
@@ -295,7 +313,14 @@ class WorkflowView(
      */
     fun isEditable(task: WfTaskView, isEdit: Boolean): Boolean =
         task.canSave && !task.isDisabled && saveOfKind(task, isEdit) != null &&
-            (task.traits.isEmpty() || task.traits.any { it.traitId !in lockedTraits })
+            (task.traits.isEmpty() || task.traits.any { it.traitId !in lockedTraits && it.traitId !in fixedTraits })
+
+    /**
+     * The traits a save of [task] sends: those it draws, but for one locked for this caller (issue #857) -- not theirs to
+     * send, and a save naming it is refused whole -- or one whose value is settled (issue #1904).
+     */
+    fun savedTraits(task: WfTaskView): List<WfTraitView> =
+        task.traits.filterNot { it.traitId in lockedTraits || it.traitId in fixedTraits }
 
     /**
      * Whether the page offers Edit (issue #857 UI pass): the workflow can be worked on, and -- when one task is shown
@@ -317,6 +342,64 @@ class WorkflowView(
      */
     val canEngage: Boolean get() =
         isNormal && engaged == false && eligible == true && phase == WfPhase.engageable.name && !keptToOwner
+}
+
+/** The ftype [values] hold, by trait id, as the page has it now (issue #1904): `""` for none. */
+fun chosenFtype(values: Map<String, Map<String, Any?>>): String = values[GT.ftype]?.get(GT.ftypeField).toOptStr().orEmpty()
+
+/**
+ * [view] as the page draws it while [values] hold what they do (issue #1904): each task that switches with the ftype
+ * ([WfTaskView.byFtype]) draws the traits of the ftype chosen, or the traits it arrived with when the choice is none it
+ * offers. What is checked, required, saved, and counted as unsaved is then what is drawn. [view] itself when no task
+ * switches. Pure.
+ */
+fun drawnFor(view: WorkflowView, values: Map<String, Map<String, Any?>>): WorkflowView {
+    if (view.tasks.all { it.byFtype.isEmpty() }) return view
+    val chosen = chosenFtype(values)
+    return view.copy(tasks = view.tasks.map { t -> t.byFtype[chosen]?.let { t.copy(traits = it) } ?: t })
+}
+
+/**
+ * The values a page opened with [given] as its ftype starts from (issue #1904): [seeded] with the ftype set to it, when a
+ * task of [view] offers it and nothing was stored. [seeded] itself otherwise -- a given ftype the caller may not choose is
+ * not drawn, rather than refused at the save.
+ */
+fun withGivenFtype(view: WorkflowView, seeded: Map<String, Map<String, Any?>>, given: String?): Map<String, Map<String, Any?>> {
+    if (given.isNullOrEmpty() || chosenFtype(seeded).isNotEmpty() || view.tasks.none { given in it.byFtype }) return seeded
+    return seeded + (GT.ftype to (seeded[GT.ftype].orEmpty() + (GT.ftypeField to given)))
+}
+
+/**
+ * What a form says under its type when the type can't be changed later (issue #1904), from the shell's copy (the home
+ * file's `ftype` namespace): [settles] while such a type is chosen, a template over `type`, and [settled] once it is.
+ * As shipped until the copy arrives.
+ */
+data class FtypeWords(val settles: String = HFRAG.defaultFtypeSettles, val settled: String = HFRAG.defaultFtypeSettled) {
+    companion object {
+        fun of(copy: Copy): FtypeWords = FtypeWords(
+            settles = copy.opt(HFRAG.ftypeNs, HFRAG.ftypeSettles)?.ifBlank { null } ?: HFRAG.defaultFtypeSettles,
+            settled = copy.opt(HFRAG.ftypeNs, HFRAG.ftypeSettled)?.ifBlank { null } ?: HFRAG.defaultFtypeSettled,
+        )
+    }
+}
+
+/**
+ * The note under the form's ftype in [task] of [view] while it is [editable] -- being edited, the ftype aside -- (issue
+ * #1904), or null for none: that it is settled, on a form whose ftype may not be left, else that the ftype chosen in
+ * [values] will be once the form is saved. Where a person learns that a choice can't be undone, worked out from the
+ * configuration so no copy has to repeat it. Pure.
+ */
+fun ftypeNote(
+    view: WorkflowView,
+    task: WfTaskView,
+    values: Map<String, Map<String, Any?>>,
+    editable: Boolean,
+    words: FtypeWords = FtypeWords(),
+): String? {
+    if (!editable) return null
+    if (GT.ftype in view.fixedTraits) return words.settled
+    val label = task.settlingFtypes[chosenFtype(values)] ?: return null
+    return words.settles.analyzeTemplate(evaluateWith = mapOf("type" to label)).value ?: words.settles
 }
 
 /** A task's [WVF.status] map as a [WfTaskStatus], or null when the task carried none. */
@@ -364,6 +447,14 @@ fun parseWorkflowView(results: Map<String, Any?>): WorkflowView? {
             display = parseTaskDisplay(t[WFD.display]),
             approval = parseApproval(t[WVF.approval], defTypes, fieldLayouts),
             facts = t[WVF.facts].toJsonListOfStrings().toSet(),
+            byFtype = t[WVF.byFtype].toJsonListOfMaps().associate { alt ->
+                alt[FTYPE.ftypeId].toOptStr().orEmpty() to
+                    alt[WFD.traits].toJsonListOfMaps().map { parseTraitRef(it, defTypes, fieldLayouts) }
+            },
+            settlingFtypes = t[WVF.byFtype].toJsonListOfMaps().filter { it[WVF.settles] == true }.associate { alt ->
+                val id = alt[FTYPE.ftypeId].toOptStr().orEmpty()
+                id to (alt[FTYPE.label].toOptStr() ?: id)
+            },
         )
     }
     val cfacts = results[WVF.cfacts].toJsonMapOrEmpty().mapValues { it.value == true }
@@ -383,6 +474,7 @@ fun parseWorkflowView(results: Map<String, Any?>): WorkflowView? {
         eligible = results[WVF.eligible] as? Boolean,
         lockedTraits = parseTraitLocks(results[WVF.lockedTraits]).groupBy { it.traitId },
         keptToOwner = results[WVF.keptToOwner] == true,
+        fixedTraits = results[WVF.fixedTraits].toJsonListOfStrings().toSet(),
         ineligibleReasons = results[WVF.ineligibleReasons].toJsonListOfStrings(),
         design = parseWfDesign(results[DSV.designBlock]),
     )
@@ -780,7 +872,7 @@ fun prefillPresentationOf(view: WorkflowView): PrefillPresentation {
     val offered = LinkedHashMap<String, Map<String, Any?>>()
     val modes = LinkedHashMap<String, Map<String, String>>()
     for (task in view.tasks) {
-        val traitById = task.traits.associateBy { it.traitId }
+        val traitById = task.allTraits.associateBy { it.traitId }
         for (entry in task.entries) {
             val traitId = entry[GE.traitId].toOptStr() ?: continue
             val data = entry[GE.data].toJsonMapOrEmpty()

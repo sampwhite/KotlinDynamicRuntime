@@ -41,6 +41,10 @@ Here is the whole `formsWords` bundle:
         "formEntries": {
           "label": "Line ${n}"
         },
+        "ftype": {
+          "settles": "Once saved, this application stays ${type}, and its kind can't be changed.",
+          "settled": "This application's kind was fixed when it was saved, and can't be changed."
+        },
         "ctaReview": {
           "verb": "Score",
           "filterLabel": "Needs a score",
@@ -54,13 +58,14 @@ Here is the whole `formsWords` bundle:
 }
 ```
 
-All of it is in the `home` file, in four of its namespaces:
+All of it is in the `home` file, in five of its namespaces:
 
 | Namespace | What it holds |
 | --- | --- |
 | `forms` | The forms list's own words: its filter, its explanation, and what a form in no workflow shows. |
 | `workflowCell` | The workflow column's links and headings, and the line on a workflow's page before a form begins it. |
 | `formEntries` | What a form calls each entry of a list. |
+| `ftype` | What a form says under its type when the type can't be changed later. |
 | `ctaReview` | The words of the call to action `review`, which the demo's review task carries. |
 
 ## The words
@@ -90,6 +95,8 @@ All of it is in the `home` file, in four of its namespaces:
 | Forms: the Status column's chip on a form waiting on a review. | `home: ctaReview.statusText` | Needs Review | Needs a Score |
 | Workflow: the line under the title, for a form that has not started the workflow. | `home: workflowCell.notStarted` | This form has not started this workflow. Start… | This application has not begun this step. Begin… |
 | Form: the heading over each entry of a list, unless the form's layout gives the field its own. | `home: formEntries.label` | `Entry ${n}` | `Line ${n}` |
+| Form: under the form's type, while a type that can't be changed once the form is saved is chosen. | `home: ftype.settles` | `Once the form is saved, its type stays ${type} and can't be changed.` | `Once saved, this application stays ${type}, and its kind can't be changed.` |
+| Form: under the form's type, once it is settled. | `home: ftype.settled` | This form's type was settled when it was saved, and can't be changed. | This application's kind was fixed when it was saved, and can't be changed. |
 | Reports: a review waiting on a form, as a report's table shows it. | `home: ctaReview.reportLabel` | Needs review | Needs a score |
 
 **A call to action's words go together.** The demo's review task carries the keyword `review`, which asks the people
@@ -100,6 +107,10 @@ and a report's label. The demo changes all five, so a reviewer reads "Score" whe
 **What a list's entries are called** is one key for every list of every form, so it is general words: the demo's are
 `Line ${n}`, for its budget's lines. A form's layout can give one list words of its own (its `entryLabel`), which
 then win over this key for that list.
+
+**What a form says under its type** is two keys, `ftype.settles` and `ftype.settled`: a client whose forms have types
+says them when a type can't be changed once saved. The demo's applications have no types, so its people never see
+these words. It rewords them anyway, as it rewords every key a client is likely to reword.
 
 **Some words are not copy.** The menu's **My forms** is a menu item, which a client renames on its **Menu** panel,
 beside **Copy** on its page under **Clients**. A few of the forms list's words are still the app's own, with no key to

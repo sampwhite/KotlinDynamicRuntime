@@ -420,6 +420,29 @@ form, so a save refused after that sends the same id again. Which fields a secti
 is given none, and the save would be refused it. An id its counter will not issue leaves the field empty, and the save
 goes on.
 
+## The workflow form follows the form type as it is chosen (issue #1904)
+
+A creation or core details task that collects its form's ftype's traits (issue #1903) and draws the ftype field itself is
+sent, beside its traits, what it draws for each ftype the caller may choose (`WVF.byFtype`, with none as one of them):
+each list made on the server by the kernel's rule (`forFtype`), the one the save and the status go by, with the schema
+closure, layouts, and prefill defaults covering them all. The page (`WorkflowForm`) draws the view as its values hold it
+(`drawnFor`, over `chosenFtype`), so choosing a type redraws the task with no request, and the checks, the required marks,
+"unsaved", and the save follow what is drawn: what was typed for another ftype stays on the page, drawn again if that
+ftype is chosen again, and is not sent. One save stores the ftype and its traits, since the save goes by the ftype it sends.
+
+- **Where it does not switch:** a task that collects the traits but leaves the ftype to another task (it goes by the
+  stored one until that task is saved), a form whose ftype may not be left -- drawn read-only, and not sent
+  (`WVF.fixedTraits`, `savedTraits`) -- and Design View drawn for an ftype it was asked for.
+- **A choice that can't be undone says so** (`ftypeNote`, a `.heads-up` line), under the type while the page is edited: an ftype that may not
+  be left is marked in the view (`WVF.settles`, beside each choice's `label`), and while it is chosen the page says the
+  type stays that once saved; on a form whose ftype is settled, it says it was settled when saved. Worked out from the
+  configuration, so no copy has to repeat it; the words are the home file's `ftype` namespace (`FtypeWords`, through
+  `ShellFacts`), which a client may reword.
+- **Opened with an ftype:** `/wa/forms/new?ftype=<id>` (`HMENU.newFormFtypeParam`, `HP.ftype`) starts with it chosen,
+  when the page offers it (`withGivenFtype`), so a menu item (`openPath`) or a link in copy opens a form of one kind.
+- A client with many ftypes sends more than it draws; fetching an ftype's part as it is chosen could replace that later
+  without changing what the page does.
+
 ## A file field uploads a file, then holds its id (issue #1840)
 
 A trait field of format `gedra-file` (`dataFile(...)` in the DSL) draws `DataFileField` wherever a form is filled in --

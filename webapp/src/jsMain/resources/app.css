@@ -913,6 +913,10 @@ h2 { margin: 28px 0 8px; font-size: var(--h2-size); font-weight: 600; }
 h3 { margin: 20px 0 6px; font-size: var(--h3-size); font-weight: 600; }
 h4 { margin: 16px 0 4px; font-size: var(--h4-size); font-weight: 600; color: var(--text-dim); }
 .subtitle { margin: 0; color: var(--text-muted); }
+/* A heads-up (issue #1904): a line a person should be aware of -- a choice that can't be undone, a trait locked -- that is
+   neither an error nor part of a field's own description. A step brighter than a description, behind the indigo bar the
+   lock notice has; not indigo text, which reads as a link, and not bold, which competes with a label. */
+.heads-up { margin: 6px 0 0; padding: 2px 0 2px 8px; border-left: 2px solid var(--accent-bright); color: var(--text-dim); }
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 /* The per-row action buttons in the forms list (issue #417): kept on one line and tightly spaced, since a
    table cell is narrow and the confirm ("Delete? Yes Cancel") must read as one group. */

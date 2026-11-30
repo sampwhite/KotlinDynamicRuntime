@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.EP
@@ -62,7 +63,8 @@ import io.kotest.matchers.string.shouldContain
 
 /**
  * A creation or core details task that collects the traits of its form's type (issue #1903): what is drawn, saved, and
- * required for each type, and what asks without a form. Over the shared instance, a client per scenario.
+ * required for each type, and what asks without a form; and what the page is sent to redraw as the type is chosen (issue
+ * #1904). Over the shared instance, a client per scenario.
  */
 class FTypeTraitsTest : StringSpec({
     val cxt = TestInstances.default("ftypeTraits1903")
@@ -200,7 +202,8 @@ class FTypeTraitsTest : StringSpec({
         // What the type does not bring is not drawn, though the form holds it.
         view.task("basics")[WVF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldContainExactly listOf(GT.ftype, "ask")
         fun hasClipType(view: Map<String, Any?>) = view[SCH.dDefs].toJsonMapOrEmpty().keys.any { it.endsWith(".ClipData") }
-        hasClipType(view) shouldBe false
+        // Its schema still arrives, since the form may become a video on the page (issue #1904).
+        hasClipType(view) shouldBe true
         // Two types share a trait, required by one of them.
         val video = site.user.make(typed("video"))
         site.viewOf(video).drawn() shouldContainExactly listOf(listOf(ftype, "contact" to false, "clip" to true), remarks)
@@ -308,8 +311,8 @@ class FTypeTraitsTest : StringSpec({
         fun prefilled(type: String) = site.viewOf(site.user.make(typed(type))).task("basics")[WVF.entries].toJsonListOfMaps()
             .filter { it[GE.source] == GSRC.prefill }.map { it[GE.traitId] }
         prefilled("video") shouldContainExactly listOf("clip")
-        // Not for a form whose type does not bring the trait.
-        prefilled("lead") shouldContainExactly emptyList()
+        // A lead's page sends it too, undrawn, since the form may become a video there (issue #1904).
+        prefilled("lead") shouldContainExactly listOf("clip")
     }
 
     "a type naming a trait the client lacks is refused as a write, so no page draws it" {
@@ -421,5 +424,67 @@ class FTypeTraitsTest : StringSpec({
         task().ftypeTraits shouldBe false
         admin.expectError(EXC.badInput, UADEP.clientWorkflowSave, save(ftypeOnly, true, "Collect", id = null, template = WFT.collect))
             .toString() shouldContain "of a normal workflow lists its traits"
+    }
+
+    /** What task [id] of [this] view draws for each ftype it may switch to (issue #1904), by id, null for none. */
+    fun Map<String, Any?>.byFtype(id: String): Map<String?, List<Pair<Any?, Any?>>>? = task(id)[WVF.byFtype]
+        ?.toJsonListOfMaps()
+        ?.associate { alt ->
+            alt[FTYPE.ftypeId].toOptStr() to alt[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] to it[WFD.required] }
+        }
+
+    "where the type may still be chosen, the page is sent what each type draws (issue #1904)" {
+        val site = createSite("types1904a") {
+            ftype("vip", "VIP", mayLeave = true, setWhen = CFACTS.hasAdminLevel) { trait("clip") }
+            ftype("settled", "Settled") { trait("ask") }
+        }
+        val lead = listOf(ftype, "ask" to true, "contact" to true)
+        val video = listOf(ftype, "contact" to false, "clip" to true)
+        val settled = listOf(ftype, "ask" to true)
+        // A new form: no type, and each type the caller may set. Only an administrator may make a VIP.
+        val creation = site.user.getData(site.view)
+        creation.byFtype("start") shouldBe mapOf(
+            null to listOf(ftype), "lead" to lead, "video" to video, "memo" to listOf(ftype),
+            "note" to listOf(ftype, "remarks" to true), "settled" to settled,
+        )
+        site.admin.getData(site.view).byFtype("start").shouldNotBeNull().keys.toList() shouldContainExactly
+            listOf(null, "lead", "video", "memo", "note", "vip", "settled")
+        // Each with its label, and the one that may not be left says that choosing it settles the form's type.
+        creation.task("start")[WVF.byFtype].toJsonListOfMaps().filter { it[FTYPE.ftypeId] != null }
+            .associate { it[FTYPE.ftypeId] to listOf(it[FTYPE.label], it[WVF.settles]) } shouldBe mapOf(
+            "lead" to listOf("Lead", null), "video" to listOf("Video", null), "memo" to listOf("Memo", null),
+            "note" to listOf("Note", null), "settled" to listOf("Settled", true),
+        )
+        // Its schema closure covers them all, so a switch needs no request.
+        creation[SCH.dDefs].toJsonMapOrEmpty().keys.map { it.substringAfterLast('.') }.toSet().let {
+            it.containsAll(setOf("AskData", "ContactData", "ClipData", "RemarksData")) shouldBe true
+        }
+        // A form whose type may be left: the task that draws the type switches, and the one that lists its own does not.
+        val form = site.user.make(typed("lead"))
+        site.viewOf(form).let { view ->
+            view.byFtype("basics").shouldNotBeNull()["video"] shouldBe video
+            view.byFtype("basics").shouldNotBeNull()["note"] shouldBe listOf(ftype)
+            view.byFtype("more") shouldBe null
+            view[WVF.fixedTraits] shouldBe null
+        }
+        // A type that may not be left: nothing to switch, and the type is drawn read-only.
+        site.viewOf(site.user.make(typed("settled"), entry("ask"))).let { view ->
+            view.byFtype("basics") shouldBe null
+            view.drawn().first() shouldContainExactly settled
+            view[WVF.fixedTraits].toJsonListOfStrings() shouldContainExactly listOf(GT.ftype)
+        }
+        // A task that collects the type's traits but does not draw the type goes by the stored one.
+        write(
+            siteConfig(site.client, details = {
+                task("kind", "Kind") { trait(GT.ftype, required = false); save("s", "Save", WfSaveKind.edit) }
+                task("basics", "Basics") { ftypeTraits = true; save("save", "Save", WfSaveKind.edit) }
+            }),
+            site.client,
+        )
+        site.viewOf(form).let { view ->
+            view.byFtype("kind") shouldBe null
+            view.byFtype("basics") shouldBe null
+            view.task("basics")[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldContainExactly listOf("ask", "contact")
+        }
     }
 })

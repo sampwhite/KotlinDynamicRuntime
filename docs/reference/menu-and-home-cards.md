@@ -92,7 +92,7 @@ served.
 | Name | Address in Markdown | What it is |
 |---|---|---|
 | `home` | `/wa/` | Home. |
-| `newForm` | `/wa/forms/new` | The New form: starts a form, with the client's creation workflow. For anyone signed in. |
+| `newForm` | `/wa/forms/new` | The New form: starts a form, with the client's creation workflow. For anyone signed in. `?ftype=<id>` after its path starts it with that form type chosen. |
 | `forms` | `/wa/forms` | The forms list: a person's own, or every form for an administrator or an editor. |
 | `workflows` | `/wa/workflows` | The client's workflows, with how many forms are in each. |
 | `files` | `/wa/files` | The files forms hold. |

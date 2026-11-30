@@ -252,6 +252,14 @@ form stands in each.
 /-where Form: the heading over each entry of a list, unless the form's layout gives the field its own. -/
 # +label Entry ${n}
 
+# @ftype
+/- What a form says under its type when the type cannot be changed later (issue #1904): a form type that may not be
+   left, as its configuration says. `${type}` is the type's label. -/
+/-where Form: under the form's type, while a type that can't be changed once the form is saved is chosen. -/
+# +settles Once the form is saved, its type stays ${type} and can't be changed.
+/-where Form: under the form's type, once it is settled. -/
+# +settled This form's type was settled when it was saved, and can't be changed.
+
 # @ctaReview
 /- The `review` search keyword's words (issue #1596): what a call to action asking for a review is called wherever it is
    shown. A client's overlay rewords them as it rewords other copy. `statusText` is the Status column's chip for a form

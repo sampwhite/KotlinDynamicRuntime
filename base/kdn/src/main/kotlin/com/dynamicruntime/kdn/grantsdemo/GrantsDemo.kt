@@ -332,6 +332,10 @@ fun grantsDemoFormsWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDem
                 key(HFRAG.wcNotStarted, "This application has not begun this step. Begin it to work on it.")
             }
             namespace(HFRAG.formEntriesNs) { key(HFRAG.formEntryLabel, $$"Line ${n}") }
+            namespace(HFRAG.ftypeNs) {
+                key(HFRAG.ftypeSettles, $$"Once saved, this application stays ${type}, and its kind can't be changed.")
+                key(HFRAG.ftypeSettled, "This application's kind was fixed when it was saved, and can't be changed.")
+            }
             namespace(CtaKeywordCopy.homeNamespace(CTAK.review)) {
                 key(CTKF.verb, "Score")
                 key(CTKF.filterLabel, "Needs a score")

@@ -70,6 +70,8 @@ data class ShellFacts(
     val fieldBoundWords: FieldBoundWords = FieldBoundWords(),
     /** What a form heads each entry of a list with (issue #1714), from the shell's copy, over `n`. As shipped until it arrives. */
     val entryLabel: String = HFRAG.defaultEntryLabel,
+    /** What a form says under a type that can't be changed later (issue #1904), from the shell's copy. As shipped until it arrives. */
+    val ftypeWords: FtypeWords = FtypeWords(),
 ) {
     /** Whether these are [userId]'s facts, told by the shell: not before it has been, nor another user's (issue #1479). */
     fun describes(userId: Long): Boolean = this.userId == userId
@@ -128,6 +130,7 @@ fun shellFactsOf(config: HomeConfig, shellCopy: Copy? = null): ShellFacts = Shel
     workflowWords = shellCopy?.let { WorkflowCellWords.of(it) } ?: WorkflowCellWords(),
     fieldBoundWords = shellCopy?.let { FieldBoundWords.of(it) } ?: FieldBoundWords(),
     entryLabel = shellCopy?.opt(HFRAG.formEntriesNs, HFRAG.formEntryLabel)?.ifBlank { null } ?: HFRAG.defaultEntryLabel,
+    ftypeWords = shellCopy?.let { FtypeWords.of(it) } ?: FtypeWords(),
 )
 
 /**
