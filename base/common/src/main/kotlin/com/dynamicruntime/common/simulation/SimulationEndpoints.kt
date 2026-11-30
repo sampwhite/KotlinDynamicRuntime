@@ -3,6 +3,7 @@ package com.dynamicruntime.common.simulation
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.SchModule
 import com.dynamicruntime.common.endpoint.schemaModule
+import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.schema.SCT
@@ -68,11 +69,15 @@ fun simulationSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.simulation
 
 /**
  * Provisions the Design View demo client (issue #997): its configuration, written and made live on every node, and an
- * administrator and a requester. [suffix] makes a fresh copy, `designdemo<suffix>` (see [SIM.suffix]).
+ * administrator and a requester. [suffix] makes a fresh copy, `designdemo<suffix>` (see [SIM.suffix]). With
+ * [skipUnchanged], as every start of a reference deployment provisions it, a configuration already published as it is
+ * written is left alone, adding no revision (issue #1947).
  */
-fun provisionDesignDemo(cxt: KdrCxt, suffix: String? = null): SimulationReport {
+fun provisionDesignDemo(cxt: KdrCxt, suffix: String? = null, skipUnchanged: Boolean = false): SimulationReport {
     val client = DesignDemo.client + Simulations.checkedSuffix(suffix)
-    Simulations.provisionConfig(cxt, designDemoConfig(cxt, client))
+    val config = designDemoConfig(cxt, client)
+    val unchanged = skipUnchanged && GedraConfigService.get(cxt).publishedAsIs(cxt.mkSubContext("designDemo", client), config)
+    if (!unchanged) Simulations.provisionConfig(cxt, config)
     val designer = Simulations.provisionUser(cxt, "designer@$client.example", client, ROLE.admin, name = "Dana Designer")
     val requester = Simulations.provisionUser(cxt, "requester@$client.example", client, ROLE.user, name = "Riley Requester")
     // Approves a logistics plan (issue #1071): the label is the client's, and only its carrier sees the step as theirs.
@@ -84,7 +89,9 @@ fun provisionDesignDemo(cxt: KdrCxt, suffix: String? = null): SimulationReport {
         users = listOf(
             Simulations.reported(designer, ROLE.admin, "the designer -- an administrator, who can turn on Design View"),
             Simulations.reported(requester, ROLE.user, "a requester -- the ordinary view of the same form"),
-            Simulations.reported(reviewer, ROLE.admin, "a reviewer -- an administrator carrying the 'reviewer' label, who approves a logistics plan"),
+            Simulations.reported(
+                reviewer, ROLE.admin, "a reviewer -- an administrator carrying the 'reviewer' label, who approves a logistics plan",
+            ),
         ),
         startPage = "page=${HMENU.pageNewForm}",
         summary = "Client '$client' is ready. Sign in as the designer and turn on Design in the app bar.",

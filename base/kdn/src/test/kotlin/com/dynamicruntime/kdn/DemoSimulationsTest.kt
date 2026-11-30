@@ -211,6 +211,18 @@ private fun designDemoLogisticsTests() = stringSpec {
         )
         approvalStep(designer, gid)[WFD.display].toJsonMapOrEmpty()[WDSP.text] shouldBe $$"The plan has been approved by ${approvedByName}."
     }
+
+    "provisioning it again, as each start of a reference deployment does, adds no revision" {
+        // Issue #1947: the boot leaves a configuration published as it is written alone; a rerun of the simulation does not.
+        val bound = cxt.mkSubContext("designDemoAgain", client)
+        val configs = GedraConfigService.get(cxt)
+        fun revisions() = configs.listConfigs(bound).map { it.gedraId to it.version }
+        val before = revisions()
+        provisionDesignDemo(cxt, "logistics1071", skipUnchanged = true)
+        revisions() shouldBe before
+        provisionDesignDemo(cxt, "logistics1071")
+        revisions() shouldNotBe before
+    }
 }
 
 /** The listing demo (issue #1316): the counts it is asked for, topped up on a rerun, spread unevenly over owners. */
