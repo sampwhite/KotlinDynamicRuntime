@@ -202,7 +202,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // calculated (issue #791): before, the page offers Engage; after it closes (frozen), what it recorded stands.
     // The one task on screen when the core details workflow shows a task at a time (issue #700), else null -- what Edit is offered on.
     val railMode = isEdit && base.tasks.size > 1 && props.onSelectTask != null
-    fun shownIn(view: WorkflowView) = if (railMode) view.tasks.firstOrNull { it.id == props.activeTask } ?: view.tasks.firstOrNull() else null
+    fun shownIn(view: WorkflowView) =
+        if (railMode) view.tasks.firstOrNull { it.id == props.activeTask } ?: view.tasks.firstOrNull() else null
     var editing by useState(if (isEdit) props.initialEditing == true && base.offersEdit(shownIn(base)) else true)
     // The user a create is being made for (issue #727), when an admin picked one; null is the self-create.
     // Meaningful only on a creation form; a core details edit never reads it.

@@ -63,7 +63,8 @@ class WorkflowFtypeTest {
                                     alternative("video", ftypeRef, ref("contact", required = false), ref("clip"), settles = true),
                                 ),
                             )
-                            put(WVF.entries, listOf(mapOf(GE.traitId to "clip", GE.data to mapOf("text" to "Ada"), GE.source to GSRC.prefill)))
+                            val clipDefault = mapOf(GE.traitId to "clip", GE.data to mapOf("text" to "Ada"), GE.source to GSRC.prefill)
+                            put(WVF.entries, listOf(clipDefault))
                         }
                     },
                 ),

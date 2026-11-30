@@ -3,6 +3,7 @@ package com.dynamicruntime.webapp
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import react.FC
+import react.Key
 import react.Props
 import react.useEffectOnce
 import react.useState
@@ -60,13 +61,16 @@ val CreationPage = FC<Props> {
         noWorkflow -> NewFormPage {}
         // A creation workflow: the guided form (no gedraId -> the create save makes a new form).
         workflow != null -> WorkflowForm {
+            // Opened with an ftype in its address (issue #1904): the form starts with it chosen. Keyed on it, so a link to
+            // another while this page is open starts the form afresh with that one, as opening the page would.
+            val given = routeParams()[HP.ftype]
+            key = "ftype:${given.orEmpty()}".unsafeCast<Key>()
+            givenFtype = given
             view = workflow!!
             gedraId = null
             allowCreateForUser = createsForOthers
             onDesignEdited = { creationScope.launch { reread() } }
             onDesignToggle = toggleDesign
-            // Opened with an ftype in its address (issue #1904): the form starts with it chosen.
-            givenFtype = routeParams()[HP.ftype]
             onDrawnFtype = { type ->
                 drawnFtype = type
                 creationScope.launch { reread(type) }
