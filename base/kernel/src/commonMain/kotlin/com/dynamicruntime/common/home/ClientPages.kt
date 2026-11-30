@@ -13,7 +13,8 @@ class ClientPage(val page: String, val path: String, val about: String)
  *
  * The names and paths are the webapp's route table's, whose tests hold each of these to it; here, in the kernel, because
  * the guide is made by the backend. A component's own page, such as the configuration assistant's, is not among them, and
- * neither are the deployment's, or a page that needs more than its name to open (a form, a report).
+ * neither are the deployment's, or a page that needs more than its name to open (a form, a report). Every page an action
+ * may name, these and the others, is in [com.dynamicruntime.common.uiblock.UiPages] (issue #1909).
  */
 object ClientPages {
     val all: List<ClientPage> = listOf(

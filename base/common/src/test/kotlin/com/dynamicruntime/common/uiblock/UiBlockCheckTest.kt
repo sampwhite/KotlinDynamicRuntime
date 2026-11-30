@@ -1,7 +1,10 @@
 package com.dynamicruntime.common.uiblock
 
+import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.cfact.CFACT
 import com.dynamicruntime.common.home.HACT
+import com.dynamicruntime.common.home.HCARD
+import com.dynamicruntime.common.home.HMENU
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -86,8 +89,36 @@ class UiBlockCheckTest : StringSpec({
 
     "a declared call with the right arity, and a route, are both fine" {
         uiBlockProblems(listOf(blockCalling(listOf(HACT.logout.name))), everywhere(emptySet())).shouldBeEmpty()
-        // A route is a string and is not a call at all, so nothing looks it up in the registry.
-        uiBlockProblems(listOf(blockCalling("/forms/123")), everywhere(emptySet())).shouldBeEmpty()
+        // A route is a string and is not a call at all, so nothing looks it up in the functions' registry.
+        uiBlockProblems(listOf(blockCalling(HMENU.pageForms)), everywhere(emptySet())).shouldBeEmpty()
+    }
+
+    "a route names a page an action may name, by its name" {
+        // Issue #1909: a string naming no page was accepted, and choosing it opened Home.
+        fun routing(page: String) = uiBlockProblems(listOf(blockCalling(page)), everywhere(emptySet()))
+        // A client's people's page, the deployment's own, and a component's.
+        routing(HMENU.pageNewForm).shouldBeEmpty()
+        routing(HMENU.pageBootChecks).shouldBeEmpty()
+        routing(ASST.page).shouldBeEmpty()
+        // An address where the name belongs, however it is written, is told the name.
+        for (address in listOf("/forms/new", "forms/new", "/wa/forms/new", "/wa/forms/new?from=forms")) {
+            routing(address).single() shouldContain "which is a page's address and not its name. Give its name, 'newForm'"
+        }
+        routing("/").single() shouldContain "Give its name, 'home'"
+        routing("newform").single() shouldContain "'newform', which names no page"
+        // A page document needs its key, which only a call gives.
+        routing(HMENU.pagePage).single() shouldContain "[\"${HACT.openPage.name}\", \"<key>\"]"
+        // A card's links are routes too, and an empty action is none.
+        val card = uiBlock("cards", origin = "core", arrayKeys = mapOf("cards" to "id")) {
+            items("cards") {
+                item {
+                    set("id", "apply")
+                    set(UIB.action, "")
+                    set(HCARD.links, listOf(mapOf(HCARD.linkLabel to "Start", UIB.action to "/forms/new")))
+                }
+            }
+        }
+        uiBlockProblems(listOf(card), everywhere(emptySet())).single() shouldContain "Give its name, 'newForm'"
     }
 
     "an openPage call names a page its client is served, by a name" {
@@ -126,7 +157,7 @@ class UiBlockCheckTest : StringSpec({
             listOf(
                 parented(
                     Triple("debug", null, null),
-                    Triple("pages", "debug", "debugPage"),
+                    Triple("pages", "debug", HMENU.pageDebug),
                     Triple("off", "debug", listOf(HACT.logout.name)),
                 ),
             ),
@@ -135,7 +166,7 @@ class UiBlockCheckTest : StringSpec({
     }
 
     "a child naming a parent no item declares is reported" {
-        uiBlockProblems(listOf(parented(Triple("pages", "missing", "debugPage"))), everywhere(emptySet()))
+        uiBlockProblems(listOf(parented(Triple("pages", "missing", HMENU.pageDebug))), everywhere(emptySet()))
             .single() shouldContain "which no item in that array declares"
     }
 
@@ -154,7 +185,7 @@ class UiBlockCheckTest : StringSpec({
     "a parent that also carries its own action is refused" {
         // The silent failure this catches (the render draws a parent as a header): its route would vanish.
         uiBlockProblems(
-            listOf(parented(Triple("reports", null, "reportsPage"), Triple("weekly", "reports", "weeklyPage"))),
+            listOf(parented(Triple("reports", null, HMENU.pageReports), Triple("weekly", "reports", HMENU.pageForms))),
             everywhere(emptySet()),
         ).single() shouldContain "has children and its own action"
     }

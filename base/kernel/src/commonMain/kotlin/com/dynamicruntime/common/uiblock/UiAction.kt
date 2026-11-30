@@ -1,7 +1,10 @@
 package com.dynamicruntime.common.uiblock
 
+import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.home.ClientPages
 import com.dynamicruntime.common.home.HACT
+import com.dynamicruntime.common.home.HMENU
 
 /**
  * One frontend function a UiBlock may name (issue #483): its name, and how many parameters it takes.
@@ -101,4 +104,58 @@ object UiActions {
 
     /** The declaration for [name], or null when nothing declares it. */
     fun forName(name: String): UiActionDef? = declared.firstOrNull { it.name == name }
+}
+
+/** A page an action's string may name (issue #1909): its [page] name, and its [path] under the app's root. */
+class UiPageDef(val page: String, val path: String)
+
+/**
+ * Every page an action's string may name (issue #1909), as [UiActions] is every function a call may name.
+ *
+ * **Declared for the reason the functions are.** A string that names no page was accepted, and choosing it opened Home,
+ * which said nothing at the write or on the page. An address given where a name belongs (`/forms/new` for `newForm`) is
+ * the easy mistake, for a person writing an overlay and for the configuration assistant alike. The boot check and a
+ * configuration's write refuse such a string against this list, and a webapp test holds it to the route table, so a
+ * page cannot be added to one alone.
+ *
+ * [ClientPages] are those a client's people are sent to, and the guide lists them. Beside them are the deployment's own
+ * and a component's. A page that needs more than its name to open (a form, a report, a page document, an invitation) is
+ * not among them: a page document is opened with a call to [HACT.openPage].
+ */
+@Suppress("ConstPropertyName")
+object UiPages {
+    val declared: List<UiPageDef> = ClientPages.all.map { UiPageDef(it.page, it.path) } + listOf(
+        // The deployment's own, for its operators, and for a test instance's or a debug session.
+        UiPageDef(HMENU.pageOperator, "operator"),
+        UiPageDef(HMENU.pageBootChecks, "operator/boot-checks"),
+        UiPageDef(HMENU.pageCacheState, "operator/cache"),
+        UiPageDef(HMENU.pageDbTables, "operator/tables"),
+        UiPageDef(HMENU.pageEnv, "operator/env"),
+        UiPageDef(HMENU.pageSystemInfo, "operator/system"),
+        UiPageDef(HMENU.pageFileStore, "operator/files"),
+        UiPageDef(HMENU.pageFragmentsCheck, "operator/fragments"),
+        UiPageDef(HMENU.pageBecomeUser, "test/become-user"),
+        UiPageDef(HMENU.pageSimulations, "test/simulations"),
+        UiPageDef(HMENU.pageDebug, "debug"),
+        // A component's own: the configuration assistant's.
+        UiPageDef(ASST.page, "assistant"),
+        UiPageDef(ASST.operatorPage, "operator/assistant"),
+    )
+
+    /** The page [name]d, or null when no page has that name. */
+    fun forName(name: String): UiPageDef? = declared.firstOrNull { it.page == name }
+
+    /**
+     * The page [address] is the address of, or null when it is none's: as a link in Markdown gives it (`/wa/forms/new`),
+     * or as the path after the app's root, with or without its slashes (`/forms/new`, `forms/new`). A query or an anchor
+     * is not part of it.
+     */
+    fun forAddress(address: String): UiPageDef? {
+        val trimmed = address.substringBefore('#').substringBefore('?').trim('/')
+        val path = if (trimmed == appRoot) "" else trimmed.removePrefix("$appRoot/")
+        return declared.firstOrNull { it.path == path }
+    }
+
+    /** The app's root in an address, as copy writes it (`/wa/…`). */
+    private const val appRoot = "wa"
 }

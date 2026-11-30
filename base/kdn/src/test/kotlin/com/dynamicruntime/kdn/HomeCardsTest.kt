@@ -20,6 +20,7 @@ import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.home.HomeCardLink
 import com.dynamicruntime.common.home.homeCard
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.TestHttpClient
@@ -27,16 +28,19 @@ import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.uiblock.UIB
 import com.dynamicruntime.common.uiblock.UiBlockService
+import com.dynamicruntime.common.uiblock.UiRoute
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 
 /**
  * The home cards (issue #1636): exactly which a caller gets, decided by cfacts as the menu is, the three facts about
@@ -191,5 +195,35 @@ class HomeCardsTest : StringSpec({
         )
         // Another client's administrator is unaffected.
         idsOf(TestUser.create(cxt, "cards-other@example.com", level = ROLE.admin)) shouldBe listOf(HCARD.administer)
+    }
+
+    "a card naming a page by its address, in its button or a link, is refused with its configuration" {
+        // Issue #1909: every card the assistant's trials made before #1869 gave `/forms/new`, which was accepted, and opened Home.
+        val client = "cardpages1909"
+        fun write(action: String, link: String) {
+            val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
+                defineClient(
+                    ClientDef(
+                        clientId = client, name = client, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+                        enabledEnvironments = setOf(ENV.unit, ENV.local),
+                    ),
+                )
+                uiBlockOverlay(HCARD.block) {
+                    items(HCARD.cards) {
+                        homeCard(
+                            "apply1909", "Apply", "Start an application.", action = UiRoute(action), actionLabel = "Start",
+                            links = listOf(HomeCardLink("Your forms", UiRoute(link))), cfactExpression = CFACTS.loggedIn,
+                            displayOrder = 50,
+                        )
+                    }
+                }
+            }
+            GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("cardPages", client).also { it.userId = 19091L }, config)
+            GedraConfigReload.reloadClient(cxt, client)
+        }
+        write(HMENU.pageNewForm, HMENU.pageForms)
+        shouldThrow<Exception> { write("/forms/new", HMENU.pageForms) }.message.orEmpty() shouldContain "Give its name, 'newForm'"
+        shouldThrow<Exception> { write(HMENU.pageNewForm, "/wa/forms") }.message.orEmpty() shouldContain "Give its name, 'forms'"
+        shouldThrow<Exception> { write("apply", HMENU.pageForms) }.message.orEmpty() shouldContain "which names no page"
     }
 })

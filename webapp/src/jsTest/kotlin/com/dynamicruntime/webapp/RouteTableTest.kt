@@ -4,9 +4,11 @@ import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.home.ClientPages
 import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.uiblock.UiPages
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The route table (issue #1125): each page's params written as a path, and the path read back as the same params --
@@ -72,13 +74,30 @@ class RouteTableTest {
         assertRoute("/debug/state", HP.page to HMENU.pageDebug, debugToolParam to debugToolState)
     }
 
-    /** The pages the menu and home cards guide lists, by the names and paths it gives (issue #1869). */
+    /**
+     * The pages an action may name (issue #1909), the guide's among them (issue #1869), by the names and paths they are
+     * declared with.
+     */
     @Test
-    fun thePagesAClientMayNameAreAtTheirAddresses() {
-        for (page in ClientPages.all.filter { it.page != HMENU.pageHome }) assertRoute("/${page.path}", HP.page to page.page)
+    fun thePagesAnActionMayNameAreAtTheirAddresses() {
+        for (page in UiPages.declared.filter { it.page != HMENU.pageHome }) assertRoute("/${page.path}", HP.page to page.page)
         // Home named as a page is written as no page. What names no page -- an address given as a name -- is put on Home's.
         assertEquals("/", routeHref(listOf(HP.page to HMENU.pageHome)))
         assertEquals("/", routeHref(listOf(HP.page to "/forms/new")).substringBefore('?'))
+    }
+
+    @Test
+    fun everyPageTheRouterOpensByNameIsOneAnActionMayName() {
+        // Issue #1909: the backend refuses an action naming a page it does not declare, so a page added to the router
+        // alone would be one no menu could open, and one declared alone would open Home.
+        val routed = pagesRoutedByName()
+        // Open by name, but not from a menu: an invitation needs its token, joining a demo its client, and making a form
+        // for someone else is reached from the forms list.
+        val notNamed = setOf(HMENU.pageInvite, HMENU.pageJoin, pageCreateForUser)
+        val declared = UiPages.declared.filter { it.page != HMENU.pageHome }
+        assertEquals(routed.keys - notNamed, declared.map { it.page }.toSet())
+        for (page in declared) assertEquals(page.path, routed[page.page], page.page)
+        assertTrue(ClientPages.all.all { UiPages.forName(it.page) != null })
     }
 
     @Test

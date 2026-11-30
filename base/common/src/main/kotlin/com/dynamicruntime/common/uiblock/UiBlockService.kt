@@ -16,6 +16,7 @@ import com.dynamicruntime.common.gedra.issue
 import com.dynamicruntime.common.gedra.reportConfigProblem
 import com.dynamicruntime.common.home.HACT
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
@@ -65,6 +66,8 @@ class UiBlockService : ServiceInitializer {
      *   client (issue #455) and an expression valid globally may name nothing at one customer.
      * - **A page an `openPage` call names** (issue #1796), which must be one of the page documents of the client
      *   whose layer names it; otherwise its menu item opens a page that is not there.
+     * - **A page an action's string names** (issue #1909), which must be one an action may name (`UiPages`);
+     *   otherwise choosing it opens Home. An address given for a name is told the name.
      */
     override fun checkInit(cxt: KdrCxt) {
         val sources = registeredUiBlocks(cxt)
@@ -270,14 +273,15 @@ fun uiBlockFaults(
         }
     }
     // Actions are checked once per layer rather than per client: the vocabulary is hardwired in shared code
-    // (`UiActions`), so unlike a cfact name it cannot differ between customers. A page an `openPage` names can, so it is
-    // looked for in the pages of the layer's own client (issue #1796).
+    // (`UiActions`, and `UiPages` for a route, issue #1909), so unlike a cfact name it cannot differ between customers. A
+    // page an `openPage` names can, so it is looked for in the pages of the layer's own client (issue #1796).
     for (source in sources) {
+        val at = "UiBlock '${source.blockId}' (${source.origin})"
+        collectRoutes(source.content).forEach { page -> routeProblem(page)?.let { problems.add(UiBlockFault(source, "$at $it")) } }
         collectCalls(source.content).forEach { call ->
             val name = call.first() as String
             val arity = call.size - 1
             val declared = UiActions.forName(name)
-            val at = "UiBlock '${source.blockId}' (${source.origin})"
             when {
                 declared == null -> problems.add(
                     UiBlockFault(
@@ -497,6 +501,43 @@ fun collectCalls(node: Map<String, Any?>): List<List<Any?>> {
         }
     }
     return out
+}
+
+/**
+ * Every route anywhere in [node], for the boot check: an action given as a string, a menu item's, a card's, or one of a
+ * card's links' (issue #1909). An empty one is no action, as `parseUiAction` reads it.
+ */
+fun collectRoutes(node: Map<String, Any?>): List<String> {
+    val out = mutableListOf<String>()
+    for ((key, value) in node) {
+        when {
+            key == UIB.action && value is String -> if (value.isNotEmpty()) out.add(value)
+            value is Map<*, *> -> out.addAll(collectRoutes(asObject(value)))
+            value is List<*> -> value.forEach { if (it is Map<*, *>) out.addAll(collectRoutes(asObject(it))) }
+        }
+    }
+    return out
+}
+
+/**
+ * What is wrong with an action's string [page] (issue #1909), or null when it names a page an action may name
+ * ([UiPages]). Choosing one that names none opens Home, and nothing says why. An address given where the name belongs is
+ * told the name.
+ */
+private fun routeProblem(page: String): String? {
+    if (UiPages.forName(page) != null) return null
+    val addressed = UiPages.forAddress(page)
+    return when {
+        addressed != null ->
+            "opens '$page', which is a page's address and not its name. Give its name, '${addressed.page}': as it is, " +
+                "choosing it opens Home."
+        page == HMENU.pagePage ->
+            "opens '$page', which needs the key of the page to open. A page of the client's own is opened with a call: " +
+                "[\"${HACT.openPage.name}\", \"<key>\"]."
+        else ->
+            "opens '$page', which names no page. An action's string is a page's name, such as '${HMENU.pageForms}' (the " +
+                "menu and home cards guide lists those a client's people may be sent to); as it is, choosing it opens Home."
+    }
 }
 
 /**

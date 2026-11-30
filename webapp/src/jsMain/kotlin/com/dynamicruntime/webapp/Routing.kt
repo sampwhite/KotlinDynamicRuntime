@@ -283,6 +283,13 @@ private val routes: List<RouteDef> = listOf(
     RouteDef(HMENU.pageDebug, "debug/:$debugToolParam"),
 )
 
+/**
+ * Each page a route opens by its name alone, with that route's path (issue #1909): the pages the backend's `UiPages` may
+ * declare, which a test holds it to.
+ */
+internal fun pagesRoutedByName(): Map<String, String> =
+    routes.filter { it.captured.isEmpty() && it.fixed.isEmpty() }.associate { it.page to it.segments.joinToString("/") }
+
 /** The first route [segments] (still percent-encoded) match, with the params it carries in the path; null for none. */
 private fun matchRoute(segments: List<String>): Pair<RouteDef, Map<String, String>>? {
     for (route in routes) {
