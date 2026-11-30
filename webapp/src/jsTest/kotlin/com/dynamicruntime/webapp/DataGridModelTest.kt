@@ -360,4 +360,45 @@ class DataGridModelTest {
         assertEquals(GridSort(1, true), nextSort(GridSort(1, false), 1))
         assertEquals(GridSort(2, false), nextSort(GridSort(1, true), 2))
     }
+
+    /** A quote's items (issue #1952): an amount worked out from a quantity and a unit price. */
+    private val item: SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Item" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "description" to mapOf(SCH.type to SCT.string, SCH.title to "Description"),
+                    "quantity" to mapOf(SCH.type to SCT.integer, SCH.title to "Quantity"),
+                    "unitPrice" to mapOf(SCH.type to SCT.number, SCH.title to "Unit price"),
+                    "amount" to mapOf(SCH.type to SCT.number, SCH.title to "Amount", SCH.computed to "quantity * unitPrice"),
+                ),
+            ),
+        ),
+    ).getValue("ns.Item")
+
+    @Test
+    fun aComputedCellFollowsItsRowAndIsNeverTypedInto() {
+        val loaded = loadGrid(item, 10, Csv.parse("description,quantity,unitPrice,amount\r\nPaper,3,1.10,999\r\n"), "gd.df.c.1")
+        // The file's amount is worked out again, never trusted.
+        assertEquals("3.3", loaded.text(GridCell(0, 3)))
+        assertEquals(3.3, loaded.rows[0].typed["amount"])
+        // Changing an input changes it.
+        val more = loaded.setCells(mapOf(GridCell(0, 1) to "4"))
+        assertEquals("4.4", more.text(GridCell(0, 3)))
+        // It cannot be edited, cleared, pasted into, or typed over.
+        val at = more.moveTo(GridCell(0, 3))
+        assertNull(at.startEdit().editing)
+        assertNull(at.onGridKey("5", shift = false, ctrl = false)?.editing)
+        assertEquals("4.4", at.clear().text(GridCell(0, 3)))
+        assertEquals("4.4", at.paste("12").state.text(GridCell(0, 3)))
+        // A paste across it fills the inputs and works it out.
+        val pasted = more.moveTo(GridCell(0, 0)).paste("Pens\t2\t0.5\t777")
+        assertEquals(listOf("Pens", "2", "0.5", "1"), pasted.state.rows[0].cells)
+        // An empty input leaves it waiting on it, which is no problem; the CSV a save stores holds it.
+        val waiting = pasted.state.setCells(mapOf(GridCell(0, 2) to ""))
+        assertEquals("", waiting.text(GridCell(0, 3)))
+        assertEquals(listOf("Unit price"), waiting.rows[0].waiting[3])
+        assertTrue(waiting.rows[0].problems.isEmpty())
+        assertTrue(pasted.state.csvText().contains("Pens,2,0.5,1"), pasted.state.csvText())
+    }
 }

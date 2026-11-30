@@ -282,6 +282,12 @@ open class SchTypeBuilder(
     var unique: String? by SchAttr(data, SCH.unique)
 
     /**
+     * Custom `g-computed` keyword (issue #1952): on a table's column, the expression its value is worked out from, naming
+     * the row's other columns -- `computed = "quantity * unitPrice"`. See [SCH.computed].
+     */
+    var computed: String? by SchAttr(data, SCH.computed)
+
+    /**
      * Declares the functions run on this type's data each time it is written (issue #1501), as `g-onWrite`: each a
      * usage object naming its kind in `fn` -- `computeValue(...)` in `base:common` builds one. Replaces any declared
      * before; on a trait's data type, they run after an edit is merged.

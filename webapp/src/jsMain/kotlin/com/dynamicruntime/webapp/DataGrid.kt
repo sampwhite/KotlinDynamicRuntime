@@ -502,6 +502,8 @@ private val GridRowView = memo(
                 val classes = listOfNotNull(
                     "data-grid-cell",
                     if (column.numeric) "op-num" else null,
+                    // Worked out, never typed into (issue #1952): drawn apart from the cells a person fills in.
+                    if (column.isComputed) "data-grid-computed" else null,
                     if (col == props.activeCol) "data-grid-active" else null,
                     if (props.selFrom >= 0 && col in props.selFrom..props.selTo) "data-grid-selected" else null,
                     if (problem != null) "data-grid-invalid" else null,
@@ -523,7 +525,16 @@ private val GridRowView = memo(
                     }
                     onDoubleClick = { props.handlers.open(cell) }
                     val edit = props.editing?.takeIf { it.at.col == col }
-                    if (edit != null) cellEditor(column, edit, props.handlers) else +tableCellText(row.cells[col], column)
+                    val needs = row.waiting[col]
+                    when {
+                        edit != null -> cellEditor(column, edit, props.handlers)
+                        // An empty computed cell of a row being filled in says what it waits on, not nothing.
+                        needs != null && row.cells.any { it.isNotBlank() } -> span {
+                            className = ClassName("data-grid-waiting")
+                            +"needs ${needs.joinToString(", ")}"
+                        }
+                        else -> +tableCellText(row.cells[col], column)
+                    }
                 }
             }
         }
@@ -633,6 +644,8 @@ internal fun ChildrenBuilder.sortableHeader(column: TableColumn, label: String, 
     th {
         key = column.name.unsafeCast<Key>()
         className = ClassName(if (column.numeric) "op-num data-grid-sortable" else "data-grid-sortable")
+        // A computed column (issue #1952) says what it is worked out from.
+        column.computed?.let { asDynamic()["title"] = "Worked out from: ${it.text}" }
         asDynamic()["aria-sort"] = when {
             sorted == null -> "none"
             sorted.descending -> "descending"
@@ -643,6 +656,17 @@ internal fun ChildrenBuilder.sortableHeader(column: TableColumn, label: String, 
             size = "small"
             onClick = { onSort() }
             +label
+            if (column.isComputed) {
+                span {
+                    className = ClassName("data-grid-computed-mark")
+                    asDynamic()["aria-hidden"] = true
+                    +" ƒ"
+                }
+                span {
+                    className = ClassName("visually-hidden")
+                    +" (computed)"
+                }
+            }
             span {
                 className = ClassName("data-grid-sort-mark")
                 +when {

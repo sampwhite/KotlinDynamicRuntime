@@ -60,6 +60,50 @@ class SchDataTableParseTest {
         assertEquals(DTAB.defaultMaxRows, lines.tableRowLimit())
     }
 
+    /** [line] with a computed column [name] of [type], worked out by [script], and [extra] columns beside. */
+    private fun withComputed(
+        name: String,
+        script: Any?,
+        type: String = SCT.number,
+        required: Boolean = false,
+        extra: Map<String, Any?> = emptyMap(),
+    ): Map<String, Any?> = line + mapOf(
+        SCH.properties to line.getValue(SCH.properties) as Map<*, *> + extra + (name to mapOf(SCH.type to type, SCH.computed to script)),
+        SCH.required to listOf("day", "amount") + listOfNotNull(name.takeIf { required }),
+    )
+
+    @Test
+    fun aComputedColumnNamesTheRowsOtherColumns() {
+        // Issue #1952: worked out from the row's columns, and kept on the column's type.
+        val lines = field(rowsOf(withComputed("doubled", "amount * 2")))
+        assertEquals("amount * 2", lines.fileRowType?.properties?.getValue("doubled")?.valueType?.computed)
+        // A computed column may read another, in either order.
+        val doubled = mapOf("doubled" to mapOf(SCH.type to SCT.number, SCH.computed to "amount * 2"))
+        field(rowsOf(withComputed("tripled", "doubled + amount", extra = doubled)))
+        // Not a column of the table, itself, or a cycle.
+        assertTrue("'price', which is not a column" in refusal(rowsOf(withComputed("total", "price * 2"))))
+        assertTrue("computed from itself" in refusal(rowsOf(withComputed("total", "total + 1"))))
+        val cycle = withComputed("a", "b + 1", extra = mapOf("b" to mapOf(SCH.type to SCT.number, SCH.computed to "a + 1")))
+        assertTrue("computed from each other" in refusal(rowsOf(cycle)))
+        // Never required of a row, which nobody can type it into.
+        assertTrue("is computed, and so cannot be required" in refusal(rowsOf(withComputed("total", "amount * 2", required = true))))
+    }
+
+    @Test
+    fun aComputedColumnIsAnExpressionOverACell() {
+        assertTrue("not an expression" in refusal(rowsOf(withComputed("total", "amount *"))))
+        // Not text: refused by the keyword's shape, before the expression is read.
+        assertTrue(SCH.computed in refusal(rowsOf(withComputed("total", 5))))
+        assertTrue("pulls copy" in refusal(rowsOf(withComputed("total", "@t(\"x.y\")", type = SCT.string))))
+        // A cell's kind of value, and not beside a keyword saying it comes from elsewhere.
+        assertTrue("works out a cell" in refusal(rowsOf(withComputed("total", "amount", type = SCT.array))))
+        val derived = line + mapOf(
+            SCH.properties to line.getValue(SCH.properties) as Map<*, *> +
+                ("total" to mapOf(SCH.type to SCT.number, SCH.computed to "amount", SCH.derived to true)),
+        )
+        assertTrue("both '${SCH.computed}' and '${SCH.derived}'" in refusal(rowsOf(derived)))
+    }
+
     @Test
     fun aFileFieldThatIsNoTableIsNotOne() {
         val photo = field(table(SCH.fileKinds to listOf(FKIND.png)))

@@ -624,6 +624,11 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 .op-table.data-grid { margin-top: 0; user-select: none; }
 .op-table.data-grid td.data-grid-cell { cursor: cell; min-width: 72px; white-space: pre-wrap; }
 .op-table.data-grid .data-grid-rownum { color: var(--text-muted, #94a3b8); width: 1%; text-align: right; }
+/* A computed column (issue #1952): worked out, never typed into -- a faint well and muted text, its header marked ƒ, and
+   an empty cell of a row being filled in saying what it waits on. Before the selection's tint, which wins over it. */
+.op-table.data-grid td.data-grid-computed { cursor: default; color: var(--text-dim); background: rgba(148, 163, 184, 0.06); }
+.op-table.data-grid td.data-grid-computed .data-grid-waiting { color: var(--text-muted); font-size: .8rem; font-style: italic; }
+.data-grid-computed-mark { color: var(--text-muted); font-style: italic; }
 .op-table.data-grid td.data-grid-selected { background: rgba(129, 140, 248, 0.16); }
 .op-table.data-grid td.data-grid-active { box-shadow: inset 0 0 0 2px var(--accent-bright); }
 .op-table.data-grid td.data-grid-invalid { background: rgba(248, 113, 113, 0.18); color: #fecaca; box-shadow: inset 0 -2px 0 #f87171; }

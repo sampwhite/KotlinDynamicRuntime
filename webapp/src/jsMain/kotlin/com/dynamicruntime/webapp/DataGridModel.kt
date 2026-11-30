@@ -12,6 +12,7 @@ import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.canonicalText
+import com.dynamicruntime.common.table.computeRow
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.table.typedCell
 import com.dynamicruntime.common.table.writeTable
@@ -45,7 +46,14 @@ data class GridEdit(val at: GridCell, val text: String, val typed: Boolean = fal
  * column index, and its [typed] values by column name -- each cell read as its column's type, an empty cell and one
  * with a problem left out: what the footer sums up and a key is compared by.
  */
-class GridRow(val id: Int, val cells: List<String>, val problems: Map<Int, String>, val typed: Map<String, Any?>)
+class GridRow(
+    val id: Int,
+    val cells: List<String>,
+    val problems: Map<Int, String>,
+    val typed: Map<String, Any?>,
+    /** A computed cell left empty for want of inputs (issue #1952), by column index: the labels of those it needs. */
+    val waiting: Map<Int, List<String>> = emptyMap(),
+)
 
 /**
  * A paste's outcome ([GridState.paste]): the grid after it, how many pasted rows did not fit -- past the most rows the
@@ -105,16 +113,30 @@ class GridState(
 }
 
 /**
- * A row of [cells] for [rowType]'s [columns], read once: each cell as its column's type ([typedCell]), then -- when every
- * cell reads -- the row checked whole against [rowType] by the validator, as a save checks it. A failure the validator
- * does not place in a column is put on the first. The typed values leave out each column with a problem.
+ * A row of [cells] for [rowType]'s [columns], read once: each cell as its column's type ([typedCell]); then its computed
+ * cells worked out from the rest ([computeRow], issue #1952) -- their text put in the row's cells, whatever they held,
+ * their problems among the row's, and what each waits on kept ([GridRow.waiting]); then -- when every cell reads -- the
+ * row checked whole against [rowType] by the validator, as a save checks it. A failure the validator does not place in
+ * a column is put on the first. The typed values leave out each column with a problem.
  */
 fun gridRow(id: Int, cells: List<String>, rowType: SchType, columns: List<TableColumn>): GridRow {
     val problems = LinkedHashMap<Int, String>()
     val typed = LinkedHashMap<String, Any?>()
     columns.forEachIndexed { at, column ->
+        if (column.isComputed) return@forEachIndexed
         val read = typedCell(cells.getOrNull(at).orEmpty(), column)
         if (read.problem != null) problems[at] = read.problem!! else if (read.value != null) typed[column.name] = read.value
+    }
+    // The computed cells, from what reads: an input with a problem is one not there yet.
+    val shown = MutableList(columns.size) { cells.getOrNull(it).orEmpty() }
+    val waiting = LinkedHashMap<Int, List<String>>()
+    val worked = computeRow(columns, typed)
+    columns.forEachIndexed { at, column ->
+        if (!column.isComputed) return@forEachIndexed
+        shown[at] = worked.texts[column.name].orEmpty()
+        worked.values[column.name]?.let { typed[column.name] = it }
+        worked.problems[column.name]?.let { problems[at] = it }
+        worked.waiting[column.name]?.let { waiting[at] = it }
     }
     if (problems.isEmpty()) {
         for (failure in coerceAndValidate(rowType, typed).failures) {
@@ -124,7 +146,7 @@ fun gridRow(id: Int, cells: List<String>, rowType: SchType, columns: List<TableC
         }
         problems.keys.forEach { typed.remove(columns[it].name) }
     }
-    return GridRow(id, cells, problems, typed)
+    return GridRow(id, shown, problems, typed, waiting)
 }
 
 /**
@@ -175,9 +197,13 @@ fun GridState.extendTo(cell: GridCell): GridState {
     return copy(active = clamp(cell), anchor = anchor ?: from, editing = null)
 }
 
-/** Editing the active cell, its editor starting with [initial] -- a key typed, which replaces the cell -- or its text. */
+/**
+ * Editing the active cell, its editor starting with [initial] -- a key typed, which replaces the cell -- or its text. A
+ * computed cell (issue #1952) is never edited: nothing opens.
+ */
 fun GridState.startEdit(initial: String? = null): GridState {
     val at = active ?: return this
+    if (columns.getOrNull(at.col)?.isComputed == true) return this
     return copy(editing = GridEdit(at, initial ?: text(at), typed = initial != null), anchor = at)
 }
 
@@ -211,7 +237,8 @@ fun GridState.clear(): GridState {
 
 /**
  * The cells of [changes] set, each to its stored text ([canonicalText]), and each row they touch checked again. Cells
- * past the grid are ignored. Dirty when any cell changed.
+ * past the grid, and a computed column's (issue #1952) -- an edit, a clear, a paste, a toggle -- are ignored. Dirty when
+ * any cell changed.
  */
 fun GridState.setCells(changes: Map<GridCell, String>): GridState {
     if (changes.isEmpty()) return this
@@ -221,7 +248,7 @@ fun GridState.setCells(changes: Map<GridCell, String>): GridState {
         val edits = byRow[r] ?: return@mapIndexed row
         val cells = row.cells.toMutableList()
         for ((cell, text) in edits) {
-            val column = columns.getOrNull(cell.col) ?: continue
+            val column = columns.getOrNull(cell.col)?.takeIf { !it.isComputed } ?: continue
             val stored = canonicalText(text, column)
             if (cells[cell.col] != stored) {
                 cells[cell.col] = stored
