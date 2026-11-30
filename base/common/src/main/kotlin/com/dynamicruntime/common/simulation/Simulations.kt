@@ -6,6 +6,7 @@ import com.dynamicruntime.common.endpoint.InputFieldsBuilder
 import com.dynamicruntime.common.endpoint.SchModuleBuilder
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.ClientSyncService
+import com.dynamicruntime.common.gedra.ConfigWrite
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
@@ -83,13 +84,30 @@ object Simulations {
      *
      * Theme: #RELSY.
      */
-    fun provisionConfig(cxt: KdrCxt, config: GedraConfig, publish: Boolean = true) {
-        val client = config.gedraId.client
+    fun provisionConfig(cxt: KdrCxt, config: GedraConfig, publish: Boolean = true) =
+        provisionConfigs(cxt, listOf(config), publish)
+
+    /**
+     * Provisions several [configs] of **one** client as [provisionConfig] does one, in one step (issue #1947): written
+     * in one transaction and judged together, published together, then one reload and one announcement. A demo's
+     * bundles are sound only as a set, so they are judged as the set; and one at a time, each would reload the client,
+     * rebuilding its schema and every client's endpoints, while it holds only part of its configuration. With no
+     * configs, nothing is written or reloaded.
+     *
+     * Theme: #RELSY.
+     */
+    fun provisionConfigs(cxt: KdrCxt, configs: List<GedraConfig>, publish: Boolean = true) {
+        if (configs.isEmpty()) return
+        val clients = configs.map { it.gedraId.client }.distinct()
+        val client = clients.singleOrNull()
+            ?: throw KdrException("Configs provisioned together are one client's; these are ${clients.sorted()}.")
         val bound = cxt.mkSubContext("simulation", client)
         val service = GedraConfigService.get(cxt)
         // The simulation's own content, whoever started it: so one may ship a client pictures by local refs (#1154).
-        val written = service.writeConfig(bound, config, trial = true, authoredInCode = true)
-        if (publish && !written.isPublished) service.publish(bound, listOf(written.configId), trial = true)
+        val writes = configs.map { ConfigWrite(it, authoredInCode = true) }
+        val written = service.writeConfigs(bound, client, writes, trial = true)
+        val drafts = written.filter { !it.isPublished }.map { it.configId }
+        if (publish && drafts.isNotEmpty()) service.publish(bound, drafts, trial = true)
         val result = GedraConfigReload.reloadClient(cxt, client)
         ClientSyncService.get(cxt).announceReload(cxt, result)
         result.issues.firstOrNull()?.let {

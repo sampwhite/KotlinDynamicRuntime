@@ -752,7 +752,7 @@ fun confDemoConfigs(cxt: KdrCxtBase = LiteCxt(), client: String = ConfDemo.clien
     )
 
 /**
- * Provisions the demo (issue #1137): each bundle written, published, and made live on every node, then an organizer, a
+ * Provisions the demo (issue #1137): its bundles written, published, and made live on every node together, then an organizer, a
  * speaker, and a committee member to sign in as. [suffix] makes a fresh copy, `confdemo<suffix>` (see [SIM.suffix]).
  * Where the demo is declared in code ([ConfDemo.fromCode], issue #1668), the demo itself has its bundles already, so
  * only its users are made; a fresh copy is still data, and written.
@@ -760,7 +760,7 @@ fun confDemoConfigs(cxt: KdrCxtBase = LiteCxt(), client: String = ConfDemo.clien
 fun provisionConfDemo(cxt: KdrCxt, suffix: String? = null): SimulationReport {
     val client = ConfDemo.client + Simulations.checkedSuffix(suffix)
     if (client != ConfDemo.client || !ConfDemo.fromCode(cxt)) {
-        for (config in confDemoConfigs(cxt, client)) Simulations.provisionConfig(cxt, config)
+        Simulations.provisionConfigs(cxt, confDemoConfigs(cxt, client))
     }
     val organizer = Simulations.provisionUser(cxt, "organizer@$client.example", client, ROLE.admin, name = "Olive Organizer")
     val speaker = Simulations.provisionUser(cxt, "speaker@$client.example", client, ROLE.user, name = "Pat Speaker")
