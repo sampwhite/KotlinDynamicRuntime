@@ -397,6 +397,7 @@ class FTypeTraitsTest : StringSpec({
                 FTYPE.traits to listOf(
                     mapOf(WFD.traitId to "ask", WFD.required to true), mapOf(WFD.traitId to GT.name, WFD.required to false),
                 ),
+                CWF.workflows to emptyList<String>(),
             ),
         )
         fun save(

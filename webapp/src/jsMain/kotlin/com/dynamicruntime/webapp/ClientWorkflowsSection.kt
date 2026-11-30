@@ -681,6 +681,26 @@ val WorkflowSlotEditor = FC<WorkflowSlotEditorProps> { props ->
                 onChange = { e -> draft = draft.withLabel(e.target.value as String) }
             }
         }
+        // The form types a normal workflow is for (issue #1905): a form of another type does not have it at all.
+        if (ftypesOffered(props.workflowCatalog, props.template, draft)) {
+            choiceRow("For form types") {
+                Select {
+                    mode = "multiple"
+                    value = draft.ftypes.orEmpty().toTypedArray()
+                    placeholder = "Every form"
+                    disabled = busy
+                    virtual = false
+                    asDynamic()["aria-label"] = "For form types"
+                    options = choiceOptions(ftypeChoices(props.workflowCatalog, draft))
+                    style = js("({ width: '100%', maxWidth: 420 })")
+                    onChange = { v -> draft = draft.withFtypes((v as Array<String>).toList()) }
+                }
+                div {
+                    className = ClassName("type-hint")
+                    +ftypesHint(draft)
+                }
+            }
+        }
         draft.tasks.forEach { task ->
             div {
                 key = task.taskId.unsafeCast<Key>()

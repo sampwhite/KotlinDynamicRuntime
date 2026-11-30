@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.time.Instant
@@ -64,6 +65,16 @@ object WorkflowPhases {
     fun liveFor(cxt: KdrCxt, registry: WorkflowRegistry, id: String): WfDeclared? =
         live(cxt, registry, id)?.takeIf { WorkflowAudience.of(cxt).sees(registry.client, id) }
 
+    /**
+     * Refuses [declared] on a form holding [entries] when the workflow is not the form's (issue #1905): bound to form types
+     * the form's stored type is not one of. Such a form does not have the workflow at all, so it is refused as one not
+     * offered -- [code] is the caller's, a view's not found where an act is refused as input.
+     */
+    fun requireForForm(declared: WfDeclared, entries: List<Map<String, Any?>>, code: Int = EXC.badInput) {
+        if (declared.def.appliesTo(ftypeOf(entries))) return
+        throw KdrException("Workflow '${declared.def.workflowId}' is not for a form of this type.", code = code)
+    }
+
     /** [declared] -- a client's creation or core details workflow -- when the person [cxt] acts as sees it ([liveFor]), else null. */
     fun seenOrNull(cxt: KdrCxt, registry: WorkflowRegistry, declared: WfDeclared?): WfDeclared? =
         declared?.takeIf { WorkflowAudience.of(cxt).sees(registry.client, it.def.workflowId) }
@@ -74,6 +85,10 @@ object WorkflowPhases {
      * [registry]. A workflow past its lifetime is "kept, but nothing shows it" ([WfPhase.outsideLifetime]), one deleted
      * from the configuration is the same, and so is one the caller does not see (issue #1384), so none appears. Nothing stored changes: the entries are only left out, and
      * putting the workflow back, or extending its lifetime, shows them again. The admin raw-state read keeps them all.
+     *
+     * A workflow bound to form types (issue #1905) shows its entries only beside the state entry the deriver writes for a
+     * form of one of its types ([WorkflowStateDeriver]): on a form of another type its engagement and approvals are kept
+     * and not shown, as the deriver keeps and does not count them.
      *
      * [alsoShow] is a workflow whose entries are shown whatever it is: the one a call just acted on -- withdrawing a
      * form from a workflow since deleted -- whose caller is owed the result of what they did.
@@ -88,7 +103,12 @@ object WorkflowPhases {
         alsoShow: String? = null,
     ): List<Map<String, Any?>> {
         val retiredOf = retiredJudge(cxt, registry)
-        return states.filter { entry -> retiredOf(entry).let { it == null || it == alsoShow } }
+        val stated = states.filter { it[GE.traitId].toOptStr() == WFS.workflowState }
+            .mapNotNull { it[GE.data].toJsonMapOrEmpty()[WFD.workflowId].toOptStr() }.toSet()
+        val notForTheForm = workflowJudge { id -> registry.workflow(id)?.def?.ftypes == null || id in stated }
+        return states.filter { entry ->
+            listOf(retiredOf(entry), notForTheForm(entry)).all { it == null || it == alsoShow }
+        }
     }
 
     /** [shownStates] against [client]'s workflows. */

@@ -10,7 +10,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** What a task that collects its form's type's traits collects (issue #1903). */
+/**
+ * What a task that collects its form's type's traits collects (issue #1903), and the form types a normal workflow is for
+ * (issue #1905).
+ */
 class WfFTypesTest {
     private val cxt = LiteCxt()
 
@@ -132,5 +135,62 @@ class WfFTypesTest {
         assertEquals(true, templateSlotsFromInfo(said.toInfo()).tasks.single().ftypeTraits)
         val unsaid = WfTemplateSlots(null, "kdr:details", "Mine", listOf(WfTaskSlot("basics", "B", listOf(WfTraitRef("name")))))
         assertEquals(null, templateSlotsFromInfo(unsaid.toInfo()).tasks.single().ftypeTraits)
+    }
+
+    /** A normal workflow, bound to [ftypes] when given. */
+    private fun followUp(ftypes: List<String>? = null) = WfDefBuilder("followUp", WfEntry.normal).apply {
+        this.ftypes = ftypes
+        task("call", "Call") { trait("ask"); save("save", "Save", WfSaveKind.edit) }
+    }.build()
+
+    @Test
+    fun aNormalWorkflowIsForTheFormTypesItIsBoundTo() {
+        val bound = parseWfDef(cxt, followUp(listOf("lead", "video")))
+        assertEquals(listOf("lead", "video"), bound.ftypes)
+        assertTrue(bound.appliesTo("lead"))
+        assertFalse(bound.appliesTo("memo"))
+        assertFalse(bound.appliesTo(null))
+        // Unbound, every form's, with a type or without.
+        val every = parseWfDef(cxt, followUp())
+        assertTrue(every.appliesTo("memo") && every.appliesTo(null))
+        // Bound to none, no form's: what a load leaves of a list whose every type has gone.
+        assertFalse(bound.withFtypes(emptyList()).appliesTo("lead"))
+        // Stored and read back the same, and absent where it is not said.
+        assertEquals(listOf("lead", "video"), parseWfDef(cxt, bound.toJsonMap()).ftypes)
+        assertFalse(WFD.ftypes in every.toJsonMap())
+        // Only a normal workflow is bound to types.
+        val refusal = assertFailsWith<KdrException> {
+            parseWfDef(cxt, WfDefBuilder("details", WfEntry.coreDetails).apply {
+                ftypes = listOf("lead")
+                task("basics", "Basics") { trait("name"); save("save", "Save", WfSaveKind.edit) }
+            }.build())
+        }
+        assertTrue(refusal.message.orEmpty().contains("only a normal workflow may be"))
+    }
+
+    @Test
+    fun aWorkflowMadeFromATemplateIsBoundByItsSlots() {
+        val template = parseWfDef(cxt, followUp())
+        fun slots(ftypes: List<String>?) = WfTemplateSlots(
+            null, template.workflowId, "Mine", listOf(WfTaskSlot("call", "Call", listOf(WfTraitRef("ask")))), ftypes = ftypes,
+        )
+        val bound = withTemplateSlots(cxt, template, slots(listOf("lead")), "mine")
+        assertEquals(listOf("lead"), bound.ftypes)
+        // Stored as an overlay, which may say it, and read back the same.
+        val overlay = workflowTemplateOverlay(template, bound)
+        assertEquals(emptyList(), templateOverlayProblems(overlay))
+        assertEquals(listOf("lead"), expandWorkflowTemplate(cxt, template, overlay).ftypes)
+        // Not said, as it is; none chosen, every form.
+        assertEquals(listOf("lead"), withTemplateSlots(cxt, bound, slots(null), "mine").ftypes)
+        assertEquals(null, withTemplateSlots(cxt, bound, slots(emptyList()), "mine").ftypes)
+        // The slots of a normal workflow say its types, empty for every form; the wire keeps null as not said.
+        assertEquals(listOf("lead"), templateSlotsOf(bound).ftypes)
+        assertEquals(emptyList(), templateSlotsOf(template).ftypes)
+        assertEquals(null, templateSlotsFromInfo(slots(null).toInfo()).ftypes)
+        // A creation or core details workflow's slots say none, and may not.
+        val details = parseWfDef(cxt, details())
+        assertEquals(null, templateSlotsOf(details).ftypes)
+        val onDetails = WfTemplateSlots(null, details.workflowId, "Mine", emptyList(), ftypes = listOf("lead"))
+        assertTrue(templateSlotProblems(details, onDetails).any { it.contains("Only a normal workflow") })
     }
 }

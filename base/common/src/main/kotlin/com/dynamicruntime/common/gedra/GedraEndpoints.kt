@@ -931,6 +931,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         } else {
             // A named form seeds each task from its current entries -- which also makes completeness real.
             val row = if (gedraId == null) null else coreDetailsFormRow(c, gedraId)
+            // A workflow bound to form types the form is not of (issue #1905) is not the form's: refused as an unknown one is.
+            row?.let { WorkflowPhases.requireForForm(found, it.entries, EXC.notFound) }
             // As it is for a form of this one's type (issue #1903), or the type a Design View asks to be drawn for.
             val drawn = drawnFtypes(c, found, row, request[DSV.drawnFtype].toOptStr())
             val declared = when (drawn?.asked) {
@@ -1100,6 +1102,9 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             throw KdrException("No workflow '$workflowId' for this caller.", code = EXC.notFound)
         }
         val isNormal = declared != null && declared.def.entry == WfEntry.normal
+        // Not one bound to form types the form is not of (issue #1905): the form is not offered it, so neither engages nor
+        // withdraws, and an engagement it has from another type is kept for when the type comes back.
+        declared?.takeIf { isNormal }?.let { WorkflowPhases.requireForForm(it, row.entries) }
         val canDisengage = !engaged &&
             WorkflowEngagement.hasEngagement(GedraDataService.get(c).readState(c, row.gedraId, ReadScopeRules.forCaller(c)), workflowId)
         if (!isNormal && !canDisengage) {
@@ -1148,8 +1153,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val declared = WorkflowPhases.liveFor(c, WorkflowService.get(c).forClient(row.client), workflowId)
             ?.takeIf { it.def.entry == WfEntry.normal }
             ?: throw KdrException.mkInput("'$workflowId' is not a normal workflow of client '${row.client}'.")
-        // A frozen workflow (past its relevancy, issue #790) takes no approvals: nothing would recalculate after it.
+        // A frozen workflow (past its relevancy, issue #790) takes no approvals: nothing would recalculate after it. Nor
+        // does one that is not for a form of this type (issue #1905).
         WorkflowPhases.requireCalculated(c, row.client, declared.def, "approved")
+        WorkflowPhases.requireForForm(declared, row.entries)
         val task = declared.def.task(taskId)?.takeIf { it.approval != null }
             ?: throw KdrException.mkInput("'$taskId' is not an approval task of workflow '$workflowId'.")
         val stepId = request[GDF.stepId].toOptStr()
@@ -1223,7 +1230,9 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             ?.takeIf { it.def.entry == WfEntry.normal }
             ?: throw KdrException.mkInput("'$workflowId' is not a normal workflow of client '${row.client}'.")
         // A frozen workflow (past its relevancy, issue #790) keeps what it recorded: no approval is given or taken back.
+        // Nor does one that is not for a form of this type (issue #1905).
         WorkflowPhases.requireCalculated(c, row.client, declared.def, "reversed")
+        WorkflowPhases.requireForForm(declared, row.entries)
         val task = declared.def.task(taskId)?.takeIf { it.approval != null }
             ?: throw KdrException.mkInput("'$taskId' is not an approval task of workflow '$workflowId'.")
         val states = WorkflowApprovals.reverse(c, row, declared, task, request[GDF.stepId].toOptStr(), reason)
@@ -1703,6 +1712,8 @@ private fun entriesByTaskOf(declared: WfDeclared, row: GedraDataRow): Map<String
 private fun normalTaskSaveCheck(c: KdrCxt, declared: WfDeclared, taskId: String): (GedraDataRow, List<Map<String, Any?>>) -> Unit {
     val workflowId = declared.def.workflowId
     return { row, states ->
+        // Not one bound to form types the form is not of (issue #1905), judged on the form as stored.
+        WorkflowPhases.requireForForm(declared, row.entries)
         if (workflowId !in engagedWorkflowIds(states)) {
             throw KdrException.mkInput("This form is not in workflow '$workflowId'. Put it into the workflow before working on its tasks.")
         }
