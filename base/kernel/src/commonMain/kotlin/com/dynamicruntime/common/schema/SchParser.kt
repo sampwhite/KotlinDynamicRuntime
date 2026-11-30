@@ -2,20 +2,21 @@ package com.dynamicruntime.common.schema
 
 import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.counter.CTR
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.filekind.FKIND
+import com.dynamicruntime.common.filekind.FileKind
+import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.lacksUniqueText
-import com.dynamicruntime.common.exception.KdrException
-import com.dynamicruntime.common.filekind.FileKind
-import com.dynamicruntime.common.filekind.FKIND
-import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.table.CSVT
 import com.dynamicruntime.common.util.Parsed
 import com.dynamicruntime.common.util.Problem
 import com.dynamicruntime.common.util.ProblemLocation
+import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.toJsonMap
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.util.toOptDouble
+import com.dynamicruntime.common.util.toOptStr
 
 /**
  * Parses a `$defs`-style map of JSON Schema types (e.g., the output of
@@ -477,6 +478,7 @@ fun parseNode(
         fileMaxSize = fileMaxSize,
         fileRowType = tableRows.inline,
         fileMaxRows = tableRows.maxRows,
+        computed = parseComputed(where, map, jsonType, format),
         pattern = parsePattern(where, map[SCH.pattern], jsonType, format),
         format = format,
         title = map[SCH.title].toOptStr(),
@@ -624,6 +626,48 @@ fun parsePattern(where: String, raw: Any?, jsonType: String?, format: String?): 
  * defines the counter is judged where its counters are known, not here.
  */
 @KdrPrivate
+/**
+ * Reads the custom `g-computed` keyword (issue #1952): absent is null; otherwise text that parses as one script
+ * expression, pulling no fragment copy (`@t`, which has no copy to pull from over a row's cells), on a scalar a cell can
+ * carry -- a string (plain, or a day), a number, an integer, or a boolean -- and not beside a keyword that says the value
+ * comes from somewhere else. What it names is the table's to judge ([tableRowsProblem]), since a column's neighbors are
+ * not in sight here.
+ */
+fun parseComputed(where: String, map: Map<String, Any?>, jsonType: String?, format: String?): String? {
+    val raw = map[SCH.computed] ?: return null
+    val text = raw as? String
+        ?: throw schemaFault(SchemaError.badValue, "$where sets '${SCH.computed}' to something other than text.")
+    val expression = try {
+        ScriptExpression.parse(text)
+    } catch (e: KdrException) {
+        throw schemaFault(SchemaError.badValue, "$where sets '${SCH.computed}' to '$text', which is not an expression: ${e.message}")
+    }
+    if (expression.pullsFragments) {
+        throw schemaFault(
+            SchemaError.badValue,
+            "$where sets '${SCH.computed}' to '$text', which pulls copy with '@t'; a computed cell reads only its row.",
+        )
+    }
+    val cellFormat = format == null || format == SFMT.date
+    if (!isScalarType(jsonType) || !cellFormat) {
+        val actual = if (format != null) "a '$format' ${jsonType ?: "value"}" else "'${jsonType ?: "untyped"}'"
+        throw schemaFault(
+            SchemaError.notApplicable,
+            "$where has '${SCH.computed}', which works out a cell -- a string, a day, a number, or a yes or no -- and " +
+                "this type is $actual.",
+        )
+    }
+    val clash = listOf(SCH.derived, SCH.counter, SCH.unique, SCH.const).firstOrNull { map[it] != null && map[it] != false }
+    if (clash != null) {
+        throw schemaFault(
+            SchemaError.notApplicable,
+            "$where has both '${SCH.computed}' and '$clash'. A computed column's value is its expression's, so it can " +
+                "neither come from elsewhere nor be fixed.",
+        )
+    }
+    return text
+}
+
 fun parseCounter(where: String, map: Map<String, Any?>, jsonType: String?, format: String?): String? {
     val raw = map[SCH.counter] ?: return null
     val id = raw as? String
@@ -965,6 +1009,7 @@ fun tableRowsProblem(field: SchType, where: String): String? {
         if (name.isEmpty() || name.trim() != name) return "$column has spaces around its name, which a header cannot match."
         val type = prop.valueType
         val refused = when {
+            type.computed != null && name in rows.required -> "is computed, and so cannot be required of a row"
             !isScalarType(type.jsonType) -> "is not a string, number, integer, or boolean"
             type.format == SFMT.dateTime -> "is a timestamp; a column holds a day ('${SFMT.date}') at most"
             type.format == SFMT.dataFile || type.format == SFMT.binary -> "is a file"
@@ -976,6 +1021,81 @@ fun tableRowsProblem(field: SchType, where: String): String? {
             else -> null
         }
         if (refused != null) return "$column $refused, which a cell of a CSV table cannot carry."
+    }
+    return computedColumnsProblem(rows, inRows)
+}
+
+/**
+ * Where `g-computed` is written on what is not a table's column (issue #1952): over every store of [stores] -- each a
+ * name of its owner (a client, or global) to its types by name -- each property declaring it whose type is no table
+ * field's row type in any of them, as "Type 'Line' (client 'acme'), property 'total'". A row type may be declared in
+ * one store and used by a table in another, so every store's tables count. Elsewhere the keyword would be accepted and
+ * do nothing, a field that looks computed and is typed into; a trait's own field is computed by `computeValue` instead.
+ * A walk over each type's graph -- properties, items, map values, variants, and rows -- with a set of types seen, so a
+ * self-reference ends it, and a depth bound besides.
+ */
+fun misplacedComputedProblems(stores: Map<String?, Map<String, SchType>>): List<String> {
+    val seen = HashSet<SchType>()
+    val rowTypes = HashSet<SchType>()
+    val holders = ArrayList<Pair<String, SchType>>()
+    fun walk(type: SchType, where: String, depth: Int) {
+        // Past 50 levels a schema is no form's: the parser itself stops at 20.
+        if (depth > 50 || !seen.add(type)) return
+        if (type.properties.values.any { it.valueType.computed != null }) holders.add(where to type)
+        for ((name, prop) in type.properties) walk(prop.valueType, "$where, property '$name'", depth + 1)
+        type.itemType?.let { walk(it, "$where (items)", depth + 1) }
+        type.additionalValueType?.let { walk(it, "$where (map values)", depth + 1) }
+        type.fileRowType?.let {
+            rowTypes.add(it)
+            walk(it, "$where (rows)", depth + 1)
+        }
+        type.variants?.let { variants ->
+            variants.branches.forEachIndexed { i, branch -> walk(branch, "$where (branch ${i + 1})", depth + 1) }
+            variants.defaultBranch?.let { walk(it, "$where (default branch)", depth + 1) }
+        }
+    }
+    for ((owner, types) in stores) {
+        val of = owner?.let { " (client '$it')" }.orEmpty()
+        for ((name, type) in types) walk(type, "Type '$name'$of", 0)
+    }
+    return holders.filter { (_, type) -> type !in rowTypes }.flatMap { (where, type) ->
+        type.properties.filterValues { it.valueType.computed != null }.keys.map { property ->
+            "$where: property '$property' has '${SCH.computed}', which works out a column of a CSV table's row type " +
+                "('${SCH.fileRows}') and does nothing elsewhere. A form's own field is computed by the 'computeValue' " +
+                "function in the type's '${SCH.onWrite}'."
+        }
+    }
+}
+
+/**
+ * What is wrong with a table's computed columns (issue #1952), or null: each expression may name only the row's other
+ * columns -- by name, at the top of a path -- and no computed column may depend, through others, on itself.
+ */
+private fun computedColumnsProblem(rows: SchType, inRows: String): String? {
+    val names = rows.properties.keys
+    val dependsOn = LinkedHashMap<String, Set<String>>()
+    for ((name, prop) in rows.properties) {
+        val text = prop.valueType.computed ?: continue
+        val paths = ScriptExpression.parse(text).paths
+        val read = (paths.required + paths.optional).map { it.substringBefore('.').substringBefore('[') }.toSet()
+        val unknown = read.filter { it !in names }
+        if (unknown.isNotEmpty()) {
+            return "$inRows: column '$name' is computed from ${unknown.joinToString(", ") { "'$it'" }}, which " +
+                "${if (unknown.size == 1) "is" else "are"} not a column of this table. Its columns are: ${names.joinToString(", ")}."
+        }
+        if (name in read) return "$inRows: column '$name' is computed from itself."
+        dependsOn[name] = read.filter { rows.properties[it]?.valueType?.computed != null }.toSet()
+    }
+    // A cycle among computed columns: walked as a set of columns still unresolved, each pass resolving those whose
+    // computed inputs are resolved -- a loop, not a recursion, so its depth is the column count's.
+    var pending = dependsOn.keys.toSet()
+    while (pending.isNotEmpty()) {
+        val ready = pending.filter { name -> dependsOn.getValue(name).none { it in pending } }
+        if (ready.isEmpty()) {
+            val cycle = pending.joinToString(", ") { "'$it'" }
+            return "$inRows: columns $cycle are computed from each other, so none can be worked out."
+        }
+        pending = pending - ready.toSet()
     }
     return null
 }

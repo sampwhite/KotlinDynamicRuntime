@@ -122,6 +122,21 @@ object ST {
     /** The most lines a claim holds: a claim's, not a ledger's. */
     const val claimMaxLines = 200
 
+    // --- the quote, which exercises a computed column (issue #1952): each item's amount worked out across its row ---
+    const val quote = "sample:quote"
+    const val quoteEntry = "QuoteEntry"
+
+    /** One item of a quote: the row type of its table, its amount computed from its quantity and unit price. */
+    const val quoteItem = "QuoteItem"
+    const val quantity = "quantity"
+    const val unitPrice = "unitPrice"
+    const val items = "items"
+    // An item's amount is [amount], the quote's count [itemCount], and its total [totalAmount]: names the claim and the
+    // expense trait already give them.
+
+    /** The most items a quote holds. */
+    const val quoteMaxItems = 100
+
     // --- the yearly trait, which exercises a primary key (issue #487): several entries told apart by `year` ---
     const val yearly = "sample:yearly"
     const val yearlyEntry = "YearlyEntry"
@@ -390,6 +405,58 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
             summarizeTable(ST.lineCount, ST.lines, ReportCombine.count),
             summarizeTable(ST.totalAmount, ST.lines, ReportCombine.sum, ST.amount),
             summarizeTable(ST.lastSpentOn, ST.lines, ReportCombine.max, ST.spentOn),
+        )
+    }
+
+    // A computed column (issue #1952): a quote's items are a CSV table, each item's amount worked out across its row from
+    // its quantity and unit price -- shown read-only in the grid, worked out again by every read, and never typed -- and
+    // the quote's total stored from those amounts on each save. Global, so globex carries it, as it does the claim.
+    // Theme: #DTABL.
+    type(ST.quoteItem) {
+        type = SCT.kObject
+        description = "One item of a quote: what it is, how many, at what price each, and so how much."
+        property(ST.description, "What it is.", required = true) { title = "Description" }
+        property(ST.quantity, "How many.") {
+            title = "Quantity"
+            type = SCT.integer
+            minimum = 0
+        }
+        property(ST.unitPrice, "The price of one, in the quote's currency.") {
+            title = "Unit price"
+            type = SCT.number
+            minimum = 0
+        }
+        property(ST.amount, "How much the item comes to: its quantity times its unit price.") {
+            title = "Amount"
+            type = SCT.number
+            computed = "${ST.quantity} * ${ST.unitPrice}"
+        }
+    }
+
+    trait(
+        ST.quoteEntry,
+        ST.quote,
+        setOf(GedraDataType.formDoc),
+        "A quote: its items, a table whose amounts are worked out from quantities and prices, and their count and total.",
+    ) {
+        title = "Quote"
+        property(ST.items, "What is quoted, an item each: typed or pasted into the grid.") {
+            title = "Items"
+            dataTable(ST.quoteItem, maxRows = ST.quoteMaxItems)
+        }
+        property(ST.itemCount, "How many items the quote has.") {
+            title = "Items quoted"
+            type = SCT.integer
+            derived = true
+        }
+        property(ST.totalAmount, "The items' amounts added up.") {
+            title = "Total"
+            type = SCT.number
+            derived = true
+        }
+        onWrite(
+            summarizeTable(ST.itemCount, ST.items, ReportCombine.count),
+            summarizeTable(ST.totalAmount, ST.items, ReportCombine.sum, ST.amount),
         )
     }
 

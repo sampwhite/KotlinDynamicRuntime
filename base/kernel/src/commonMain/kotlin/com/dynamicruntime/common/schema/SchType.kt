@@ -77,6 +77,12 @@ class SchType(
     /** Custom `g-fileMaxRows` keyword (resolved, issue #1882): the most rows the table may hold, or null for the default. */
     val fileMaxRows: Int? = null,
     /**
+     * Custom `g-computed` keyword (resolved, issue #1952): on a table's column, the expression its value is worked out
+     * from, as written; null for a column typed into. Checked as an expression when parsed, and against the row's other
+     * columns with the table ([tableRowsProblem]). See [SCH.computed].
+     */
+    val computed: String? = null,
+    /**
      * Custom `g-counter` keyword (resolved, issue #1849): the id of the client counter that fills this plain string,
      * or null for an ordinary field. See [SCH.counter].
      */

@@ -360,4 +360,78 @@ class DataGridModelTest {
         assertEquals(GridSort(1, true), nextSort(GridSort(1, false), 1))
         assertEquals(GridSort(2, false), nextSort(GridSort(1, true), 2))
     }
+
+    /** A quote's items (issue #1952): an amount worked out from a quantity and a unit price. */
+    private val item: SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Item" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "description" to mapOf(SCH.type to SCT.string, SCH.title to "Description"),
+                    "quantity" to mapOf(SCH.type to SCT.integer, SCH.title to "Quantity"),
+                    "unitPrice" to mapOf(SCH.type to SCT.number, SCH.title to "Unit price"),
+                    "amount" to mapOf(SCH.type to SCT.number, SCH.title to "Amount", SCH.computed to "quantity * unitPrice"),
+                ),
+            ),
+        ),
+    ).getValue("ns.Item")
+
+    @Test
+    fun aComputedCellFollowsItsRowAndIsNeverTypedInto() {
+        val loaded = loadGrid(item, 10, Csv.parse("description,quantity,unitPrice,amount\r\nPaper,3,1.10,999\r\n"), "gd.df.c.1")
+        // The file's amount is worked out again, never trusted.
+        assertEquals("3.3", loaded.text(GridCell(0, 3)))
+        assertEquals(3.3, loaded.rows[0].typed["amount"])
+        // Changing an input changes it.
+        val more = loaded.setCells(mapOf(GridCell(0, 1) to "4"))
+        assertEquals("4.4", more.text(GridCell(0, 3)))
+        // It cannot be edited, cleared, pasted into, or typed over.
+        val at = more.moveTo(GridCell(0, 3))
+        assertNull(at.startEdit().editing)
+        assertNull(at.onGridKey("5", shift = false, ctrl = false)?.editing)
+        assertEquals("4.4", at.clear().text(GridCell(0, 3)))
+        assertEquals("4.4", at.paste("12").state.text(GridCell(0, 3)))
+        // A paste across it fills the inputs and works it out.
+        val pasted = more.moveTo(GridCell(0, 0)).paste("Pens\t2\t0.5\t777")
+        assertEquals(listOf("Pens", "2", "0.5", "1"), pasted.state.rows[0].cells)
+        // An empty input leaves it waiting on it, which is no problem; the CSV a save stores holds it.
+        val waiting = pasted.state.setCells(mapOf(GridCell(0, 2) to ""))
+        assertEquals("", waiting.text(GridCell(0, 3)))
+        assertEquals(listOf("Unit price"), waiting.rows[0].waiting[3])
+        assertTrue(waiting.rows[0].problems.isEmpty())
+        assertTrue(pasted.state.csvText().contains("Pens,2,0.5,1"), pasted.state.csvText())
+    }
+
+    @Test
+    fun anEditTriedOnAComputedCellIsRefusedWithWhy() {
+        val g = loadGrid(item, 10, Csv.parse("description,quantity,unitPrice,amount\r\nPaper,3,1.10,\r\n"), "gd.df.c.1")
+        val why = "Amount is worked out from Quantity and Unit price: change those instead."
+        assertEquals(why, computedColumnMessage(g.columns[3], g.columns))
+        // Each key that would edit, toggle, or clear it is refused, at the cell, with why.
+        val at = g.moveTo(GridCell(0, 3))
+        for (key in listOf("Enter", "F2", " ", "5", "Delete", "Backspace")) {
+            val refused = at.refusalOfKey(key, ctrl = false)
+            assertEquals(GridCell(0, 3), refused?.cell, key)
+            assertEquals(why, refused?.message)
+        }
+        // A move, a shortcut, or an open edit is not an edit tried.
+        assertNull(at.refusalOfKey("ArrowLeft", ctrl = false))
+        assertNull(at.refusalOfKey("c", ctrl = true))
+        // A cell a person types into refuses nothing; a clear reaching one of those is no refusal either.
+        assertNull(g.moveTo(GridCell(0, 1)).refusalOfKey("5", ctrl = false))
+        assertNull(g.moveTo(GridCell(0, 2)).extendTo(GridCell(0, 3)).refusalOfKey("Delete", ctrl = false))
+        // A double-click alike.
+        assertEquals(why, g.refusalAt(GridCell(0, 3))?.message)
+        assertNull(g.refusalAt(GridCell(0, 0)))
+        // A paste that falls on it says so; one that leaves it blank does not.
+        val pasted = g.moveTo(GridCell(0, 0)).paste("Pens\t2\t0.5\t777")
+        assertEquals(listOf("Amount"), pasted.skippedComputed)
+        assertEquals("Amount is worked out, so its pasted values were skipped.", pasteSkippedText(pasted.skippedComputed))
+        assertEquals(emptyList<String>(), g.moveTo(GridCell(0, 0)).paste("Pens\t2\t0.5\t").skippedComputed)
+        assertNull(pasteSkippedText(emptyList()))
+        assertEquals(
+            "Amount and Tax are worked out, so their pasted values were skipped.",
+            pasteSkippedText(listOf("Amount", "Tax")),
+        )
+    }
 }

@@ -604,6 +604,19 @@ each row keeps its typed values and its problems, worked out when the row change
   checked as any cell is, and a bad cell is tinted red (`.data-grid-invalid`). A
   click on another cell commits the open edit first (`clickCell`, `openCell`): React draws the click's update before
   the browser moves focus, so the editor is gone before its blur could commit it.
+- **Computed columns** (issue #1952, `g-computed`): a column worked out from the row's other cells. `gridRow` works its
+  cells out (the kernel's `computeRow`) after the typed ones, puts their text in the row's cells -- whatever a file or
+  a paste said there -- and keeps what an empty one waits on (`GridRow.waiting`). `setCells` skips them, so an edit, a
+  clear, a paste, or a toggle never reaches one, and `startEdit` opens nothing on one. The column is drawn apart
+  from header to last row, in the grid and the read-only table alike (`.table-computed`: a teal tint, a teal rule on
+  its left), its header carrying an "ƒx" pill whose title is the expression; a grid cell (`.data-grid-computed`) also
+  shows a `not-allowed` cursor and a lock under the pointer, and an empty one in a row being filled in says "needs Unit
+  price". **An edit tried there is refused and said**, not silently dropped: a key that would edit, toggle, or clear
+  only computed cells (`refusalOfKey`) or a double-click (`refusalAt`) gives a `GridRefusal`, shown in an antd
+  `Tooltip` at the cell -- its own layer, so the scroll box does not clip it -- until the next key or
+  `GRIDK.refusalShownMs`, and in a polite live region for a screen reader; its message names the inputs to change
+  instead (`computedColumnMessage`). A paste that lands values on one says it skipped them
+  (`GridPaste.skippedComputed`, `pasteSkippedText`) on the grid's note line.
 - **Sorting**: a column's header is a button (`sortableHeader`) -- ascending, then descending, an arrow and
   `aria-sort` on the sorted one. In the grid it reorders the table itself (`sortBy`), as a spreadsheet's Sort does, so the
   new order is saved with the form and Reset table undoes it; values compare as a report's do (`compareReportValues`,

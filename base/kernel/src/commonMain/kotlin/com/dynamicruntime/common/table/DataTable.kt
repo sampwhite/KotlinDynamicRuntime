@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.table
 
+import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.plainNumberOrNull
 import com.dynamicruntime.common.gedra.report.reportKindOf
@@ -10,6 +11,8 @@ import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.uniquenessKey
+import com.dynamicruntime.common.util.ScriptError
+import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.formatDay
 import com.dynamicruntime.common.util.parseDayOrNull
 import kotlinx.datetime.LocalDate
@@ -27,9 +30,20 @@ object DTAB {
 /**
  * One column of a table (issue #1882): a property of the table field's row type -- its [name], which the CSV's header
  * names it by, the [label] a person reads, its [type], whether a row must have it ([required]), and its [kind], which
- * says how its cells are read and combined.
+ * says how its cells are read and combined. A **computed** column (issue #1952) carries the expression its value is
+ * worked out from ([computed], `g-computed`), and is never typed into.
  */
-class TableColumn(val name: String, val label: String, val type: SchType, val required: Boolean, val kind: ReportKind) {
+class TableColumn(
+    val name: String,
+    val label: String,
+    val type: SchType,
+    val required: Boolean,
+    val kind: ReportKind,
+    val computed: ScriptExpression? = null,
+) {
+    /** Whether this column's value is worked out from the row's other cells ([computeRow]), not typed. */
+    val isComputed: Boolean get() = computed != null
+
     /** Whether this column's cells are numbers: a [ReportKind.number], drawn right-aligned and summed. */
     val numeric: Boolean get() = kind == ReportKind.number
 
@@ -50,7 +64,125 @@ class TableColumn(val name: String, val label: String, val type: SchType, val re
 fun tableColumns(rowType: SchType): List<TableColumn> = rowType.properties.values.mapNotNull { prop ->
     val type = prop.valueType
     val kind = reportKindOf(type) ?: return@mapNotNull null
-    TableColumn(prop.name, prop.title ?: type.title ?: prop.name, type, prop.name in rowType.required, kind)
+    // Parsed again from the text the schema parser already judged, so it does not fail here.
+    val computed = type.computed?.let { ScriptExpression.parse(it) }
+    TableColumn(prop.name, prop.title ?: type.title ?: prop.name, type, prop.name in rowType.required, kind, computed)
+}
+
+/**
+ * A row's computed cells (issue #1952), worked out by [computeRow]: each computed column's [values] by name (an empty
+ * one left out), its stored [texts] -- what a grid shows and a file holds -- the [problems] of those that could not be
+ * worked out, and, for each left empty for want of an input, the labels of the inputs it is [waiting] on.
+ */
+class ComputedRow(
+    val values: Map<String, Any?>,
+    val texts: Map<String, String>,
+    val problems: Map<String, String>,
+    val waiting: Map<String, List<String>>,
+)
+
+/**
+ * The computed cells of a row whose typed cells are [typed] (issue #1952), by the same code in the browser and on the
+ * server, so a grid and a save cannot disagree. Each computed column of [columns] is worked out in the order its inputs
+ * allow -- one computed from another after it -- over the row's values, a day as its `yyyy-MM-dd` text:
+ *
+ * - **Its result read as its column's type**, through its text and [typedCell], so a number, a day, or a choice is held
+ *   to what a typed cell is. A fraction is first rounded to [TableSummary.avgPlaces] places -- binary floating point's
+ *   noise, not an amount's digits -- so `3 * 1.10` is `3.3`.
+ * - **An input not filled in** leaves the cell empty, which is no problem: a row part-way typed is normal. It is
+ *   [ComputedRow.waiting] on those inputs, which a grid says.
+ * - **Anything else** -- a division by zero, a value of the wrong kind -- is the cell's problem, which stops a save.
+ *
+ * Theme: #DTABL.
+ */
+fun computeRow(columns: List<TableColumn>, typed: Map<String, Any?>): ComputedRow {
+    val values = LinkedHashMap<String, Any?>()
+    val texts = LinkedHashMap<String, String>()
+    val problems = LinkedHashMap<String, String>()
+    val waiting = LinkedHashMap<String, List<String>>()
+    val computed = columns.filter { it.isComputed }
+    if (computed.isEmpty()) return ComputedRow(values, texts, problems, waiting)
+    val byName = columns.associateBy { it.name }
+    // The row as the expressions read it ([scriptValue]): a number column's value a decimal, and a day its text.
+    val data = LinkedHashMap<String, Any?>()
+    typed.forEach { (name, value) ->
+        val column = byName[name]
+        if (column != null && !column.isComputed) data[name] = scriptValue(value, column)
+    }
+    fun inputsOf(column: TableColumn): Set<String> {
+        val paths = column.computed!!.paths
+        return (paths.required + paths.optional).map { it.substringBefore('.').substringBefore('[') }.toSet()
+    }
+    var pending = computed
+    // Each pass works out those whose computed inputs are done; the parser refuses a cycle, which would stop it.
+    while (pending.isNotEmpty()) {
+        val ready = pending.filter { column -> inputsOf(column).none { input -> pending.any { it.name == input } } }
+        if (ready.isEmpty()) break
+        for (column in ready) {
+            val result = try {
+                column.computed!!.evaluate(data)
+            } catch (e: KdrException) {
+                val code = e.extraData[KdrException.errorCodeKey]
+                if (code == ScriptError.missingKey || code == ScriptError.nullValue) {
+                    val missing = column.computed!!.paths.required
+                        .map { it.substringBefore('.').substringBefore('[') }
+                        .filter { data[it] == null }
+                        .map { byName[it]?.label ?: it }
+                    waiting[column.name] = missing.distinct()
+                } else {
+                    problems[column.name] = "can't be worked out: ${e.message}"
+                }
+                continue
+            }
+            if (result == null) continue
+            val text = when (result) {
+                is Number -> computedNumberText(result) ?: run {
+                    problems[column.name] = "can't be worked out: it is not a finite number."
+                    continue
+                }
+                is Boolean, is String -> result.toString()
+                else -> {
+                    problems[column.name] = "works out to a list or an object, not a value a cell holds."
+                    continue
+                }
+            }
+            val read = typedCell(text, column)
+            if (read.problem != null) {
+                problems[column.name] = "works out to $text, which ${read.problem.removePrefix("'$text' ")}"
+                continue
+            }
+            texts[column.name] = canonicalText(text, column)
+            if (read.value != null) {
+                values[column.name] = read.value
+                data[column.name] = scriptValue(read.value, column)
+            }
+        }
+        pending = pending - ready.toSet()
+    }
+    return ComputedRow(values, texts, problems, waiting)
+}
+
+/**
+ * [value], a typed cell of [column], as an expression reads it. A number column's value is a decimal even when it is
+ * whole -- a cell keeps `10` whole, and the language divides two whole numbers as whole numbers, so `total / quantity`
+ * would give 2 for 10 and 4 -- so only two integer columns divide as whole numbers. A day is its `yyyy-MM-dd` text;
+ * anything else is as it is.
+ */
+private fun scriptValue(value: Any?, column: TableColumn): Any? = when {
+    value is LocalDate -> value.formatDay()
+    value is Long && column.kind == ReportKind.number && !column.whole -> value.toDouble()
+    else -> value
+}
+
+/**
+ * A computed number as a cell stores it -- a whole one without a fraction, and a fraction rounded to
+ * [TableSummary.avgPlaces] places, written as the JVM and JS write it alike for an amount's digits -- or null for one
+ * that is not finite.
+ */
+private fun computedNumberText(value: Number): String? {
+    // Only a Long is told apart: in JS every other number passes `is Int`, a fraction too, which would skip the rounding.
+    if (value is Long) return value.toString()
+    return reportNumber(TableSummary.roundTo(value.toDouble(), TableSummary.avgPlaces))?.toString()
 }
 
 /** One cell's text read as its column's type: its [value] -- null for an empty cell -- or the [problem] with it. */
@@ -198,6 +330,8 @@ fun readTable(rowType: SchType, parsed: CsvParsed, maxRows: Int = DTAB.defaultMa
         var typed = true
         for ((i, cell) in cells.withIndex()) {
             val column = at[i]
+            // A computed column's cell is what a file says it was, never trusted: worked out below instead.
+            if (column.isComputed) continue
             val read = typedCell(cell, column)
             if (read.problem != null) {
                 typed = false
@@ -208,7 +342,20 @@ fun readTable(rowType: SchType, parsed: CsvParsed, maxRows: Int = DTAB.defaultMa
         }
         if (problems.size >= DTAB.maxProblems) break
         if (typed) {
-            val failures = coerceAndValidate(rowType, row).failures
+            val worked = computeRow(columns, row)
+            row.putAll(worked.values)
+            for ((name, problem) in worked.problems) {
+                if (!add(TableProblem(rowNumber, name, "Row $rowNumber, ${byName.getValue(name).label}: $problem"))) break
+            }
+        }
+        if (problems.size >= DTAB.maxProblems) break
+        if (typed) {
+            // The row checked whole even when a computed cell has a problem, so one save names all a row's problems;
+            // the validator's failure for a computed cell already reported is not said twice.
+            val computedProblems = problems.filter { it.row == rowNumber }.mapNotNull { it.column }.toSet()
+            val failures = coerceAndValidate(rowType, row).failures.filter {
+                it.path.substringBefore('.').substringBefore('[') !in computedProblems
+            }
             for (failure in failures) {
                 val column = byName[failure.path.substringBefore('.').substringBefore('[')]
                 val where = column?.let { "Row $rowNumber, ${it.label}" } ?: "Row $rowNumber"

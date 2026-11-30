@@ -87,8 +87,11 @@ object TableSummary {
         return most
     }
 
-    /** [value] rounded to [places] decimal places, or as it is when that many places would pass what a Double holds. */
-    private fun roundTo(value: Double, places: Int): Double {
+    /**
+     * [value] rounded to [places] decimal places, or as it is when that many places would pass what a Double holds. Also
+     * a computed cell's (issue #1952), which drops the same noise.
+     */
+    fun roundTo(value: Double, places: Int): Double {
         if (places > 15) return value
         val scale = 10.0.pow(places)
         val scaled = value * scale

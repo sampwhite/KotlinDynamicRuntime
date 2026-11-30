@@ -5,13 +5,15 @@ webapp as a grid, and checked when its form is saved. It is built on data files 
 file's id, and the table is that file's text.
 
 Built so far: the CSV codec and the `csv` kind (#1881), table fields (#1882), summaries of a column stored in the
-trait's derived fields (#1883), the read-only table and the grid's model (#1884), the editable grid (#1885), and a
-sample trait (#1886). What was left out, and what would bring each back, is in `deferred-work.md`.
+trait's derived fields (#1883), the read-only table and the grid's model (#1884), the editable grid (#1885), a sample
+trait (#1886), and computed columns (#1952). What was left out, and what would bring each back, is in `deferred-work.md`.
 
 **To try it**, the sample component (loaded in developer environments) declares a global trait, `sample:expenseClaim`:
 its `lines` a table of `ExpenseLine`s -- a day, a category (travel, meals, lodging, supplies, other), a description, an
 amount, and whether there is a receipt -- at most 200 of them, and its count, total, and latest day stored on each save.
-The sample client `globex` takes every global trait, so its users' forms carry it.
+The sample client `globex` takes every global trait, so its users' forms carry it. A second, `sample:quote`, shows a
+computed column: a quote's items each have a quantity and a unit price, their amount worked out from the two, and the
+quote's count and total stored from them.
 
 Theme: #DTABL.
 
@@ -68,6 +70,37 @@ What the parser holds a table field to:
 
 A client's alteration may lower `g-fileMaxRows`, never raise it, and narrows an inline row type by the usual rules --
 fewer columns, fewer choices, more required. A `$ref` row type is the shared type and stays as it is.
+
+### Computed columns
+
+A column may be **computed** (issue #1952): worked out from the row's other cells by an expression, never typed.
+
+```kotlin
+property("amount", "How much the item comes to.") { type = SCT.number; computed = "quantity * unitPrice" }
+```
+
+- **The expression** is the script language a copy template uses (`ScriptExpression`), written bare, naming the row's
+  other columns. One computed column may read another, in either order. The parser refuses an expression that does
+  not parse or pulls `@t` copy, one naming what is not a column, a cycle, a computed column a row is required to have,
+  and `g-computed` beside `g-derived`, `g-counter`, `g-unique`, or `const`. Written where no table reads it -- a form's
+  own field -- it refuses the boot or the reload (`misplacedComputedProblems`): there it would do nothing, and a form's
+  field is computed by `computeValue` instead.
+- **A number column's value is a decimal to the expression**, even when it is whole, so `total / quantity` gives 2.5
+  for 10 and 4; only two integer columns divide as whole numbers.
+- **Worked out by the kernel on both sides** (`computeRow`), so a grid and a save cannot disagree. Its result is read
+  as its column's type through its text, as a typed cell is; a fraction is first rounded to ten places, so
+  `3 * 1.10` is `3.3`. An input not filled in leaves the cell empty, which is no problem; anything else -- a division
+  by zero, a fraction in a whole-number column, a value below the column's minimum -- is the cell's problem, and stops
+  a save as any cell's does.
+- **Never trusted from a file.** A read of a table ignores what a file says in a computed column and works it out
+  again, so a save, its summaries, and the read-only table all use the expression's value. The grid writes the value
+  into the CSV it uploads, so a downloaded copy matches the screen, but no reader takes it from there.
+- **Like any column otherwise**: it is sorted by, summed in the footer, and summarized by `summarizeTable`.
+- **Drawn apart, and an edit tried on it is said.** Its column is tinted teal from its header down, the header
+  carrying an "ƒx" pill whose title is the expression, and a grid cell shows a `not-allowed` cursor and a lock under
+  the pointer. A key or a double-click that would edit it opens a pop-up at the cell saying what it is worked out from
+  ("Amount is worked out from Quantity and Unit price: change those instead."), and a paste that lands values on it
+  says they were skipped, rather than either doing nothing in silence.
 
 ## Reading a table
 

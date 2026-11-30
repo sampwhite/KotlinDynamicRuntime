@@ -132,6 +132,17 @@ format means adding a helper and a predicate — not special-casing at each call
   `g-primaryKey` (unique across rows), are what a table is checked against when the form naming it is saved
   (`readTable` in the kernel's `common.table`: "Row 4, Amount: 'abc' is not a number."). A client's alteration may
   lower `g-fileMaxRows` and narrow an inline row type by the usual rules; a `$ref` row type stays the same.
+- **A computed column** — `computed = "quantity * unitPrice"` on a row type's property → `"g-computed": "quantity *
+  unitPrice"` (issue #1952). Its value is worked out from the row's other columns by a script expression (the template
+  language, written bare), never typed: a grid shows it read-only as cells change, and every read of a table works it
+  out again (`computeRow`), ignoring what a file says in it. The parser holds the expression to one that parses, pulls
+  no `@t` copy, and sits on a cell's kind of value, not beside `g-derived`, `g-counter`, `g-unique`, or `const`; and,
+  with the table, to naming only the row's other columns, no cycle among computed ones, and a column no row is
+  required to have; and, at boot or a reload, to sitting on a table's row type at all (`misplacedComputedProblems`: on
+  a form's own field use `computeValue`). A number column's value reaches the expression as a decimal, so `total /
+  quantity` is not whole-number division. An input not filled in leaves the cell empty; a result its column refuses
+  ("works out to 0.75, which is not a whole number") is the cell's problem. It sums, sorts, and is summarized as any
+  column of its kind.
   <!-- Theme: #DTABL -->
 
 ## Character rules: `visibleOnly`

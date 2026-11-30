@@ -12,6 +12,7 @@ import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.canonicalText
+import com.dynamicruntime.common.table.computeRow
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.table.typedCell
 import com.dynamicruntime.common.table.writeTable
@@ -45,14 +46,25 @@ data class GridEdit(val at: GridCell, val text: String, val typed: Boolean = fal
  * column index, and its [typed] values by column name -- each cell read as its column's type, an empty cell and one
  * with a problem left out: what the footer sums up and a key is compared by.
  */
-class GridRow(val id: Int, val cells: List<String>, val problems: Map<Int, String>, val typed: Map<String, Any?>)
+class GridRow(
+    val id: Int,
+    val cells: List<String>,
+    val problems: Map<Int, String>,
+    val typed: Map<String, Any?>,
+    /** A computed cell left empty for want of inputs (issue #1952), by column index: the labels of those it needs. */
+    val waiting: Map<Int, List<String>> = emptyMap(),
+)
 
 /**
  * A paste's outcome ([GridState.paste]): the grid after it, how many pasted rows did not fit -- past the most rows the
  * field holds -- which the grid says rather than dropping them unseen, and, when the text was not cells at all, the
- * [refusal] the grid shows, nothing pasted.
+ * [refusal] the grid shows, nothing pasted. [skippedComputed] are the labels of the computed columns (issue #1952) whose
+ * pasted values were left out, which the grid says too.
  */
-class GridPaste(val state: GridState, val droppedRows: Int, val refusal: String? = null)
+class GridPaste(val state: GridState, val droppedRows: Int, val refusal: String? = null, val skippedComputed: List<String> = emptyList())
+
+/** An edit the grid refused (issue #1952): the [cell] it was tried on, and the [message] saying why, which the grid shows there. */
+class GridRefusal(val cell: GridCell, val message: String)
 
 /** The selected block: rows [top] to [bottom] and columns [left] to [right], each inclusive. */
 data class GridBlock(val top: Int, val left: Int, val bottom: Int, val right: Int) {
@@ -105,16 +117,30 @@ class GridState(
 }
 
 /**
- * A row of [cells] for [rowType]'s [columns], read once: each cell as its column's type ([typedCell]), then -- when every
- * cell reads -- the row checked whole against [rowType] by the validator, as a save checks it. A failure the validator
- * does not place in a column is put on the first. The typed values leave out each column with a problem.
+ * A row of [cells] for [rowType]'s [columns], read once: each cell as its column's type ([typedCell]); then its computed
+ * cells worked out from the rest ([computeRow], issue #1952) -- their text put in the row's cells, whatever they held,
+ * their problems among the row's, and what each waits on kept ([GridRow.waiting]); then -- when every cell reads -- the
+ * row checked whole against [rowType] by the validator, as a save checks it. A failure the validator does not place in
+ * a column is put on the first. The typed values leave out each column with a problem.
  */
 fun gridRow(id: Int, cells: List<String>, rowType: SchType, columns: List<TableColumn>): GridRow {
     val problems = LinkedHashMap<Int, String>()
     val typed = LinkedHashMap<String, Any?>()
     columns.forEachIndexed { at, column ->
+        if (column.isComputed) return@forEachIndexed
         val read = typedCell(cells.getOrNull(at).orEmpty(), column)
         if (read.problem != null) problems[at] = read.problem!! else if (read.value != null) typed[column.name] = read.value
+    }
+    // The computed cells, from what reads: an input with a problem is one not there yet.
+    val shown = MutableList(columns.size) { cells.getOrNull(it).orEmpty() }
+    val waiting = LinkedHashMap<Int, List<String>>()
+    val worked = computeRow(columns, typed)
+    columns.forEachIndexed { at, column ->
+        if (!column.isComputed) return@forEachIndexed
+        shown[at] = worked.texts[column.name].orEmpty()
+        worked.values[column.name]?.let { typed[column.name] = it }
+        worked.problems[column.name]?.let { problems[at] = it }
+        worked.waiting[column.name]?.let { waiting[at] = it }
     }
     if (problems.isEmpty()) {
         for (failure in coerceAndValidate(rowType, typed).failures) {
@@ -124,7 +150,7 @@ fun gridRow(id: Int, cells: List<String>, rowType: SchType, columns: List<TableC
         }
         problems.keys.forEach { typed.remove(columns[it].name) }
     }
-    return GridRow(id, cells, problems, typed)
+    return GridRow(id, shown, problems, typed, waiting)
 }
 
 /**
@@ -175,9 +201,13 @@ fun GridState.extendTo(cell: GridCell): GridState {
     return copy(active = clamp(cell), anchor = anchor ?: from, editing = null)
 }
 
-/** Editing the active cell, its editor starting with [initial] -- a key typed, which replaces the cell -- or its text. */
+/**
+ * Editing the active cell, its editor starting with [initial] -- a key typed, which replaces the cell -- or its text. A
+ * computed cell (issue #1952) is never edited: nothing opens.
+ */
 fun GridState.startEdit(initial: String? = null): GridState {
     val at = active ?: return this
+    if (columns.getOrNull(at.col)?.isComputed == true) return this
     return copy(editing = GridEdit(at, initial ?: text(at), typed = initial != null), anchor = at)
 }
 
@@ -211,7 +241,8 @@ fun GridState.clear(): GridState {
 
 /**
  * The cells of [changes] set, each to its stored text ([canonicalText]), and each row they touch checked again. Cells
- * past the grid are ignored. Dirty when any cell changed.
+ * past the grid, and a computed column's (issue #1952) -- an edit, a clear, a paste, a toggle -- are ignored. Dirty when
+ * any cell changed.
  */
 fun GridState.setCells(changes: Map<GridCell, String>): GridState {
     if (changes.isEmpty()) return this
@@ -221,7 +252,7 @@ fun GridState.setCells(changes: Map<GridCell, String>): GridState {
         val edits = byRow[r] ?: return@mapIndexed row
         val cells = row.cells.toMutableList()
         for ((cell, text) in edits) {
-            val column = columns.getOrNull(cell.col) ?: continue
+            val column = columns.getOrNull(cell.col)?.takeIf { !it.isComputed } ?: continue
             val stored = canonicalText(text, column)
             if (cells[cell.col] != stored) {
                 cells[cell.col] = stored
@@ -298,10 +329,58 @@ fun GridState.paste(text: String): GridPaste {
         }
     }
     val pasted = state.setCells(changes).copy(editing = null)
+    // A computed column a pasted value fell in: left as it is, and said (issue #1952).
+    val skipped = lines.flatMap { cells ->
+        cells.withIndex().mapNotNull { (j, cell) -> columns.getOrNull(start.col + j)?.takeIf { it.isComputed && cell.isNotBlank() } }
+    }.distinct().map { it.label }
     val lastRow = minOf(start.row + lines.size, pasted.rows.size) - 1
     val lastCol = minOf(start.col + lines.maxOf { it.size }, columns.size) - 1
     val dropped = (start.row + lines.size - pasted.rows.size).coerceAtLeast(0)
-    return GridPaste(pasted.copy(active = GridCell(lastRow, lastCol), anchor = start), dropped)
+    return GridPaste(pasted.copy(active = GridCell(lastRow, lastCol), anchor = start), dropped, skippedComputed = skipped)
+}
+
+/**
+ * Why [column], a computed column, is not typed into (issue #1952): what it is worked out from, its inputs named by their
+ * labels in the order the columns are -- "Amount is worked out from Quantity and Unit price: change those instead."
+ */
+fun computedColumnMessage(column: TableColumn, columns: List<TableColumn>): String {
+    val paths = column.computed?.paths ?: return "${column.label} is worked out, not typed into."
+    val read = (paths.required + paths.optional).map { it.substringBefore('.').substringBefore('[') }.toSet()
+    val inputs = columns.filter { it.name in read }.map { it.label }
+    if (inputs.isEmpty()) return "${column.label} is worked out, not typed into."
+    val named = when (inputs.size) {
+        1 -> inputs.single()
+        2 -> "${inputs[0]} and ${inputs[1]}"
+        else -> inputs.dropLast(1).joinToString(", ") + ", and " + inputs.last()
+    }
+    return "${column.label} is worked out from $named: change ${if (inputs.size == 1) "that" else "those"} instead."
+}
+
+/**
+ * What [key] on the grid, no cell being edited, would do to a computed cell (issue #1952) -- an edit, a toggle, or a
+ * clear that reaches nothing else -- refused, with why ([computedColumnMessage]); null for a key that edits nothing, or
+ * reaches a cell a person types into. A clear of a selection holding typed cells too clears those, so it is not refused.
+ */
+fun GridState.refusalOfKey(key: String, ctrl: Boolean): GridRefusal? {
+    if (editing != null) return null
+    val at = active ?: return null
+    val clears = key == "Delete" || key == "Backspace"
+    val edits = key == "Enter" || key == "F2" || key == " " || (key.length == 1 && !ctrl)
+    if (!clears && !edits) return null
+    val block = if (clears) selection ?: return null else GridBlock(at.row, at.col, at.row, at.col)
+    if ((block.left..block.right).any { columns.getOrNull(it)?.isComputed != true }) return null
+    return GridRefusal(at, computedColumnMessage(columns[at.col], columns))
+}
+
+/** A double-click on [cell] refused when it is a computed column's (issue #1952): why; else null. */
+fun GridState.refusalAt(cell: GridCell): GridRefusal? =
+    columns.getOrNull(cell.col)?.takeIf { it.isComputed }?.let { GridRefusal(cell, computedColumnMessage(it, columns)) }
+
+/** What a paste says of the computed columns it skipped ([GridPaste.skippedComputed]), or null when it skipped none. */
+fun pasteSkippedText(labels: List<String>): String? = when (labels.size) {
+    0 -> null
+    1 -> "${labels.single()} is worked out, so its pasted values were skipped."
+    else -> "${labels.dropLast(1).joinToString(", ")} and ${labels.last()} are worked out, so their pasted values were skipped."
 }
 
 /** The selected block's text, tab-separated, as a spreadsheet takes a paste: what Copy puts on the clipboard. */
@@ -365,6 +444,9 @@ fun GridState.csvText(): String = writeTable(rowType, rows.map { it.cells })
 object GRIDK {
     /** How many rows Page Up and Page Down move. */
     const val pageRows = 20
+
+    /** How long a refused edit's pop-up stays at a computed cell (issue #1952), unless the next key takes it first. */
+    const val refusalShownMs = 4000L
 }
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */

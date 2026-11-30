@@ -187,6 +187,7 @@ class TraitDesignTest {
         val elsewhere: Map<String, String> = mapOf(
             SCH.primaryKey to "It keys the items of an array of objects, which the editor never designs.",
             SCH.optionalContents to "It is written on an object field, which the editor never designs.",
+            SCH.computed to "It is written on a table's column, whose row type the editor never designs (issue #1952).",
         )
         // A keyword written only on a named type is the trait's, not a field's.
         val typeOnly = SchGKeywords.places.filterValues { it == SchKeywordPlace.namedType }.keys

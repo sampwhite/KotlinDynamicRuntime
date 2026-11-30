@@ -37,6 +37,8 @@ class AssistantTaughtTest : StringSpec({
         SCH.fileMaxSize to fileField,
         SCH.fileRows to fileField,
         SCH.fileMaxRows to fileField,
+        // A table's column (issue #1952), on a row type of a table field, which is itself a file field.
+        SCH.computed to fileField,
         SCH.derived to notTaught("The platform's: a value something other than a person fills in."),
         SCH.onWrite to notTaught("The platform's: functions run on a write, which no client's trait declares."),
         SCH.schemaDocument to notTaught("The platform's: a value that is itself a schema."),

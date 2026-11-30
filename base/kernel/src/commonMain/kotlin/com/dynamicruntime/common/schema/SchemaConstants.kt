@@ -252,6 +252,15 @@ object SCH {
     const val fileMaxRows = "g-fileMaxRows"
 
     /**
+     * On a column of a table's row type ([fileRows]), the expression its value is **computed** from (issue #1952), in
+     * the script language, written bare and naming the row's other columns: `quantity * unitPrice`. A computed column
+     * is never typed into: a grid works it out as a row's cells change, and every read of a table -- a save, its
+     * summaries, the read-only table -- works it out again rather than trusting what a file says. Its value is the
+     * expression's, read as the column's type. It takes effect on a table's column only.
+     */
+    const val computed = "g-computed"
+
+    /**
      * Marks a property the client does not supply -- something else produces it (issue #254).
      *
      * Two forms, both accepted from the start so that widening later is not a migration of stored documents:

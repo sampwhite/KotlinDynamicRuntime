@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.table
 
+import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
@@ -35,6 +36,27 @@ class DataTableTest {
         ),
     ).getValue("ns.Line")
 
+    /** A quote's items (issue #1952): a line's amount, and a day after it, worked out from its other cells. */
+    private val item: SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Item" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "description" to mapOf(SCH.type to SCT.string, SCH.title to "Description"),
+                    "quantity" to mapOf(SCH.type to SCT.integer, SCH.title to "Quantity"),
+                    "unitPrice" to mapOf(SCH.type to SCT.number, SCH.title to "Unit price"),
+                    "amount" to mapOf(
+                        SCH.type to SCT.number, SCH.minimum to 0, SCH.title to "Amount", SCH.computed to "quantity * unitPrice",
+                    ),
+                    // One computed column from another, declared before it.
+                    "withTax" to mapOf(SCH.type to SCT.number, SCH.title to "With tax", SCH.computed to "amount * 1.2"),
+                    "boxes" to mapOf(SCH.type to SCT.integer, SCH.title to "Boxes", SCH.computed to "quantity * 0.25"),
+                ),
+                SCH.required to listOf("description"),
+            ),
+        ),
+    ).getValue("ns.Item")
+
     private val columns = tableColumns(line).associateBy { it.name }
     private fun col(name: String) = columns.getValue(name)
 
@@ -51,6 +73,70 @@ class DataTableTest {
         )
         assertTrue(col("amount").numeric && !col("amount").whole && col("count").whole)
         assertTrue(col("category").closedChoices && !col("note").closedChoices)
+    }
+
+    @Test
+    fun computedColumnsAreWorkedOutFromTheRow() {
+        val itemColumns = tableColumns(item)
+        assertEquals(listOf(false, false, false, true, true, true), itemColumns.map { it.isComputed })
+        val worked = computeRow(itemColumns, mapOf("description" to "Paper", "quantity" to 3L, "unitPrice" to 1.10))
+        // 3 * 1.10 is 3.3, not floating point's 3.3000000000000003, and a computed column reads the one before it.
+        assertEquals(3.3, worked.values["amount"])
+        assertEquals("3.3", worked.texts["amount"])
+        assertEquals(3.96, worked.values["withTax"])
+        // A whole result is whole; one an integer column cannot hold is the cell's problem.
+        assertEquals("works out to 0.75, which is not a whole number.", worked.problems["boxes"])
+        assertEquals(2L, computeRow(itemColumns, mapOf("quantity" to 8L, "unitPrice" to 1L)).values["boxes"])
+        // An input not filled in leaves the cell empty, waiting on it -- no problem -- and what depends on it too.
+        val partial = computeRow(itemColumns, mapOf("description" to "Paper", "quantity" to 4L))
+        assertNull(partial.values["amount"])
+        assertEquals(listOf("Unit price"), partial.waiting["amount"])
+        assertTrue(partial.problems.isEmpty())
+        assertNull(partial.values["withTax"])
+    }
+
+    @Test
+    fun aNumberColumnDividesAsADecimalEvenWhenWhole() {
+        // A cell keeps 10 whole; the language divides two whole numbers as whole numbers. A number column's value is a
+        // decimal to the expression, so a unit price of 10 over 4 is 2.5, while two integer columns still divide whole.
+        val split = parseSchemaTypes(
+            mapOf(
+                "ns.Split" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "total" to mapOf(SCH.type to SCT.number),
+                        "quantity" to mapOf(SCH.type to SCT.integer),
+                        "boxes" to mapOf(SCH.type to SCT.integer),
+                        "unitPrice" to mapOf(SCH.type to SCT.number, SCH.computed to "total / quantity"),
+                        "perBox" to mapOf(SCH.type to SCT.integer, SCH.computed to "quantity / boxes"),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Split")
+        val worked = computeRow(tableColumns(split), mapOf("total" to 10L, "quantity" to 4L, "boxes" to 3L))
+        assertEquals(2.5, worked.values["unitPrice"])
+        assertEquals(1L, worked.values["perBox"])
+    }
+
+    @Test
+    fun aTableReadWorksOutItsComputedColumnsAndIgnoresTheFiles() {
+        // The file's amounts are wrong, and ignored: a computed column is worked out on every read.
+        val read = readTable(item, "description,quantity,unitPrice,amount\r\nPaper,4,1.10,999\r\nPens,8,0.5,\r\n")
+        assertTrue(read.ok, "${read.problems}")
+        assertEquals(listOf(4.4, 4L), read.rows.map { it["amount"] })
+        // And summed as any number column, the summaries a save stores among them.
+        val amount = tableColumns(item).first { it.name == "amount" }
+        assertEquals(8.4, TableSummary.summarize(read.rows, amount, ReportCombine.sum))
+        // A computed cell that cannot be worked out is named by row and column, as any cell's problem.
+        val bad = readTable(item, "description,quantity,unitPrice\r\nPaper,3,1\r\n")
+        assertEquals("Row 1, Boxes: works out to 0.75, which is not a whole number.", bad.problems.single().message)
+        // And it does not hide the row's other problems: one read names them all.
+        val both = readTable(item, "description,quantity,unitPrice\r\n,3,1\r\n")
+        assertEquals(2, both.problems.size, "${both.problems}")
+        assertTrue(both.problems.any { it.column == "boxes" } && both.problems.any { it.column == "description" })
+        // A computed column's bounds hold as a typed one's.
+        val negative = readTable(item, "description,quantity,unitPrice\r\nRefund,-4,5\r\n")
+        assertTrue(negative.problems.single().message.startsWith("Row 1, Amount:"), negative.problems.single().message)
     }
 
     @Test

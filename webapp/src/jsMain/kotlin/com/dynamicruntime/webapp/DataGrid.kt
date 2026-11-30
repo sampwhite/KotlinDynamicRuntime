@@ -11,6 +11,7 @@ import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import react.ChildrenBuilder
 import react.FC
@@ -158,6 +159,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val setGrid: StateSetter<GridState?> = gridState.component2()
     var loadError by useState<DisplayError?>(null)
     var note by useState<String?>(null)
+    // An edit just refused on a computed cell (issue #1952), said in a pop-up at the cell until the next key, or a while.
+    val refusedState = useState<GridRefusal?>(null)
+    val refused = refusedState.component1()
+    val setRefused: StateSetter<GridRefusal?> = refusedState.component2()
     var combines by useState(emptyMap<String, ReportCombine>())
     // The last sort asked of the header, for its arrow; the rows themselves are reordered.
     var sort by useState<GridSort?>(null)
@@ -264,11 +269,26 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // The page's Save and Reset follow whether the grid has unsaved rows.
     useEffect(grid?.unsaved) { props.drafts.onChange() }
 
+    // A refusal's pop-up goes by itself after a few seconds; a new refusal starts the wait again.
+    useEffect(refused) {
+        if (refused != null) {
+            delay(GRIDK.refusalShownMs)
+            setRefused(null)
+        }
+    }
+
     val handlers = useMemo(setGrid) {
         GridHandlers(
             // A click elsewhere commits the open edit, as a spreadsheet's does, rather than dropping it.
-            down = { cell, shift -> setGrid { it?.clickCell(cell, shift) } },
-            open = { cell -> setGrid { it?.openCell(cell) } },
+            down = { cell, shift ->
+                setRefused(null)
+                setGrid { it?.clickCell(cell, shift) }
+            },
+            // A computed cell opens no editor: a double-click there says why instead (issue #1952).
+            open = { cell ->
+                val refusal = latest.current?.refusalAt(cell)
+                if (refusal != null) setRefused(refusal) else setGrid { it?.openCell(cell) }
+            },
             editText = { text -> setGrid { it?.editText(text) } },
             editorKey = { key, shift ->
                 val handled = latest.current?.onEditorKey(key, shift) != null
@@ -318,11 +338,20 @@ private val GridEditor = FC<GridEditorProps> { props ->
             onKeyDown = { e ->
                 // Only the box's own keys: an editor's and a footer picker's are theirs.
                 if (e.target == e.currentTarget) {
-                    val next = latest.current?.onGridKey(e.key, e.shiftKey, e.ctrlKey || e.metaKey)
-                    if (next != null) {
+                    val ctrl = e.ctrlKey || e.metaKey
+                    // An edit tried on a computed cell is refused, and why said at the cell (issue #1952).
+                    val refusal = latest.current?.refusalOfKey(e.key, ctrl)
+                    if (refusal != null) {
                         e.preventDefault()
-                        setGrid(next)
-                        note = null
+                        setRefused(refusal)
+                    } else {
+                        if (refused != null) setRefused(null)
+                        val next = latest.current?.onGridKey(e.key, e.shiftKey, ctrl)
+                        if (next != null) {
+                            e.preventDefault()
+                            setGrid(next)
+                            note = null
+                        }
                     }
                 }
             }
@@ -341,7 +370,11 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         e.preventDefault()
                         val pasted = current.paste(text)
                         setGrid(pasted.state)
-                        note = pasted.refusal ?: pasteDroppedText(pasted.droppedRows, current.maxRows)
+                        val said = listOfNotNull(
+                            pasted.refusal ?: pasteDroppedText(pasted.droppedRows, current.maxRows),
+                            pasteSkippedText(pasted.skippedComputed),
+                        )
+                        note = said.joinToString(" ").ifEmpty { null }
                     }
                 }
             }
@@ -371,6 +404,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                             selFrom = if (selection != null && index in selection.top..selection.bottom) selection.left else -1
                             selTo = if (selection != null && index in selection.top..selection.bottom) selection.right else -1
                             editing = g.editing?.takeIf { it.at.row == index }
+                            refusedCol = refused?.cell?.takeIf { it.row == index }?.col ?: -1
+                            refusal = refused?.takeIf { it.cell.row == index }?.message
                             this.handlers = handlers
                         }
                     }
@@ -416,6 +451,13 @@ private val GridEditor = FC<GridEditorProps> { props ->
             if (g.unsaved) span { className = ClassName("type-hint"); +" · Unsaved: saved with the form" }
         }
         note?.let { div { className = ClassName("type-hint"); +it } }
+        // The refusal said to a screen reader too: the pop-up is drawn apart from the grid, so it is not read with it.
+        div {
+            className = ClassName("visually-hidden")
+            asDynamic()["role"] = "status"
+            asDynamic()["aria-live"] = "polite"
+            +(refused?.message ?: "")
+        }
         val problems = g.problems()
         if (problems.isNotEmpty()) {
             ul {
@@ -487,6 +529,9 @@ private external interface GridRowProps : Props {
     var selFrom: Int
     var selTo: Int
     var editing: GridEdit?
+    /** The column of this row's cell whose edit was just refused (issue #1952), or -1; [refusal] says why. */
+    var refusedCol: Int
+    var refusal: String?
     var handlers: GridHandlers
 }
 
@@ -502,6 +547,8 @@ private val GridRowView = memo(
                 val classes = listOfNotNull(
                     "data-grid-cell",
                     if (column.numeric) "op-num" else null,
+                    // Worked out, never typed into (issue #1952): drawn apart from the cells a person fills in.
+                    if (column.isComputed) "data-grid-computed table-computed" else null,
                     if (col == props.activeCol) "data-grid-active" else null,
                     if (props.selFrom >= 0 && col in props.selFrom..props.selTo) "data-grid-selected" else null,
                     if (problem != null) "data-grid-invalid" else null,
@@ -512,6 +559,8 @@ private val GridRowView = memo(
                     asDynamic()["role"] = "gridcell"
                     className = ClassName(classes.joinToString(" "))
                     asDynamic()["aria-selected"] = col == props.activeCol
+                    // Worked out, never typed into (issue #1952): said before Enter or a key finds nothing opens.
+                    if (column.isComputed) asDynamic()["aria-readonly"] = true
                     if (problem != null) {
                         asDynamic()["aria-invalid"] = true
                         title = problem
@@ -523,7 +572,31 @@ private val GridRowView = memo(
                     }
                     onDoubleClick = { props.handlers.open(cell) }
                     val edit = props.editing?.takeIf { it.at.col == col }
-                    if (edit != null) cellEditor(column, edit, props.handlers) else +tableCellText(row.cells[col], column)
+                    val needs = row.waiting[col]
+                    val content: ChildrenBuilder.() -> Unit = {
+                        when {
+                            edit != null -> cellEditor(column, edit, props.handlers)
+                            // An empty computed cell of a row being filled in says what it waits on, not nothing.
+                            needs != null && row.cells.any { it.isNotBlank() } -> span {
+                                className = ClassName("data-grid-waiting")
+                                +"needs ${needs.joinToString(", ")}"
+                            }
+                            else -> +tableCellText(row.cells[col], column)
+                        }
+                    }
+                    val refusal = props.refusal?.takeIf { col == props.refusedCol }
+                    if (refusal != null) {
+                        // Why the edit just tried here was refused (issue #1952), at the cell, drawn in its own layer so
+                        // the grid's scroll box does not clip it.
+                        Tooltip {
+                            open = true
+                            title = refusal
+                            placement = "top"
+                            span { content() }
+                        }
+                    } else {
+                        content()
+                    }
                 }
             }
         }
@@ -632,7 +705,12 @@ object DAYF {
 internal fun ChildrenBuilder.sortableHeader(column: TableColumn, label: String, sorted: GridSort?, onSort: () -> Unit) {
     th {
         key = column.name.unsafeCast<Key>()
-        className = ClassName(if (column.numeric) "op-num data-grid-sortable" else "data-grid-sortable")
+        className = ClassName(
+            listOfNotNull(if (column.numeric) "op-num" else null, "data-grid-sortable", if (column.isComputed) "table-computed" else null)
+                .joinToString(" "),
+        )
+        // A computed column (issue #1952) says what it is worked out from.
+        column.computed?.let { asDynamic()["title"] = "Worked out from: ${it.text}" }
         asDynamic()["aria-sort"] = when {
             sorted == null -> "none"
             sorted.descending -> "descending"
@@ -643,6 +721,17 @@ internal fun ChildrenBuilder.sortableHeader(column: TableColumn, label: String, 
             size = "small"
             onClick = { onSort() }
             +label
+            if (column.isComputed) {
+                span {
+                    className = ClassName("data-grid-computed-pill")
+                    asDynamic()["aria-hidden"] = true
+                    +"ƒx"
+                }
+                span {
+                    className = ClassName("visually-hidden")
+                    +" (computed)"
+                }
+            }
             span {
                 className = ClassName("data-grid-sort-mark")
                 +when {
