@@ -73,9 +73,9 @@ fun summarizeTable(target: String, table: String, combine: ReportCombine, column
 
 /**
  * A table's summary stored in its trait's data (issue #1883): on each write, read the table a table field names -- or
- * the rows of a list of objects (issue #1953), which are the data's own -- and store one value summing up a column -- a count, a total, an average, the least, or the greatest
- * ([TableSummary.summarize], the code a grid's footer runs too) -- in a `g-derived` property, so listings, reports, and
- * workflows can use it as any field.
+ * the rows of a list of objects (issue #1953), which are the data's own -- and store one value summing up a column -- a
+ * count, a total, an average, the least, or the greatest ([TableSummary.summarize], the code a grid's footer runs too)
+ * -- in a `g-derived` property, so listings, reports, and workflows can use it as any field.
  *
  * **It clears the target rather than failing the write** when there is no value: no table named yet, a table that does
  * not fit its columns -- whose save the link hook then refuses anyway, rolling this back with it, since the write
@@ -122,11 +122,11 @@ class SummarizeTableFn(
 
 /**
  * Builds a [SummarizeTableFn] from a usage (issue #1883), holding it to the type it runs on: the table must be a table
- * field the type declares, or a list of objects edited as a grid ([gridListRowType], issue #1953); the column, when given, one of its row type's columns; the combine one of
- * [TableSummary.combines] that the column allows, and a count when no column is named; and the target a property the
- * type declares `g-derived`, not gated by `g-visibleWhen`, whose type holds what the combine gives -- a number for a
- * count, a sum, or an average (a whole number only for a count, or a sum of whole numbers), and the column's own kind
- * for the least or the greatest. Registered in `CommonComponent` through `SchemaCollector.addSchemaFunction`.
+ * field the type declares, or a list of objects edited as a grid ([gridListRowType], issue #1953); the column, when
+ * given, one of its row type's columns; the combine one of [TableSummary.combines] that the column allows, and a count
+ * when no column is named; and the target a property the type declares `g-derived`, not gated by `g-visibleWhen`, whose
+ * type holds what the combine gives -- a number for a count, a sum, or an average (a whole number only for a count, or a
+ * sum of whole numbers), and the column's own kind for the least or the greatest. Registered in `CommonComponent` through `SchemaCollector.addSchemaFunction`.
  *
  * Theme: #DTABL.
  */

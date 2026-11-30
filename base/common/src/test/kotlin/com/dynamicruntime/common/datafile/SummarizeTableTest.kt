@@ -33,9 +33,25 @@ class SummarizeTableTest : StringSpec({
                 property("count", "How many.") { type = SCT.integer }
                 property("receipt", "Whether there is one.") { type = SCT.boolean }
             }
+            type("Trip") {
+                type = SCT.kObject
+                property("stop", "Where.") {
+                    type = SCT.kObject
+                    property("city", "The city.")
+                }
+            }
             type("Claim") {
                 type = SCT.kObject
                 property("lines", "The lines.") { dataTable("Line") }
+                // A list of objects with plain fields, edited as a grid (issue #1953), and one with a nested object.
+                property("items", "The lines, in the form's own data.") {
+                    type = SCT.array
+                    items { ref("Line") }
+                }
+                property("trips", "Trips, each with a nested stop.") {
+                    type = SCT.array
+                    items { ref("Trip") }
+                }
                 property("photo", "A photo.") { dataFile(FKIND.png) }
                 property("total", "Summed.") {
                     type = SCT.number
@@ -73,6 +89,23 @@ class SummarizeTableTest : StringSpec({
             .single().function!!
         function.reads shouldBe setOf("lines")
         function.writes shouldBe setOf("total")
+    }
+
+    "a list of objects with plain fields is summed up from the data itself (issue #1953)" {
+        problems(
+            summarizeTable("total", "items", ReportCombine.sum, "amount"),
+            summarizeTable("lastDay", "items", ReportCombine.max, "day"),
+        ).shouldBeEmpty()
+        // A list whose items hold a nested object is no grid's, so no table's either.
+        problems(summarizeTable("total", "trips", ReportCombine.count)).single() shouldContain "no table field 'trips'"
+        val function = resolveWriteFunctions(cxt, creations, dataType(summarizeTable("total", "items", ReportCombine.sum, "amount")))
+            .single().function!!
+        function.reads shouldBe setOf("items")
+        val items = listOf(mapOf("amount" to 1.5), mapOf("amount" to 2L), emptyMap<String, Any?>())
+        function.onWrite(cxt, mapOf("items" to items, "total" to 99))["total"] shouldBe 3.5
+        // No list, or an empty one, is no total: the target is cleared rather than kept stale.
+        function.onWrite(cxt, mapOf("total" to 99)).containsKey("total") shouldBe false
+        function.onWrite(cxt, mapOf("items" to emptyList<Any?>(), "total" to 99)).containsKey("total") shouldBe false
     }
 
     "the table must be a table field, and the column one of its rows'" {

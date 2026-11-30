@@ -271,14 +271,16 @@ private val GridEditor = FC<GridEditorProps> { props ->
         }
     }
 
-    // A list (issue #1953): loaded from the field's value whenever it is not the list this grid last emitted -- the
-    // first draw, the form's Reset, a value set from elsewhere -- keeping the cursor where it was.
-    val emitted = useRef<List<Map<String, Any?>>>(null)
+    // A list (issue #1953): the list the grid holds as its field's value -- the one it last loaded or emitted -- and it is
+    // loaded from the field's value whenever that is another list: the first draw, the form's Reset, a save's stored
+    // copy, a value set from elsewhere. A list equal to the one held, if a new object, is the same rows: nothing reloads,
+    // so an open edit and the sort's arrow stay. A reload keeps the cursor where it was.
+    val held = useRef<List<Any?>>(null)
     useEffect(props.items) {
         if (!listMode) return@useEffect
         val items = props.items.orEmpty()
-        if (emitted.current != null && items == emitted.current) return@useEffect
-        emitted.current = null
+        if (held.current != null && items == held.current) return@useEffect
+        held.current = items
         note = null
         sort = null
         setGrid { old ->
@@ -286,14 +288,26 @@ private val GridEditor = FC<GridEditorProps> { props ->
             old?.active?.let { fresh.moveTo(it) } ?: fresh
         }
     }
-    // And its rows emitted as the field's value once they change, so the form holds them as they are.
-    useEffect(grid?.rows) {
-        val g = grid
-        if (!listMode || g == null || !g.dirty) return@useEffect
-        val value = g.listValue()
-        if (value == emitted.current) return@useEffect
-        emitted.current = value
-        props.onItems?.invoke(value)
+    val onItems = useRef(props.onItems)
+    onItems.current = props.onItems
+
+    // A person's change to the grid, applied at once. For a list, its rows are emitted as the field's value in the same
+    // event, not after the redraw: a Save clicked straight from a cell's editor -- whose blur commits it -- then sends
+    // what the grid shows, as a table's flush commits the open edit first.
+    val change: ((GridState?) -> GridState?) -> Unit = useMemo(setGrid) {
+        { update ->
+            val before = latest.current
+            val next = update(before)
+            latest.current = next
+            setGrid(next)
+            if (listMode && next != null && next.dirty && next.rows !== before?.rows) {
+                val value = next.listValue()
+                if (value != held.current) {
+                    held.current = value
+                    onItems.current?.invoke(value)
+                }
+            }
+        }
     }
 
     // The flush the page calls on Save: the open edit committed, a problem refused with the cursor on it, else the table
@@ -366,25 +380,25 @@ private val GridEditor = FC<GridEditorProps> { props ->
             // A click elsewhere commits the open edit, as a spreadsheet's does, rather than dropping it.
             down = { cell, shift ->
                 setRefused(null)
-                setGrid { it?.clickCell(cell, shift) }
+                change { it?.clickCell(cell, shift) }
             },
             // A computed cell opens no editor: a double-click there says why instead (issue #1952).
             open = { cell ->
                 val refusal = latest.current?.refusalAt(cell)
-                if (refusal != null) setRefused(refusal) else setGrid { it?.openCell(cell) }
+                if (refusal != null) setRefused(refusal) else change { it?.openCell(cell) }
             },
-            editText = { text -> setGrid { it?.editText(text) } },
+            editText = { text -> change { it?.editText(text) } },
             editorKey = { key, shift ->
                 val handled = latest.current?.onEditorKey(key, shift) != null
-                if (handled) setGrid { it?.onEditorKey(key, shift) ?: it }
+                if (handled) change { it?.onEditorKey(key, shift) ?: it }
                 handled
             },
-            commit = { setGrid { it?.commitEdit() } },
-            choose = { value -> setGrid { it?.editText(value)?.commitEdit() } },
-            commitText = { text -> setGrid { it?.takeIf { g -> g.editing != null }?.editText(text)?.commitEdit() ?: it } },
+            commit = { change { it?.commitEdit() } },
+            choose = { value -> change { it?.editText(value)?.commitEdit() } },
+            commitText = { text -> change { it?.takeIf { g -> g.editing != null }?.editText(text)?.commitEdit() ?: it } },
             keyWithText = { key, shift, text ->
                 val handled = latest.current?.editText(text)?.onEditorKey(key, shift) != null
-                if (handled) setGrid { it?.editText(text)?.onEditorKey(key, shift) ?: it }
+                if (handled) change { it?.editText(text)?.onEditorKey(key, shift) ?: it }
                 handled
             },
         )
@@ -433,7 +447,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         val next = latest.current?.onGridKey(e.key, e.shiftKey, ctrl)
                         if (next != null) {
                             e.preventDefault()
-                            setGrid(next)
+                            change { next }
                             note = null
                         }
                     }
@@ -453,7 +467,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     if (text != null) {
                         e.preventDefault()
                         val pasted = current.paste(text)
-                        setGrid(pasted.state)
+                        change { pasted.state }
                         val said = listOfNotNull(
                             pasted.refusal ?: pasteDroppedText(pasted.droppedRows, current.maxRows),
                             pasteSkippedText(pasted.skippedComputed),
@@ -470,7 +484,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         g.columns.forEachIndexed { col, column ->
                             sortableHeader(column, column.label + if (column.required) " *" else "", sort?.takeIf { it.col == col }) {
                                 val next = nextSort(sort, col)
-                                setGrid { it?.sortBy(next.col, next.descending) }
+                                change { it?.sortBy(next.col, next.descending) }
                                 sort = next
                             }
                         }
@@ -504,7 +518,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 size = "small"
                 disabled = !g.canAddRow
                 onClick = {
-                    setGrid { it?.addRow() }
+                    change { it?.addRow() }
                     focusBox()
                 }
                 +"Add row"
@@ -514,7 +528,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 size = "small"
                 disabled = removable == 0
                 onClick = {
-                    setGrid { it?.removeRows() }
+                    change { it?.removeRows() }
                     focusBox()
                 }
                 +(if (removable > 1) "Remove $removable rows" else "Remove row")
@@ -543,7 +557,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
             +(refused?.message ?: "")
         }
         // A list's are also what the form's validator found that the grid does not already mark (issue #1953).
-        val problems = g.problems() + if (listMode) g.failuresBelow(props.path, props.failures.orEmpty()) else emptyList()
+        val problems = g.problems() + if (listMode) g.placedFailures(props.path, props.failures.orEmpty()) else emptyList()
         if (problems.isNotEmpty()) {
             ul {
                 className = ClassName("data-grid-problems")
@@ -554,7 +568,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                             type = "link"
                             size = "small"
                             onClick = {
-                                problem.cell?.let { cell -> setGrid { it?.moveTo(cell) } }
+                                problem.cell?.let { cell -> change { it?.moveTo(cell) } }
                                 focusBox()
                             }
                             +problem.message

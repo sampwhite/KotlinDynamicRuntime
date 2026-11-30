@@ -277,7 +277,10 @@ private val GridTable = FC<GridTableProps> { props ->
                             td {
                                 key = column.name.unsafeCast<Key>()
                                 // A computed column (issue #1952) is tinted as the grid draws it.
-                                val classes = listOfNotNull(if (column.numeric) "op-num" else null, if (column.isComputed) "table-computed" else null)
+                                val classes = listOfNotNull(
+                                    if (column.numeric) "op-num" else null,
+                                    if (column.isComputed) "table-computed" else null,
+                                )
                                 if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
                                 +tableCellText(row.cells[at], column)
                             }

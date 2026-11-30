@@ -306,7 +306,9 @@ class DataTableTest {
                 "ns.Line" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("note" to mapOf(SCH.type to SCT.string))),
                 "ns.Nested" to mapOf(
                     SCH.type to SCT.kObject,
-                    SCH.properties to mapOf("inner" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("x" to mapOf(SCH.type to SCT.string)))),
+                    SCH.properties to mapOf(
+                        "inner" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("x" to mapOf(SCH.type to SCT.string))),
+                    ),
                 ),
                 "ns.Holder" to mapOf(
                     SCH.type to SCT.kObject,
@@ -327,6 +329,7 @@ class DataTableTest {
         assertNull(holder.getValue("nested").valueType.gridListRowType())
         assertNull(holder.getValue("words").valueType.gridListRowType())
         assertNull(holder.getValue("open").valueType.gridListRowType())
-        assertEquals(DTAB.defaultListRows, holder.getValue("nested").valueType.listRowLimit())
+        // With no maxItems, the most a grid is built to draw.
+        assertEquals(DTAB.defaultMaxRows, holder.getValue("words").valueType.listRowLimit())
     }
 }

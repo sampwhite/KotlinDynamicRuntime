@@ -3,6 +3,7 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.compareReportValues
+import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
@@ -476,10 +477,12 @@ fun GridState.problems(limit: Int = 10): List<GridProblem> {
  * What the form's validator -- or a save the server refused -- found below a list edited as a grid (issue #1953), [base]
  * the list's path: [failures] as the grid's problems, each placed in its row and column ("Row 2, Quantity: ..."), with
  * those the grid already marks left out, since it checks each row by the same validator. A failure about a whole row
- * is left out when the grid marks anything in that row; one at no row is the list's own, which its field shows.
+ * is left out when the grid marks anything in that row, and so is a key repeated across rows, which the grid says itself
+ * ([problems]); one at no row is the list's own, which its field shows.
  */
-fun GridState.failuresBelow(base: String, failures: List<SchFailure>): List<GridProblem> = failures.mapNotNull { failure ->
+fun GridState.placedFailures(base: String, failures: List<SchFailure>): List<GridProblem> = failures.mapNotNull { failure ->
     if (!failure.path.startsWith("$base[")) return@mapNotNull null
+    if (failure.code == SchFailCode.duplicateItem && rowType.primaryKey.isNotEmpty()) return@mapNotNull null
     val placed = elementPathRegex.find(failure.path.substring(base.length)) ?: return@mapNotNull null
     val r = placed.groupValues[1].toInt()
     val c = columns.indexOfFirst { it.name == placed.groupValues[2] }

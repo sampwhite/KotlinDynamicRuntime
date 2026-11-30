@@ -466,7 +466,8 @@ class DataGridModelTest {
 
     @Test
     fun theFormsFailuresBelowAListArePlacedInItsCells() {
-        val g = loadGridFromList(line, 100, listOf(mapOf("day" to "2026-11-02", "amount" to "lots"), mapOf("day" to "2026-11-03", "amount" to 4L)))
+        val items = listOf(mapOf("day" to "2026-11-02", "amount" to "lots"), mapOf("day" to "2026-11-03", "amount" to 4L))
+        val g = loadGridFromList(line, 100, items)
         val failures = listOf(
             // The grid marks this one already: left out.
             SchFailure("lines[0].amount", SchFailCode.badValue, "is not a number"),
@@ -474,11 +475,13 @@ class DataGridModelTest {
             SchFailure("lines[1].day", SchFailCode.badValue, "is taken", userMessage = "That day is already claimed."),
             // About a whole row the grid has nothing against.
             SchFailure("lines[1]", SchFailCode.badValue, "is not allowed"),
+            // A key repeated across rows, which the grid says itself.
+            SchFailure("lines[1]", SchFailCode.duplicateItem, "repeats a key"),
             // Not below the list.
             SchFailure("lines", SchFailCode.badValue, "has too many"),
             SchFailure("other[0].day", SchFailCode.badValue, "elsewhere"),
         )
-        val placed = g.failuresBelow("lines", failures)
+        val placed = g.placedFailures("lines", failures)
         assertEquals(listOf("Row 2, Day: That day is already claimed.", "Row 2: is not allowed"), placed.map { it.message })
         assertEquals(listOf(GridCell(1, 0), GridCell(1, 0)), placed.map { it.cell })
     }

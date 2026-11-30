@@ -23,12 +23,6 @@ object DTAB {
     /** The most rows a table field's table holds when the field does not say (`g-fileMaxRows`). */
     const val defaultMaxRows = 1000
 
-    /**
-     * The most rows a list edited as a grid holds when it declares no `maxItems` (issue #1953): its rows are the form's
-     * own data, which a form's size bounds, where a table's are a file's.
-     */
-    const val defaultListRows = 100
-
     /** The most problems a read of a table reports: enough to fix a file by, a page's worth. */
     const val maxProblems = 20
 }

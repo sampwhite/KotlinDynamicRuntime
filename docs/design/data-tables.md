@@ -151,7 +151,7 @@ lines -- is edited as the same grid (issue #1953), its rows saved straight into 
 | | A table field | A list of objects |
 | --- | --- | --- |
 | The rows are | a CSV file the field names | the field's own value, JSON in the form |
-| Suits | hundreds of rows, up to `g-fileMaxRows` (1,000 by default), and a spreadsheet download | tens of rows, up to `maxItems` (100 by default), counted in the form's size |
+| Suits | hundreds of rows, up to `g-fileMaxRows` (1,000 by default), and a spreadsheet download | tens of rows, up to its `maxItems`, counted in the form's size |
 | Saved | as a new file on each save, the old one swept later | with the rest of the form, as any field is |
 | Read by | its summaries (`summarizeTable`), the read-only table | reports, listing columns, workflows, `computeValue`, and `summarizeTable`, which reach into a form's data |
 | Computed columns | yes (`g-computed`) | not yet (`deferred-work.md`) |
@@ -168,9 +168,10 @@ lines -- is edited as the same grid (issue #1953), its rows saved straight into 
 - **Saved as the form's values.** The grid emits the list on every change, so the form's own Save and Reset are the
   grid's; it has no Reset table of its own and no `TableDrafts` entry. A list emptied of rows is dropped unless the field
   is required. What the form's validator, or a refused save, finds below the list is listed under the grid in its row
-  and column (`failuresBelow`), apart from what the grid already marks, since it checks each row by the same validator.
-- **Its limit** is the list's `maxItems`, else 100: add row and paste hold to it as a table's grid holds to
-  `g-fileMaxRows`.
+  and column (`placedFailures`), apart from what the grid already marks, since it checks each row by the same validator.
+- **Its limit** is the list's `maxItems`, which the validator holds it to as well, else the 1,000 rows a grid is built to
+  draw: add row and paste hold to it as a table's grid holds to `g-fileMaxRows`. A list's rows count toward the form's
+  size, so a list meant for more than tens of rows is better a table field.
 - **Lost against the sections**: the per-item heading (the client's `formEntries.label` copy, `Entry 1`, which a row
   does not have) and a layout's relabeling of an item's fields; the grid's columns are the item type's titles.
 

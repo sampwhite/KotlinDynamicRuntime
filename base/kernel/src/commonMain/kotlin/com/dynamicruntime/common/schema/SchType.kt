@@ -314,8 +314,11 @@ fun SchType.gridListRowType(): SchType? {
     return item.takeIf { rowTypeProblem(it, "") == null }
 }
 
-/** The most rows a list edited as a grid holds (issue #1953): its `maxItems`, else [DTAB.defaultListRows]. */
-fun SchType.listRowLimit(): Int = maxBound?.takeIf { it >= 1 }?.let { minOf(it, DTAB.defaultMaxRows.toDouble()).toInt() } ?: DTAB.defaultListRows
+/**
+ * The most rows a list edited as a grid takes (issue #1953): its own `maxItems`, which the validator holds it to too, else
+ * [DTAB.defaultMaxRows], the most a grid is built to draw -- a bound of the grid's, not one the list's schema sets.
+ */
+fun SchType.listRowLimit(): Int = maxBound?.takeIf { it >= 1 }?.toInt() ?: DTAB.defaultMaxRows
 
 /**
  * The modes of the `g-outerWhitespace` keyword (issues #541, #765), resolved from its [SOWS] wire values. An

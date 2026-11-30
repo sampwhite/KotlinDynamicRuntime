@@ -598,7 +598,7 @@ layout names its entries (`entryLabel`), which keeps the sections. Its rows are
 the form's own data: loaded from the field's value (`loadGridFromList`) whenever that is not the list the grid last
 emitted -- the first draw, the form's Reset -- keeping the cursor; and emitted (`listValue`) on every change to the
 rows, so the form saves and resets it, with no `TableDrafts` entry, no Reset table, and no "Unsaved" note. Failures the
-form holds below the list are listed under it where the grid does not already mark the cell (`failuresBelow`).
+form holds below the list are listed under it where the grid does not already mark the cell (`placedFailures`).
 Read-only it is `ListTableValue`, the table a table field shows (`GridTable`), without the file. Everything below holds
 for both.
 
