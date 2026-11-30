@@ -69,6 +69,11 @@ class SchType(
      */
     val fileMaxSize: Long? = null,
     /**
+     * Custom `g-userLabels` keyword (resolved, issue #1937): the labels a user named in a [SFMT.user] field must hold
+     * every one of. Empty on every other type, and on such a field that names anyone of the client.
+     */
+    val userLabels: List<String> = emptyList(),
+    /**
      * Custom `g-fileRows` keyword (resolved, issue #1882): the type of one row of the CSV table a table field holds,
      * whose properties are its columns. Null on every other type. Like [itemType], a `$ref` is bound in the
      * resolution pass, so it is set after construction there.
@@ -282,6 +287,9 @@ fun SchType.holdsFields(): Boolean = properties.isNotEmpty() || additionalValueT
 
 /** Whether this is a file in a form's data ([SFMT.dataFile]): a string naming a data file record. */
 fun SchType.isDataFile(): Boolean = isDataFileFormat(format)
+
+/** Whether this names a user of the form's client ([SFMT.user], issue #1937): a string holding the user's id. */
+fun SchType.isUser(): Boolean = isUserFormat(format)
 
 /**
  * The largest file of [kind] this [SFMT.dataFile] field may hold (issue #1834): the smaller of its own

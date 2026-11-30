@@ -1,16 +1,16 @@
 package com.dynamicruntime.webapp
 
-import com.dynamicruntime.common.gedra.branchDisplayName
 import com.dynamicruntime.common.cfact.CFactParser
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.branchDisplayName
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.schema.PRES
 import com.dynamicruntime.common.schema.PSTAT
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
+import com.dynamicruntime.common.schema.SLDM
 import com.dynamicruntime.common.schema.SchFailure
-import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchLayoutField
 import com.dynamicruntime.common.schema.errorContextData
@@ -19,26 +19,30 @@ import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
 import com.dynamicruntime.common.table.TableSummaryUsage
 import com.dynamicruntime.common.table.tableSummaryUsages
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchProperty
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchVariants
-import com.dynamicruntime.common.schema.SLDM
 import com.dynamicruntime.common.schema.boundsContextData
 import com.dynamicruntime.common.schema.byPath
 import com.dynamicruntime.common.schema.childKeyOf
 import com.dynamicruntime.common.schema.childPath
+import com.dynamicruntime.common.schema.fieldLabelOf
 import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.schema.isBinaryFormat
 import com.dynamicruntime.common.schema.isDateFormat
 import com.dynamicruntime.common.schema.isPathAtOrBelow
 import com.dynamicruntime.common.schema.isScalarType
+import com.dynamicruntime.common.schema.isUser
 import com.dynamicruntime.common.schema.orderedFieldNames
 import com.dynamicruntime.common.util.analyzeTemplate
 import com.dynamicruntime.common.util.evalTemplate
+import com.dynamicruntime.common.util.humanizeFieldName
+import com.dynamicruntime.common.util.toJsonListOrEmpty
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toJsonStr
 import com.dynamicruntime.common.util.toOptStr
 import kotlinx.browser.document
-import web.dom.ElementId
 import org.w3c.dom.HTMLElement
 import react.ChildrenBuilder
 import react.FC
@@ -56,10 +60,7 @@ import react.dom.html.ReactHTML.tr
 import react.use
 import react.useEffect
 import web.cssom.ClassName
-import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toJsonListOrEmpty
-import com.dynamicruntime.common.schema.fieldLabelOf
-import com.dynamicruntime.common.util.humanizeFieldName
+import web.dom.ElementId
 
 /**
  * How the form renders, beyond the schema itself (issue #408): whether it is a **friendly** data-entry form or
@@ -165,6 +166,11 @@ class FormOpts(
      * #1714): the home copy's `formEntries.label`, a template over `${'$'}{n}` ([entryHeading]).
      */
     val entryLabel: String = HFRAG.defaultEntryLabel,
+    /**
+     * Whether the caller may set or clear a user field (issue #1937, [maySetUsers]): when not, a list of users is drawn
+     * without its add and remove, since every one of them is a change the save refuses.
+     */
+    val setsUsers: Boolean = true,
 ) {
     /**
      * Whether a derived field at [path] holding [value] should be shown read-only rather than hidden (issue
@@ -624,6 +630,7 @@ val SchemaForm = FC<SchemaFormProps> { props ->
         countersOnSave = props.countersOnSave ?: emptySet(),
         design = use(DesignViewContext),
         entryLabel = useShellFacts().entryLabel,
+        setsUsers = maySetUsers(useShellFacts()),
     )
     div {
         // `friendly` on the root lets the stylesheet give a data-entry / read form's field groups room to breathe
@@ -1663,6 +1670,8 @@ private fun ChildrenBuilder.renderScalarList(
 ) {
     val elements = value.toJsonListOrEmpty()
     val messages = errors.messagesAt(path)
+    // A list of users a caller may not change is drawn as it stands (issue #1937): no add, no remove.
+    val fixed = !listChangeable(elementType, opts)
     fieldFrame(name, prop, required, path, messages, opts, copy, value = value)
     // What each remove button names its entry by on a friendly form (issue #1714), numbered apart when they read alike.
     val removeLabels = if (opts.friendly) distinctHeadings(elements.indices.map { entryHeading(entryLabelFor(copy, opts), it) }) else null
@@ -1700,15 +1709,18 @@ private fun ChildrenBuilder.renderScalarList(
                     onChange = { e -> replace(e.target.value as String) }
                 }
             }
-            removeControl(removeLabels?.get(i) ?: "$name $i") {
-                // Against the list, since removing re-indexes what follows (see renderObjectList).
-                errors.noteEdit(path)
-                val rest = elements.filterIndexed { j, _ -> j != i }
-                if (rest.isEmpty() && !required) omit() else emit(rest)
+            if (!fixed) {
+                removeControl(removeLabels?.get(i) ?: "$name $i") {
+                    // Against the list, since removing re-indexes what follows (see renderObjectList).
+                    errors.noteEdit(path)
+                    val rest = elements.filterIndexed { j, _ -> j != i }
+                    if (rest.isEmpty() && !required) omit() else emit(rest)
+                }
             }
         }
         fieldErrors(elementPath, elementMessages)
     }
+    if (fixed) return
     div {
         className = ClassName("row")
         addControl(name) {
@@ -1717,6 +1729,12 @@ private fun ChildrenBuilder.renderScalarList(
         }
     }
 }
+
+/**
+ * Whether a list of [elementType] may gain and lose entries on a form drawn with [opts]: always, but for a list of users
+ * on a form whose caller may not set one (issue #1937). Pure, and covered under `jsNodeTest`.
+ */
+internal fun listChangeable(elementType: SchType?, opts: FormOpts): Boolean = elementType?.isUser() != true || opts.setsUsers
 
 /** What a list field's entries are headed with on a friendly form (issue #1714): its layout's `entryLabel`, else the form's. */
 internal fun entryLabelFor(copy: LayoutCopy?, opts: FormOpts): String = copy?.entry?.entryLabel ?: opts.entryLabel
@@ -1799,6 +1817,18 @@ internal fun ChildrenBuilder.readOnlyValue(
     // A file in a form's data (issue #1840) shows as the file -- its name, a link, an image or a video -- not its id.
     if (vt.isDataFile()) {
         value.toOptStr()?.takeIf { it.isNotEmpty() }?.let { id -> DataFileValue { fileId = id } }
+        return
+    }
+    // A user of the client (issue #1937) shows as their name, never their id; a list of them, as their names.
+    if (vt.isUser()) {
+        value.toOptStr()?.takeIf { it.isNotEmpty() }?.let { id -> UserValue { userId = id } }
+        return
+    }
+    if (vt.jsonType == SCT.array && vt.itemType?.isUser() == true && value is List<*>) {
+        span {
+            className = ClassName("field-value")
+            +value.mapNotNull { it.toOptStr()?.ifEmpty { null } }.joinToString(", ") { userNameText(it, UserNameCache.get(it)) }
+        }
         return
     }
     // And a list of them, or a map of them (each under its key): every file shown, none as an id.

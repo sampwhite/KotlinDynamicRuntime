@@ -84,13 +84,14 @@ Use constants, never string literals, from `SchemaConstants.kt`:
   of ours whose value has the wrong shape (`g-allowCoerce: "yes"`, a `g-presentation` outside `PRES`), fails the
   parse by name. A key of your own without the prefix is left alone.
 - `SCT` — `type` values (`SCT.string`, `SCT.integer`, `SCT.kObject`, `SCT.kNull`, …).
-- `SFMT` — `format` values (`SFMT.date`, `SFMT.dateTime`, `SFMT.binary`, `SFMT.dataFile`).
+- `SFMT` — `format` values (`SFMT.date`, `SFMT.dateTime`, `SFMT.binary`, `SFMT.dataFile`, `SFMT.user`).
 
 ## Formats: dates and files
 
 A string field's `format` is how this layer says "this is not merely text". Each case is declared with a
 builder helper rather than by setting `type`/`format` by hand, and asked about with a kernel predicate
-(`isDateFormat` / `isBinaryFormat` / `isDataFileFormat`, and `isNonTextFormat` for "any of them") that the parser,
+(`isDateFormat` / `isBinaryFormat` / `isDataFileFormat` / `isUserFormat`, and `isNonTextFormat` for "any of them") that
+the parser,
 the validator **and the frontend** all consult. Adding a
 format means adding a helper and a predicate — not special-casing at each call site.
 
@@ -118,6 +119,19 @@ format means adding a helper and a predicate — not special-casing at each call
   since a PNG's own 20 MB is lower. `DataFileFields.collect(type, value)` finds every file a value names, by its type,
   however deep; only a string names a file.
   <!-- Theme: #DFILE -->
+
+- **A user of the client in a form's data** — `user("adjuster")` → `{"type": "string", "format": "gedra-user",
+  "g-userLabels": ["adjuster"]}` (issue #1937). The value is a **user's id**, never an email or a name, which are looked
+  up when the form is shown (a read is told them under `users`, as the reader may see them: a member of a client whose
+  definition leaves `membersSeeEmails` off is never sent an address). A list of them names several:
+  `type = SCT.array; items { user() }`. `g-userLabels` is optional: whoever is named must hold every one. A save judges
+  only what it changed (`UserFieldUsers.check`, a write hook), a field compared as the set of users it names: a change
+  needs an editor or an administrator, and a user newly named must be an active user of the form's client holding the
+  labels; a value only carried along is forgiven, wherever in its list it has moved, so a user since disabled never
+  refuses an unrelated edit. A client's alteration may require more labels, never fewer.
+  `UserFields.collect(type, value)` finds every user a value names, by its type, as `DataFileFields` finds files -- both
+  through `FieldValues`. The picker reads `/gedra/formDoc/userCandidates` (an editor's or administrator's only), by id
+  and name, of the caller's client or, for an administrator of every client, the one `client` names.
 
 - **A CSV table in a form's data** — `dataTable("ExpenseLine", maxRows = 500)` →
   `{"type": "string", "format": "gedra-file", "g-fileKinds": ["csv"], "g-fileRows": {"$ref": "#/$defs/ns.ExpenseLine"},

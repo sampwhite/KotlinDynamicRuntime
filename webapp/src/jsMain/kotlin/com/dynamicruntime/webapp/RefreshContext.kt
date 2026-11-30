@@ -84,6 +84,8 @@ fun useRefreshBump(): () -> Unit = use(RefreshContext).bump
  */
 fun afterSessionChange(bump: () -> Unit, to: List<Pair<String, String>> = emptyList()) {
     sessionChangedHere = true
+    // What one caller was shown of a user field's users is never another's (issue #1937).
+    UserNameCache.clear()
     navigate(to)
     bump()
 }

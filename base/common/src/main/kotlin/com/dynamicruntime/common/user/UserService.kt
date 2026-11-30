@@ -519,6 +519,16 @@ class UserService : ServiceInitializer {
     fun queryByUsername(cxt: KdrCxt, username: String): AuthUserRow? =
         cachedUser(cxt) { it.snapshot.byIndex(AU.username, username) } ?: userMiss(cxt) { queryOne(cxt, AU.username, username) }
 
+    /**
+     * User [userId] when they are **active**, read from the cache alone, which holds every enabled user: what a check
+     * made inside a write's transaction reads (issue #1937), where the cache may not fall back to SQL (issue #1266). A
+     * node with no user cache reads SQL, as [queryByUserId] does.
+     */
+    fun activeUserById(cxt: KdrCxt, userId: Long): AuthUserRow? {
+        if (userCache == null) return queryByUserId(cxt, userId)?.takeIf { it.enabled }
+        return cachedUser(cxt) { it.snapshot.get(it.idOf(userId)) }
+    }
+
     fun queryByUserId(cxt: KdrCxt, userId: Long): AuthUserRow? =
         cachedUser(cxt) { it.snapshot.get(it.idOf(userId)) } ?: userMiss(cxt) { queryOne(cxt, AU.userId, userId) }
 
@@ -833,6 +843,9 @@ class UserService : ServiceInitializer {
      * narrowing to the client in SQL when the scope names one, so the search still answers -- just without the
      * in-memory speed the feature exists for.
      */
+    /** The active users of [client], read cache first: who a user field of one of its forms may name (issue #1937). */
+    fun activeUsersOfClient(cxt: KdrCxt, client: String): List<AuthUserRow> = visibleEnabledUsers(cxt, ReadScope.ofClient(client))
+
     private fun visibleEnabledUsers(cxt: KdrCxt, scope: ReadScope): List<AuthUserRow> =
         enabledUserRows(cxt, scope).map { AuthUserRow.extract(it, identityOf(cxt)) }
 

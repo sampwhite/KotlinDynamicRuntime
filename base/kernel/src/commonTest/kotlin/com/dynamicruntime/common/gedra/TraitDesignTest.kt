@@ -169,6 +169,8 @@ class TraitDesignTest {
             // A table field (issue #1882) is a file field, which the editor refuses as it does any.
             SCH.fileRows to Pair(text + (SCH.format to SFMT.dataFile) + (SCH.fileRows to mapOf(SCH.type to SCT.kObject)), null),
             SCH.fileMaxRows to Pair(text + (SCH.format to SFMT.dataFile) + (SCH.fileMaxRows to 10), null),
+            // A user field (issue #1937), which the editor refuses as it does a file field.
+            SCH.userLabels to Pair(text + (SCH.format to SFMT.user) + (SCH.userLabels to listOf("adjuster")), null),
             SCH.schemaDocument to Pair(mapOf(SCH.type to SCT.kObject, SCH.schemaDocument to true), null),
         )
         // Kept on a text field as written, since the design owns none of them.

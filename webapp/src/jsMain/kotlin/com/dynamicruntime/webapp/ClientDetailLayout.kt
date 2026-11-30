@@ -98,6 +98,8 @@ fun clientSummaryGroups(
         add(humanizeFieldName(CLD.refreshIntervalSeconds) to fromTemplate(CLD.refreshIntervalSeconds, refreshMarked))
         // How a change reaches the forms (issue #1741): the client's choice, then the deployment's limit.
         add("Form states" to formStatesRowText(info[CLD.manualFormStates] == true, row?.formStatesAutoLimit))
+        // Whether its members see other people's addresses (issue #1937).
+        add("Email addresses" to if (info[CLD.membersSeeEmails] == true) "Members see them" else "Members see names only")
         // Each listed only where its section is not drawn below (issue #1491).
         if (!traitsShownBelow) {
             add("Listing columns" to list(def.usageLabels))

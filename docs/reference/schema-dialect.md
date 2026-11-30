@@ -77,6 +77,7 @@ Wherever a schema is written: a type declared by name, a field's own schema, or 
 | `g-fileMaxSize` | A whole number of bytes | On a field of format 'gedra-file', the largest file it may hold, in bytes. A file is held to the smaller of this and its kind's own largest. |
 | `g-fileRows` | A schema object | On a file field holding a CSV table (kind 'csv'), the type of one row: its properties are the table's columns, each a scalar, and a table is checked against it when its form is saved. |
 | `g-fileMaxRows` | A whole number of rows | On a file field holding a CSV table, the most rows its table may hold: 1 to 5,000, and 1,000 when unset. |
+| `g-userLabels` | A list of text | On a field of format 'gedra-user', the labels a user must hold every one of to be named in it. A test of the person named, not of whoever names them; unset, any enabled user of the form's client. |
 | `g-computed` | Text | On a column of a CSV table's row type, the expression its value is worked out from, naming the row's other columns (`quantity * unitPrice`): never typed into, and worked out again wherever the table is read. |
 | `g-derived` | True, false or an object | Marks a property the caller does not supply, because something else produces it. |
 | `g-counter` | Text | The client's counter that numbers this plain string: a form shows the next id before it is saved, and it does not change once stored. |

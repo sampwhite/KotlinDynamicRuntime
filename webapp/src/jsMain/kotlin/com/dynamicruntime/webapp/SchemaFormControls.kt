@@ -11,6 +11,8 @@ import com.dynamicruntime.common.schema.isBinaryFormat
 import com.dynamicruntime.common.schema.isDataFile
 import com.dynamicruntime.common.schema.isDataTable
 import com.dynamicruntime.common.schema.isDateFormat
+import com.dynamicruntime.common.schema.isUser
+import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonStr
 import com.dynamicruntime.common.util.toOptBool
 import react.ChildrenBuilder
@@ -24,7 +26,6 @@ import react.dom.html.ReactHTML.textarea
 import react.useState
 import web.cssom.ClassName
 import web.html.InputType
-import com.dynamicruntime.common.util.toJsonListOfStrings
 
 /**
  * The input control an editable field draws, decided purely from its schema. Extracted from [widget] (issue
@@ -66,6 +67,9 @@ enum class ControlKind {
     /** A file in a form's data (`format: "gedra-file"`, issue #1840) — the [DataFileField]: uploaded, then its id held. */
     DataFile,
 
+    /** A user of the client (`format: "gedra-user"`, issue #1937) — the [UserField]: picked by name, their id held. */
+    User,
+
     /**
      * A table field (issues #1884, #1885): a file holding a CSV table. Read-only it is drawn as its table
      * ([DataTableValue]); edited, as a [DataGrid] saved with its form.
@@ -103,6 +107,7 @@ fun controlKind(vt: SchType, required: Boolean, editable: Boolean): ControlKind 
     vt.jsonType == SCT.string && isBinaryFormat(vt.format) -> ControlKind.File
     vt.jsonType == SCT.string && vt.isDataTable() -> ControlKind.DataTable
     vt.jsonType == SCT.string && vt.isDataFile() -> ControlKind.DataFile
+    vt.jsonType == SCT.string && vt.isUser() -> ControlKind.User
     vt.jsonType == SCT.kObject -> ControlKind.JsonMap
     // Long text is the layout's word on plain text (issue #1118); on anything else the boot check refuses it.
     vt.longText -> ControlKind.LongText
@@ -268,6 +273,14 @@ internal fun ChildrenBuilder.widget(
         }
         // A file in a form's data (issue #1840): uploaded by the field itself, which emits the file's id once it is ready.
         ControlKind.DataFile -> DataFileField {
+            type = vt
+            this.value = value?.toString()?.ifEmpty { null }
+            this.describedBy = describedBy
+            onEmit = { id -> emit(id) }
+            onCommit = commit
+        }
+        // A user of the client (issue #1937): picked by name by whoever may set it, else shown by name.
+        ControlKind.User -> UserField {
             type = vt
             this.value = value?.toString()?.ifEmpty { null }
             this.describedBy = describedBy

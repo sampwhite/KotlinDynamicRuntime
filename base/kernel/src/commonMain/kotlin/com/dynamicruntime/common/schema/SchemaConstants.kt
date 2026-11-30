@@ -252,6 +252,13 @@ object SCH {
     const val fileMaxRows = "g-fileMaxRows"
 
     /**
+     * On a [SFMT.user] field, the labels a user must hold every one of to be named in it (issue #1937), such as
+     * `["adjuster"]`. A test of the person named, not of whoever names them. Optional: unset, any enabled user of the
+     * form's client may be named. Refused anywhere but such a field.
+     */
+    const val userLabels = "g-userLabels"
+
+    /**
      * On a column of a table's row type ([fileRows]), the expression its value is **computed** from (issue #1952), in
      * the script language, written bare and naming the row's other columns: `quantity * unitPrice`. A computed column
      * is never typed into: a grid works it out as a row's cells change, and every read of a table -- a save, its
@@ -538,6 +545,15 @@ object SFMT {
      * prefixed as our keywords are.
      */
     const val dataFile = "gedra-file"
+
+    /**
+     * A **user of the form's client** (issue #1937): a string holding a user's id, never an email or a name, which are
+     * looked up when the form is shown, so nothing about the person is copied into the data to go stale. A list of them
+     * names several. Who may be named is narrowed by [SCH.userLabels]; who may set one is the caller's role (an editor or
+     * an administrator, who sees the client's users). Useful by itself -- a form naming who handles a matter in another
+     * system -- and what a workflow step may wait on. A house format, prefixed as our keywords are.
+     */
+    const val user = "gedra-user"
 }
 
 /**

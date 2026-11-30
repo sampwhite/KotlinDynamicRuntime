@@ -169,7 +169,8 @@ class ApprovalReversalTest : StringSpec({
         steps(owner, gid, "a").single().let {
             it[WVF.approved] shouldBe false
             it[WVF.reversedReason] shouldBe "The figures were wrong."
-            it[WVF.reversedByName] shouldBe "admin@$client.test"
+            // The administrator has no name, and the client hides addresses from its members (issue #1937).
+            it[WVF.reversedByName] shouldBe null
             it[WVF.reversedWith] shouldBe null
         }
         steps(owner, gid, "b").map { it[WVF.reversedWith] } shouldBe listOf("Approve the notes", "Approve the notes")

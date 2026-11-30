@@ -211,6 +211,14 @@ class GedraDataRow(
                     mapOfValues { type = SCT.kObject }
                     derived = true
                 }
+                // The users the row's user fields name (issue #1937), attached to a read of a form that names one.
+                property(
+                    GDF.users,
+                    "Each user the entries name, by id: the name the caller may be shown, and whether active (issue #1937).",
+                ) {
+                    mapOfValues { type = SCT.kObject }
+                    derived = true
+                }
                 // The owner as a block of user-type information (issue #580, was two flat keys in #562): the
                 // email, and a display name when it adds one. Attached to a *listed* row for a caller who may
                 // see other users' documents; absent for an ordinary caller and on a single read. Open, since

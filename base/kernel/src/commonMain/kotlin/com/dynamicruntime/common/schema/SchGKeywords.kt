@@ -37,6 +37,7 @@ object SchGKeywords {
         // A schema node, as `items` is: the walk of a stored schema descends into an inline row type.
         SCH.fileRows to SchKeywordShape("a schema object", SchShapeForm.Node),
         SCH.fileMaxRows to SchKeywordShape("a whole number of rows", SchShapeForm.NumberLike),
+        SCH.userLabels to textList,
         SCH.computed to text,
         SCH.derived to SchKeywordShape("true, false or an object", SchShapeForm.Either(SchShapeForm.Flag, SchShapeForm.Obj)),
         SCH.counter to text,
@@ -80,6 +81,8 @@ object SchGKeywords {
             "table's columns, each a scalar, and a table is checked against it when its form is saved.",
         SCH.fileMaxRows to "On a file field holding a CSV table, the most rows its table may hold: 1 to 5,000, and " +
             "1,000 when unset.",
+        SCH.userLabels to "On a field of format '${SFMT.user}', the labels a user must hold every one of to be named in " +
+            "it. A test of the person named, not of whoever names them; unset, any enabled user of the form's client.",
         SCH.computed to "On a column of a CSV table's row type, the expression its value is worked out from, naming the " +
             "row's other columns (`quantity * unitPrice`): never typed into, and worked out again wherever the table is read.",
         SCH.outerWhitespace to "What to do with leading and trailing whitespace on a string: 'trim' it, 'reject' a " +
@@ -128,6 +131,7 @@ object SchGKeywords {
         SCH.fileMaxSize to SchKeywordPlace.schema,
         SCH.fileRows to SchKeywordPlace.schema,
         SCH.fileMaxRows to SchKeywordPlace.schema,
+        SCH.userLabels to SchKeywordPlace.schema,
         SCH.computed to SchKeywordPlace.schema,
         SCH.derived to SchKeywordPlace.schema,
         SCH.counter to SchKeywordPlace.schema,

@@ -121,13 +121,15 @@ class WorkflowApprovalTest : StringSpec({
         lastEvent[WFS.kind] shouldBe WFS.approvedEvent
         lastEvent[WFS.note] shouldBe SW.approveAudit
 
-        // After: the view says approved, and by whom -- the name the owner may see the reviewer called (issue #1430),
-        // their email while their profile has no name, and not their user id: the owner could not read the reviewer's
-        // row. The task's facts say complete now.
+        // After: the view says approved, and by whom -- the name the owner may see the reviewer called (issue #1430), and
+        // not their user id: the owner could not read the reviewer's row. While their profile has no name, all there is
+        // is their email, which acme, hiding addresses from its members (issue #1937), does not send the owner; the
+        // reviewer, an administrator, is sent it. The task's facts say complete now.
         val afterTask = approvalTaskView(owner, gid)
         val after = afterTask[WVF.approval].toJsonMapOrEmpty()
         after[WVF.approved] shouldBe true
-        after[WVF.approvedByName] shouldBe "approve-reviewer@acme.test"
+        after[WVF.approvedByName] shouldBe null
+        approvalTaskView(reviewer, gid)[WVF.approval].toJsonMapOrEmpty()[WVF.approvedByName] shouldBe "approve-reviewer@acme.test"
         after.containsKey(WFS.approvedBy) shouldBe false
         afterTask[WVF.facts].toJsonListOrEmpty().map { it.toOptStr() } shouldContain WFC.taskComplete
         // Once the reviewer names their profile, the owner sees that name, and no longer their email.
@@ -257,11 +259,13 @@ class WorkflowApprovalTest : StringSpec({
         display(owner, ready)[WDSP.text] shouldBe "You must wait for a reviewer to approve this form."
 
         // Approved: the first branch, for everyone. Its `${'$'}{approvedByName}` is left for the frontend to fill
-        // from the approval block beside it -- the one frontend substitution a layout may carry.
+        // from the approval block beside it -- the one frontend substitution a layout may carry. Named, so the owner is
+        // sent the name whichever case ran first.
+        reviewer.postData(AEP.profileSetName, mapOf(AFLD.name to "Rex Reviewer"))
         reviewer.postData(approve, approveBody(ready))
         val done = approvalTaskView(owner, ready)
         done[WFD.display].toJsonMapOrEmpty()[WDSP.text] shouldBe $$"The form has been approved by ${approvedByName}."
-        done[WVF.approval].toJsonMapOrEmpty()[WVF.approvedByName] shouldBe "approve-reviewer@acme.test"
+        done[WVF.approval].toJsonMapOrEmpty()[WVF.approvedByName] shouldBe "Rex Reviewer"
         // Only the chosen branch travels: no other branch, and no condition.
         done[WFD.display].toJsonMapOrEmpty().containsKey(UIB.select) shouldBe false
     }

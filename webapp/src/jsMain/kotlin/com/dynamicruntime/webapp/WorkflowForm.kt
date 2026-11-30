@@ -890,45 +890,50 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             // Design View marks this trait's fields (issue #972); outside it the provider carries null.
             DesignViewContext.Provider {
                 value = designSession?.forTrait(trait, approvalTask)
-                TableDraftsContext.Provider {
-                    value = drafts
-                    TableDraftsScopeContext.Provider {
-                        value = trait.traitId
-                        SchemaForm {
-                            type = trait.type
-                            this.values = shownBy?.takeIf { it.shownTraits != null }?.shownValues?.get(trait.traitId) ?: valuesOf(trait.traitId)
-                            // A step this caller may not save (issue #856) or that has no save of this page's kind (issue
-                            // #817), a trait locked for them (issue #857), or one whose value is settled (issue #1904), stays
-                            // read-only while the rest is edited.
-                            editable = editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits &&
-                                trait.traitId !in wf.fixedTraits
-                            friendly = true
-                            // In the read-only "View Info" view, show a trait's derived data values (issue #712) --
-                            // an expense report's total, computed by the backend -- rather than hiding them; the flag is
-                            // inert while editing, where a derived field has no control to draw. This form's root is
-                            // one trait's data type, so every derived-with-value field is content, not envelope.
-                            showDerivedValues = true
-                            derivedRootIsTraitData = true
-                            this.cfacts = wf.cfacts
-                            this.countersOnSave = wf.countersOnSave
-                            this.fieldLayouts = shownBy?.fieldLayouts ?: wf.fieldLayouts
-                            this.failures = shownFailures(
-                                failuresByTrait[trait.traitId].orEmpty(), committedByTrait[trait.traitId].orEmpty(),
-                                trait.traitId in wholeChecked,
-                            ) + takenIn(trait.traitId)
-                            this.prefill = prefillFor(trait.traitId)
-                            onChange = { valuesByTrait = valuesByTrait + (trait.traitId to it) }
-                            onFieldEdit = { field ->
-                                if (trait.traitId in unmetTraits) unmetTraits = unmetTraits - trait.traitId
-                                // First touch of a suggested default makes it the user's (issue #710); a reset can
-                                // bring it back. A nested field's path never matches a root default's name, so only
-                                // the top-level default it belongs to is un-suggested.
-                                val suggested = suggestedByTrait[trait.traitId]
-                                if (suggested != null && field in suggested) {
-                                    suggestedByTrait = suggestedByTrait + (trait.traitId to (suggested - field))
+                // Whose users a user field lists (issue #1937): the form's client, which may not be the caller's own.
+                UserFieldClientContext.Provider {
+                    value = props.client ?: formClientOf(gedraId)
+                    TableDraftsContext.Provider {
+                        value = drafts
+                        TableDraftsScopeContext.Provider {
+                            value = trait.traitId
+                            SchemaForm {
+                                type = trait.type
+                                this.values = shownBy?.takeIf { it.shownTraits != null }?.shownValues?.get(trait.traitId)
+                                    ?: valuesOf(trait.traitId)
+                                // A step this caller may not save (issue #856) or that has no save of this page's kind (issue
+                                // #817), a trait locked for them (issue #857), or one whose value is settled (issue #1904), stays
+                                // read-only while the rest is edited.
+                                editable = editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits &&
+                                    trait.traitId !in wf.fixedTraits
+                                friendly = true
+                                // In the read-only "View Info" view, show a trait's derived data values (issue #712) --
+                                // an expense report's total, computed by the backend -- rather than hiding them; the flag is
+                                // inert while editing, where a derived field has no control to draw. This form's root is
+                                // one trait's data type, so every derived-with-value field is content, not envelope.
+                                showDerivedValues = true
+                                derivedRootIsTraitData = true
+                                this.cfacts = wf.cfacts
+                                this.countersOnSave = wf.countersOnSave
+                                this.fieldLayouts = shownBy?.fieldLayouts ?: wf.fieldLayouts
+                                this.failures = shownFailures(
+                                    failuresByTrait[trait.traitId].orEmpty(), committedByTrait[trait.traitId].orEmpty(),
+                                    trait.traitId in wholeChecked,
+                                ) + takenIn(trait.traitId)
+                                this.prefill = prefillFor(trait.traitId)
+                                onChange = { valuesByTrait = valuesByTrait + (trait.traitId to it) }
+                                onFieldEdit = { field ->
+                                    if (trait.traitId in unmetTraits) unmetTraits = unmetTraits - trait.traitId
+                                    // First touch of a suggested default makes it the user's (issue #710); a reset can
+                                    // bring it back. A nested field's path never matches a root default's name, so only
+                                    // the top-level default it belongs to is un-suggested.
+                                    val suggested = suggestedByTrait[trait.traitId]
+                                    if (suggested != null && field in suggested) {
+                                        suggestedByTrait = suggestedByTrait + (trait.traitId to (suggested - field))
+                                    }
                                 }
+                                onFieldCommit = { path -> onFieldCommit(trait, path) }
                             }
-                            onFieldCommit = { path -> onFieldCommit(trait, path) }
                         }
                     }
                 }
