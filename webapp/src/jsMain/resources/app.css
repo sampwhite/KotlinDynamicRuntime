@@ -2376,6 +2376,20 @@ body:has(.save-bar-sticky) .pending-edits-bar { top: 72px; bottom: auto; }
 .assistant-call > p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .assistant-result { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-result.error { color: var(--danger); }
+/* Another administrator's conversation, opened to be read (issue #1941): a tag saying so, then who held it -- their name
+   over their address, as the forms list's User column shows an owner -- set apart just above the transcript. */
+.assistant-review {
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; margin: 8px 0 12px; padding: 8px 12px;
+    border: 1px solid var(--border); border-left: 3px solid var(--accent-bright); border-radius: 6px; background: var(--surface-raised);
+}
+.assistant-review-tag {
+    flex: none; margin-top: 2px; white-space: nowrap; font-size: .75rem; font-weight: 600; letter-spacing: .02em;
+    padding: 1px 8px; border-radius: 8px; color: var(--text); background: color-mix(in oklab, var(--accent) 40%, var(--surface-raised));
+}
+/* The words take the rest of the row, and go under the tag when that would leave them too narrow to read. */
+.assistant-review-body { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.assistant-review-who { font-weight: 600; color: var(--text); }
+.assistant-review p { margin: 4px 0 0; color: var(--text-muted); font-size: .9rem; }
 .assistant-input {
     width: 100%; min-height: 96px; padding: 8px 10px; resize: vertical; font: inherit; color: var(--text);
     background: var(--surface-page); border: 1px solid var(--border); border-radius: 8px;

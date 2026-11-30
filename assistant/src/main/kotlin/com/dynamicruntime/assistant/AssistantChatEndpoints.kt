@@ -14,6 +14,7 @@ import com.dynamicruntime.common.gedra.GedraConfigOrigin
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.user.SandboxAccess
+import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 
@@ -64,6 +65,14 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
         property(ACNV.conversationId, "The conversation.", required = true)
         property(ACNV.title, "The start of its first message.", required = true)
         property(ACNV.running, "Whether a turn is running in it.", required = true) { type = SCT.boolean }
+        property(
+            ACNV.own,
+            "Whether it is the caller's own. Another administrator's may be read, but only its author goes on with it, stops " +
+                "its turn, or deletes it.",
+            required = true,
+        ) { type = SCT.boolean }
+        property(ACNV.authorName, "The name of the administrator who held it, when they have one that is not their address.")
+        property(ACNV.authorEmail, "The address of the administrator who held it; absent when their user can no longer be read.")
         property(ACNV.readOnly, "Whether it cannot go on: the model declined to, or it began with an earlier assistant.", required = true) {
             type = SCT.boolean
         }
@@ -166,7 +175,7 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
         HttpMethod.POST,
         outputRef = ACNV.startedType,
         inputFields = {
-            field(ACNV.conversationId, "The conversation to go on with; absent to begin one.")
+            field(ACNV.conversationId, "The caller's own conversation to go on with; absent to begin one.")
             field(ACNV.clientMessageId, "The page's own id for this message, so sending it again starts no second turn.", required = true)
             field(ACNV.text, "What the administrator writes.", required = true) { longText = true }
         },
@@ -182,8 +191,9 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
 
     generalEndpoint(
         ACNV.conversationPath,
-        "One of the caller's conversations: its messages after afterSeq (all of them when absent), and its turns -- what " +
-            "the assistant page polls while a turn runs.",
+        "One conversation in the caller's client, theirs or another administrator's (which they may read but not go on " +
+            "with): its messages after afterSeq (all of them when absent), and its turns -- what the assistant page polls " +
+            "while a turn runs.",
         HttpMethod.GET,
         outputRef = ACNV.conversationType,
         inputFields = {
@@ -195,10 +205,10 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
     ) { c, request ->
         val conversationId = request[ACNV.conversationId].toOptStr().orEmpty()
         val person = AssistantTurns.personOf(c)
-        AssistantTurns.recoverLapsed(c, AssistantTurns.ownConversation(c, person, conversationId))
-        val conversation = AssistantTurns.ownConversation(c, person, conversationId)
+        AssistantTurns.recoverLapsed(c, AssistantTurns.clientConversation(c, person, conversationId))
+        val conversation = AssistantTurns.clientConversation(c, person, conversationId)
         mapOf(
-            ACNV.conversation to summaryOf(c, conversation),
+            ACNV.conversation to summaryOf(c, conversation, person, authorsOf(c, listOf(conversation))),
             ACNV.messages to AssistantStore.messages(c, conversationId, request[ACNV.afterSeq].toOptLong() ?: 0).map { row ->
                 val message = AssistantStore.messageOf(row)
                 mapOf(
@@ -212,8 +222,9 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
 
     listEndpoint(
         ACNV.conversationsPath,
-        "The caller's conversations with the configuration assistant in the client they are signed in to -- or, signed in to its " +
-            "sandbox, in the client itself -- most recent first.",
+        "The conversations with the configuration assistant in the client the caller is signed in to -- or, signed in to its " +
+            "sandbox, in the client itself -- most recent first: the caller's own, and its other administrators', which " +
+            "the caller may read (each says which, and who held it).",
         outputRef = ACNV.summaryType,
         noLimit = true,
         sessionOnly = true,
@@ -221,7 +232,9 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
         val person = AssistantTurns.personOf(c)
         // Every conversation listed is in the one client: its version is worked out once.
         val version = AssistantPrompt.versionOf(c, person.client)
-        val items = AssistantStore.conversationsOf(c, person.userId, person.client).map { summaryOf(c, it, version) }
+        val rows = AssistantStore.conversationsIn(c, person.client)
+        val authors = authorsOf(c, rows)
+        val items = rows.map { summaryOf(c, it, person, authors, version) }
         ListPage(items, items.size, false)
     }
 
@@ -260,22 +273,47 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
 }
 
 /**
- * [row], a stored conversation, as a listing shows it: read-only when the model declined it, or when it was begun under
- * another version than [version], the current one for its client.
+ * [row], a stored conversation, as a listing shows it to [person]: read-only when the model declined it, or when it was
+ * begun under another version than [version], the current one for its client; their own or not, and by whom, named from
+ * [authors] (issue #1941).
  */
 fun summaryOf(
     cxt: KdrCxt,
     row: Map<String, Any?>,
+    person: AssistantPerson,
+    authors: Map<Long, ConversationAuthor>,
     version: String = AssistantPrompt.versionOf(cxt, row[ASST.client].toString()),
 ): Map<String, Any?> {
-    return mapOf(
-        ACNV.conversationId to row[ACNV.conversationId],
-        ACNV.title to row[ACNV.title],
-        ACNV.running to (row[ATBL.runningTurnId] != null),
-        ACNV.readOnly to (row[ACNV.readOnly] == true || row[ATBL.toolsetVersion] != version),
-        PF.createdAt to row[PF.createdAt],
-        PF.updatedAt to row[PF.updatedAt],
-    )
+    val userId = row[PF.userId].toOptLong()
+    val author = userId?.let { authors[it] }
+    return buildMap {
+        put(ACNV.conversationId, row[ACNV.conversationId])
+        put(ACNV.title, row[ACNV.title])
+        put(ACNV.running, row[ATBL.runningTurnId] != null)
+        put(ACNV.own, userId == person.userId)
+        author?.name?.let { put(ACNV.authorName, it) }
+        author?.email?.let { put(ACNV.authorEmail, it) }
+        put(ACNV.readOnly, row[ACNV.readOnly] == true || row[ATBL.toolsetVersion] != version)
+        put(PF.createdAt, row[PF.createdAt])
+        put(PF.updatedAt, row[PF.updatedAt])
+    }
+}
+
+/**
+ * Who held a conversation (issue #1941), as the forms list's User column shows a form's owner: their [name], only when
+ * they have one that is not their address, and their [email].
+ */
+class ConversationAuthor(val name: String?, val email: String)
+
+/** The author of each of [rows] that can still be read, by user id, each read once. */
+fun authorsOf(cxt: KdrCxt, rows: List<Map<String, Any?>>): Map<Long, ConversationAuthor> {
+    val users = UserService.get(cxt)
+    return rows.mapNotNull { it[PF.userId].toOptLong() }.distinct().mapNotNull { userId ->
+        users.queryByUserId(cxt, userId)?.let { user ->
+            val name = user.name?.trim()?.takeIf { it.isNotEmpty() && it != user.primaryId }
+            userId to ConversationAuthor(name, user.primaryId)
+        }
+    }.toMap()
 }
 
 /** [row], a stored turn, as the page reads it. */

@@ -29,12 +29,14 @@ object AssistantStore {
     fun conversation(cxt: KdrCxt, conversationId: String): Map<String, Any?>? =
         queryOne(cxt, ATBL.conversations, mapOf(ACNV.conversationId to conversationId))
 
-    /** [userId]'s conversations in [client], most recently changed first. */
-    fun conversationsOf(cxt: KdrCxt, userId: Long, client: String): List<Map<String, Any?>> = query(
-        cxt, ATBL.conversations, "qAssistantConversationsOf",
-        "select * from t:${ATBL.conversations} where c:${PF.userId} = :${PF.userId} and c:${ASST.client} = :${ASST.client} " +
-            "order by c:${PF.updatedAt} desc",
-        mapOf(PF.userId to userId, ASST.client to client),
+    /**
+     * Every conversation in [client], whoever held it, most recently changed first: what its administrators read of one
+     * another's (issue #1941).
+     */
+    fun conversationsIn(cxt: KdrCxt, client: String): List<Map<String, Any?>> = query(
+        cxt, ATBL.conversations, "qAssistantConversationsIn",
+        "select * from t:${ATBL.conversations} where c:${ASST.client} = :${ASST.client} order by c:${PF.updatedAt} desc",
+        mapOf(ASST.client to client),
     )
 
     fun insertConversation(cxt: KdrCxt, row: Map<String, Any?>) = insert(cxt, ATBL.conversations, row)

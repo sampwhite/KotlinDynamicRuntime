@@ -325,7 +325,52 @@ fun assistantExamples(definedInCode: Boolean): List<String> = listOfNotNull(
  * and nothing blocks a send ([blocked]). Pure, and covered under `jsNodeTest`.
  */
 fun showsExamples(conversationId: String?, conversations: List<ConversationSummary>?, text: String, blocked: String?): Boolean =
-    conversationId == null && conversations?.isEmpty() == true && text.isBlank() && blocked == null
+    conversationId == null && conversations != null && conversations.none { it.own } && text.isBlank() && blocked == null
+
+/** One group of the conversation picker (issue #1941): its heading, or null for choices listed without one, and its choices. */
+class ConversationGroup(val heading: String?, val choices: List<Pair<String, String>>)
+
+/**
+ * The conversation picker's choices, each its id and title (issue #1941): the person's own conversations, then each
+ * other administrator's, under their name, in the order of their latest. With no other administrator's, the person's
+ * are listed without a heading. [openId], when the list does not have it yet -- a conversation just begun, until the
+ * list is read again -- is listed among the person's, named by [open]'s title. Pure.
+ */
+fun conversationGroups(conversations: List<ConversationSummary>, openId: String?, open: ConversationSummary?): List<ConversationGroup> {
+    val (own, others) = conversations.partition { it.own }
+    val begun = openId?.takeIf { id -> conversations.none { it.conversationId == id } }
+    val mine = own.map { it.conversationId to it.title } + listOfNotNull(begun?.let { it to (open?.title ?: "This conversation") })
+    if (others.isEmpty()) return listOf(ConversationGroup(null, mine))
+    return buildList {
+        if (mine.isNotEmpty()) add(ConversationGroup("Yours", mine))
+        for ((author, theirs) in others.groupBy { it.authorLabel }) {
+            add(ConversationGroup("$author's", theirs.map { it.conversationId to it.title }))
+        }
+    }
+}
+
+/** Why the box is closed on another administrator's conversation [open] (issue #1941), or null when it is the person's own. */
+fun notOwnText(open: ConversationSummary?): String? = open?.takeIf { !it.own }?.let {
+    "Only ${it.authorLabel} can go on with this conversation. Start a new one to ask for something."
+}
+
+/**
+ * What the page says above another administrator's conversation once it is chosen (issue #1941): [who] held it and,
+ * under that, their [email] when [who] is their name, as the forms list's User column shows a form's owner; and [text],
+ * that it is there for review only.
+ */
+class ReviewOnly(val who: String, val email: String?, val text: String)
+
+/** What the page says above [open] when it is another administrator's conversation; null for the person's own. Pure. */
+fun reviewOnlyOf(open: ConversationSummary?): ReviewOnly? = open?.takeIf { !it.own }?.let {
+    ReviewOnly(
+        it.authorLabel, it.authorEmail?.takeIf { _ -> it.authorName != null },
+        "Another administrator's conversation, here for you to read. You can't add to it, stop it, or delete it.",
+    )
+}
+
+/** What the data notice adds on the page (issue #1941): who else reads what the person writes here. */
+const val conversationsSharedText = "This client's other administrators can read your conversations with the assistant."
 
 /**
  * Where a browser tab keeps the conversation it had open on the assistant page for [client] (issue #1754), in
@@ -335,8 +380,8 @@ fun showsExamples(conversationId: String?, conversations: List<ConversationSumma
 fun assistantConversationKey(client: String): String = "kdrAssistantConversation.$client"
 
 /**
- * The conversation to reopen from what the tab [remembered] (issue #1754): it, when it is one of the person's
- * [listed] conversations still; null -- a new conversation -- when nothing is remembered, a new one was, or it is gone.
+ * The conversation to reopen from what the tab [remembered] (issue #1754): it, when it is one of the client's [listed]
+ * conversations still (the person's own, or another administrator's, issue #1941); null -- a new conversation -- when nothing is remembered, a new one was, or it is gone.
  * Pure, and covered under `jsNodeTest`.
  */
 fun restoredConversation(remembered: String?, listed: List<ConversationSummary>): String? =

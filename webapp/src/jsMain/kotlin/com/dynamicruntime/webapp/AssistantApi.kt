@@ -65,14 +65,25 @@ fun assistantViewOf(status: AssistantStatus?, failed: Boolean): AssistantView = 
     else -> AssistantView.off
 }
 
-/** One of the person's conversations, for the list. */
+/**
+ * One conversation in the client, for the list: the person's own, or another administrator's, which they may read but
+ * not go on with (issue #1941), held by the administrator [authorName] and [authorEmail] name.
+ */
 class ConversationSummary(
     val conversationId: String,
     val title: String,
     val running: Boolean,
     val readOnly: Boolean,
     val updatedAt: String?,
-)
+    val own: Boolean = true,
+    /** The author's name, when they have one that is not their address, as the forms list's User column has it. */
+    val authorName: String? = null,
+    /** The author's address; null when their user can no longer be read. */
+    val authorEmail: String? = null,
+) {
+    /** Who held it, in one line: their name, else their address. */
+    val authorLabel: String get() = authorName ?: authorEmail ?: "A former administrator"
+}
 
 /** A conversation read: the conversation, its messages after the point asked for, and all its turns. */
 class ConversationRead(val summary: ConversationSummary, val messages: List<StoredMessage>, val turns: List<TurnView>)
@@ -95,7 +106,8 @@ fun parseAssistantStatus(results: Map<String, Any?>): AssistantStatus = Assistan
 /** One conversation summary. Pure. */
 fun parseConversationSummary(map: Map<String, Any?>): ConversationSummary = ConversationSummary(
     map.getOptStr(ACNV.conversationId).orEmpty(), map.getOptStr(ACNV.title).orEmpty(), map[ACNV.running] == true,
-    map[ACNV.readOnly] == true, map.getOptStr(ACNV.updatedAt),
+    map[ACNV.readOnly] == true, map.getOptStr(ACNV.updatedAt), map[ACNV.own] == true,
+    map.getOptStr(ACNV.authorName)?.ifBlank { null }, map.getOptStr(ACNV.authorEmail)?.ifBlank { null },
 )
 
 /** [results], a conversation read's answer. Pure. */

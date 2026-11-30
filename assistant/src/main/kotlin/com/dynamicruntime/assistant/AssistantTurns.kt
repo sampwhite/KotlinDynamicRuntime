@@ -225,6 +225,19 @@ object AssistantTurns {
         return AssistantPerson(opener.userId, parent, sandboxUser = own)
     }
 
+    /**
+     * Conversation [conversationId] in the person's client, whoever held it: what any of its administrators may read
+     * (issue #1941). Going on with one, stopping its turn, and deleting it take [ownConversation]. 404 for one in another
+     * client.
+     */
+    fun clientConversation(cxt: KdrCxt, person: AssistantPerson, conversationId: String): Map<String, Any?> {
+        val row = AssistantStore.conversation(cxt, conversationId)
+        if (row == null || row[ASST.client] != person.client) {
+            throw KdrException("No conversation '$conversationId' in this client.", code = EXC.notFound)
+        }
+        return row
+    }
+
     /** The person's own conversation [conversationId]; 404 for any other. */
     fun ownConversation(cxt: KdrCxt, person: AssistantPerson, conversationId: String): Map<String, Any?> {
         val row = AssistantStore.conversation(cxt, conversationId)

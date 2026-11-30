@@ -203,7 +203,7 @@ val AssistantPage = FC<Props> {
     }
 
     // The conversation this tab had open, reopened on coming back to the page (issue #1754), once the status says whose
-    // client this is and the list says which conversations are still the person's. Only when the address names none,
+    // client this is and the list says which conversations are still there. Only when the address names none,
     // and only once: after that, what the person opens is theirs to choose.
     val restored = useRef(routeParams()[HP.conversation] != null)
     useEffect(status?.client, conversations) {
@@ -482,10 +482,13 @@ val AssistantPage = FC<Props> {
                     }
                     conversationPicker(conversations, conversationId, summary, running, deleting, ::deleteOpen) { open(it) }
                     panelNote(deleteError, null, "Couldn't delete the conversation.")
+                    reviewOnlyOf(summary)?.let { reviewOnly(it) }
                     transcript(transcriptItems(messages), running, transcriptBox)
                     turnEndText(turns.lastOrNull()?.takeIf { !running })?.let { p { className = ClassName("type-hint"); +it } }
                     val readOnly = summary?.readOnly == true
+                    val notOwn = notOwnText(summary)
                     val blocked = when {
+                        notOwn != null -> notOwn
                         readOnly -> "This conversation cannot go on. Start a new one."
                         current.allowance.spent -> "This month's allowance is used up."
                         !current.hasSandbox -> "Turn on the sandbox first: the assistant drafts there."
@@ -540,10 +543,13 @@ val AssistantPage = FC<Props> {
                             +"Send"
                         }
                         if (running) {
-                            Button {
-                                loading = stopping
-                                onClick = { stop() }
-                                +"Stop"
+                            // Only its author stops a turn (issue #1941).
+                            if (notOwn == null) {
+                                Button {
+                                    loading = stopping
+                                    onClick = { stop() }
+                                    +"Stop"
+                                }
                             }
                             span { className = ClassName("type-hint"); +"The assistant is working…" }
                         }
@@ -553,6 +559,7 @@ val AssistantPage = FC<Props> {
                         Disclosure {
                             summaryText = "What is sent to Anthropic"
                             p { +current.dataNotice }
+                            p { +conversationsSharedText }
                         }
                     }
                     panelNote(sendError, null, "Couldn't send the message.")
@@ -590,7 +597,10 @@ val AssistantPage = FC<Props> {
     }
 }
 
-/** The person's conversations, to reopen one or start another. */
+/**
+ * The client's conversations, to reopen one or start another: the person's own, and other administrators', which open
+ * to be read (issue #1941).
+ */
 private fun ChildrenBuilder.conversationPicker(
     conversations: List<ConversationSummary>?,
     openId: String?,
@@ -600,51 +610,79 @@ private fun ChildrenBuilder.conversationPicker(
     onDelete: () -> Unit,
     onOpen: (String?) -> Unit,
 ) {
-    // One just begun is not in the list until the list is read again: named by its own summary meanwhile.
-    val listed = conversations.orEmpty().map { it.conversationId to it.title }
-    val choices = listed + listOfNotNull(
-        openId?.takeIf { id -> listed.none { it.first == id } }?.let { it to (open?.title ?: "This conversation") },
-    )
+    fun option(value: String, label: String): dynamic {
+        val o: dynamic = js("({})")
+        o.label = label
+        o.value = value
+        return o
+    }
+    val groups = conversationGroups(conversations.orEmpty(), openId, open).flatMap { group ->
+        val options = group.choices.map { (v, l) -> option(v, l) }
+        val heading = group.heading ?: return@flatMap options
+        val g: dynamic = js("({})")
+        g.label = heading
+        g.title = heading
+        g.options = options.toTypedArray()
+        listOf(g)
+    }
+    // A turn running in the person's own conversation holds them to it; another administrator's does not (issue #1941).
+    val held = running && open?.own != false
     div {
         className = ClassName("row")
         Select {
             value = openId ?: ""
-            disabled = running
+            disabled = held
             asDynamic()["aria-label"] = "Conversation"
-            options = (listOf("" to "New conversation") + choices).map { (v, l) ->
-                val o: dynamic = js("({})")
-                o.label = l
-                o.value = v
-                o
-            }.toTypedArray()
+            options = (listOf(option("", "New conversation")) + groups).toTypedArray()
             style = js("({ minWidth: 320, maxWidth: '100%' })")
             onChange = { v -> onOpen((v as String).ifEmpty { null }) }
         }
         if (openId != null) {
             Button {
                 type = "link"
-                disabled = running
+                disabled = held
                 onClick = { onOpen(null) }
                 +"Start a new conversation"
             }
-            // Its own, confirmed (issue #1755); not while a turn runs in it, which would be refused.
-            Popconfirm {
-                title = "Delete this conversation?"
-                description = "What was said in it is removed, and cannot be brought back. What it used of this month's " +
-                    "allowance still counts."
-                okText = "Delete"
-                okButtonProps = js("({ danger: true })")
-                cancelText = "Cancel"
-                disabled = running
-                onConfirm = { onDelete() }
-                Button {
-                    type = "link"
-                    danger = true
+            // Its own, confirmed (issue #1755); not while a turn runs in it, which would be refused. Another
+            // administrator's is theirs to delete (issue #1941).
+            if (open?.own != false) {
+                Popconfirm {
+                    title = "Delete this conversation?"
+                    description = "What was said in it is removed, and cannot be brought back. What it used of this month's " +
+                        "allowance still counts."
+                    okText = "Delete"
+                    okButtonProps = js("({ danger: true })")
+                    cancelText = "Cancel"
                     disabled = running
-                    loading = deleting
-                    +"Delete…"
+                    onConfirm = { onDelete() }
+                    Button {
+                        type = "link"
+                        danger = true
+                        disabled = running
+                        loading = deleting
+                        +"Delete…"
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Above another administrator's conversation (issue #1941): a "Review only" tag, who held it -- their name over their
+ * address, as the forms list shows an owner -- and what reading it allows.
+ */
+private fun ChildrenBuilder.reviewOnly(review: ReviewOnly) {
+    div {
+        className = ClassName("assistant-review")
+        role = AriaRole.note
+        span { className = ClassName("assistant-review-tag"); +"Review only" }
+        div {
+            className = ClassName("assistant-review-body")
+            div { className = ClassName("assistant-review-who"); +review.who }
+            review.email?.let { span { className = ClassName("owner-email"); +it } }
+            p { +review.text }
         }
     }
 }
