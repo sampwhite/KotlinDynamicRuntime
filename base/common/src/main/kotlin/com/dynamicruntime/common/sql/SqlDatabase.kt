@@ -46,8 +46,6 @@ class SqlDatabase(
 
     val connections: ArrayBlockingQueue<SqlSession> = ArrayBlockingQueue(maxConnections, true)
 
-    var isDebug: Boolean = false
-
     /** Seconds before a query times out. One minute has proven a good, stable value over the years. */
     var queryTimeout: Int = 60
 
@@ -482,7 +480,10 @@ class SqlDatabase(
      */
     fun closeForShutdown() {
         if (connectionUrl.startsWith(h2UrlPrefix)) {
-            createConnection().use { c -> c.createStatement().use { it.execute("SHUTDOWN") } }
+            createConnection().use { c -> c.createStatement().use {
+                @Suppress("SqlNoDataSourceInspection")
+                it.execute("SHUTDOWN")
+            } }
         }
         generateSequence { connections.poll() }.forEach { it.setInvalid() }
     }

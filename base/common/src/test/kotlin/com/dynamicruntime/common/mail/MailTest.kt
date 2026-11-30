@@ -1,3 +1,5 @@
+@file:Suppress("BlockingMethodInNonBlockingContext")
+
 package com.dynamicruntime.common.mail
 
 import com.dynamicruntime.common.context.ENV

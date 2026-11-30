@@ -9,6 +9,7 @@ import sun.misc.Signal
 import sun.misc.SignalHandler
 
 /** How a shutdown found what people had set going on the node (issue #1921). None of them changes the exit code. */
+@Suppress("EnumEntryName")
 enum class ShutdownOutcome {
     /** Nothing in progress, and no request for [NodeShutdown.quietMs] -- or, after a wait, nothing in progress. */
     quiet,
@@ -84,6 +85,7 @@ class ShutdownJudgment(
  *
  * Installed once, when the first service is bound or an asynchronous log is set up, whichever is first.
  */
+@Suppress("ConstPropertyName")
 object NodeShutdown {
     val waitSeconds = EnvVarDef(
         "KDR_SHUTDOWN_WAIT_SECONDS", group = ENVGRP.application, defaultDoc = "0",

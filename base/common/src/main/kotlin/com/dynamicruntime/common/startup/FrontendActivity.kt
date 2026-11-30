@@ -18,6 +18,7 @@ import kotlin.concurrent.withLock
  *
  * One per JVM, as a JVM has one shutdown.
  */
+@Suppress("ConstPropertyName")
 object FrontendActivity {
     /** One piece of activity, from [begin] until it is closed. [what] names it in a shutdown's report: its request line. */
     class Ticket internal constructor(val what: String, internal val startedNanos: Long) : AutoCloseable {
