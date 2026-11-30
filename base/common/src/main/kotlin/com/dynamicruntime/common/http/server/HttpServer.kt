@@ -57,6 +57,8 @@ object HttpServer {
                 FrontendActivity.begin("${request.method}:${request.httpURI.path}").use {
                     handler.activity = it
                     handler.handleRequest()
+                    // A failure once the stop began is the stop's doing, as likely as not: it reports it as cut off.
+                    if (service?.accepting == false && response.status >= HttpStatus.INTERNAL_SERVER_ERROR_500) it.failedWhileStopping()
                 }
                 return true
             }

@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.startup
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
@@ -29,10 +30,21 @@ object FrontendActivity {
             counted = false
         }
 
+        /**
+         * Ended in failure once the node had begun to stop: cut off by the stop, which reports it, though it is no longer
+         * in progress -- a request waiting more than a second on its body or its reader is cut off as its connection's
+         * idle timeout is shortened.
+         */
+        fun failedWhileStopping() {
+            if (counted) failedWhileStopping.add(what)
+        }
+
         override fun close() = end(this)
     }
 
     private val active: MutableSet<Ticket> = ConcurrentHashMap.newKeySet()
+
+    private val failedWhileStopping = CopyOnWriteArrayList<String>()
 
     /** When the latest counted ticket to have ended began, in `System.nanoTime` terms; `none` until one has. */
     private val lastEndedStart = AtomicLong(none)
@@ -53,6 +65,9 @@ object FrontendActivity {
 
     /** What is in progress now that counts, oldest first. */
     fun inProgress(): List<Ticket> = active.filter { it.counted }.sortedBy { it.startedNanos }
+
+    /** What the stop cut off: what failed once it began ([Ticket.failedWhileStopping]), then what is still in progress. */
+    fun cutOff(): List<String> = failedWhileStopping.toList() + inProgress().map { it.what }
 
     /** Milliseconds since the latest counted activity began, in progress or ended; null when there has been none. */
     fun sinceLastStartMs(): Long? {

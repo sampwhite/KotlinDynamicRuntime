@@ -65,6 +65,17 @@ class NodeShutdownTest : StringSpec({
         FrontendActivity.sinceLastStartMs().shouldNotBeNull() shouldBeLessThan 5_000
     }
 
+    "a request that fails once the stop began is cut off, though it is no longer in progress" {
+        val failed = FrontendActivity.begin("POST:/test/upload1921")
+        val polled = FrontendActivity.begin("GET:/test/health1921b").also { it.notActivity() }
+        failed.failedWhileStopping()
+        polled.failedWhileStopping()
+        failed.close()
+        polled.close()
+        FrontendActivity.cutOff() shouldContain "POST:/test/upload1921"
+        FrontendActivity.cutOff() shouldNotContain "GET:/test/health1921b"
+    }
+
     "the wait ends when what is in progress does, and gives up on time on what does not" {
         val ending = FrontendActivity.begin("POST:/test/ending1921")
         thread {

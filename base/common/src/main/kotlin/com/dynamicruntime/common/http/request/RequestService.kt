@@ -39,8 +39,8 @@ import com.dynamicruntime.common.gedra.clientTimeZone
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import org.eclipse.jetty.server.Handler
-import org.eclipse.jetty.server.NetworkConnector
 import org.eclipse.jetty.server.Server
+import org.eclipse.jetty.util.component.Graceful
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.coerceAndValidate
@@ -134,13 +134,14 @@ class RequestService : ServiceInitializer {
         private set
 
     /**
-     * Stops taking requests (issue #1921): the listener closes, so no connection is made -- a proxy in front retries,
-     * where Caddy's `lb_try_duration` holds a request until the node is back -- and what arrives on a connection
-     * already open is refused. The requests in progress go on.
+     * Stops taking requests (issue #1921): the listener closes, and so do the connections kept open between requests,
+     * so a proxy in front has to connect anew, which fails, and retries -- Caddy's `lb_try_duration` holds a request
+     * until the node is back. A request arriving on a connection open meanwhile is refused. The requests in progress
+     * go on, and their connections close once they are answered.
      */
     override fun onStopServing(cxt: KdrCxt) {
         accepting = false
-        httpServer?.connectors?.forEach { (it as? NetworkConnector)?.close() }
+        httpServer?.connectors?.forEach { (it as? Graceful)?.shutdown() }
     }
 
     /** Stops the server, cutting off the requests still in progress, and writes the polled calls' last window (issue #1921). */

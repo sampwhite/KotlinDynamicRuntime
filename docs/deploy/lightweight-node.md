@@ -408,7 +408,10 @@ demo being set up.
 | `not quiet` | Nothing was in progress, but a request had come in just before the stop. Without a wait, nothing stopped the requests before the node was stopped. |
 | `interrupted` | Something was cut off, named by its request (`POST:/kda/...`) or as a mail sent in the background. The person who made it may need to try again. |
 
-A batch job cut off is not listed: it lets its work go, and the node takes it up again when it starts. A turn of the
+Once a stop begins, a request that waits more than a second on its upload or on a slow reader is cut off too, and
+listed: that is how the connections kept open between requests are closed, so Caddy has to connect anew and holds
+what arrives meanwhile. A batch job cut off is not listed: it lets its work go, and the node takes it up again when
+it starts. A turn of the
 configuration assistant is ended, and its conversation tells the person to send the message again. A stop that was
 not asked for (the node ran out of memory, or the machine lost power) writes no such lines: it is told by their
 absence, and by the restart systemd logs.

@@ -23,7 +23,7 @@ enum class ShutdownOutcome {
 /** What a shutdown judged, and the line that reports it, its last. */
 class ShutdownJudgment(
     val outcome: ShutdownOutcome,
-    /** What was cut off, by its request line, oldest first. */
+    /** What was cut off, by its request line: what failed once the stop began, then what was still in progress. */
     val cutOff: List<String>,
     /** How long before the judgment the latest activity began; null when there was none. */
     val sinceLastStartMs: Long?,
@@ -160,7 +160,7 @@ object NodeShutdown {
         pass(order, "stopping serving") { service, c -> service.onStopServing(c) }
         val waitMs = order.maxOfOrNull { (c, _) -> waitMsOf(c) } ?: 0
         if (waitMs > 0) FrontendActivity.awaitNone(waitMs)
-        val cut = FrontendActivity.inProgress().map { it.what }
+        val cut = FrontendActivity.cutOff()
         val judgment = ShutdownJudgment.of(cut, FrontendActivity.sinceLastStartMs(), waitMs)
         pass(order, "shutting down") { service, c -> service.onShutdown(c) }
         if (judgment.outcome == ShutdownOutcome.quiet) {
