@@ -21,7 +21,6 @@ import com.dynamicruntime.common.sql.SqlTopicUtil
 import com.dynamicruntime.common.sql.cache.SqlCacheParams
 import com.dynamicruntime.common.sql.cache.SqlTableCache
 import com.dynamicruntime.common.sql.cache.SqlTableCacheService
-import com.dynamicruntime.common.startup.InstanceRegistry
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.util.toOptLong
 import kotlinx.datetime.DateTimeUnit
@@ -125,7 +124,7 @@ class AssistantService : ServiceInitializer {
                     reason = "No Anthropic API key: the secret '${s.keySecret}' is not in ${SecretsUtil.secretsPath}."
                     LogStartup.info(cxt, "The configuration assistant is unavailable on this node. ${reason.orEmpty()}")
                 } else {
-                    model = AnthropicModel(key).also { InstanceRegistry.registerForShutdown(it) }
+                    model = AnthropicModel(key)
                 }
             }
         }
@@ -402,6 +401,11 @@ class AssistantService : ServiceInitializer {
      * once, and the turn goes on after it. Its log lines carry the starting request's trace id.
      */
     fun launch(cxt: KdrCxt, turnId: String) {
+        // A request cut off as the node stops may still start a turn: it ends at once, as its worker would have.
+        if (stopping) {
+            AssistantTurns.interruptOnShutdown(cxt, turnId)
+            return
+        }
         val turnCxt = KdrCxt.mkSimpleCxt("assistantTurn", cxt.instanceConfig).also { it.traceId = cxt.traceId }
         // Recorded before it runs, so a turn that ends at once is not left in the map after its own removal.
         val task = FutureTask {
@@ -426,6 +430,32 @@ class AssistantService : ServiceInitializer {
         val turn = AssistantStore.turn(cxt, turnId) ?: return
         AssistantStore.endTurn(cxt, turnId, ACNV.statusFailed, "The assistant could not start. Try your message again.", cxt.now())
         AssistantStore.releaseConversation(cxt, turn[ACNV.conversationId].toString(), turnId)
+    }
+
+    /** True once the node is shutting down: a turn ending in failure then ends as interrupted (issue #1921). */
+    @Volatile
+    var stopping = false
+        @KdrPrivate set
+
+    /**
+     * Ends each turn this node is running as interrupted, saying the server restarted and to send the message again
+     * (issue #1921), rather than leaving it running until its lease lapses -- a turn can outlast any drain, so it is
+     * not waited for. Each worker is interrupted and ends its own turn, given [TURN.shutdownGraceMs]; one that has not
+     * by then is ended here. Then the model's client is closed.
+     */
+    override fun onShutdown(cxt: KdrCxt) {
+        stopping = true
+        val running = workers.toMap()
+        running.values.forEach { it.cancel(true) }
+        val deadline = System.nanoTime() + TURN.shutdownGraceMs * 1_000_000
+        while (running.keys.any { it in workers } && System.nanoTime() < deadline) Thread.sleep(20)
+        for (turnId in running.keys) {
+            runCatching { AssistantTurns.interruptOnShutdown(cxt, turnId) }
+                .onFailure { LogAssistant.error(cxt, "Turn $turnId could not be ended as interrupted.", it) }
+        }
+        if (running.isNotEmpty()) LogAssistant.info(cxt, "Ended ${running.size} turn(s) as interrupted: the server is stopping.")
+        (model as? AutoCloseable)?.close()
+        background.shutdownNow()
     }
 
     /** Waits up to [timeoutMs] for this node's worker on [turnId] to finish: for a test, which runs turns to the end. */

@@ -41,35 +41,19 @@ object InstanceRegistry {
 
     /** Each instance's setup as it was first built -- see [setupOf] -- so a reuse with another setup can be refused. */
     private val instanceSetups = HashMap<String, Map<String, Any?>>()
-    private var shutdownHookInstalled = false
-
-    // Resources to release when the JVM shuts down -- today the outbound HTTP clients (issue #420), which hold
-    // threads. Drained by [ShutdownThread]; empty in a test that never creates one, so the suite pays nothing.
-    private val shutdownCloseables = mutableListOf<AutoCloseable>()
+    /**
+     * Each instance's services in the order they were initialized, instances in the order they were created (issue
+     * #1921): what [NodeShutdown] reverses. Recorded as each service is bound, before it is initialized, so a boot
+     * that fails part way still has what it started closed.
+     */
+    private val initOrder = LinkedHashMap<KdrInstanceConfig, MutableList<ServiceInitializer>>()
 
     /**
-     * Registers an [AutoCloseable] to be closed on the JVM shutdown hook, installing the hook on first use. For
-     * a long-lived resource that holds threads and is created lazily, so nothing but its owner has to remember
-     * to stop it (issue #420).
-     *
-     * The hook is installed here, lazily, rather than at a fixed boot step (issue #524): its only job is to
-     * drain these closeables, so a run that registers none -- a unit test with no outbound client -- installs
-     * no hook at all.
+     * Each instance with its services, both in the reverse of the order they were made in: the order shutdown takes
+     * them (issue #1921). An instance shares no service with another, so only the order within each matters.
      */
-    fun registerForShutdown(closeable: AutoCloseable) {
-        synchronized(shutdownCloseables) {
-            if (!shutdownHookInstalled) {
-                shutdownHookInstalled = true
-                Runtime.getRuntime().addShutdownHook(ShutdownThread())
-            }
-            shutdownCloseables.add(closeable)
-        }
-    }
-
-    /** Closes everything [registerForShutdown] collected. Called once by [ShutdownThread]; failures are swallowed. */
-    fun runShutdownCloseables() {
-        val toClose = synchronized(shutdownCloseables) { shutdownCloseables.toList() }
-        toClose.forEach { runCatching { it.close() } }
+    fun shutdownOrder(): List<Pair<KdrInstanceConfig, List<ServiceInitializer>>> = synchronized(initOrder) {
+        initOrder.entries.reversed().map { (config, services) -> config to services.reversed() }
     }
 
     /**
@@ -294,6 +278,9 @@ object InstanceRegistry {
 
         // Resolve the finally registered service per name, so a replacement wins.
         val services = names.map { config.get(it) as ServiceInitializer }
+        // Recorded before any is initialized: a service that fails part way may already hold what shutdown closes.
+        NodeShutdown.install()
+        synchronized(initOrder) { initOrder.getOrPut(config) { mutableListOf() }.addAll(services) }
         for (service in services) service.onCreate(cxt)
         for (service in services) service.checkInit(cxt)
         if (runReady) {

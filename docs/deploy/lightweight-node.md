@@ -81,14 +81,19 @@ nothing further to do. Replace `/etc/caddy/Caddyfile` with:
 
 example.org, www.example.org {
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:7070
+	reverse_proxy 127.0.0.1:7070 {
+		lb_try_duration 30s
+	}
 }
 ```
 
 The address in the first block is where Let's Encrypt writes if a certificate cannot be renewed. The `encode` line
 compresses what Caddy sends to a browser that accepts it, which the application does not do itself: the web app's
 JavaScript is about 4 MB, and 1.2 MB compressed, so a first visit loads sooner. Caddy compresses text (the app's files,
-pages, and API answers) and sends images and video as they are. Then reload Caddy:
+pages, and API answers) and sends images and video as they are. The `lb_try_duration` line has Caddy hold a request it
+cannot hand to the application, and try again for up to 30 seconds, rather than answer with an error at once. While a
+deploy restarts the application, the port is closed, so a visitor sees a slow page rather than a failed one. Keep it
+longer than a restart takes. Then reload Caddy:
 
 ```bash
 sudo systemctl reload caddy
@@ -179,6 +184,7 @@ KDR_PUBLIC_SIGN_IN=realMail
 KDR_MAIL_DOMAIN=mg.example.org
 KDR_PUBLIC_URL=https://example.org
 KDR_LOG_LEVEL=info
+KDR_SHUTDOWN_WAIT_SECONDS=10
 KDR_DEPLOY_FLAVORS=reference
 ```
 
@@ -204,6 +210,7 @@ What each one does:
 | `KDR_MAIL_DOMAIN` | The domain your mail is sent from: the sending domain set up in your Mailgun account, which its key is for. Mail goes out as `no-reply@` that domain, under the name the mails' copy gives (`common.fromName` in the `mail` file: "Gedra" on a reference deployment, or a client's own wording). Required whenever the node can send mail, which with the key in place it can; without it the node refuses to start, saying so. |
 | `KDR_PUBLIC_URL` | The address people use, for links the application writes into mail, and for the image a link preview shows: LinkedIn's [Post Inspector](https://www.linkedin.com/post-inspector/) shows what a link to the site will look like. |
 | `KDR_LOG_LEVEL` | `info`. Outside the unit tests the application logs at `debug` by default, which helps on a developer's machine and is mostly noise on a public node. It is what decides how fast the log grows. |
+| `KDR_SHUTDOWN_WAIT_SECONDS` | `10`: when the node is stopped, for a deploy or a restart, it stops taking requests and waits up to 10 seconds for the ones in progress, and the mail they send, to finish. Nothing in front of this node stops sending it requests before it is stopped, so people may be part way through one at every deploy. Caddy holds the requests that arrive meanwhile (step 4). See "How a stop went" below. |
 | `KDR_DEPLOY_FLAVORS` | `reference`, the deployment flavor that makes the instance say what it is, load the sample clients, and set up the conference demo as it starts. Leave it out for a node that is not a reference deployment. |
 
 **Optional: Google sign-in.** Set `KDR_GOOGLE_CLIENT_ID` to your Google OAuth client id to offer signing in with
@@ -271,7 +278,9 @@ WantedBy=default.target
 `%h` is the user's home directory. The memory limits leave room on a node of about 1 GB: the heap is capped at
 384 MB, and Java's other memory (its classes, its threads) comes on top of that, beside Caddy and the system. A
 freshly started reference deployment uses about 300 MB in all. `SuccessExitStatus=143` is how Java exits when it is
-stopped (128 plus SIGTERM's 15), so a restart is not logged as a failure. Then enable it, so it starts with the node:
+stopped (128 plus SIGTERM's 15), so a restart is not logged as a failure. systemd stops a service that takes more than
+90 seconds to stop (`TimeoutStopSec`), which leaves the wait (`KDR_SHUTDOWN_WAIT_SECONDS`) and the five seconds a
+batch job is given to let its work go plenty of room. Then enable it, so it starts with the node:
 
 ```bash
 systemctl --user daemon-reload
@@ -389,6 +398,20 @@ answers. By hand, over SSH:
 
 The log's first lines after a start name the deployment flavors and, for a reference deployment, the conference
 demo being set up.
+
+**How a stop went.** A stop that was asked for -- a deploy, a restart -- starts with "Controlled shutdown requested
+(SIGTERM)", and its last line is its outcome:
+
+| Outcome | Meaning |
+| --- | --- |
+| `quiet` | Nothing was in progress when the node stopped: the wait saw the requests through, or none had come in for five seconds. |
+| `not quiet` | Nothing was in progress, but a request had come in just before the stop. Without a wait, nothing stopped the requests before the node was stopped. |
+| `interrupted` | Something was cut off, named by its request (`POST:/kda/...`) or as a mail sent in the background. The person who made it may need to try again. |
+
+A batch job cut off is not listed: it lets its work go, and the node takes it up again when it starts. A turn of the
+configuration assistant is ended, and its conversation tells the person to send the message again. A stop that was
+not asked for (the node ran out of memory, or the machine lost power) writes no such lines: it is told by their
+absence, and by the restart systemd logs.
 
 **What the application reports about itself.** A request made on the node itself can read the operator pages without
 signing in (issue #1255). It counts as a direct request: it carries no `X-Forwarded-For` or `Forwarded` header, and

@@ -13,7 +13,8 @@ import com.dynamicruntime.common.context.KdrCxt
  * interdependencies can rely on earlier passes having run for their peers, and a
  * service may force a dependency to initialize by calling its `checkInit` directly.
  * Each method is idempotent so those direct calls are safe. All three default to
- * no-op; a service overrides only the passes it needs.
+ * no-op; a service overrides only the passes it needs. Shutdown mirrors them in two passes, [onStopServing] and then
+ * [onShutdown], each in the reverse of the order the services were initialized in (issue #1921).
  *
  * Services are registered as factories (a `() -> ServiceInitializer`, typically a
  * `::Ctor` reference) rather than as reflectively instantiated `Class` tokens --
@@ -42,4 +43,19 @@ interface ServiceInitializer {
      * (`BootStage.ready`) runs it, so anything a script must not set off belongs here and not in [checkInit].
      */
     fun checkReady(cxt: KdrCxt) {}
+
+    /**
+     * Shutdown pass 1 (issue #1921): stops what [checkReady] began -- accepting requests, starting background work --
+     * and interrupts nothing, so what is in progress can still finish. Run in the **reverse** of the order the services
+     * were initialized in, by [NodeShutdown], before it judges what was left in progress.
+     */
+    fun onStopServing(cxt: KdrCxt) {}
+
+    /**
+     * Shutdown pass 2 (issue #1921): interrupts the service's own work and closes what it owns -- its threads, its
+     * outbound clients, its database. Run in the **reverse** of the order the services were initialized in, so a
+     * service is closed before the services it was built on: the jobs before the database they write to. A failure is
+     * logged by [NodeShutdown], and the pass goes on.
+     */
+    fun onShutdown(cxt: KdrCxt) {}
 }

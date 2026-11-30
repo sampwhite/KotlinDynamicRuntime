@@ -4,9 +4,11 @@ import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.startup.FrontendActivity
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.core.spec.style.stringSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
@@ -114,5 +116,14 @@ private fun mailDeliverTests() = stringSpec {
         ran.await(5, TimeUnit.SECONDS) shouldBe true
         ranOn shouldNotBe cxt
         ranOn?.traceId shouldBe "trace-1299"
+    }
+
+    "in the background, the mail is a person's activity until it is sent, so a stop waits for it" {
+        // Issue #1921: it exists only in memory, and a stop that cut it off would lose it without a word.
+        val release = CountDownLatch(1)
+        mail.deliver(cxt, "c@example.com", inBackground = true) { release.await(5, TimeUnit.SECONDS) }
+        FrontendActivity.inProgress().map { it.what } shouldContain "mail sent in the background"
+        release.countDown()
+        FrontendActivity.awaitNone(5_000) shouldBe true
     }
 }

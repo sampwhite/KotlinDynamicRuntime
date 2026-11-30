@@ -98,6 +98,14 @@ class SqlTopicService : ServiceInitializer {
     }
 
     /**
+     * Closes the databases (issue #1921). One of the first services initialized, so one of the last shut down: after
+     * the jobs, the requests, and everything else that writes to them.
+     */
+    override fun onShutdown(cxt: KdrCxt) {
+        for (db in databases.values) db.closeForShutdown()
+    }
+
+    /**
      * Returns the runtime topic for [topicName], creating it (and its tables) on first use. Returns null if
      * no table in the schema store declares that topic.
      */

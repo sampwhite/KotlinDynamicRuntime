@@ -11,6 +11,7 @@ import com.dynamicruntime.common.exception.SRC
 import com.dynamicruntime.common.http.client.OutboundHttpService
 import com.dynamicruntime.common.logging.KdrLogger
 import com.dynamicruntime.common.sql.SecretsUtil
+import com.dynamicruntime.common.startup.FrontendActivity
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.user.AddressRules
 import com.dynamicruntime.common.user.PublicSignIn
@@ -356,6 +357,9 @@ class MailService : ServiceInitializer {
      * the request's trace id, not on the request's, which has finished by then; and a failure is logged rather than
      * thrown, since nobody is left to throw it to. The send is a parameter, so a test exercises this with no
      * provider and no key.
+     *
+     * A mail in the background exists only in memory, so it is a person's activity until it is sent (issue #1921):
+     * a node being stopped waits for it as for a request, and a stop that cuts it off names it.
      */
     internal fun deliver(cxt: KdrCxt, to: String, inBackground: Boolean, send: (KdrCxt) -> Unit) {
         if (!inBackground) {
@@ -363,11 +367,15 @@ class MailService : ServiceInitializer {
             return
         }
         val sendCxt = KdrCxt.mkSimpleCxt("mailSend", cxt.instanceConfig).also { it.traceId = cxt.traceId }
+        val startedBy = cxt.request?.endpoint?.let { " for ${it.method}:${it.path}" }.orEmpty()
+        val activity = FrontendActivity.begin("mail sent in the background$startedBy")
         background.execute {
-            try {
-                send(sendCxt)
-            } catch (e: Exception) {
-                LogMail.error(sendCxt, "Could not send the email to $to in the background.", e)
+            activity.use {
+                try {
+                    send(sendCxt)
+                } catch (e: Exception) {
+                    LogMail.error(sendCxt, "Could not send the email to $to in the background.", e)
+                }
             }
         }
     }

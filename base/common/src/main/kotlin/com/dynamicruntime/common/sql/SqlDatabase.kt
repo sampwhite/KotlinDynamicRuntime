@@ -474,8 +474,22 @@ class SqlDatabase(
         }
     }
 
+    /**
+     * Closes the database as the node shuts down (issue #1921), after everything that writes to it: an H2 database is
+     * told to shut down, which writes it out and closes every connection to it, and the pooled connections are closed.
+     * H2 no longer closes a database on exit (`DB_CLOSE_ON_EXIT=FALSE`): its hook ran beside the node's shutdown, and
+     * closed the database under whatever was still writing.
+     */
+    fun closeForShutdown() {
+        if (connectionUrl.startsWith(h2UrlPrefix)) {
+            createConnection().use { c -> c.createStatement().use { it.execute("SHUTDOWN") } }
+        }
+        generateSequence { connections.poll() }.forEach { it.setInvalid() }
+    }
+
     @Suppress("ConstPropertyName")
     companion object {
+        const val h2UrlPrefix = "jdbc:h2:"
         const val h2InMemoryUrlPrefix = "jdbc:h2:mem:"
 
         /**
@@ -484,7 +498,7 @@ class SqlDatabase(
          * in-memory application mode; the config-driven builder (file H2 / Postgres) arrives in a later pass.
          */
         fun mkInMemoryH2(dbName: String, maxConnections: Int = 4): SqlDatabase {
-            val connStr = "$h2InMemoryUrlPrefix$dbName;DB_CLOSE_DELAY=-1"
+            val connStr = "$h2InMemoryUrlPrefix$dbName;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"
             val driver = try {
                 DriverManager.getDriver(connStr)
             } catch (e: SQLException) {

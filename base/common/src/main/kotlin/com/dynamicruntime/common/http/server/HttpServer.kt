@@ -6,6 +6,11 @@ import com.dynamicruntime.common.http.request.LogRequest
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.RequestService
 import com.dynamicruntime.common.node.NodeUtil
+import com.dynamicruntime.common.startup.FrontendActivity
+import com.dynamicruntime.common.startup.NodeShutdown
+import org.eclipse.jetty.http.HttpHeader
+import org.eclipse.jetty.http.HttpHeaderValue
+import org.eclipse.jetty.http.HttpStatus
 import org.eclipse.jetty.server.Handler
 import org.eclipse.jetty.server.Request
 import org.eclipse.jetty.server.Response
@@ -32,19 +37,33 @@ object HttpServer {
         val server = Server(requestThreads())
         val bindAddress = NodeUtil.bindAddressOf(instanceConfig)
         server.addConnector(connector(server, nodeId.port, bindAddress))
+        // Read optionally for the same reason the dispatcher reads the service optionally: a node that serves no
+        // endpoints is a protocol answer, not a reason to refuse to start a server.
+        val service = cxt.instanceConfig.get(RequestService.serviceName) as? RequestService
+        // Its shutdown passes stop the server (issue #1921): taking no more requests, then cutting off the rest.
+        service?.httpServer = server
         // The dispatcher, and always last: it answers every request that reaches it, including the terse 404
         // for an unrecognized context root, so nothing can usefully sit behind it.
         val dispatcher = object : Handler.Abstract() {
             override fun handle(request: Request, response: Response, callback: Callback): Boolean {
-                RequestHandler(instanceConfig, request, response, callback).handleRequest()
+                if (service?.accepting == false) {
+                    // Stopping (issue #1921): a request on a connection still open is refused, and the connection closed.
+                    response.headers.put(HttpHeader.CONNECTION, HttpHeaderValue.CLOSE.asString())
+                    Response.writeError(request, response, callback, HttpStatus.SERVICE_UNAVAILABLE_503, "The server is stopping.")
+                    return true
+                }
+                val handler = RequestHandler(instanceConfig, request, response, callback)
+                // Counted until it is answered, so a shutdown can say what it cut off (issue #1921).
+                FrontendActivity.begin("${request.method}:${request.httpURI.path}").use {
+                    handler.activity = it
+                    handler.handleRequest()
+                }
                 return true
             }
         }
         // Front handlers (issue #419) are offered the request first and may decline by returning false, which
-        // is how an edge takes traffic addressed to a backend without the dispatcher ever seeing it. Read
-        // optionally for the same reason the dispatcher reads the service optionally: a node that serves no
-        // endpoints is a protocol answer, not a reason to refuse to start a server.
-        val front = (cxt.instanceConfig.get(RequestService.serviceName) as? RequestService)?.frontHandlers.orEmpty()
+        // is how an edge takes traffic addressed to a backend without the dispatcher ever seeing it.
+        val front = service?.frontHandlers.orEmpty()
         server.handler = if (front.isEmpty()) {
             dispatcher
         } else {
@@ -58,6 +77,7 @@ object HttpServer {
             LogRequest.info(cxt, "Started server ${nodeId.name} at ${nodeId.label} on ${nodeId.hostname}, $listening.")
             server.join()
         } catch (e: Exception) {
+            NodeShutdown.noteCause("the HTTP server could not start")
             runCatching { server.stop() }
             throw KdrException("Could not start the HTTP server.", e)
         }
