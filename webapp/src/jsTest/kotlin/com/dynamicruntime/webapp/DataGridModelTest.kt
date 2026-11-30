@@ -401,4 +401,37 @@ class DataGridModelTest {
         assertTrue(waiting.rows[0].problems.isEmpty())
         assertTrue(pasted.state.csvText().contains("Pens,2,0.5,1"), pasted.state.csvText())
     }
+
+    @Test
+    fun anEditTriedOnAComputedCellIsRefusedWithWhy() {
+        val g = loadGrid(item, 10, Csv.parse("description,quantity,unitPrice,amount\r\nPaper,3,1.10,\r\n"), "gd.df.c.1")
+        val why = "Amount is worked out from Quantity and Unit price: change those instead."
+        assertEquals(why, computedColumnMessage(g.columns[3], g.columns))
+        // Each key that would edit, toggle, or clear it is refused, at the cell, with why.
+        val at = g.moveTo(GridCell(0, 3))
+        for (key in listOf("Enter", "F2", " ", "5", "Delete", "Backspace")) {
+            val refused = at.refusalOfKey(key, ctrl = false)
+            assertEquals(GridCell(0, 3), refused?.cell, key)
+            assertEquals(why, refused?.message)
+        }
+        // A move, a shortcut, or an open edit is not an edit tried.
+        assertNull(at.refusalOfKey("ArrowLeft", ctrl = false))
+        assertNull(at.refusalOfKey("c", ctrl = true))
+        // A cell a person types into refuses nothing; a clear reaching one of those is no refusal either.
+        assertNull(g.moveTo(GridCell(0, 1)).refusalOfKey("5", ctrl = false))
+        assertNull(g.moveTo(GridCell(0, 2)).extendTo(GridCell(0, 3)).refusalOfKey("Delete", ctrl = false))
+        // A double-click alike.
+        assertEquals(why, g.refusalAt(GridCell(0, 3))?.message)
+        assertNull(g.refusalAt(GridCell(0, 0)))
+        // A paste that falls on it says so; one that leaves it blank does not.
+        val pasted = g.moveTo(GridCell(0, 0)).paste("Pens\t2\t0.5\t777")
+        assertEquals(listOf("Amount"), pasted.skippedComputed)
+        assertEquals("Amount is worked out, so its pasted values were skipped.", pasteSkippedText(pasted.skippedComputed))
+        assertEquals(emptyList<String>(), g.moveTo(GridCell(0, 0)).paste("Pens\t2\t0.5\t").skippedComputed)
+        assertNull(pasteSkippedText(emptyList()))
+        assertEquals(
+            "Amount and Tax are worked out, so their pasted values were skipped.",
+            pasteSkippedText(listOf("Amount", "Tax")),
+        )
+    }
 }

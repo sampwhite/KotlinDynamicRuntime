@@ -626,9 +626,26 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 .op-table.data-grid .data-grid-rownum { color: var(--text-muted, #94a3b8); width: 1%; text-align: right; }
 /* A computed column (issue #1952): worked out, never typed into -- a faint well and muted text, its header marked ƒ, and
    an empty cell of a row being filled in saying what it waits on. Before the selection's tint, which wins over it. */
-.op-table.data-grid td.data-grid-computed { cursor: default; color: var(--text-dim); background: rgba(148, 163, 184, 0.06); }
+/* A computed column (issue #1952), in the grid and the read-only table alike: tinted teal from its header down, with a
+   teal rule on its left. A tint over the cell's own background (an image, not a color), so a sticky header stays opaque;
+   kept before the selection rule, whose background replaces it. */
+.op-table th.table-computed, .op-table td.table-computed {
+    background-image: linear-gradient(rgba(45, 212, 191, 0.09), rgba(45, 212, 191, 0.09));
+    border-left: 2px solid rgba(45, 212, 191, 0.5);
+}
+/* Never typed into: the cursor says so, and a lock shows in the cell's corner under the pointer. */
+.op-table.data-grid td.data-grid-computed { position: relative; cursor: not-allowed; color: var(--text-dim); padding-left: 16px; }
+.op-table.data-grid td.data-grid-computed:hover::after {
+    content: ""; position: absolute; left: 3px; top: 4px; width: 10px; height: 10px; opacity: .8; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235eead4' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") no-repeat center / contain;
+}
 .op-table.data-grid td.data-grid-computed .data-grid-waiting { color: var(--text-muted); font-size: .8rem; font-style: italic; }
-.data-grid-computed-mark { color: var(--text-muted); font-style: italic; }
+/* The header's mark: a small pill, its title saying what the column is worked out from. */
+.data-grid-computed-pill {
+    display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 8px; vertical-align: 1px;
+    font-size: .72em; font-style: italic; font-weight: 600; line-height: 1.5;
+    color: #5eead4; background: rgba(45, 212, 191, 0.16); border: 1px solid rgba(45, 212, 191, 0.4);
+}
 .op-table.data-grid td.data-grid-selected { background: rgba(129, 140, 248, 0.16); }
 .op-table.data-grid td.data-grid-active { box-shadow: inset 0 0 0 2px var(--accent-bright); }
 .op-table.data-grid td.data-grid-invalid { background: rgba(248, 113, 113, 0.18); color: #fecaca; box-shadow: inset 0 -2px 0 #f87171; }

@@ -246,7 +246,9 @@ val DataTableValue = FC<DataTableValueProps> { props ->
                                     grid.columns.forEachIndexed { at, column ->
                                         td {
                                             key = column.name.unsafeCast<Key>()
-                                            if (column.numeric) className = ClassName("op-num")
+                                            // A computed column (issue #1952) is tinted as the grid draws it.
+                                            val classes = listOfNotNull(if (column.numeric) "op-num" else null, if (column.isComputed) "table-computed" else null)
+                                            if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
                                             +tableCellText(row.cells[at], column)
                                         }
                                     }

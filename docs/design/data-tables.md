@@ -96,6 +96,11 @@ property("amount", "How much the item comes to.") { type = SCT.number; computed 
   again, so a save, its summaries, and the read-only table all use the expression's value. The grid writes the value
   into the CSV it uploads, so a downloaded copy matches the screen, but no reader takes it from there.
 - **Like any column otherwise**: it is sorted by, summed in the footer, and summarized by `summarizeTable`.
+- **Drawn apart, and an edit tried on it is said.** Its column is tinted teal from its header down, the header
+  carrying an "ƒx" pill whose title is the expression, and a grid cell shows a `not-allowed` cursor and a lock under
+  the pointer. A key or a double-click that would edit it opens a pop-up at the cell saying what it is worked out from
+  ("Amount is worked out from Quantity and Unit price: change those instead."), and a paste that lands values on it
+  says they were skipped, rather than either doing nothing in silence.
 
 ## Reading a table
 

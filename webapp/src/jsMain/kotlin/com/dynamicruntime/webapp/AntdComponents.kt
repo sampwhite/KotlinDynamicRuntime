@@ -310,6 +310,19 @@ external interface PopconfirmProps : PropsWithChildren {
 external val Popconfirm: ComponentType<PopconfirmProps>
 
 /**
+ * antd's `Tooltip`: a short note beside its one child, drawn in a layer of its own -- outside any scroll box, so a cell
+ * near a table's edge does not clip it. [open] makes it controlled: shown while true, whatever the pointer does, as a
+ * data grid uses it to say why an edit was refused (issue #1952). [placement] as for [Popconfirm].
+ */
+external interface TooltipProps : PropsWithChildren {
+    var title: dynamic
+    var open: Boolean?
+    var placement: String?
+}
+
+external val Tooltip: ComponentType<TooltipProps>
+
+/**
  * antd's dialog (issue #791): the forms list's workflow column explains an ineligible workflow in one. Controlled
  * by [open]; [onCancel] is the close (the corner X, Escape, a click outside); [footer] a node, or `null` for none.
  */
