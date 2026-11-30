@@ -1880,7 +1880,10 @@ class WfDefBuilder(private val workflowId: String, private val entry: WfEntry) {
      */
     var highlightStart: Boolean = false
 
-    /** The form types (ftypes) the workflow is for (issue #1905), by id; see [WFD.ftypes]. A normal workflow's only; null for every form. */
+    /**
+     * The form types (ftypes) the workflow is for (issue #1905), by id; see [WFD.ftypes]. A normal workflow's only; null
+     * for every form.
+     */
     var ftypes: List<String>? = null
 
     /**

@@ -134,6 +134,13 @@ enum class ImpactKind {
     workflowUnseen,
 
     /**
+     * A form engaged with a workflow that would be bound to form types (issue #1905) the form is not of: the form would no
+     * longer have the workflow, and nothing would show its part in it, though its progress is kept for when the form's
+     * type is one of them again.
+     */
+    workflowNotForType,
+
+    /**
      * An entry whose computed values (issue #1501) -- what its trait's `g-onWrite` functions store -- would come out
      * different under the candidate: the stored values change at the form's next write, or when its client's forms are
      * recalculated, whichever comes first.

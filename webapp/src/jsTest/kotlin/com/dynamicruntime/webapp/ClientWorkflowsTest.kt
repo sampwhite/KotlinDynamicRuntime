@@ -172,7 +172,9 @@ class ClientWorkflowsTest {
         assertTrue(ftypesHint(slots).contains("every form"))
         val details = parseWfDef(
             LiteCxt(),
-            WfDefBuilder("kdr:details", WfEntry.coreDetails).apply { task("b", "B") { trait("ask"); save("s", "Save", WfSaveKind.edit) } }.build(),
+            WfDefBuilder("kdr:details", WfEntry.coreDetails).apply {
+                task("b", "B") { trait("ask"); save("s", "Save", WfSaveKind.edit) }
+            }.build(),
         )
         assertFalse(ftypesOffered(typed, details, newWorkflowSlots(details)))
         // Chosen, it is kept through every other edit, and a type the client no longer has is still offered to take off.

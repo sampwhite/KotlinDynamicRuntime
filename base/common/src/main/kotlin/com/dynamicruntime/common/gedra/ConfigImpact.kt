@@ -13,6 +13,7 @@ import com.dynamicruntime.common.gedra.workflow.WorkflowAudience
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowRegistry
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
+import com.dynamicruntime.common.gedra.workflow.appliesTo
 import com.dynamicruntime.common.gedra.workflow.engagedWorkflowIds
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchType
@@ -313,7 +314,8 @@ object ConfigImpact {
     }
 
     /**
-     * A workflow the candidate drops that the form takes part in, and a recorded task it no longer defines. A
+     * A workflow the candidate drops that the form takes part in, one it binds to form types the form is not of while the
+     * form is engaged with it (issue #1905), and a recorded task it no longer defines. A
      * configuration change cannot move a workflow's time windows -- they are its parameters, not its definition (issue
      * #1356) -- so what a change of windows does is judged where they are saved ([paramsReport]).
      */
@@ -337,6 +339,17 @@ object ConfigImpact {
         for (workflowId in involved) {
             if (liveNow(workflowId) && next.workflow(workflowId) == null) {
                 report.add(ImpactKind.workflowGone, row, workflowId = workflowId)
+            }
+        }
+        // An engaged workflow the candidate binds to form types this form is not of (issue #1905): the form keeps its
+        // engagement, hidden, as one past its lifetime keeps it -- which the candidate does to it, so the report says so.
+        val ftype = ftypeOf(row.entries)
+        for (workflowId in engagedWorkflowIds(states)) {
+            if (!liveNow(workflowId)) continue
+            val before = now.workflow(workflowId)?.def ?: continue
+            val after = next.workflow(workflowId)?.def ?: continue
+            if (before.appliesTo(ftype) && !after.appliesTo(ftype)) {
+                report.add(ImpactKind.workflowNotForType, row, workflowId = workflowId)
             }
         }
         for (state in states) {
@@ -436,6 +449,7 @@ class ImpactFinding(
             ImpactKind.workflowFrozen -> "workflow '$workflowId' would stop being tracked now, freezing what it shows"
             ImpactKind.workflowHidden -> "workflow '$workflowId' would be outside its lifetime now, and not shown"
             ImpactKind.workflowUnseen -> "workflow '$workflowId' would no longer be seen by the form's owner"
+            ImpactKind.workflowNotForType -> "workflow '$workflowId' would no longer be for the form's type, and not shown"
             ImpactKind.valuesRecomputed -> "values computed for trait '$traitId' would change at the form's next write"
         }
         return "${rows.size} row(s), $what"

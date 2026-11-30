@@ -533,7 +533,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // exactly the state of the forms they can already see.
         val withStates = request.getOptBool(GDF.withStates) == true
         // As a caller is shown them (issue #1354): no deleted or past-lifetime workflow's entries.
-        val statesByGedra = if (withStates) svc.readShownStates(c, page.rows.map { it.gedraId }, scope) else emptyMap()
+        val statesByGedra = if (withStates) svc.readShownStates(c, page.rows, scope) else emptyMap()
         // Whose turn each row's workflows are (issue #1597), with the page's owners read in one batch -- none again for
         // the owners a keyword search already read.
         if (withStates) waiting.readOwners(page.rows.map { it.userId })
@@ -1120,7 +1120,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val states = WorkflowEngagement.setEngaged(c, row, workflowId, engaged, declared?.def?.takeIf { isNormal })
         // Shown as every answer is (issue #1354) -- but the workflow acted on always, so withdrawing a form from one since
         // deleted answers with the withdrawal it made.
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states, alsoShow = workflowId))
+        mapOf(
+            GDF.gedraId to row.gedraId.fullId,
+            GDF.states to WorkflowPhases.shownStates(c, row.client, states, row.entries, alsoShow = workflowId),
+        )
     }
 
     // A reviewer approves an approval task (issue #787), one step at a time (issue #1702). When is settled under the
@@ -1176,7 +1179,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 throw KdrException(approveRefusal(c, judge, task, row), code = EXC.notAuthorized)
             }
         }
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states))
+        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states, row.entries))
     }
 
     // An administrator of the form's client reverses an approval (issue #1787): the step named, and every later step and
@@ -1236,7 +1239,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val task = declared.def.task(taskId)?.takeIf { it.approval != null }
             ?: throw KdrException.mkInput("'$taskId' is not an approval task of workflow '$workflowId'.")
         val states = WorkflowApprovals.reverse(c, row, declared, task, request[GDF.stepId].toOptStr(), reason)
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states))
+        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states, row.entries))
     }
 
     // What stands behind a form's Needs Review / Finished chip (issue #789): the engaged workflows emitting that
@@ -1346,7 +1349,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val scope = ReadScopeRules.forCaller(c)
         val svc = GedraDataService.get(c)
         svc.recomputeDerivedState(c, row)
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to svc.readShownState(c, row.gedraId, scope))
+        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to svc.readShownState(c, row, scope))
     }
 
     // Reads one form's state as it stands, with no recompute (issue #1366) -- the read the listing's `withStates`
@@ -1373,7 +1376,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
     ) { c, request ->
         val row = stateTargetRow(c, request)
         val includeRetired = request.getOptBool(GDF.includeRetired) == true
-        val states = GedraDataService.get(c).readShownState(c, row.gedraId, ReadScopeRules.forCaller(c), includeRetired)
+        val states = GedraDataService.get(c).readShownState(c, row, ReadScopeRules.forCaller(c), includeRetired)
         val answer = mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to states)
         if (includeRetired) answer + (GDF.retiredWorkflows to WorkflowPhases.retiredWorkflows(c, row.client, states)) else answer
     }
@@ -1936,7 +1939,7 @@ private fun gedraSortFor(
                 UsageKind.number,
                 descending,
                 prepare = { rows ->
-                    val states = svc.readShownStates(cxt, rows.map { it.gedraId }, scope)
+                    val states = svc.readShownStates(cxt, rows, scope)
                     waiting.readOwners(rows.map { it.userId })
                     for (row in rows) {
                         val id = row.gedraId.fullId

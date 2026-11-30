@@ -465,7 +465,9 @@ fun buildWorkflowRegistries(
     // The ftypes a normal workflow is bound to (issue #1905): each one the scope defines. One it does not is refused at a
     // write and, forgiven at a load, left out of the list rather than costing the workflow; with none left, the workflow
     // is for no form rather than for every one, which is what the list was there to prevent. A list naming none is the
-    // same. A template has no ftypes to be bound to, so a template bound to any is refused here too.
+    // same. A template has no ftypes to be bound to, so a template bound to any is refused here too. Judged against the
+    // ftypes as declared, as a task's ftype traits are: this runs in a write's trial too, before the candidate's ftypes are
+    // kept anywhere, and an ftype the load drops is reported there as a problem of its own.
     fun boundToDefined(scope: String?, w: WfDeclared): WfDeclared {
         val bound = w.def.ftypes ?: return w
         if (unchecked(w)) return w

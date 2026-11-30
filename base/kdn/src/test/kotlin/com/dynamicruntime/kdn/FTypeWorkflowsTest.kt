@@ -4,6 +4,7 @@ import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.cfact.CFACT
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.CWF
@@ -24,6 +25,11 @@ import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.gedra.ImpactKind
+import com.dynamicruntime.common.gedra.IMP
+import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
@@ -65,7 +71,12 @@ class FTypeWorkflowsTest : StringSpec({
      * Leads, videos, and memos; a workflow for leads that locks `contact`, one for leads no form is eligible for, one that
      * locks the form's type, and one for every form.
      */
-    fun siteConfig(client: String, on: KdrCxt = cxt, more: GedraConfigBuilder.() -> Unit = {}): GedraConfig =
+    fun siteConfig(
+        client: String,
+        on: KdrCxt = cxt,
+        notesFor: List<String>? = null,
+        more: GedraConfigBuilder.() -> Unit = {},
+    ): GedraConfig =
         gedraConfig(on, "main", clientNamespace(client), client) {
             defineClient(
                 ClientDef(
@@ -110,6 +121,7 @@ class FTypeWorkflowsTest : StringSpec({
                 lock(GT.ftype, writableVia = "decide")
             }
             workflow("notes", WfEntry.normal) {
+                ftypes = notesFor
                 task("note", "Note") { trait("ask"); save("s", "Save", WfSaveKind.edit) }
             }
             more()
@@ -142,7 +154,8 @@ class FTypeWorkflowsTest : StringSpec({
     /** The form's state as its owner is shown it: the workflows it has state for, and those it is engaged with. */
     fun TestUser.workflowsOf(gedraId: String): Pair<List<String>, List<String>> {
         val states = getData(GEP.formDocStates, mapOf(GDF.gedraId to gedraId))[GDF.states].toJsonListOfMaps()
-        fun ids(traitId: String) = states.filter { it[GE.traitId] == traitId }.map { it[GE.data].toJsonMapOrEmpty()[WFD.workflowId] as String }
+        fun ids(traitId: String) =
+            states.filter { it[GE.traitId] == traitId }.map { it[GE.data].toJsonMapOrEmpty()[WFD.workflowId] as String }
         return ids(WFS.workflowState) to ids(WFS.workflowEngagement)
     }
 
@@ -285,5 +298,38 @@ class FTypeWorkflowsTest : StringSpec({
         bound() shouldBe null
         site.admin.expectError(EXC.badInput, UADEP.clientWorkflowSave, save(listOf("nosuch"), "Survey")).toString() shouldContain
             "is bound to the form type 'nosuch'"
+    }
+
+    "a newly bound workflow leaves a form of another type before its state is recomputed" {
+        val site = createSite("types1905h")
+        val user = site.user
+        val video = user.make(typed("video"))
+        user.engage(video, "notes")
+        // Bound to leads by a write whose reload recomputes no form: the video form's stored state still names it.
+        write(siteConfig(site.client, notesFor = listOf("lead")), site.client)
+        val stored = GedraDataService.get(cxt).readState(asClient(site.client), GedraId.parse(video), ReadScope.ofClient(site.client))
+        stored.any { it[GE.traitId] == WFS.workflowState && it[GE.data].toJsonMapOrEmpty()[WFD.workflowId] == "notes" } shouldBe true
+        // What the form is shown goes by its type, so the listing offers nothing the view would refuse.
+        user.workflowsOf(video) shouldBe (listOf("pinned") to emptyList())
+        user.expectError(EXC.notFound, GEP.workflowView, args = mapOf(GDF.gedraId to video, GDF.workflowId to "notes"))
+    }
+
+    "binding a workflow a form of another type is engaged with says so before it is saved" {
+        val site = createSite("types1905i")
+        fun save(id: String?, ftypes: List<String>?, acknowledge: Boolean = false) = buildMap {
+            val step = listOf(WfTaskSlot("collect", "Step", listOf(WfTraitRef("ask"))))
+            put(CWF.slots, WfTemplateSlots(id, WFT.collect, "Survey", step, ftypes).toInfo())
+            if (acknowledge) put(IMP.acknowledgeImpact, true)
+        }
+        site.admin.postData(UADEP.clientWorkflowSave, save(null, null))
+        // Made in the editor, it is seen by administrators only.
+        val memo = site.admin.make(typed("memo"))
+        site.admin.engage(memo, "survey")
+        val refused = site.admin.expectError(EXC.badInput, UADEP.clientWorkflowSave, save("survey", listOf("lead")))
+        refused[EP.errorCode] shouldBe IMP.refusedCode
+        val finding = refused[EP.extraData].toJsonMapOrEmpty()[IMP.report].toJsonMapOrEmpty()[IMP.findings].toJsonListOfMaps().single()
+        finding[IMP.kind] shouldBe ImpactKind.workflowNotForType.name
+        site.admin.postData(UADEP.clientWorkflowSave, save("survey", listOf("lead"), acknowledge = true))
+        site.admin.workflowsOf(memo).second shouldBe emptyList()
     }
 })

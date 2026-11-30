@@ -384,26 +384,28 @@ class GedraDataService : ServiceInitializer {
      */
     fun readShownStates(
         cxt: KdrCxt,
-        gedraIds: List<GedraId>,
+        rows: List<GedraDataRow>,
         scope: ReadScope,
         includeRetired: Boolean = false,
     ): Map<String, List<Map<String, Any?>>> {
-        val raw = readStates(cxt, gedraIds, scope)
+        val raw = readStates(cxt, rows.map { it.gedraId }, scope)
         val registries = HashMap<String, WorkflowRegistry>()
-        return gedraIds.associate { id ->
+        return rows.associate { row ->
+            val id = row.gedraId
             val registry = registries.getOrPut(id.client) { WorkflowService.get(cxt).forClient(id.client) }
             val states = raw[id.fullId].orEmpty()
             id.fullId to if (includeRetired) {
                 WorkflowPhases.statesWithRetired(cxt, registry, states)
             } else {
-                WorkflowPhases.shownStates(cxt, registry, states)
+                // By the form's stored type (issue #1905), which the row holds.
+                WorkflowPhases.shownStates(cxt, registry, states, row.entries)
             }
         }
     }
 
     /** [readShownStates] for one gedra. */
-    fun readShownState(cxt: KdrCxt, gedraId: GedraId, scope: ReadScope, includeRetired: Boolean = false): List<Map<String, Any?>> =
-        readShownStates(cxt, listOf(gedraId), scope, includeRetired)[gedraId.fullId] ?: emptyList()
+    fun readShownState(cxt: KdrCxt, row: GedraDataRow, scope: ReadScope, includeRetired: Boolean = false): List<Map<String, Any?>> =
+        readShownStates(cxt, listOf(row), scope, includeRetired)[row.gedraId.fullId] ?: emptyList()
 
     /**
      * The state entries of several gedras at once (issue #600), keyed by `gedraId.fullId` -- what the forms

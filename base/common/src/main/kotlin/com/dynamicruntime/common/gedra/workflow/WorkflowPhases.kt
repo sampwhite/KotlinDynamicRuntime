@@ -86,9 +86,10 @@ object WorkflowPhases {
      * from the configuration is the same, and so is one the caller does not see (issue #1384), so none appears. Nothing stored changes: the entries are only left out, and
      * putting the workflow back, or extending its lifetime, shows them again. The admin raw-state read keeps them all.
      *
-     * A workflow bound to form types (issue #1905) shows its entries only beside the state entry the deriver writes for a
-     * form of one of its types ([WorkflowStateDeriver]): on a form of another type its engagement and approvals are kept
-     * and not shown, as the deriver keeps and does not count them.
+     * A workflow bound to form types (issue #1905) shows no entries on a form of another type: its engagement and approvals
+     * are kept and not shown, as the deriver ([WorkflowStateDeriver]) keeps and does not count them. Judged on the form's
+     * stored type, from [formEntries]; a read with no form at hand (null) goes by whether the deriver wrote the workflow
+     * a state entry, which is right once the form's state has been recomputed since the workflow was bound.
      *
      * [alsoShow] is a workflow whose entries are shown whatever it is: the one a call just acted on -- withdrawing a
      * form from a workflow since deleted -- whose caller is owed the result of what they did.
@@ -100,20 +101,31 @@ object WorkflowPhases {
         cxt: KdrCxt,
         registry: WorkflowRegistry,
         states: List<Map<String, Any?>>,
+        formEntries: List<Map<String, Any?>>?,
         alsoShow: String? = null,
     ): List<Map<String, Any?>> {
         val retiredOf = retiredJudge(cxt, registry)
-        val stated = states.filter { it[GE.traitId].toOptStr() == WFS.workflowState }
-            .mapNotNull { it[GE.data].toJsonMapOrEmpty()[WFD.workflowId].toOptStr() }.toSet()
-        val notForTheForm = workflowJudge { id -> registry.workflow(id)?.def?.ftypes == null || id in stated }
+        val notForTheForm = if (formEntries != null) {
+            val ftype = ftypeOf(formEntries)
+            workflowJudge { id -> registry.workflow(id)?.def?.appliesTo(ftype) ?: true }
+        } else {
+            val stated = states.filter { it[GE.traitId].toOptStr() == WFS.workflowState }
+                .mapNotNull { it[GE.data].toJsonMapOrEmpty()[WFD.workflowId].toOptStr() }.toSet()
+            workflowJudge { id -> registry.workflow(id)?.def?.ftypes == null || id in stated }
+        }
         return states.filter { entry ->
             listOf(retiredOf(entry), notForTheForm(entry)).all { it == null || it == alsoShow }
         }
     }
 
-    /** [shownStates] against [client]'s workflows. */
-    fun shownStates(cxt: KdrCxt, client: String, states: List<Map<String, Any?>>, alsoShow: String? = null): List<Map<String, Any?>> =
-        shownStates(cxt, WorkflowService.get(cxt).forClient(client), states, alsoShow)
+    /** [shownStates] against [client]'s workflows, for a form holding [formEntries]. */
+    fun shownStates(
+        cxt: KdrCxt,
+        client: String,
+        states: List<Map<String, Any?>>,
+        formEntries: List<Map<String, Any?>>?,
+        alsoShow: String? = null,
+    ): List<Map<String, Any?>> = shownStates(cxt, WorkflowService.get(cxt).forClient(client), states, formEntries, alsoShow)
 
     /**
      * [states] as a caller reading a form's retired workflows too is answered them (issue #1366): every entry, but those
