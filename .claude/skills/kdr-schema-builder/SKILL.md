@@ -492,7 +492,8 @@ type("ExpenseData") {
 - **Stored values follow a changed script** through the derived-state recompute (nightly, or Recalculate form states),
   and the publish impact report counts the forms a change would recompute (`ImpactKind.valuesRecomputed`).
 - **A table's summary: `summarizeTable`** (issue #1883, `datafile/SummarizeTable.kt`) is the second kind. It stores a
-  column of a table field's CSV table summed up -- `count`, `sum`, `avg`, `min`, or `max` (`TableSummary.combines`), a
+  column of a table field's CSV table -- or of a list of objects with plain fields (issue #1953), read from the data
+  itself -- summed up -- `count`, `sum`, `avg`, `min`, or `max` (`TableSummary.combines`), a
   count with no column counting the rows -- in a `g-derived` property, computed by the kernel's
   `TableSummary.summarize`, which a grid's footer runs too:
 
@@ -504,7 +505,7 @@ type("ExpenseData") {
   )
   ```
 
-  Checked when loaded: `table` is a table field of the type, `column` one of its row type's columns, the combine one
+  Checked when loaded: `table` is a table field of the type (or such a list), `column` one of its row type's columns, the combine one
   the column's kind allows, and the target derived, ungated, and of a type that holds the result -- a number for a
   sum or an average (an integer only for a count, or a sum or the least or greatest of whole numbers), a day for a
   day's least or greatest, a plain string for text's. No table, a table that does not fit its columns, or bytes it

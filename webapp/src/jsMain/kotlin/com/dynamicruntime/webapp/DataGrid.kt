@@ -3,8 +3,11 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
+import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.gridListRowType
+import com.dynamicruntime.common.schema.listRowLimit
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
 import com.dynamicruntime.common.table.TableColumn
@@ -50,6 +53,8 @@ import web.html.HTMLDivElement
  *   file uploaded, which the page then names in the field. Outside a form surface (no [TableDraftsContext]) a table
  *   field is uploaded as a file instead ([DataFileField]).
  * - **Rows are drawn by a memoized row component**, so an edit redraws its own row, and a thousand rows stay quick.
+ * - **A list of objects** (issue #1953, [ListGrid]) is edited by the same grid, its rows the form's own data: loaded
+ *   from the field's value, and the list emitted into it on every change, so the form's Save and Reset are its own.
  *
  * Theme: #DTABL.
  */
@@ -118,6 +123,8 @@ val DataGrid = FC<DataGridProps> { props ->
     }
     GridEditor {
         type = props.type
+        rowType = props.type.fileRowType!!
+        maxRows = props.type.tableRowLimit()
         value = props.value
         path = props.path
         label = props.label
@@ -126,13 +133,62 @@ val DataGrid = FC<DataGridProps> { props ->
     }
 }
 
+external interface ListGridProps : Props {
+    /** The list's schema, whose item type is a row type ([gridListRowType]). */
+    var type: SchType
+
+    /** The list as the form holds it: its items, or null for none. */
+    var items: List<Any?>?
+
+    /** The list's path in its form's values. */
+    var path: String
+
+    /** What the field is called. */
+    var label: String?
+    var describedBy: String?
+
+    /** What the form's validator found below the list, which the grid lists where it does not already mark them. */
+    var failures: List<SchFailure>
+
+    /** The list, as the grid's rows now are. */
+    var onItems: (List<Map<String, Any?>>) -> Unit
+}
+
+/** A list of objects edited as a grid (issue #1953), its rows the form's own data, saved and reset with the form. */
+val ListGrid = FC<ListGridProps> { props ->
+    GridEditor {
+        type = props.type
+        rowType = props.type.gridListRowType()!!
+        maxRows = props.type.listRowLimit()
+        listMode = true
+        items = props.items
+        failures = props.failures
+        onItems = props.onItems
+        path = props.path
+        label = props.label
+        describedBy = props.describedBy
+    }
+}
+
 private external interface GridEditorProps : Props {
     var type: SchType
+    var rowType: SchType
+    var maxRows: Int
+
+    /** A table field's file id, or null for a table not saved yet. */
     var value: String?
     var path: String
     var label: String?
     var describedBy: String?
-    var drafts: TableDrafts
+
+    /** The page's table drafts, which save a table field; null for a list ([listMode]), which the form saves itself. */
+    var drafts: TableDrafts?
+
+    /** Whether the grid edits a list of objects (issue #1953) -- [items], emitted by [onItems] -- rather than a file. */
+    var listMode: Boolean?
+    var items: List<Any?>?
+    var failures: List<SchFailure>?
+    var onItems: ((List<Map<String, Any?>>) -> Unit)?
 }
 
 /** What a row's cells do, the same object across renders, so the memoized rows are not redrawn for a new callback. */
@@ -151,8 +207,9 @@ private class GridHandlers(
 
 private val GridEditor = FC<GridEditorProps> { props ->
     val scope = use(TableDraftsScopeContext)
-    val rowType = props.type.fileRowType!!
-    val maxRows = props.type.tableRowLimit()
+    val rowType = props.rowType
+    val maxRows = props.maxRows
+    val listMode = props.listMode == true
     val gridId = useMemo(*emptyArray<Any>()) { "data-grid-${++gridsMade}" }
     val gridState = useState<GridState?>(null)
     val grid = gridState.component1()
@@ -181,6 +238,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
 
     // Loads the field's file -- or starts empty -- when the field names another file than the grid holds, or on a Reset.
     useEffect(props.value, reloadAsk) {
+        if (listMode) return@useEffect
         val id = props.value
         val wanted = "$id|$reloadAsk"
         if (loadedFor.current == wanted) return@useEffect
@@ -189,7 +247,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         note = null
         sort = null
         // Rows this grid had unsaved when it was last taken off the page, on the file the field still names.
-        val kept = props.drafts.takeKept(TableDraftKey(scope, props.path))
+        val kept = props.drafts?.takeKept(TableDraftKey(scope, props.path))
         if (kept != null && kept.baseFileId == id) {
             setGrid(kept)
             return@useEffect
@@ -211,6 +269,31 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 if (loadedFor.current == wanted) loadError = userFacingError(e)
             }
         }
+    }
+
+    // A list (issue #1953): loaded from the field's value whenever it is not the list this grid last emitted -- the
+    // first draw, the form's Reset, a value set from elsewhere -- keeping the cursor where it was.
+    val emitted = useRef<List<Map<String, Any?>>>(null)
+    useEffect(props.items) {
+        if (!listMode) return@useEffect
+        val items = props.items.orEmpty()
+        if (emitted.current != null && items == emitted.current) return@useEffect
+        emitted.current = null
+        note = null
+        sort = null
+        setGrid { old ->
+            val fresh = loadGridFromList(rowType, maxRows, items)
+            old?.active?.let { fresh.moveTo(it) } ?: fresh
+        }
+    }
+    // And its rows emitted as the field's value once they change, so the form holds them as they are.
+    useEffect(grid?.rows) {
+        val g = grid
+        if (!listMode || g == null || !g.dirty) return@useEffect
+        val value = g.listValue()
+        if (value == emitted.current) return@useEffect
+        emitted.current = value
+        props.onItems?.invoke(value)
     }
 
     // The flush the page calls on Save: the open edit committed, a problem refused with the cursor on it, else the table
@@ -247,8 +330,9 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // Registered with the page while shown, under its field: the page asks it whether it has unsaved rows, flushes it on
     // Save, and resets it on Reset.
     useEffect(props.drafts, scope, props.path) {
+        val drafts = props.drafts ?: return@useEffect
         val key = TableDraftKey(scope, props.path)
-        props.drafts.register(
+        drafts.register(
             key,
             TableDraft(
                 dirty = { latest.current?.unsaved == true },
@@ -262,12 +346,12 @@ private val GridEditor = FC<GridEditorProps> { props ->
             awaitCancellation()
         } finally {
             val last = latest.current
-            props.drafts.unregister(key)
-            if (last != null && last.unsaved) props.drafts.keep(key, last.committed())
+            drafts.unregister(key)
+            if (last != null && last.unsaved) drafts.keep(key, last.committed())
         }
     }
     // The page's Save and Reset follow whether the grid has unsaved rows.
-    useEffect(grid?.unsaved) { props.drafts.onChange() }
+    useEffect(grid?.unsaved) { props.drafts?.onChange() }
 
     // A refusal's pop-up goes by itself after a few seconds; a new refusal starts the wait again.
     useEffect(refused) {
@@ -436,8 +520,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 +(if (removable > 1) "Remove $removable rows" else "Remove row")
             }
             // Back to the field's saved table -- its file, or none -- this grid's unsaved changes dropped; the form's other
-            // fields keep theirs.
-            Button {
+            // fields keep theirs. A list has none: its rows are the form's, which the form's own Reset takes back.
+            if (!listMode) Button {
                 size = "small"
                 disabled = !g.unsaved
                 onClick = {
@@ -448,7 +532,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 +"Reset table"
             }
             span { className = ClassName("type-hint"); +gridRowCountText(g.rows.size, g.maxRows) }
-            if (g.unsaved) span { className = ClassName("type-hint"); +" · Unsaved: saved with the form" }
+            if (g.unsaved && !listMode) span { className = ClassName("type-hint"); +" · Unsaved: saved with the form" }
         }
         note?.let { div { className = ClassName("type-hint"); +it } }
         // The refusal said to a screen reader too: the pop-up is drawn apart from the grid, so it is not read with it.
@@ -458,7 +542,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
             asDynamic()["aria-live"] = "polite"
             +(refused?.message ?: "")
         }
-        val problems = g.problems()
+        // A list's are also what the form's validator found that the grid does not already mark (issue #1953).
+        val problems = g.problems() + if (listMode) g.failuresBelow(props.path, props.failures.orEmpty()) else emptyList()
         if (problems.isNotEmpty()) {
             ul {
                 className = ClassName("data-grid-problems")

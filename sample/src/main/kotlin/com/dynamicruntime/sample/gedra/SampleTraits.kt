@@ -137,6 +137,28 @@ object ST {
     /** The most items a quote holds. */
     const val quoteMaxItems = 100
 
+    // --- the timesheet, which exercises a list edited as a grid (issue #1953): its days are the form's own data ---
+    const val timesheet = "sample:timesheet"
+    const val timesheetEntry = "TimesheetEntry"
+
+    /** One day of a timesheet: the item type of its list, whose fields are the grid's columns. */
+    const val timesheetDay = "TimesheetDay"
+    const val workedOn = "workedOn"
+    const val task = "task"
+    const val hours = "hours"
+    const val billable = "billable"
+    const val days = "days"
+    const val dayCount = "dayCount"
+    const val totalHours = "totalHours"
+    const val lastWorkedOn = "lastWorkedOn"
+
+    /** What a day's work may be. */
+    val timesheetTasks: List<Pair<String, String>> =
+        listOf("design" to "Design", "build" to "Build", "review" to "Review", "meetings" to "Meetings")
+
+    /** The most days a timesheet holds: a month's. */
+    const val timesheetMaxDays = 31
+
     // --- the yearly trait, which exercises a primary key (issue #487): several entries told apart by `year` ---
     const val yearly = "sample:yearly"
     const val yearlyEntry = "YearlyEntry"
@@ -457,6 +479,68 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
         onWrite(
             summarizeTable(ST.itemCount, ST.items, ReportCombine.count),
             summarizeTable(ST.totalAmount, ST.items, ReportCombine.sum, ST.amount),
+        )
+    }
+
+    // A list edited as a grid (issue #1953): a timesheet's days are a list of objects with plain fields, so the form edits
+    // them as a grid whose rows are the form's own data -- no file, saved and reset with the rest of the form -- and the
+    // timesheet's totals are stored from them on each save, by the same function a table field's are. Global, so globex
+    // carries it. Theme: #DTABL.
+    type(ST.timesheetDay) {
+        type = SCT.kObject
+        description = "One day of a timesheet: when, on what, for how long, and whether it is billed."
+        property(ST.workedOn, "The day worked.", required = true) {
+            title = "Day"
+            dayOnlyDate()
+        }
+        property(ST.task, "What the day's work was.", required = true) {
+            title = "Task"
+            for ((value, label) in ST.timesheetTasks) option(value, label)
+        }
+        property(ST.hours, "How many hours.", required = true) {
+            title = "Hours"
+            type = SCT.number
+            minimum = 0
+            maximum = 24
+        }
+        property(ST.billable, "Whether the hours are billed.") {
+            title = "Billable"
+            type = SCT.boolean
+        }
+    }
+
+    trait(
+        ST.timesheetEntry,
+        ST.timesheet,
+        setOf(GedraDataType.formDoc),
+        "A timesheet: the days worked, a row each, and how many days and hours they come to.",
+    ) {
+        title = "Timesheet"
+        property(ST.days, "The days worked, a row each: typed or pasted into the grid.") {
+            title = "Days"
+            type = SCT.array
+            maxItems = ST.timesheetMaxDays
+            items { ref(ST.timesheetDay) }
+        }
+        property(ST.dayCount, "How many days the timesheet has.") {
+            title = "Days worked"
+            type = SCT.integer
+            derived = true
+        }
+        property(ST.totalHours, "The days' hours added up.") {
+            title = "Total hours"
+            type = SCT.number
+            derived = true
+        }
+        property(ST.lastWorkedOn, "The latest day worked.") {
+            title = "Last worked"
+            dayOnlyDate()
+            derived = true
+        }
+        onWrite(
+            summarizeTable(ST.dayCount, ST.days, ReportCombine.count),
+            summarizeTable(ST.totalHours, ST.days, ReportCombine.sum, ST.hours),
+            summarizeTable(ST.lastWorkedOn, ST.days, ReportCombine.max, ST.workedOn),
         )
     }
 

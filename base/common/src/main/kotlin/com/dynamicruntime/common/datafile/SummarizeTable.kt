@@ -19,12 +19,15 @@ import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchWriteFunction
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.derivedTargetProblem
+import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
 import com.dynamicruntime.common.schema.schemaDefs
 import com.dynamicruntime.common.schema.validatedFunctionSettings
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.tableColumns
+import com.dynamicruntime.common.util.toJsonListOrEmpty
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 
 /** The `summarizeTable` function's name, its settings, and its schema names (issue #1883). Each name matches its value. */
@@ -36,7 +39,10 @@ object STF {
     /** The property the summary is stored in -- one the type declares `g-derived`. */
     const val target = "target"
 
-    /** The table field whose table is summed up: a property of the same type holding a CSV table. */
+    /**
+     * The field whose rows are summed up: a property of the same type holding a CSV table, or a list of objects edited as
+     * a grid (issue #1953).
+     */
     const val table = "table"
 
     /** The column summed up: a property of the table's row type. Absent, a count of the rows. */
@@ -66,8 +72,8 @@ fun summarizeTable(target: String, table: String, combine: ReportCombine, column
     }
 
 /**
- * A table's summary stored in its trait's data (issue #1883): on each write, read the table a table field names and
- * store one value summing up a column -- a count, a total, an average, the least, or the greatest
+ * A table's summary stored in its trait's data (issue #1883): on each write, read the table a table field names -- or
+ * the rows of a list of objects (issue #1953), which are the data's own -- and store one value summing up a column -- a count, a total, an average, the least, or the greatest
  * ([TableSummary.summarize], the code a grid's footer runs too) -- in a `g-derived` property, so listings, reports, and
  * workflows can use it as any field.
  *
@@ -92,10 +98,16 @@ class SummarizeTableFn(
     override val reads: Set<String> = setOf(table)
 
     override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>): Map<String, Any?> {
+        if (!field.isDataTable()) return store(cxt, data, data[table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() })
         val fileId = data[table].toOptStr()?.trim()?.takeIf { it.isNotEmpty() } ?: return data - target
         val read = DataTables.summaryRead(cxt, fileId, field) ?: return data - target
         if (!read.ok) return data - target
-        val value = TableSummary.summarize(read.rows, column, combine) ?: return data - target
+        return store(cxt, data, read.rows)
+    }
+
+    /** [data] with the summary of [rows] in [target], or without [target] when there is none or it does not fit. */
+    private fun store(cxt: KdrCxt, data: Map<String, Any?>, rows: List<Map<String, Any?>>): Map<String, Any?> {
+        val value = TableSummary.summarize(rows, column, combine) ?: return data - target
         val coerced = coerceAndValidate(targetType, value)
         if (coerced.failures.isNotEmpty()) {
             LogSchema.warn(cxt) {
@@ -110,7 +122,7 @@ class SummarizeTableFn(
 
 /**
  * Builds a [SummarizeTableFn] from a usage (issue #1883), holding it to the type it runs on: the table must be a table
- * field the type declares; the column, when given, one of its row type's columns; the combine one of
+ * field the type declares, or a list of objects edited as a grid ([gridListRowType], issue #1953); the column, when given, one of its row type's columns; the combine one of
  * [TableSummary.combines] that the column allows, and a count when no column is named; and the target a property the
  * type declares `g-derived`, not gated by `g-visibleWhen`, whose type holds what the combine gives -- a number for a
  * count, a sum, or an average (a whole number only for a count, or a sum of whole numbers), and the column's own kind
@@ -126,12 +138,17 @@ object SummarizeTableCreation : SchFunctionCreation {
     override fun initDataDefs(cxt: KdrCxtBase): Map<String, Any?> = schemaDefs(cxt, STF.namespace) {
         type(STF.initDataType) {
             type = SCT.kObject
-            description = "Store a summary of a column of a table field's table -- how many rows, a total, an average, " +
-                "the least, or the greatest -- in one of the object's derived properties."
+            description = "Store a summary of a column of a table field's table, or of a list of objects -- how many " +
+                "rows, a total, an average, the least, or the greatest -- in one of the object's derived properties."
             property(SFU.fn, "The function's kind; always '${STF.fn}' here.", required = true) { const = STF.fn }
             property(SFU.priority, "Run order among the type's write functions, lower first.") { type = SCT.integer }
             property(STF.target, "The property the summary is stored in, one the type declares '${SCH.derived}'.", required = true)
-            property(STF.table, "The table field whose table is summed up, a property of the same type.", required = true)
+            property(
+                STF.table,
+                "The field whose rows are summed up, a property of the same type: a table field, or a list of objects with " +
+                    "plain fields.",
+                required = true,
+            )
             property(STF.column, "The column summed up, a property of the table's row type. Absent, the rows are counted.")
             property(STF.combine, "How the column is summed up.", required = true) {
                 TableSummary.combines.forEach { option(it.name) }
@@ -146,9 +163,12 @@ object SummarizeTableCreation : SchFunctionCreation {
         val columnName = m[STF.column].toOptStr()
         val combine = ReportCombine.entries.first { it.name == m[STF.combine].toOptStr() }
         fun refuse(problem: String): Nothing = throw KdrException.mkConv("'${STF.fn}' of '$target': $problem")
-        val field = dataType.properties[table]?.valueType?.takeIf { it.isDataTable() }
-            ?: refuse("the type declares no table field '$table' (a '${SFMT.dataFile}' field holding a CSV table).")
-        val rowType = field.fileRowType ?: refuse("the table field '$table' has no row type.")
+        val field = dataType.properties[table]?.valueType?.takeIf { it.isDataTable() || it.gridListRowType() != null }
+            ?: refuse(
+                "the type declares no table field '$table' (a '${SFMT.dataFile}' field holding a CSV table, or a list of " +
+                    "objects with plain fields).",
+            )
+        val rowType = field.fileRowType ?: field.gridListRowType() ?: refuse("the table field '$table' has no row type.")
         val column = columnName?.let { name ->
             tableColumns(rowType).firstOrNull { it.name == name }
                 ?: refuse("the table in '$table' has no column '$name'. Its columns are: ${tableColumns(rowType).joinToString(", ")}.")

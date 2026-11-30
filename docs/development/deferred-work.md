@@ -1585,6 +1585,22 @@ a boolean, or a day (`tableRowsProblem`, issues #1882 and #1886); `docs/design/d
   the codec's rules, and no summaries, since no column has a kind. Trigger: a client that collects spreadsheets whose
   shape it does not know ahead.
 
+## When a list of objects edited as a grid needs what a table's grid has
+
+A trait field that is a list of objects with plain fields is edited as the data grid, its rows the form's own data
+(issue #1953, `docs/design/data-tables.md`). It does not have everything a table field's grid has.
+
+- **Computed fields in a list's items** *(#1953, deferred here 2026-11-30).* `g-computed` works out a column of a table's
+  row type and is refused on any other type (`misplacedComputedProblems`). Counting a grid list's item type as a row
+  type would need its computed fields worked out on a save of the form's data (where a table's are worked out on each
+  read of its file), and refused as input, since a form's data is stored as sent. Trigger: a client whose list items
+  need an amount worked out across the row, in the form's own data rather than a file.
+- **A form layout's field labels in the grid** *(#1953, deferred here 2026-11-30).* A list drawn as sections takes its
+  layout's relabeling of an item's fields; the grid takes the item type's titles. (A layout that names a list's entries,
+  `entryLabel`, keeps the sections.) Reading the layout's field labels into the columns' headers would carry the
+  relabeling over. Trigger: a client that relabels an item's fields in a layout and sees the schema's titles in the
+  grid.
+
 ## When people bring their tables in from elsewhere
 
 The grid takes a spreadsheet's paste (tab-separated, a header row skipped) and a typed cell; a table field outside a

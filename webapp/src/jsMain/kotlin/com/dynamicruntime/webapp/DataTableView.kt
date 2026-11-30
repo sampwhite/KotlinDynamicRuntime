@@ -4,6 +4,8 @@ import com.dynamicruntime.common.datafile.DFILE
 import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.gridListRowType
+import com.dynamicruntime.common.schema.listRowLimit
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
 import com.dynamicruntime.common.table.Csv
@@ -201,10 +203,6 @@ val DataTableValue = FC<DataTableValueProps> { props ->
     val grid = useMemo(parsed, rowType) {
         if (parsed != null && parsed.ok && rowType != null) loadGrid(rowType, props.type.tableRowLimit(), parsed, props.fileId) else null
     }
-    val footer = useMemo(grid) { grid?.summaries() }
-    // A sort here orders what is shown and nothing else: the stored table is as it is.
-    var sort by useState<GridSort?>(null)
-    val shownRows = useMemo(grid, sort) { sort?.let { s -> grid?.sortBy(s.col, s.descending)?.rows } ?: grid?.rows.orEmpty() }
     div {
         className = ClassName("data-table-value")
         div {
@@ -226,52 +224,81 @@ val DataTableValue = FC<DataTableValueProps> { props ->
             rowType == null -> span { className = ClassName("type-hint"); +"This field declares no columns." }
             parsed == null -> span { className = ClassName("type-hint"); +"Reading the table…" }
             grid == null -> span { className = ClassName("type-hint"); +"The file is not a table that can be read: ${parsed.problems.first().message}" }
-            else -> {
-                val summaries = footer ?: emptyMap()
-                div {
-                    className = ClassName("op-table-scroll data-table-scroll")
-                    table {
-                        className = ClassName("op-table data-table")
-                        thead {
-                            tr {
-                                grid.columns.forEachIndexed { col, column ->
-                                    sortableHeader(column, column.label, sort?.takeIf { it.col == col }) { sort = nextSort(sort, col) }
-                                }
-                            }
-                        }
-                        tbody {
-                            for (row in shownRows) {
-                                tr {
-                                    key = row.id.toString().unsafeCast<Key>()
-                                    grid.columns.forEachIndexed { at, column ->
-                                        td {
-                                            key = column.name.unsafeCast<Key>()
-                                            // A computed column (issue #1952) is tinted as the grid draws it.
-                                            val classes = listOfNotNull(if (column.numeric) "op-num" else null, if (column.isComputed) "table-computed" else null)
-                                            if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
-                                            +tableCellText(row.cells[at], column)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (grid.rows.isNotEmpty()) {
-                            tfoot {
-                                tr {
-                                    for (column in grid.columns) {
-                                        td {
-                                            key = column.name.unsafeCast<Key>()
-                                            className = ClassName(if (column.numeric) "op-num data-table-summary" else "data-table-summary")
-                                            +tableSummaryText(column, summaries[column.name])
-                                        }
-                                    }
-                                }
+            else -> GridTable { this.grid = grid }
+        }
+    }
+}
+
+external interface ListTableValueProps : Props {
+    /** The list's schema, whose item type is a row type ([gridListRowType]). */
+    var type: SchType
+
+    /** The list's items. */
+    var items: List<Any?>
+}
+
+/**
+ * A list of objects shown read-only as a table (issue #1953): its items as a grid shows them, under the item type's
+ * fields, sortable, with a footer summing up each column, as a table field's rows are ([DataTableValue]).
+ */
+val ListTableValue = FC<ListTableValueProps> { props ->
+    val rowType = props.type.gridListRowType()
+    val grid = useMemo(props.items, rowType) { rowType?.let { loadGridFromList(it, props.type.listRowLimit(), props.items) } }
+    if (grid != null) GridTable { this.grid = grid }
+}
+
+private external interface GridTableProps : Props {
+    var grid: GridState
+}
+
+/** A grid's rows read-only: sortable, each column summed up in the footer, and how many rows there are. */
+private val GridTable = FC<GridTableProps> { props ->
+    val grid = props.grid
+    val footer = useMemo(grid) { grid.summaries() }
+    // A sort here orders what is shown and nothing else: the stored rows are as they are.
+    var sort by useState<GridSort?>(null)
+    val shownRows = useMemo(grid, sort) { sort?.let { s -> grid.sortBy(s.col, s.descending).rows } ?: grid.rows }
+    div {
+        className = ClassName("op-table-scroll data-table-scroll")
+        table {
+            className = ClassName("op-table data-table")
+            thead {
+                tr {
+                    grid.columns.forEachIndexed { col, column ->
+                        sortableHeader(column, column.label, sort?.takeIf { it.col == col }) { sort = nextSort(sort, col) }
+                    }
+                }
+            }
+            tbody {
+                for (row in shownRows) {
+                    tr {
+                        key = row.id.toString().unsafeCast<Key>()
+                        grid.columns.forEachIndexed { at, column ->
+                            td {
+                                key = column.name.unsafeCast<Key>()
+                                // A computed column (issue #1952) is tinted as the grid draws it.
+                                val classes = listOfNotNull(if (column.numeric) "op-num" else null, if (column.isComputed) "table-computed" else null)
+                                if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
+                                +tableCellText(row.cells[at], column)
                             }
                         }
                     }
                 }
-                div { className = ClassName("type-hint"); +tableRowCountText(grid.rows.size) }
+            }
+            if (grid.rows.isNotEmpty()) {
+                tfoot {
+                    tr {
+                        for (column in grid.columns) {
+                            td {
+                                key = column.name.unsafeCast<Key>()
+                                className = ClassName(if (column.numeric) "op-num data-table-summary" else "data-table-summary")
+                                +tableSummaryText(column, footer[column.name])
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+    div { className = ClassName("type-hint"); +tableRowCountText(grid.rows.size) }
 }

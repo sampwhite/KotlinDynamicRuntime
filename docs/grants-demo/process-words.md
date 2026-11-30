@@ -94,7 +94,7 @@ All of it is in the `home` file, in five of its namespaces:
 | Forms: the heading of the column of reviews that are your turn, in the split layout. | `home: ctaReview.columnHeader` | To review | To score |
 | Forms: the Status column's chip on a form waiting on a review. | `home: ctaReview.statusText` | Needs Review | Needs a Score |
 | Workflow: the line under the title, for a form that has not started the workflow. | `home: workflowCell.notStarted` | This form has not started this workflow. Start… | This application has not begun this step. Begin… |
-| Form: the heading over each entry of a list, unless the form's layout gives the field its own. | `home: formEntries.label` | `Entry ${n}` | `Line ${n}` |
+| Form: the heading over each entry of a list the form shows entry by entry, unless the form's layout gives the field its own. | `home: formEntries.label` | `Entry ${n}` | `Line ${n}` |
 | Form: under the form's type, while a type that can't be changed once the form is saved is chosen. | `home: ftype.settles` | `Once the form is saved, its type stays ${type} and can't be changed.` | `Once saved, this application stays ${type}, and its kind can't be changed.` |
 | Form: under the form's type, once it is settled. | `home: ftype.settled` | This form's type was settled when it was saved, and can't be changed. | This application's kind was fixed when it was saved, and can't be changed. |
 | Reports: a review waiting on a form, as a report's table shows it. | `home: ctaReview.reportLabel` | Needs review | Needs a score |
@@ -104,9 +104,11 @@ who may act on it to review the application. The keyword's five words are in the
 reviewer follows, the filter onto the applications waiting for one, the column of them, the chip in the Status column,
 and a report's label. The demo changes all five, so a reviewer reads "Score" wherever the review is shown.
 
-**What a list's entries are called** is one key for every list of every form, so it is general words: the demo's are
-`Line ${n}`, for its budget's lines. A form's layout can give one list words of its own (its `entryLabel`), which
-then win over this key for that list.
+**What a list's entries are called** is one key for every list a form shows entry by entry, so it is general words: the
+demo's are `Line ${n}`. A form's layout can give one list words of its own (its `entryLabel`), which then win over this
+key for that list. A list whose entries are a few plain fields is shown as a grid instead, a row for each entry, and a
+row has no heading. The demo's budget lines are such a list, so its people never see these words. It rewords them
+anyway, as it does the words for a form's type below.
 
 **What a form says under its type** is two keys, `ftype.settles` and `ftype.settled`: a client whose forms have types
 says them when a type can't be changed once saved. The demo's applications have no types, so its people never see
@@ -126,7 +128,8 @@ Join the demo as an applicant (see [Try it](README.md#try-it)), and open your fo
    **Review** is **With someone else**. On a narrow screen the column folds to counts: **1 ready to begin · 1 with
    others**.
 3. Choose **Begin**: the **Budget** page opens, and the line under its title says **This application has not begun this
-   step**. Choose **Begin** there, then **+ Add** in **Budget lines**: the entry is headed **Line 1**.
+   step**. Choose **Begin** there: **Budget lines** is a grid with the columns **Item** and **Cost (dollars)**. Choose
+   **Add row** and type a line, or paste lines from a spreadsheet, then choose **Save the budget**.
 
 Then join as a reviewer, from the same card on the home page, and open the forms list.
 

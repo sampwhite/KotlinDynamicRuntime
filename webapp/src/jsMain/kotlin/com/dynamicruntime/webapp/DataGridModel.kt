@@ -3,6 +3,7 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.compareReportValues
+import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.uniquenessKey
@@ -12,10 +13,13 @@ import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.canonicalText
+import com.dynamicruntime.common.table.cellTextOf
 import com.dynamicruntime.common.table.computeRow
+import com.dynamicruntime.common.table.jsonValueOf
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.table.typedCell
 import com.dynamicruntime.common.table.writeTable
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 
 /**
  * The data grid's model (issue #1884), the pure half of the grid a table field is edited with (#1885): its rows as
@@ -169,6 +173,38 @@ fun loadGrid(rowType: SchType, maxRows: Int, parsed: CsvParsed?, baseFileId: Str
     }
     val first = if (rows.isEmpty() || columns.isEmpty()) null else GridCell(0, 0)
     return GridState(rowType, columns, rows, first, first, null, false, baseFileId, maxRows, rows.size)
+}
+
+/**
+ * A grid over [items], a list of objects edited as a grid (issue #1953), whose rows are the form's own data: each item a
+ * row, each of its fields the text of its column's cell ([cellTextOf]). Nothing is unsaved: the form holds the list.
+ */
+fun loadGridFromList(rowType: SchType, maxRows: Int, items: List<Any?>): GridState {
+    val columns = tableColumns(rowType)
+    val rows = items.mapIndexed { id, item ->
+        val fields = item.toJsonMapOrEmpty()
+        gridRow(id, columns.map { cellTextOf(fields[it.name], it) }, rowType, columns)
+    }
+    val first = if (rows.isEmpty() || columns.isEmpty()) null else GridCell(0, 0)
+    return GridState(rowType, columns, rows, first, first, null, false, null, maxRows, rows.size)
+}
+
+/**
+ * The grid's rows as the list a form stores (issue #1953), an object each: every cell that reads as its column's type
+ * as that value ([typedCell], [jsonValueOf]) -- even one the validator refuses, a number below its minimum, say -- and
+ * one that does not as its text, so the form's validator names it there too; an
+ * empty cell is left out, as an unfilled field is. A computed column's cell is not stored.
+ */
+fun GridState.listValue(): List<Map<String, Any?>> = rows.map { row ->
+    buildMap {
+        columns.forEachIndexed { at, column ->
+            if (column.isComputed) return@forEachIndexed
+            val text = row.cells[at]
+            if (text.isBlank()) return@forEachIndexed
+            val read = typedCell(text, column)
+            put(column.name, if (read.problem == null && read.value != null) jsonValueOf(read.value) else text.trim())
+        }
+    }
 }
 
 private fun GridState.clamp(cell: GridCell): GridCell? {
@@ -435,6 +471,27 @@ fun GridState.problems(limit: Int = 10): List<GridProblem> {
     }
     return out
 }
+
+/**
+ * What the form's validator -- or a save the server refused -- found below a list edited as a grid (issue #1953), [base]
+ * the list's path: [failures] as the grid's problems, each placed in its row and column ("Row 2, Quantity: ..."), with
+ * those the grid already marks left out, since it checks each row by the same validator. A failure about a whole row
+ * is left out when the grid marks anything in that row; one at no row is the list's own, which its field shows.
+ */
+fun GridState.failuresBelow(base: String, failures: List<SchFailure>): List<GridProblem> = failures.mapNotNull { failure ->
+    if (!failure.path.startsWith("$base[")) return@mapNotNull null
+    val placed = elementPathRegex.find(failure.path.substring(base.length)) ?: return@mapNotNull null
+    val r = placed.groupValues[1].toInt()
+    val c = columns.indexOfFirst { it.name == placed.groupValues[2] }
+    val row = rows.getOrNull(r)
+    if (row != null && (if (c >= 0) c in row.problems else row.problems.isNotEmpty())) return@mapNotNull null
+    val message = failure.userMessage ?: failure.message
+    val where = "Row ${r + 1}" + (columns.getOrNull(c)?.let { ", ${it.label}" } ?: "")
+    GridProblem(if (row != null) GridCell(r, maxOf(c, 0)) else null, "$where: $message")
+}
+
+/** An element's index and, when there is one, the field below it: `[2].quantity`. */
+private val elementPathRegex = Regex("""^\[(\d+)\](?:\.([^.\[\]]+))?""")
 
 /** The grid as its table's CSV, as a save stores it ([writeTable]): a header of the column names, then each row's cells. */
 fun GridState.csvText(): String = writeTable(rowType, rows.map { it.cells })

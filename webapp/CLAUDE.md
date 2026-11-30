@@ -592,6 +592,16 @@ A table field (a file field holding a CSV table, `isDataTable()`) is edited as a
 pure model (`DataGridModel.kt`, `GridState`, covered by `DataGridModelTest`): a cell's text is what the CSV stores, and
 each row keeps its typed values and its problems, worked out when the row changes.
 
+**A list of objects with plain fields** (`gridListRowType`, issue #1953) is edited by the same grid (`ListGrid`, the
+editor's `listMode`), drawn by `renderField` before the sections a list otherwise gets (`renderGridList`), unless its
+layout names its entries (`entryLabel`), which keeps the sections. Its rows are
+the form's own data: loaded from the field's value (`loadGridFromList`) whenever that is not the list the grid last
+emitted -- the first draw, the form's Reset -- keeping the cursor; and emitted (`listValue`) on every change to the
+rows, so the form saves and resets it, with no `TableDrafts` entry, no Reset table, and no "Unsaved" note. Failures the
+form holds below the list are listed under it where the grid does not already mark the cell (`failuresBelow`).
+Read-only it is `ListTableValue`, the table a table field shows (`GridTable`), without the file. Everything below holds
+for both.
+
 - **One Tab stop.** The grid box (`.data-grid-box`, `role="grid"`) takes the keys and names its active cell
   (`aria-activedescendant`); Tab leaves it. Arrows move, Shift+arrows select a block, Home/End and Ctrl+Home/End jump,
   Page Up/Down move 20 rows, Enter or F2 edits, a typed character replaces the cell, Delete clears, Space turns a yes or

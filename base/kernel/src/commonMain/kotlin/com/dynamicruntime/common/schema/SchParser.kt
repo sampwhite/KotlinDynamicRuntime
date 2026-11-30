@@ -993,7 +993,17 @@ fun parseDataTable(where: String, map: Map<String, Any?>, kinds: List<FileKind>,
 @KdrPrivate
 fun tableRowsProblem(field: SchType, where: String): String? {
     val rows = field.fileRowType ?: return "$where holds a CSV table but has no row type in '${SCH.fileRows}'."
-    val inRows = "$where (${SchStdKeywords.nodePlace(SCH.fileRows)})"
+    return rowTypeProblem(rows, "$where (${SchStdKeywords.nodePlace(SCH.fileRows)})")
+}
+
+/**
+ * What keeps [rows] from being a table's row type, or null when it is one: the rules [tableRowsProblem] holds a table
+ * field's row type to, said of [inRows]. Also what decides whether a list of objects is edited as a grid (issue #1953,
+ * `gridListRowType`): its item type passing them.
+ *
+ * Theme: #DTABL.
+ */
+fun rowTypeProblem(rows: SchType, inRows: String): String? {
     if (rows.jsonType != SCT.kObject || rows.variants != null) {
         return "$inRows must be an object whose properties are the table's columns."
     }
