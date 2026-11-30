@@ -39,6 +39,8 @@ import com.dynamicruntime.common.gedra.clientTimeZone
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import org.eclipse.jetty.server.Handler
+import org.eclipse.jetty.server.Server
+import org.eclipse.jetty.util.component.Graceful
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.coerceAndValidate
@@ -118,6 +120,35 @@ class RequestService : ServiceInitializer {
 
     /** The successful calls to polled endpoints, counted in place of their request lines (issue #1395). */
     val polledCalls = PolledCallLog()
+
+    /**
+     * The HTTP server answering this node's requests, when one does (issue #1921): `HttpServer` hands it here, so this
+     * service's shutdown passes stop it -- the server is not a service of its own.
+     */
+    @Volatile
+    var httpServer: Server? = null
+
+    /** False once the node is being stopped: a request still arriving on an open connection is refused (issue #1921). */
+    @Volatile
+    var accepting: Boolean = true
+        private set
+
+    /**
+     * Stops taking requests (issue #1921): the listener closes, and so do the connections kept open between requests,
+     * so a proxy in front has to connect anew, which fails, and retries -- Caddy's `lb_try_duration` holds a request
+     * until the node is back. A request arriving on a connection open meanwhile is refused. The requests in progress
+     * go on, and their connections close once they are answered.
+     */
+    override fun onStopServing(cxt: KdrCxt) {
+        accepting = false
+        httpServer?.connectors?.forEach { (it as? Graceful)?.shutdown() }
+    }
+
+    /** Stops the server, cutting off the requests still in progress, and writes the polled calls' last window (issue #1921). */
+    override fun onShutdown(cxt: KdrCxt) {
+        httpServer?.stop()
+        polledCalls.close()
+    }
 
     /** The context root under which content is served; from [ACFG.contentContextRoot]. Bound in [checkInit]. */
     var contentContextRoot: String = ContextRoot.cp
@@ -612,6 +643,8 @@ class RequestService : ServiceInitializer {
                 // who may not look at that client (issue #1293): answering it differently from a client that has no
                 // copy would say which clients exist.
                 endpoint = endpoint?.takeIf { it.existsFor(cxt) && SchemaService.clientEndpointOpenTo(cxt, it) }
+                // A health check or a tab's idle poll is not a person's activity, which a shutdown judges (issue #1921).
+                if (endpoint?.polled == true) handler.activity?.notActivity()
                 // What only a signed-in session may do (issue #1402): manage keys, sign in, switch, log out.
                 endpoint?.keyRefusal(cxt)?.let { throw KdrException(it, code = EXC.notAuthorized) }
                 if (endpoint != null) {

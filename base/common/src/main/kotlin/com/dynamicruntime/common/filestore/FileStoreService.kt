@@ -18,7 +18,6 @@ import com.dynamicruntime.common.logging.KdrLogger
 import com.dynamicruntime.common.startup.BCHK
 import com.dynamicruntime.common.startup.BootCheckMode
 import com.dynamicruntime.common.startup.BootCheckRegistry
-import com.dynamicruntime.common.startup.InstanceRegistry
 import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.startup.bootCheckMode
@@ -204,8 +203,17 @@ class FileStoreService : ServiceInitializer {
         val region = cxt.getEnvVar(FSENV.s3Region)?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw configError("${FSENV.type} is '${FST.s3}', which needs ${FSENV.s3Region}.")
         val api = SdkS3Api(region, cxt.getEnvVar(FSENV.s3Endpoint)?.trim()?.takeIf { it.isNotEmpty() })
-        InstanceRegistry.registerForShutdown(api)
+        ownedApi = api
         return api
+    }
+
+    /** The S3 client this service made, which it closes; one handed in under [s3ApiConfigKey] is its giver's. */
+    @Volatile
+    private var ownedApi: SdkS3Api? = null
+
+    /** Closes the S3 client, which holds threads (issue #1921). */
+    override fun onShutdown(cxt: KdrCxt) {
+        ownedApi?.close()
     }
 
     private fun configError(message: String): KdrException =

@@ -1248,6 +1248,34 @@ class AssistantTurnsTest : StringSpec({
         own.instanceConfig.clock.advanceBy((TURN.leaseMinutes + 1).minutes)
         starting() shouldBe false
     }
+
+    "a node shutting down ends the turn it is running as interrupted, and one started after it at once" {
+        // Issue #1921. An instance of its own: shutting down stops its assistant for good.
+        val stopped = ScriptedModel(emptyList())
+        val own = boot("assistantShutdown1921", stopped)
+        val admin = clientWithAssistant(own, "asststop")
+        val entered = CountDownLatch(1)
+        stopped.add({
+            entered.countDown()
+            // Waits on the model until the shutdown interrupts it.
+            CountDownLatch(1).await(20, TimeUnit.SECONDS)
+            ScriptedModel.textResponse("Too late.")
+        })
+        val started = fromSandbox(admin) { admin.postData(ACNV.messagePath, message("stop1", "Look.")) }
+        val conversationId = started[ACNV.conversationId].toString()
+        @Suppress("BlockingMethodInNonBlockingContext")
+        entered.await(20, TimeUnit.SECONDS) shouldBe true
+        AssistantService.get(own).onShutdown(own)
+        val turn = lastTurn(admin, conversationId)
+        turn[ACNV.status] shouldBe ACNV.statusInterrupted
+        turn[ACNV.note] shouldBe TURN.restartedNote
+        conversation(admin, conversationId)[ACNV.conversation].toJsonMapOrEmpty()[ACNV.running] shouldBe false
+
+        // A message a request still in progress sends once the assistant has stopped ends at once, the same way.
+        val late = fromSandbox(admin) { admin.postData(ACNV.messagePath, message("stop2", "Again.", conversationId)) }
+        late[ACNV.conversationId] shouldBe conversationId
+        lastTurn(admin, conversationId)[ACNV.status] shouldBe ACNV.statusInterrupted
+    }
 })
 
 /** A global trait with a data type of its own, so a client has one to narrow (`narrow_trait`, issue #1766). */

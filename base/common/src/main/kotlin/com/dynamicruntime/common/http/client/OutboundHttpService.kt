@@ -3,7 +3,6 @@ package com.dynamicruntime.common.http.client
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
-import com.dynamicruntime.common.startup.InstanceRegistry
 import com.dynamicruntime.common.startup.ServiceInitializer
 
 /**
@@ -18,8 +17,7 @@ import com.dynamicruntime.common.startup.ServiceInitializer
  *   of the shape rather than a present need.
  *
  * Both are created **lazily on first use** (starting a Jetty client spins up threads, and a test that never
- * calls out must not pay for that), and each is registered with [InstanceRegistry] so the JVM shutdown hook
- * stops it.
+ * calls out must not pay for that), and closed by [onShutdown] as the node shuts down (issue #1921).
  *
  * **The unit test suite (`ENV.unit`) refuses outright.** A test that reaches a real outbound call is a test
  * that should have been given a stub, and failing loudly says so -- the network is never touched by the suite.
@@ -62,10 +60,17 @@ class OutboundHttpService : ServiceInitializer {
             } else {
                 KdrHttpClient("slow", HTTPC.slowConnectMs, HTTPC.slowRequestMs, HTTPC.slowIdleMs)
             }
-            // Whatever owns them stops them: the instance registry drains this on the JVM shutdown hook.
-            InstanceRegistry.registerForShutdown(created)
             if (fast) fastClient = created else slowClient = created
             return created
+        }
+    }
+
+    /** Closes the clients, which hold threads (issue #420), after the services that call out through them (issue #1921). */
+    override fun onShutdown(cxt: KdrCxt) {
+        synchronized(this) {
+            listOfNotNull(fastClient, slowClient).forEach { it.close() }
+            fastClient = null
+            slowClient = null
         }
     }
 

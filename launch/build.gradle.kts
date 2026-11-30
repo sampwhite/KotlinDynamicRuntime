@@ -80,6 +80,16 @@ sourceSets.main {
 }
 tasks.named<JavaExec>("run") {
     classpath += files(webappBundle)
+    // A server stopped on request is not a failed build (issue #1921): the JVM exits 143 after a SIGTERM and 130 after
+    // a SIGINT (Ctrl-C), however cleanly it stopped. Any other exit but 0 still fails the build.
+    isIgnoreExitValue = true
+    doLast {
+        when (val exit = executionResult.get().exitValue) {
+            0 -> {}
+            130, 143 -> logger.lifecycle("Stopped on request (exit $exit).")
+            else -> throw GradleException("The server exited with $exit.")
+        }
+    }
 }
 tasks.named<CreateStartScripts>("startScripts") {
     classpath = classpath!! + files(webappBundle)

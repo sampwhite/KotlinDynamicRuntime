@@ -299,6 +299,10 @@ about, a hardcoded number is how you take down somebody else's server:
 PID=$(lsof -i:$PORT -sTCP:LISTEN -t); [ -n "$PID" ] && kill "$PID"
 ```
 
+That is a SIGTERM, a stop asked for (issue #1921): the log's last lines are "Controlled shutdown requested (SIGTERM)"
+and the shutdown's outcome, and `:launch:run` ends with "Stopped on request (exit 143)", not a failed build. A run
+that ends any other way but 0 still fails it, so a failed build is now a crash worth reading.
+
 ## Driving it with curl
 <!-- Themes: #ENVAT, #SECGT -->
 

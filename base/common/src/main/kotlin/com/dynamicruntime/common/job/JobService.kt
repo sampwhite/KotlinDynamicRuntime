@@ -6,7 +6,6 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.ClientService
-import com.dynamicruntime.common.startup.InstanceRegistry
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.util.fmt
@@ -25,11 +24,12 @@ import kotlin.time.Instant
  * [JobStatusRows]'.
  *
  * **The pool and the drivers are this node's first background threads**, created on the first pooled launch and
- * not before, so a node that never runs a job starts none. They are daemon threads, and a JVM shutdown
- * [close]s the service: each run in progress is asked to stop and, given a few seconds, lets its rows go, so
- * another node can take the work up at once instead of waiting out the lease.
+ * not before, so a node that never runs a job starts none. They are daemon threads, and the node's shutdown
+ * stops the scheduler ([onStopServing]) and then the runs ([onShutdown]): each run in progress is asked to stop and,
+ * given a few seconds, lets its rows go, so another node can take the work up at once instead of waiting out the
+ * lease -- before the database closes (issue #1921).
  */
-class JobService : ServiceInitializer, AutoCloseable {
+class JobService : ServiceInitializer {
     override val serviceName: String = JobService.serviceName
 
     private var defs: Map<String, JobDef> = emptyMap()
@@ -82,7 +82,6 @@ class JobService : ServiceInitializer, AutoCloseable {
             }
         }, interval, interval, TimeUnit.MILLISECONDS)
         scheduler = timer
-        InstanceRegistry.registerForShutdown(this)
         LogJob.info(cxt) { "Job scheduler started, ticking every ${interval}ms." }
     }
 
@@ -217,7 +216,6 @@ class JobService : ServiceInitializer, AutoCloseable {
             }
         }
         runs[key] = run to driver
-        InstanceRegistry.registerForShutdown(this)
         driver.start()
         return JobLaunchResult(JobLaunchOutcome.started)
     }
@@ -239,8 +237,16 @@ class JobService : ServiceInitializer, AutoCloseable {
         return JobStatusRows.requestAbort(cxt, jobType, kind, dryRun, client)
     }
 
-    /** Stops every run on this node and lets its rows go; called on JVM shutdown. */
-    override fun close() {
+    /** Stops the scheduler, so a node being stopped launches nothing more (issue #1921). */
+    override fun onStopServing(cxt: KdrCxt) {
+        scheduler?.shutdownNow()
+    }
+
+    /**
+     * Stops every run on this node and lets its rows go, giving each up to five seconds, so another node adopts its
+     * work at once (issue #872). Before the database closes, which is initialized before this service (issue #1921).
+     */
+    override fun onShutdown(cxt: KdrCxt) {
         scheduler?.shutdownNow()
         val active = runs.values.toList()
         active.forEach { it.first.shutDown() }
@@ -296,7 +302,6 @@ class JobService : ServiceInitializer, AutoCloseable {
                 Thread(r, "kdr-job-pool-${n.incrementAndGet()}").also { it.isDaemon = true }
             }
             poolOrNull = created
-            InstanceRegistry.registerForShutdown(this)
             return created
         }
     }

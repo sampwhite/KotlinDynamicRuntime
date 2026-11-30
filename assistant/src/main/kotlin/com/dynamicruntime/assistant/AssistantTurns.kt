@@ -34,6 +34,12 @@ object TURN {
      */
     const val leaseMinutes = 25L
 
+    /** How long a node shutting down gives each turn's worker to end its own turn once interrupted (issue #1921). */
+    const val shutdownGraceMs = 2_000L
+
+    /** What a turn ended by its node shutting down says (issue #1921). */
+    const val restartedNote = "The server restarted while the assistant was working. Send your message again to go on."
+
     /** One model call's timeout, per attempt: what a non-streaming answer of up to `AENV.maxOutputTokens` needs. */
     const val callTimeoutMinutes = 10L
 
@@ -264,15 +270,35 @@ object AssistantTurns {
             val note = "The assistant stopped part way: the server running it went away. Send your message again to go on."
             if (!AssistantStore.interruptLapsed(cxt, turnId, note, cxt.now())) return
             LogAssistant.warn(cxt, "Turn $turnId in conversation $conversationId was interrupted: its lease lapsed.")
-            val rows = AssistantStore.messages(cxt, conversationId)
-            val last = rows.lastOrNull()
-            val pending = last?.let { AssistantHistory.toolUses(AssistantStore.messageOf(it)) }.orEmpty()
-            if (last != null && AssistantStore.messageOf(last)[MSG.role] == MSG.assistant && pending.isNotEmpty()) {
-                val answers = TurnRunner.answerAll(pending, "Not run: the assistant was interrupted.")
-                AssistantStore.appendMessage(cxt, conversationId, last[ACNV.seq].toOptLong()!! + 1, turnId, answers)
-            }
+            answerLeftCalls(cxt, conversationId, turnId)
         }
         AssistantStore.releaseConversation(cxt, conversationId, turnId)
+    }
+
+    /**
+     * Ends turn [turnId] as interrupted when it is still running, as its node shuts down (issue #1921): for a turn whose
+     * worker did not end it once interrupted, or one started as the node stopped. Answers any tool call it left
+     * unanswered and frees its conversation, as [recoverLapsed] does.
+     */
+    fun interruptOnShutdown(cxt: KdrCxt, turnId: String) {
+        val turn = AssistantStore.turn(cxt, turnId) ?: return
+        val conversationId = turn[ACNV.conversationId].toString()
+        if (!AssistantStore.endTurn(cxt, turnId, ACNV.statusInterrupted, TURN.restartedNote, cxt.now())) return
+        answerLeftCalls(cxt, conversationId, turnId)
+        AssistantStore.releaseConversation(cxt, conversationId, turnId)
+    }
+
+    /**
+     * Answers, as not run, the tool calls the conversation's last message left unanswered, so the history stays one the
+     * model can be sent.
+     */
+    private fun answerLeftCalls(cxt: KdrCxt, conversationId: String, turnId: String) {
+        val last = AssistantStore.messages(cxt, conversationId).lastOrNull()
+        val pending = last?.let { AssistantHistory.toolUses(AssistantStore.messageOf(it)) }.orEmpty()
+        if (last != null && AssistantStore.messageOf(last)[MSG.role] == MSG.assistant && pending.isNotEmpty()) {
+            val answers = TurnRunner.answerAll(pending, "Not run: the assistant was interrupted.")
+            AssistantStore.appendMessage(cxt, conversationId, last[ACNV.seq].toOptLong()!! + 1, turnId, answers)
+        }
     }
 
     /**
@@ -359,9 +385,15 @@ class TurnRunner(@KdrPrivate val service: AssistantService, @KdrPrivate val cxt:
             append(mapOf(MSG.role to MSG.user, MSG.content to listOf(mapOf(MSG.type to MSG.text, MSG.text to turn[ACNV.text]))))
             loop()
         } catch (e: Exception) {
-            LogAssistant.error(cxt, "Turn $turnId in conversation $conversationId failed.", e)
+            // Interrupted by the node stopping (issue #1921) is no fault of the turn's.
+            if (service.stopping) {
+                LogAssistant.info(cxt, "Turn $turnId in conversation $conversationId was cut off: the server is stopping.")
+            } else {
+                LogAssistant.error(cxt, "Turn $turnId in conversation $conversationId failed.", e)
+            }
             // A call left unanswered would leave a history the model can never be sent again.
-            runCatching { answerPending("Not run: the assistant ran into a problem.") }
+            val notRun = if (service.stopping) "Not run: the assistant was interrupted." else "Not run: the assistant ran into a problem."
+            runCatching { answerPending(notRun) }
                 .onFailure { LogAssistant.error(cxt, "Turn $turnId: its pending tool calls could not be answered.", it) }
             end(ACNV.statusFailed, "The assistant ran into a problem and stopped. Try your message again.")
         }
@@ -521,9 +553,12 @@ class TurnRunner(@KdrPrivate val service: AssistantService, @KdrPrivate val cxt:
     /** Ends the turn, if it is still running, and frees its conversation. */
     @KdrPrivate
     fun end(status: String, note: String?) {
-        if (AssistantStore.endTurn(cxt, turnId, status, note, cxt.now())) {
+        // Cut off by the node shutting down (issue #1921), a turn ends interrupted, whatever its failure looked like.
+        val cutOff = service.stopping && status == ACNV.statusFailed
+        val (endStatus, endNote) = if (cutOff) ACNV.statusInterrupted to TURN.restartedNote else status to note
+        if (AssistantStore.endTurn(cxt, turnId, endStatus, endNote, cxt.now())) {
             LogAssistant.info(
-                cxt, "Turn $turnId ended $status after ${progress.steps} steps, ${progress.weighted} weighted tokens" +
+                cxt, "Turn $turnId ended $endStatus after ${progress.steps} steps, ${progress.weighted} weighted tokens" +
                     (progress.stopReason?.let { ", the model last stopping on $it" } ?: "") + ".",
             )
         }

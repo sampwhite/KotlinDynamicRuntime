@@ -134,14 +134,17 @@ object SqlDbBuilder {
 
         when (type) {
             DbType.h2Memory ->
-                // DB_CLOSE_DELAY=-1 keeps the database alive for the life of the JVM between pooled connections.
-                connStr = "jdbc:h2:mem:$dbName;DB_CLOSE_DELAY=-1"
+                // DB_CLOSE_DELAY=-1 keeps the database alive for the life of the JVM between pooled connections, and
+                // DB_CLOSE_ON_EXIT=FALSE leaves its closing to the node's shutdown (issue #1921).
+                connStr = "jdbc:h2:mem:$dbName;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"
 
             DbType.h2File -> {
                 val relPath = config[DBC.filePath] as? String ?: h2FilePathFor(dbName)
                 val file = AppPaths.resolve(relPath)
                 file.parentFile?.mkdirs()
-                connStr = "jdbc:h2:file:${file.absolutePath}"
+                // Closed by the node's shutdown, after everything that writes to it (issue #1921), not by H2's own hook,
+                // which runs beside the shutdown and would close it under a save still in progress.
+                connStr = "jdbc:h2:file:${file.absolutePath};DB_CLOSE_ON_EXIT=FALSE"
             }
 
             DbType.postgres -> {

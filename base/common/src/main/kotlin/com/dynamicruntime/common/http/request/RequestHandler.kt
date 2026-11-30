@@ -16,6 +16,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.exception.KdrMsg
 import com.dynamicruntime.common.gedra.DSV
 import com.dynamicruntime.common.logging.RequestLogCapture
+import com.dynamicruntime.common.startup.FrontendActivity
 import com.dynamicruntime.common.startup.InstanceRegistry
 import com.dynamicruntime.common.user.ENVA
 import com.dynamicruntime.common.user.EnvAuthRules
@@ -185,6 +186,12 @@ class RequestHandler : WebRequest {
 
     /** The context created to process this request; captured for tests. */
     var createdCxt: KdrCxt? = null
+
+    /**
+     * This request as a person's activity, which a shutdown judges (issue #1921): set by the server for a request from
+     * the wire, and told it is none once its endpoint is found to be polled. Null for a call made in this process.
+     */
+    var activity: FrontendActivity.Ticket? = null
 
     /** Jetty-mode constructor. */
     constructor(instanceConfig: KdrInstanceConfig, request: Request, response: Response, callback: Callback) {

@@ -5,6 +5,7 @@ import com.dynamicruntime.common.context.ENVGRP
 import com.dynamicruntime.common.context.EnvVarDef
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrCxtBase
+import com.dynamicruntime.common.startup.NodeShutdown
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.core.config.Configurator
 import org.apache.logging.log4j.core.config.builder.api.ConfigurationBuilderFactory
@@ -98,6 +99,11 @@ object LogSetup {
         init(appLevel, rootLevel, async)
     }
 
+    /** Writes out what an asynchronous log still holds: the shutdown's last step (issue #1921). */
+    fun flush() {
+        asyncSink?.flush()
+    }
+
     /**
      * Installs the logging configuration: our topics at [appLevel] through a [StdoutLogSink] (wrapped in an
      * [AsyncLogSink] when [async]), and a log4j2 console at [rootLevel] for third-party loggers. Color is on in
@@ -115,7 +121,9 @@ object LogSetup {
         if (async) {
             val wrapped = AsyncLogSink(stdout)
             asyncSink = wrapped
-            Runtime.getRuntime().addShutdownHook(Thread { wrapped.flush() })
+            // Flushed as the shutdown's last step (issue #1921), after every line it writes, not by a hook of its own,
+            // which would run beside the shutdown and lose what it logs.
+            NodeShutdown.install()
             LogSinks.add(wrapped)
         } else {
             LogSinks.add(stdout)

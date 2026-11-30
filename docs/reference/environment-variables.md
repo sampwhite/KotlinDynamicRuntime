@@ -177,6 +177,12 @@ How long a sign-in lasts, in hours, for a client that sets no lifetime of its ow
 
 The longest a client's administrator may make its people's sign-ins last, in hours; it also caps KDR_SESSION_HOURS. A value that is not a whole number of at least 1 is ignored.
 
+### `KDR_SHUTDOWN_WAIT_SECONDS`
+
+**Default when unset:** 0
+
+How long a node being stopped waits for the requests in progress, and the mail they send in the background, to finish (issue #1921), having stopped accepting new ones. For a node with nothing in front of it to stop sending it requests first -- the lightweight node, behind Caddy -- where people may be part way through a request at every deploy. Keep it well under what stops the process outright (systemd's `TimeoutStopSec`, 90 seconds by default).
+
 ### `KDR_TAGS`
 
 **Default when unset:** none

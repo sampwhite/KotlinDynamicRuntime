@@ -2,7 +2,6 @@ package com.dynamicruntime.common.http.request
 
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.KdrEndpoint
-import com.dynamicruntime.common.startup.InstanceRegistry
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -31,9 +30,9 @@ data class PolledTally(
  * and the counts start again. An endpoint not called writes nothing. A failed call is not counted: it logs as any
  * other does, which is what keeps an error in a polled endpoint visible.
  *
- * The timer is a single daemon thread started by the first call counted, so a node nothing polls starts none. On a
- * JVM shutdown the window so far is written, so the last minutes before a stop are not lost (best effort: the log's
- * own shutdown may already have flushed).
+ * The timer is a single daemon thread started by the first call counted, so a node nothing polls starts none. As the
+ * node shuts down, `RequestService` closes it and the window so far is written, before the log's last flush, so the
+ * last minutes before a stop are not lost (issue #1921).
  */
 class PolledCallLog(val intervalMs: Long = defaultIntervalMs) : AutoCloseable {
     private class Counter(var count: Long = 0, var totalMs: Double = 0.0)
@@ -93,10 +92,9 @@ class PolledCallLog(val intervalMs: Long = defaultIntervalMs) : AutoCloseable {
             timerCxt = flushCxt
             timer = created
         }
-        InstanceRegistry.registerForShutdown(this)
     }
 
-    /** Stops the timer and writes the window so far; called on JVM shutdown. */
+    /** Stops the timer and writes the window so far; called as the node shuts down. */
     override fun close() {
         val stopping = timer ?: return
         stopping.shutdownNow()
