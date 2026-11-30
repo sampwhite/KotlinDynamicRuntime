@@ -1,120 +1,121 @@
 package com.dynamicruntime.common.startup
 
-import com.dynamicruntime.common.context.DebugTagDef
-import com.dynamicruntime.common.counter.CTR
-import com.dynamicruntime.common.counter.CounterService
-import com.dynamicruntime.common.schema.resolveExtensions
-import com.dynamicruntime.common.user.AdminRules
-import com.dynamicruntime.common.user.EnvGate
-import com.dynamicruntime.common.user.PublicTestDeployment
-import com.dynamicruntime.common.user.UserService
-import com.dynamicruntime.common.user.SandboxAccess
 import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.cfact.CFactRegistries
 import com.dynamicruntime.common.cfact.CFactRegistry
 import com.dynamicruntime.common.cfact.buildCFactRegistries
 import com.dynamicruntime.common.cfact.referencedNames
-import com.dynamicruntime.common.context.ClientSchemaSource
-import com.dynamicruntime.common.context.KdrCxt
-import com.dynamicruntime.common.http.request.ContextRoot
-import com.dynamicruntime.common.home.HDOC
 import com.dynamicruntime.common.content.CMK
+import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.ACFG
+import com.dynamicruntime.common.context.ClientSchemaSource
+import com.dynamicruntime.common.context.DebugTagDef
+import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrSchemaStore
+import com.dynamicruntime.common.context.UPF
+import com.dynamicruntime.common.counter.CTR
+import com.dynamicruntime.common.counter.CounterService
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.endpoint.KdrEndpoint
-import com.dynamicruntime.common.endpoint.clientPath
-import com.dynamicruntime.common.http.request.ROLE
-import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.endpoint.SchModule
-import com.dynamicruntime.common.gedra.GCFG
-import com.dynamicruntime.common.gedra.GID
-import com.dynamicruntime.common.gedra.GedraConfig
-import com.dynamicruntime.common.gedra.GU
-import com.dynamicruntime.common.gedra.ClientDef
-import com.dynamicruntime.common.gedra.ClientService
-import com.dynamicruntime.common.gedra.ClientTraitUsage
-import com.dynamicruntime.common.gedra.ListingDef
-import com.dynamicruntime.common.gedra.supportedTraits
-import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
-import com.dynamicruntime.common.gedra.GedraStateDeriver
-import com.dynamicruntime.common.gedra.GedraWriteGuard
-import com.dynamicruntime.common.gedra.GedraWriteHook
-import com.dynamicruntime.common.gedra.GedraTrait
-import com.dynamicruntime.common.gedra.clientAttribute
-import com.dynamicruntime.common.gedra.entryEditUnionDefs
-import com.dynamicruntime.common.gedra.entryUnionDefs
-import com.dynamicruntime.common.gedra.stateEntryUnionDefs
-import com.dynamicruntime.common.gedra.GedraConfigIssue
-import com.dynamicruntime.common.gedra.formDocsQueryDefName
-import com.dynamicruntime.common.gedra.GCEL
-import com.dynamicruntime.common.gedra.checkMode
-import com.dynamicruntime.common.gedra.issue
-import com.dynamicruntime.common.gedra.misplacedUnique
-import com.dynamicruntime.common.gedra.nestedUniqueProblems
-import com.dynamicruntime.common.gedra.reportConfigProblem
-import com.dynamicruntime.common.gedra.reservedQueryFieldNames
-import com.dynamicruntime.common.gedra.searchParamCollisions
-import com.dynamicruntime.common.gedra.usageColumnClashes
-import com.dynamicruntime.common.gedra.withSearchProperties
-import com.dynamicruntime.common.gedra.UsageColumn
-import com.dynamicruntime.common.gedra.declaredColumns
-import com.dynamicruntime.common.gedra.resolveColumns
-import java.util.concurrent.ConcurrentHashMap
-import com.dynamicruntime.common.content.MarkdownFragmentService
-import com.dynamicruntime.common.job.JobDef
-import com.dynamicruntime.common.schema.collectDefs
-import com.dynamicruntime.common.schema.collectLayouts
-import com.dynamicruntime.common.schema.errorMessageProblems
-import com.dynamicruntime.common.schema.layoutFieldProblems
-import com.dynamicruntime.common.schema.layoutTemplateProblems
-import com.dynamicruntime.common.schema.layoutPullProblems
-import com.dynamicruntime.common.schema.LayoutPullHit
-import com.dynamicruntime.common.schema.resolveDeliveredLayouts
-import com.dynamicruntime.common.schema.SchLayout
-import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.endpoint.defaultEndpointListLimit
 import com.dynamicruntime.common.endpoint.renderEndpoint
 import com.dynamicruntime.common.endpoint.resolveEndpointInputType
 import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientService
+import com.dynamicruntime.common.gedra.ClientTraitUsage
+import com.dynamicruntime.common.gedra.GCEL
+import com.dynamicruntime.common.gedra.GCFG
+import com.dynamicruntime.common.gedra.GID
+import com.dynamicruntime.common.gedra.GU
+import com.dynamicruntime.common.gedra.GedraConfig
+import com.dynamicruntime.common.gedra.GedraConfigIssue
+import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
+import com.dynamicruntime.common.gedra.GedraStateDeriver
+import com.dynamicruntime.common.gedra.GedraTrait
+import com.dynamicruntime.common.gedra.GedraWriteGuard
+import com.dynamicruntime.common.gedra.GedraWriteHook
+import com.dynamicruntime.common.gedra.ListingDef
+import com.dynamicruntime.common.gedra.UsageColumn
+import com.dynamicruntime.common.gedra.checkMode
+import com.dynamicruntime.common.gedra.clientAttribute
+import com.dynamicruntime.common.gedra.declaredColumns
+import com.dynamicruntime.common.gedra.entryEditUnionDefs
+import com.dynamicruntime.common.gedra.entryUnionDefs
+import com.dynamicruntime.common.gedra.formDocsQueryDefName
+import com.dynamicruntime.common.gedra.issue
+import com.dynamicruntime.common.gedra.misplacedUnique
+import com.dynamicruntime.common.gedra.nestedUniqueProblems
+import com.dynamicruntime.common.gedra.reportConfigProblem
+import com.dynamicruntime.common.gedra.reservedQueryFieldNames
+import com.dynamicruntime.common.gedra.resolveColumns
+import com.dynamicruntime.common.gedra.searchParamCollisions
+import com.dynamicruntime.common.gedra.stateEntryUnionDefs
+import com.dynamicruntime.common.gedra.supportedTraits
+import com.dynamicruntime.common.gedra.usageColumnClashes
+import com.dynamicruntime.common.gedra.withSearchProperties
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WfFunctionCreation
+import com.dynamicruntime.common.home.HDOC
+import com.dynamicruntime.common.http.request.ContextRoot
+import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.RequestService
 import com.dynamicruntime.common.http.request.sectionOf
+import com.dynamicruntime.common.job.JobDef
+import com.dynamicruntime.common.schema.LayoutPullHit
 import com.dynamicruntime.common.schema.LogSchema
-import com.dynamicruntime.common.user.refreshActingRoles
+import com.dynamicruntime.common.schema.MSCH
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchFunctionCreation
+import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchMetaSchema
-import com.dynamicruntime.common.schema.SchStdKeywords
-import com.dynamicruntime.common.schema.MSCH
-import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.SchOptionsProvider
+import com.dynamicruntime.common.schema.SchStdKeywords
+import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.SchWriteFunction
+import com.dynamicruntime.common.schema.collectDefs
+import com.dynamicruntime.common.schema.collectLayouts
+import com.dynamicruntime.common.schema.errorMessageProblems
+import com.dynamicruntime.common.schema.functionKindDefs
+import com.dynamicruntime.common.schema.layoutFieldProblems
+import com.dynamicruntime.common.schema.layoutPullProblems
+import com.dynamicruntime.common.schema.layoutTemplateProblems
+import com.dynamicruntime.common.schema.misplacedComputedProblems
 import com.dynamicruntime.common.schema.optionsSourceProblems
+import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.requiredGateProblem
 import com.dynamicruntime.common.schema.requiredVisibleWhenProblems
+import com.dynamicruntime.common.schema.resolveDeliveredLayouts
+import com.dynamicruntime.common.schema.resolveExtensions
 import com.dynamicruntime.common.schema.resolveOptionsSources
+import com.dynamicruntime.common.schema.resolveWriteFunctions
+import com.dynamicruntime.common.schema.skippedWriteFunction
 import com.dynamicruntime.common.schema.visibleWhenProblems
+import com.dynamicruntime.common.schema.withTypedWorkflowFunctions
+import com.dynamicruntime.common.schema.withTypedWriteFunctions
+import com.dynamicruntime.common.schema.writeFunctionProblems
 import com.dynamicruntime.common.test.SIM
+import com.dynamicruntime.common.user.AdminRules
+import com.dynamicruntime.common.user.EnvGate
+import com.dynamicruntime.common.user.PublicTestDeployment
+import com.dynamicruntime.common.user.SandboxAccess
+import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.user.refreshActingRoles
 import com.dynamicruntime.common.util.addDays
 import com.dynamicruntime.common.util.checkTemplateSyntax
 import com.dynamicruntime.common.util.formatDate
 import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonMap
-import com.dynamicruntime.common.schema.SchFunctionCreation
-import com.dynamicruntime.common.schema.SchWriteFunction
-import com.dynamicruntime.common.schema.resolveWriteFunctions
-import com.dynamicruntime.common.schema.writeFunctionProblems
-import com.dynamicruntime.common.schema.skippedWriteFunction
 import java.util.Collections
 import java.util.WeakHashMap
-import com.dynamicruntime.common.schema.withTypedWriteFunctions
-import com.dynamicruntime.common.schema.withTypedWorkflowFunctions
-import com.dynamicruntime.common.schema.functionKindDefs
-import com.dynamicruntime.common.gedra.workflow.WFD
-import com.dynamicruntime.common.gedra.workflow.WfFunctionCreation
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Startup service that compiles the collected schema into the read-only
@@ -369,6 +370,8 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         // After the registry exists (issue #545): a `g-visibleWhen` expression that does not parse would otherwise
         // fault the catalog at request time -- for one caller, on one surface -- rather than at boot.
         checkVisibleWhen()
+        // A computed column's keyword where no table reads it (issue #1952): accepted by the parser, it would do nothing.
+        checkComputedColumns()
         // Trait-usage rules that would not present as declared -- a search parameter colliding with a reserved
         // listing field (issue #538), or two usages for one trait id (issue #681) -- are caught here rather than
         // left to silently drop the search or collide at request time.
@@ -757,6 +760,24 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
                         message, degradedTo, client = client, elementKind = GCEL.cfact, elementId = def.name,
                     ),
                 issues,
+            )
+        }
+    }
+
+    /**
+     * Refuses the boot -- or a client's reload, and so the write a reload tries -- when `g-computed` is written where no
+     * table reads it (issue #1952, [misplacedComputedProblems]): on a trait's own field it would be accepted and do
+     * nothing. Over every store at once, global's and each client's, since a row type declared in one may be a table's
+     * in another.
+     */
+    @KdrPrivate
+    fun checkComputedColumns() {
+        val stores: Map<String?, Map<String, SchType>> =
+            mapOf<String?, Map<String, SchType>>(null to schemaStore.types) + clientStores.mapValues { it.value.types }
+        val problems = misplacedComputedProblems(stores)
+        if (problems.isNotEmpty()) {
+            throw KdrException(
+                "Refusing to start: ${problems.size} problem(s) with '${SCH.computed}'.\n" + problems.joinToString("\n"),
             )
         }
     }
@@ -1184,6 +1205,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         // refuse this reload over another client's problem.
         try {
             checkVisibleWhen(onlyClient = client)
+            checkComputedColumns()
             checkUsageRules(cxt, collected, onlyScope = client)
             checkLayouts(onlyClient = client)
         } catch (e: Exception) {

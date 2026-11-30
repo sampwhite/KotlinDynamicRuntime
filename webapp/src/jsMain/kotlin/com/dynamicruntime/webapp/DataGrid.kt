@@ -514,6 +514,8 @@ private val GridRowView = memo(
                     asDynamic()["role"] = "gridcell"
                     className = ClassName(classes.joinToString(" "))
                     asDynamic()["aria-selected"] = col == props.activeCol
+                    // Worked out, never typed into (issue #1952): said before Enter or a key finds nothing opens.
+                    if (column.isComputed) asDynamic()["aria-readonly"] = true
                     if (problem != null) {
                         asDynamic()["aria-invalid"] = true
                         title = problem

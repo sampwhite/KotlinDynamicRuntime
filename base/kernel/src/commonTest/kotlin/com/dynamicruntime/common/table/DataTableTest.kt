@@ -96,6 +96,29 @@ class DataTableTest {
     }
 
     @Test
+    fun aNumberColumnDividesAsADecimalEvenWhenWhole() {
+        // A cell keeps 10 whole; the language divides two whole numbers as whole numbers. A number column's value is a
+        // decimal to the expression, so a unit price of 10 over 4 is 2.5, while two integer columns still divide whole.
+        val split = parseSchemaTypes(
+            mapOf(
+                "ns.Split" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "total" to mapOf(SCH.type to SCT.number),
+                        "quantity" to mapOf(SCH.type to SCT.integer),
+                        "boxes" to mapOf(SCH.type to SCT.integer),
+                        "unitPrice" to mapOf(SCH.type to SCT.number, SCH.computed to "total / quantity"),
+                        "perBox" to mapOf(SCH.type to SCT.integer, SCH.computed to "quantity / boxes"),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Split")
+        val worked = computeRow(tableColumns(split), mapOf("total" to 10L, "quantity" to 4L, "boxes" to 3L))
+        assertEquals(2.5, worked.values["unitPrice"])
+        assertEquals(1L, worked.values["perBox"])
+    }
+
+    @Test
     fun aTableReadWorksOutItsComputedColumnsAndIgnoresTheFiles() {
         // The file's amounts are wrong, and ignored: a computed column is worked out on every read.
         val read = readTable(item, "description,quantity,unitPrice,amount\r\nPaper,4,1.10,999\r\nPens,8,0.5,\r\n")
@@ -107,6 +130,10 @@ class DataTableTest {
         // A computed cell that cannot be worked out is named by row and column, as any cell's problem.
         val bad = readTable(item, "description,quantity,unitPrice\r\nPaper,3,1\r\n")
         assertEquals("Row 1, Boxes: works out to 0.75, which is not a whole number.", bad.problems.single().message)
+        // And it does not hide the row's other problems: one read names them all.
+        val both = readTable(item, "description,quantity,unitPrice\r\n,3,1\r\n")
+        assertEquals(2, both.problems.size, "${both.problems}")
+        assertTrue(both.problems.any { it.column == "boxes" } && both.problems.any { it.column == "description" })
         // A computed column's bounds hold as a typed one's.
         val negative = readTable(item, "description,quantity,unitPrice\r\nRefund,-4,5\r\n")
         assertTrue(negative.problems.single().message.startsWith("Row 1, Amount:"), negative.problems.single().message)

@@ -103,9 +103,12 @@ fun computeRow(columns: List<TableColumn>, typed: Map<String, Any?>): ComputedRo
     val computed = columns.filter { it.isComputed }
     if (computed.isEmpty()) return ComputedRow(values, texts, problems, waiting)
     val byName = columns.associateBy { it.name }
-    // The row as the expressions read it: a day as its text, the language having no type of its own for one.
+    // The row as the expressions read it ([scriptValue]): a number column's value a decimal, and a day its text.
     val data = LinkedHashMap<String, Any?>()
-    typed.forEach { (name, value) -> if (byName[name]?.isComputed != true) data[name] = scriptValue(value) }
+    typed.forEach { (name, value) ->
+        val column = byName[name]
+        if (column != null && !column.isComputed) data[name] = scriptValue(value, column)
+    }
     fun inputsOf(column: TableColumn): Set<String> {
         val paths = column.computed!!.paths
         return (paths.required + paths.optional).map { it.substringBefore('.').substringBefore('[') }.toSet()
@@ -151,7 +154,7 @@ fun computeRow(columns: List<TableColumn>, typed: Map<String, Any?>): ComputedRo
             texts[column.name] = canonicalText(text, column)
             if (read.value != null) {
                 values[column.name] = read.value
-                data[column.name] = scriptValue(read.value)
+                data[column.name] = scriptValue(read.value, column)
             }
         }
         pending = pending - ready.toSet()
@@ -159,8 +162,17 @@ fun computeRow(columns: List<TableColumn>, typed: Map<String, Any?>): ComputedRo
     return ComputedRow(values, texts, problems, waiting)
 }
 
-/** [value], a typed cell, as an expression reads it: a day as its `yyyy-MM-dd` text, anything else as it is. */
-private fun scriptValue(value: Any?): Any? = if (value is LocalDate) value.formatDay() else value
+/**
+ * [value], a typed cell of [column], as an expression reads it. A number column's value is a decimal even when it is
+ * whole -- a cell keeps `10` whole, and the language divides two whole numbers as whole numbers, so `total / quantity`
+ * would give 2 for 10 and 4 -- so only two integer columns divide as whole numbers. A day is its `yyyy-MM-dd` text;
+ * anything else is as it is.
+ */
+private fun scriptValue(value: Any?, column: TableColumn): Any? = when {
+    value is LocalDate -> value.formatDay()
+    value is Long && column.kind == ReportKind.number && !column.whole -> value.toDouble()
+    else -> value
+}
 
 /**
  * A computed number as a cell stores it -- a whole one without a fraction, and a fraction rounded to
@@ -333,13 +345,17 @@ fun readTable(rowType: SchType, parsed: CsvParsed, maxRows: Int = DTAB.defaultMa
             val worked = computeRow(columns, row)
             row.putAll(worked.values)
             for ((name, problem) in worked.problems) {
-                typed = false
                 if (!add(TableProblem(rowNumber, name, "Row $rowNumber, ${byName.getValue(name).label}: $problem"))) break
             }
         }
         if (problems.size >= DTAB.maxProblems) break
         if (typed) {
-            val failures = coerceAndValidate(rowType, row).failures
+            // The row checked whole even when a computed cell has a problem, so one save names all a row's problems;
+            // the validator's failure for a computed cell already reported is not said twice.
+            val computedProblems = problems.filter { it.row == rowNumber }.mapNotNull { it.column }.toSet()
+            val failures = coerceAndValidate(rowType, row).failures.filter {
+                it.path.substringBefore('.').substringBefore('[') !in computedProblems
+            }
             for (failure in failures) {
                 val column = byName[failure.path.substringBefore('.').substringBefore('[')]
                 val where = column?.let { "Row $rowNumber, ${it.label}" } ?: "Row $rowNumber"

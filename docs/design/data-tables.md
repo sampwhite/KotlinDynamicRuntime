@@ -82,7 +82,11 @@ property("amount", "How much the item comes to.") { type = SCT.number; computed 
 - **The expression** is the script language a copy template uses (`ScriptExpression`), written bare, naming the row's
   other columns. One computed column may read another, in either order. The parser refuses an expression that does
   not parse or pulls `@t` copy, one naming what is not a column, a cycle, a computed column a row is required to have,
-  and `g-computed` beside `g-derived`, `g-counter`, `g-unique`, or `const`.
+  and `g-computed` beside `g-derived`, `g-counter`, `g-unique`, or `const`. Written where no table reads it -- a form's
+  own field -- it refuses the boot or the reload (`misplacedComputedProblems`): there it would do nothing, and a form's
+  field is computed by `computeValue` instead.
+- **A number column's value is a decimal to the expression**, even when it is whole, so `total / quantity` gives 2.5
+  for 10 and 4; only two integer columns divide as whole numbers.
 - **Worked out by the kernel on both sides** (`computeRow`), so a grid and a save cannot disagree. Its result is read
   as its column's type through its text, as a typed cell is; a fraction is first rounded to ten places, so
   `3 * 1.10` is `3.3`. An input not filled in leaves the cell empty, which is no problem; anything else -- a division

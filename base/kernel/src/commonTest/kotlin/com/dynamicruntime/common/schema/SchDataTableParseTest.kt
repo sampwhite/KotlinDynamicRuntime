@@ -105,6 +105,37 @@ class SchDataTableParseTest {
     }
 
     @Test
+    fun aComputedKeywordWhereNoTableReadsItIsMisplaced() {
+        // Issue #1952: a row type a table reads may compute; a form's own field may not, where it would do nothing.
+        val types = parse(byRef, withComputed("doubled", "amount * 2"))
+        assertTrue(misplacedComputedProblems(mapOf(null to types)).isEmpty())
+        val own = parseSchemaTypes(
+            mapOf(
+                "ns.Report" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "count" to mapOf(SCH.type to SCT.integer),
+                        "total" to mapOf(SCH.type to SCT.number, SCH.computed to "count * 2"),
+                    ),
+                ),
+            ),
+        )
+        val problems = misplacedComputedProblems(mapOf(null to own))
+        assertEquals(1, problems.size)
+        assertTrue(problems.single().startsWith("Type 'ns.Report': property 'total' has '${SCH.computed}'"), problems.single())
+        assertTrue("'computeValue'" in problems.single())
+        // A row type declared in one store and read by a table in another -- bound to it, as a client's table is to a
+        // global row type -- is a row type.
+        val rowOnly = parseSchemaTypes(mapOf("ns.Line" to withComputed("doubled", "amount * 2")))
+        assertEquals(1, misplacedComputedProblems(mapOf(null to rowOnly)).size)
+        val clientTable = parseSchemaTypes(
+            mapOf("ns.Claim" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("lines" to byRef))),
+            existingTypes = rowOnly,
+        )
+        assertTrue(misplacedComputedProblems(mapOf(null to rowOnly, "acme" to clientTable)).isEmpty())
+    }
+
+    @Test
     fun aFileFieldThatIsNoTableIsNotOne() {
         val photo = field(table(SCH.fileKinds to listOf(FKIND.png)))
         assertTrue(!photo.isDataTable())
