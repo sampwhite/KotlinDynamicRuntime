@@ -122,6 +122,7 @@ class UiPageDef(val page: String, val path: String)
  * and a component's. A page that needs more than its name to open (a form, a report, a page document, an invitation) is
  * not among them: a page document is opened with a call to [HACT.openPage].
  */
+@Suppress("ConstPropertyName")
 object UiPages {
     val declared: List<UiPageDef> = ClientPages.all.map { UiPageDef(it.page, it.path) } + listOf(
         // The deployment's own, for its operators, and for a test instance's or a debug session.
