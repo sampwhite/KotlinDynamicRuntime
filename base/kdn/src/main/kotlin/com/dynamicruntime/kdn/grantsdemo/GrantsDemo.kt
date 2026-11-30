@@ -437,7 +437,7 @@ fun grantsDemoConfigs(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.c
     )
 
 /**
- * Provisions the demo: each bundle written, published, and made live on every node, then an applicant, a reviewer, and
+ * Provisions the demo: its bundles written, published, and made live on every node together, then an applicant, a reviewer, and
  * the fund's administrator to sign in as. [suffix] makes a fresh copy, `grantsdemo<suffix>` (see [SIM.suffix]). A rerun
  * rewrites the demo's configuration and keeps its users and forms. With [skipUnchanged], as every start of a reference
  * deployment provisions it, a bundle already published as it is written is left alone, adding no revision.
@@ -446,10 +446,8 @@ fun provisionGrantsDemo(cxt: KdrCxt, suffix: String? = null, skipUnchanged: Bool
     val client = GrantsDemo.client + Simulations.checkedSuffix(suffix)
     val configs = GedraConfigService.get(cxt)
     val bound = cxt.mkSubContext("grantsDemo", client)
-    for (config in grantsDemoConfigs(cxt, client)) {
-        if (skipUnchanged && configs.publishedAsIs(bound, config)) continue
-        Simulations.provisionConfig(cxt, config)
-    }
+    val changed = grantsDemoConfigs(cxt, client).filterNot { skipUnchanged && configs.publishedAsIs(bound, it) }
+    Simulations.provisionConfigs(cxt, changed)
     val admin = Simulations.provisionUser(cxt, "fund@$client.example", client, ROLE.admin, name = "Morgan Manager")
     val applicant = Simulations.provisionUser(cxt, "applicant@$client.example", client, ROLE.user, name = "Avery Applicant")
     val editor = listOf(ROLE.editor)

@@ -434,7 +434,8 @@ with a purpose) and where to start; the webapp's **Simulations** page and `kdr-p
 - **Provision with `Simulations`.** `provisionConfig` writes, **publishes**, reloads **and announces**, so the config
   reaches every node and is left with no draft -- the Clients page's editors and Design View refuse a config with
   unpublished changes (#1026). Never `writeConfig` plus `reloadClient` alone, which reaches only this node and leaves
-  one. `provisionUser` finds or
+  one. A client of several bundles takes `provisionConfigs`, which judges them together and reloads once (#1947): one
+  at a time, each reloads the client with only part of its configuration. `provisionUser` finds or
   creates a user without signing in as them; `createForm` creates a form owned by one.
 - **Keep the work in a plain function** the handler calls (`provisionDesignDemo`), so a test calls it in-process.
 - **Say in the description** what a rerun does (rewrites config; adds data) and any simulation it could conflict

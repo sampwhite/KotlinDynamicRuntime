@@ -277,7 +277,7 @@ private fun confDemoProvisionTests() = stringSpec {
 
     "a run over a committee member made an administrator before makes it an editor, keeping its persona" {
         val client = ConfDemo.client + "p1455b"
-        for (config in confDemoConfigs(cxt, client)) Simulations.provisionConfig(cxt, config)
+        Simulations.provisionConfigs(cxt, confDemoConfigs(cxt, client))
         // As the simulation provisioned it before issue #1455.
         Simulations.provisionUser(cxt, "committee@$client.example", client, ROLE.admin, name = "Casey Committee")
         provisionConfDemo(cxt, "p1455b")
