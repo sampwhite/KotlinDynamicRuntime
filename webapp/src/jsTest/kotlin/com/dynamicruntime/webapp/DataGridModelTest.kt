@@ -803,6 +803,8 @@ class DataGridModelTest {
         )
         // A zone that is only an offset has no other name.
         assertEquals("GMT-8 · 2026-11-01 07:30 UTC", momentDetailText(kotlin.time.Instant.parse("2026-11-01T07:30:00Z"), "Etc/GMT+8"))
+        // A zone Intl does not know has nothing to say, rather than failing the cell.
+        assertNull(momentDetailText(kotlin.time.Instant.parse("2026-11-01T07:30:00Z"), "America/Chicgo"))
         // Wall clocks as the grid reads them: a space or a T, seconds or not; a zoned one is none.
         assertEquals("2026-11-02T09:00:00", localWallOrNull(" 2026-11-02 09:00 "))
         assertEquals("2026-11-02T09:00:05", localWallOrNull("2026-11-02T09:00:05"))

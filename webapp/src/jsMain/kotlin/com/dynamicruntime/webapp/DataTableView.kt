@@ -177,6 +177,14 @@ fun tableCellText(text: String, column: TableColumn): String {
  */
 fun momentCellTip(text: String): String? = parseMomentOrNull(text)?.let { momentDetailText(it, entryZone()) }
 
+/**
+ * [cell]'s tooltip set to the moment [text]'s ([momentCellTip]) as the pointer reaches it: worked out then, for the one
+ * cell, rather than for every moment cell each time a table is drawn.
+ */
+fun showMomentTip(cell: Any, text: String) {
+    cell.asDynamic().title = momentCellTip(text) ?: ""
+}
+
 /** A column's summary in words for a table's footer: its function and its value, or nothing when it has none. */
 fun tableSummaryText(column: TableColumn, value: Any?): String {
     if (value == null) return ""
@@ -296,7 +304,7 @@ private val GridTable = FC<GridTableProps> { props ->
                                 )
                                 if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
                                 // A moment's zone in full, its offset, and UTC (issue #1958), as the grid's cell says it.
-                                if (column.moment) momentCellTip(row.cells[at])?.let { title = it }
+                                if (column.moment) onMouseEnter = { e -> showMomentTip(e.currentTarget, row.cells[at]) }
                                 +tableCellText(row.cells[at], column)
                             }
                         }

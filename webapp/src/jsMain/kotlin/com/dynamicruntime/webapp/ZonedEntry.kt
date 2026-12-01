@@ -134,16 +134,16 @@ fun entryZoneNote(zone: String, at: Instant): String {
  * standard or daylight, which the cell's short generic name ("CT") leaves out -- its offset then, and the moment in UTC:
  * "Central Daylight Time (GMT-5) · 2026-11-01 06:30 UTC". What tells apart two moments the clocks show alike in the
  * hour they repeat, `06:30Z` and `07:30Z`, both "1:30 AM CT" in Chicago on the night they fall back. A zone `Intl` names
- * only by its offset (an `Etc/GMT+8`) has no other name: its offset and the UTC time alone. Pure over its arguments (it
- * reads `Intl`), and covered under `jsNodeTest`.
+ * only by its offset (an `Etc/GMT+8`) has no other name: its offset and the UTC time alone. Null for a zone `Intl` does
+ * not know, which has nothing to say. Pure over its arguments (it reads `Intl`), and covered under `jsNodeTest`.
  */
-fun momentDetailText(at: Instant, zone: String): String {
-    val name = try {
-        intlZonedParts(at.toEpochMilliseconds().toDouble(), zone, js("({ timeZoneName: 'long' })"))["timeZoneName"]
+fun momentDetailText(at: Instant, zone: String): String? {
+    val (name, minutes) = try {
+        val long = intlZonedParts(at.toEpochMilliseconds().toDouble(), zone, js("({ timeZoneName: 'long' })"))["timeZoneName"]
+        long to zoneOffset(at, zone).inWholeMinutes.toInt()
     } catch (_: Throwable) {
-        null
+        return null
     }
-    val minutes = zoneOffset(at, zone).inWholeMinutes.toInt()
     val offset = offsetLabel(UtcOffset(hours = minutes / 60, minutes = minutes % 60))
     val utc = zonedWallClock(at, "UTC").replace('T', ' ').take(16) + " UTC"
     val named = name != null && !name.startsWith("GMT") && name != "Coordinated Universal Time"

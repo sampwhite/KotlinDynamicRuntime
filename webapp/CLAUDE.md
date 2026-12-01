@@ -612,7 +612,8 @@ for both.
   open, writing the CSV's `yyyy-MM-dd`, and a date-and-time column (issue #1958, `TableColumn.moment`) with the zoned
   picker (`momentEditor`: `zonedPickerValue`, its time, no Now), the grid naming the zone under itself (`entryZoneNote`,
   in the box's `aria-describedby`) and each moment cell's tooltip giving the zone's specific name, offset, and UTC
-  (`momentCellTip`, `momentDetailText`: what tells the repeated hour's two 1:30s apart)
+  (`momentCellTip`, `momentDetailText`: what tells the repeated hour's two 1:30s apart), worked out as the pointer
+  reaches the cell (`showMomentTip`), not for every cell on every render
   -- a bare date and time, typed, picked, pasted, or loaded, read in the client's zone (`GridState.zone`, `gridCellText`)
   and stored in UTC, and a wall clock the cell already reads keeping the cell exactly, so an editor closed unchanged never
   moves a moment in the hour clocks repeat -- a yes or no, a day, and a moment except when the edit began by typing a key
