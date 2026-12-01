@@ -399,7 +399,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     @KdrPrivate
     fun checkErrorMessages() {
         val problems = LinkedHashSet<String>()
-        val seen = ArrayList<SchType>()
+        val seen = HashSet<SchType>()
         fun checkStore(label: String, types: Map<String, SchType>) {
             for ((name, type) in types) {
                 problems.addAll(
@@ -768,13 +768,23 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     /**
      * Refuses the boot -- or a client's reload, and so the write a reload tries -- when `g-computed` is written where no
      * table reads it (issue #1952, [misplacedComputedProblems]): on a trait's own field it would be accepted and do
-     * nothing. Over every store at once, global's and each client's, since a row type declared in one may be a table's
-     * in another.
+     * nothing. The boot checks every store at once, global's and each client's, since a row type declared in one may be
+     * a table's in another. A reload checks only the reloaded client's (issue #1983): walking every client's store on
+     * each reload made a shared test instance's reloads slower with each client it gathered.
      */
     @KdrPrivate
-    fun checkComputedColumns() {
-        val stores: Map<String?, Map<String, SchType>> =
+    fun checkComputedColumns(
+        /** Check only this client's variant (a reload), as [checkVisibleWhen] does; null checks every store, as the boot does. */
+        onlyClient: String? = null,
+    ) {
+        val stores: Map<String?, Map<String, SchType>> = if (onlyClient != null) {
+            // A variant is the whole document re-parsed for the client, so it holds every table its own row types can
+            // be one of. A client varying nothing has the global store, which the boot checked.
+            val store = clientStores[onlyClient] ?: return
+            mapOf(onlyClient to store.types)
+        } else {
             mapOf<String?, Map<String, SchType>>(null to schemaStore.types) + clientStores.mapValues { it.value.types }
+        }
         val problems = misplacedComputedProblems(stores)
         if (problems.isNotEmpty()) {
             throw KdrException(
@@ -1230,7 +1240,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         // refuse this reload over another client's problem.
         try {
             checkVisibleWhen(onlyClient = client)
-            checkComputedColumns()
+            checkComputedColumns(onlyClient = client)
             checkUsageRules(cxt, collected, onlyScope = client)
             checkLayouts(onlyClient = client)
         } catch (e: Exception) {
