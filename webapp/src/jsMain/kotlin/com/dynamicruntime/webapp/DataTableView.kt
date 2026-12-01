@@ -256,17 +256,47 @@ external interface ListTableValueProps : Props {
 
     /** The list's items. */
     var items: List<Any?>
+
+    /** The list's field name, which its download is named after (`days.csv`). */
+    var name: String?
 }
 
 /**
  * A list of objects shown read-only as a table (issue #1953): its items as a grid shows them, under the item type's
- * fields, sortable, with a footer summing up each column, as a table field's rows are ([DataTableValue]).
+ * fields, sortable, with a footer summing up each column, as a table field's rows are ([DataTableValue]) -- and, as a
+ * table field's file is, offered as a **Download CSV**: the rows written as a table's file would be, a copy made safe
+ * for a spreadsheet ([listSpreadsheetCopy]).
  */
 val ListTableValue = FC<ListTableValueProps> { props ->
     val rowType = props.type.gridListRowType()
     val grid = useMemo(props.items, rowType) { rowType?.let { loadGridFromList(it, props.type.listRowLimit(), props.items) } }
-    if (grid != null) GridTable { this.grid = grid }
+    if (grid == null) return@FC
+    div {
+        className = ClassName("data-table-value")
+        div {
+            className = ClassName("data-table-file")
+            Button {
+                type = "link"
+                size = "small"
+                onClick = {
+                    saveTextFile(listCsvName(props.name), FileKinds.csv.mimeType + ";charset=utf-8", listSpreadsheetCopy(grid))
+                }
+                +"Download CSV"
+            }
+        }
+        GridTable { this.grid = grid }
+    }
 }
+
+/**
+ * A list's rows (issue #1953) as a spreadsheet copy: written as a table field's file is ([GridState.csvText] -- a header
+ * of the field names, a day and a moment in their stored spellings), then made safe for a spreadsheet as a table field's
+ * download is ([Csv.spreadsheetCopy]), so a cell beginning `=` is not run as a formula.
+ */
+fun listSpreadsheetCopy(grid: GridState): String = Csv.spreadsheetCopy(grid.csvText()).orEmpty()
+
+/** A list's download's name: its field's name, or `table`, ending `.csv`. */
+fun listCsvName(name: String?): String = "${name?.takeIf { it.isNotBlank() } ?: "table"}.csv"
 
 private external interface GridTableProps : Props {
     var grid: GridState

@@ -1620,7 +1620,7 @@ private fun ChildrenBuilder.renderGridList(
             if (items.isEmpty()) {
                 span { className = ClassName("type-hint"); +"(none)" }
             } else {
-                ListTableValue { type = prop.valueType; this.items = items }
+                ListTableValue { type = prop.valueType; this.items = items; this.name = name }
             }
             return@fieldFrame
         }

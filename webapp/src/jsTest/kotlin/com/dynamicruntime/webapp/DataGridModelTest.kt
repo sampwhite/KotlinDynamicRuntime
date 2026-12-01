@@ -811,4 +811,21 @@ class DataGridModelTest {
         assertNull(localWallOrNull("2026-11-02T09:00Z"))
         assertNull(localWallOrNull("2026-11-02"))
     }
+
+    @Test
+    fun aListsDownloadIsItsRowsAsATableFileWritesThemMadeSafeForASpreadsheet() {
+        // A list (issue #1953) has no file, so its download is written from its rows: a header of the field names, a day
+        // in its own spelling, and a cell that would run as a formula guarded, as a table field's download is.
+        val items = listOf(
+            mapOf("day" to "2026-11-02", "amount" to 12.5, "category" to "meal"),
+            mapOf("day" to "2026-11-03", "amount" to 4L),
+        )
+        val g = loadGridFromList(line, 100, items)
+        val copy = listSpreadsheetCopy(g)
+        assertEquals("day,category,amount,receipt\r\n2026-11-02,meal,12.5,\r\n2026-11-03,,4,\r\n", copy)
+        val formula = listSpreadsheetCopy(loadGridFromList(item, 10, listOf(mapOf("description" to "=1+1"))))
+        assertEquals(Csv.spreadsheetSafe("=1+1"), Csv.parse(formula, header = false).rows[1][0])
+        assertEquals("days.csv", listCsvName("days"))
+        assertEquals("table.csv", listCsvName(null))
+    }
 }

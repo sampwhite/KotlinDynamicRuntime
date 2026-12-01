@@ -599,7 +599,8 @@ the form's own data: loaded from the field's value (`loadGridFromList`) whenever
 emitted -- the first draw, the form's Reset -- keeping the cursor; and emitted (`listValue`) on every change to the
 rows, so the form saves and resets it, with no `TableDrafts` entry, no Reset table, and no "Unsaved" note. Failures the
 form holds below the list are listed under it where the grid does not already mark the cell (`placedFailures`).
-Read-only it is `ListTableValue`, the table a table field shows (`GridTable`), without the file. Everything below holds
+Read-only it is `ListTableValue`, the table a table field shows (`GridTable`), with no file but its own **Download
+CSV**, written from the rows (`listSpreadsheetCopy`). Everything below holds
 for both.
 
 - **One Tab stop.** The grid box (`.data-grid-box`, `role="grid"`) takes the keys and names its active cell

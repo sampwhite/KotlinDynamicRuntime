@@ -190,8 +190,9 @@ file. **Which one to declare:**
   draws the list as sections again; Design View's copy editor starts from the shared entry and keeps it. Layouts reach
   only forms people fill in, so
   the endpoint catalog and the operator pages draw every list as they always have. Read-only, a grid list is a sortable
-  table with a summary footer (`ListTableValue`); one whose item type asks for `presentation: table` keeps that plain
-  table.
+  table with a summary footer (`ListTableValue`) and a **Download CSV**, its rows written as a table's file would be and
+  made safe for a spreadsheet as a table field's download is (`listSpreadsheetCopy`); one whose item type asks for
+  `presentation: table` keeps that plain table.
 - **The same model, another store.** `loadGridFromList` reads each item's fields as cells (`cellTextOf`: a number
   written in full, never rounded to a format's places), and `listValue` writes the rows back -- each cell that reads as
   its column's type as that value (a day as its text), one that does not as its text, so the form's validator names it
