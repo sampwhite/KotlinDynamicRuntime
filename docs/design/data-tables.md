@@ -255,5 +255,7 @@ listed under it. **It is saved with the form**, never as it is typed: on Save th
 -- a grid with a problem stops the save, with the cursor on the cell; each changed table is uploaded once as a new CSV
 file, and its id set in the field -- and then sends the form, whose save checks the table again and stores its
 summaries. An empty field gets its file this way, and a grid emptied of rows saves a header-only one. Reset reloads
-every grid from its field's file, and a grid's own Reset table reloads it alone. Outside a page that can save a form, a
-table field is a file field, a CSV uploaded whole.
+every grid from its field's file, and a grid's own Reset table reloads it alone. Before that, **Ctrl+Z** (⌘Z) takes back
+the grid's last change, one at a time, up to its last 50, and **Ctrl+Shift+Z** or **Ctrl+Y** makes it again (issue #1954);
+a save starts the history afresh, since its rows are then a new file. Outside a page that can save a form, a table field
+is a file field, a CSV uploaded whole.

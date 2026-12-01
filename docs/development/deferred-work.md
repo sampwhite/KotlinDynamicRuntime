@@ -1616,12 +1616,8 @@ form surface takes an uploaded CSV whole (issues #1885 and #1886).
 
 ## When people edit long tables in the grid
 
-The grid draws every row, a memoized row component each (about 10 ms a commit at 1,000 rows), and drops its unsaved
-changes only whole (Reset table) (issue #1885).
+The grid draws every row, a memoized row component each (about 10 ms a commit at 1,000 rows) (issue #1885).
 
-- **Undo** *(#1886, deferred here 2026-11-24).* A history of grid states (they are immutable already, so a stack of
-  them), Ctrl+Z and Ctrl+Shift+Z, bounded, cleared by a save. Trigger: a person who loses work to a wrong paste or
-  sort, or asks for it.
 - **Drawing only the rows in view** *(#1886, deferred here 2026-11-24).* Virtualizing the rows past about 1,000, the
   box's scroll deciding which are drawn, and the cursor scrolling them into view. Trigger: a field whose
   `g-fileMaxRows` is raised toward 5,000, or a grid that feels slow.

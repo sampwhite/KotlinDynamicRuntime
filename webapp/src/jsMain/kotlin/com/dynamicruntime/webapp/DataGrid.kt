@@ -12,6 +12,8 @@ import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
+import kotlinx.browser.document
+import kotlinx.browser.window
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -55,6 +57,8 @@ import web.html.HTMLDivElement
  * - **Rows are drawn by a memoized row component**, so an edit redraws its own row, and a thousand rows stay quick.
  * - **A list of objects** (issue #1953, [ListGrid]) is edited by the same grid, its rows the form's own data: loaded
  *   from the field's value, and the list emitted into it on every change, so the form's Save and Reset are its own.
+ * - **Undo and redo** (issue #1954): each change the grid makes to its rows is kept in a [GridHistory], which Ctrl+Z and
+ *   Ctrl+Shift+Z (or Ctrl+Y) walk; a load, a Reset, and a save start it afresh.
  *
  * Theme: #DTABL.
  */
@@ -221,8 +225,6 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val refused = refusedState.component1()
     val setRefused: StateSetter<GridRefusal?> = refusedState.component2()
     var combines by useState(emptyMap<String, ReportCombine>())
-    // The last sort asked of the header, for its arrow; the rows themselves are reordered.
-    var sort by useState<GridSort?>(null)
     val reloadState = useState(0)
     val reloadAsk = reloadState.component1()
     val setReloadAsk = reloadState.component2()
@@ -231,6 +233,51 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val box = useRef<HTMLDivElement>(null)
     // What the grid holds is the field's file at this reload: a file the grid itself saved is not read back.
     val loadedFor = useRef<String>(null)
+    // The changes undo can take back and redo make again (issue #1954), started afresh by each load and save.
+    val history = useRef(GridHistory())
+    // Whether a press -- a mouse button, a finger -- is under way anywhere on the page, and the problem list held while
+    // one is. A press outside an open editor blurs it, and the blur commits the edit as the press begins: a list grown or
+    // shrunk by that commit moved what is below the grid -- the form's Save or Reset -- before the press ended, so its
+    // click missed (a Reset after a required cell was emptied took two clicks). The list is held as it was until the
+    // press ends, and follows the grid again once its click is made -- or at once when the window loses focus, where a
+    // press may end unheard (released in another window).
+    val pressing = useRef(false)
+    val holding = useRef(false)
+    val shownProblems = useRef<List<GridProblem>>(null)
+    val heldState = useState<List<GridProblem>?>(null)
+    val heldProblems = heldState.component1()
+    val setHeldProblems: StateSetter<List<GridProblem>?> = heldState.component2()
+    useEffect(gridId) {
+        val onDown: (dynamic) -> Unit = { pressing.current = true }
+        val onUp: (dynamic) -> Unit = {
+            pressing.current = false
+            if (holding.current == true) {
+                holding.current = false
+                // After the click this release makes: a change now would move its target before it lands.
+                window.setTimeout({ setHeldProblems(null) }, 0)
+            }
+        }
+        val onWindowBlur: (dynamic) -> Unit = {
+            pressing.current = false
+            if (holding.current == true) {
+                holding.current = false
+                setHeldProblems(null)
+            }
+        }
+        val options = js("({ capture: true })")
+        document.asDynamic().addEventListener("pointerdown", onDown, options)
+        document.asDynamic().addEventListener("pointerup", onUp, options)
+        document.asDynamic().addEventListener("pointercancel", onUp, options)
+        window.asDynamic().addEventListener("blur", onWindowBlur)
+        try {
+            awaitCancellation()
+        } finally {
+            document.asDynamic().removeEventListener("pointerdown", onDown, options)
+            document.asDynamic().removeEventListener("pointerup", onUp, options)
+            document.asDynamic().removeEventListener("pointercancel", onUp, options)
+            window.asDynamic().removeEventListener("blur", onWindowBlur)
+        }
+    }
 
     fun focusBox() {
         box.current?.focus()
@@ -243,9 +290,9 @@ private val GridEditor = FC<GridEditorProps> { props ->
         val wanted = "$id|$reloadAsk"
         if (loadedFor.current == wanted) return@useEffect
         loadedFor.current = wanted
+        history.current = GridHistory()
         loadError = null
         note = null
-        sort = null
         // Rows this grid had unsaved when it was last taken off the page, on the file the field still names.
         val kept = props.drafts?.takeKept(TableDraftKey(scope, props.path))
         if (kept != null && kept.baseFileId == id) {
@@ -274,15 +321,15 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // A list (issue #1953): the list the grid holds as its field's value -- the one it last loaded or emitted -- and it is
     // loaded from the field's value whenever that is another list: the first draw, the form's Reset, a save's stored
     // copy, a value set from elsewhere. A list equal to the one held, if a new object, is the same rows: nothing reloads,
-    // so an open edit and the sort's arrow stay. A reload keeps the cursor where it was.
+    // so an open edit and the sort's arrow stay. A reload keeps the cursor where it was; its arrow starts afresh.
     val held = useRef<List<Any?>>(null)
     useEffect(props.items) {
         if (!listMode) return@useEffect
         val items = props.items.orEmpty()
         if (held.current != null && items == held.current) return@useEffect
         held.current = items
+        history.current = GridHistory()
         note = null
-        sort = null
         setGrid { old ->
             val fresh = loadGridFromList(rowType, maxRows, items)
             old?.active?.let { fresh.moveTo(it) } ?: fresh
@@ -291,22 +338,30 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val onItems = useRef(props.onItems)
     onItems.current = props.onItems
 
-    // A person's change to the grid, applied at once. For a list, its rows are emitted as the field's value in the same
-    // event, not after the redraw: a Save clicked straight from a cell's editor -- whose blur commits it -- then sends
-    // what the grid shows, as a table's flush commits the open edit first.
-    val change: ((GridState?) -> GridState?) -> Unit = useMemo(setGrid) {
-        { update ->
+    // The grid shown as [next], at once. For a list, its rows are emitted as the field's value in the same event, not after
+    // the redraw: a Save clicked straight from a cell's editor -- whose blur commits it -- then sends what the grid shows,
+    // as a table's flush commits the open edit first. Whenever the rows change, an undo back to the list as loaded too.
+    val show: (GridState?) -> Unit = useMemo(setGrid) {
+        { next ->
             val before = latest.current
-            val next = update(before)
             latest.current = next
             setGrid(next)
-            if (listMode && next != null && next.dirty && next.rows !== before?.rows) {
+            if (listMode && next != null && next.rows !== before?.rows) {
                 val value = next.listValue()
                 if (value != held.current) {
                     held.current = value
                     onItems.current?.invoke(value)
                 }
             }
+        }
+    }
+    // A person's change to the grid, applied at once, and kept to take back when it changed the rows (issue #1954).
+    val change: ((GridState?) -> GridState?) -> Unit = useMemo(show) {
+        { update ->
+            val before = latest.current
+            val next = update(before)
+            history.current = history.current!!.record(before, next)
+            show(next)
         }
     }
 
@@ -331,8 +386,16 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     DataFileCache.remember(view)
                     DataTableApi.remember(view.fileId, text)
                     loadedFor.current = "${view.fileId}|${reloadAsk}"
-                    // Rows typed while it went up stay unsaved, on the new base.
-                    setGrid { current -> if (current == null || current === before || current === g) g.savedAs(view.fileId) else current.rebasedOn(view.fileId) }
+                    // The rows are a new file now: what came before it is not taken back (issue #1954).
+                    history.current = GridHistory()
+                    // Rows typed while it went up -- or undone to others -- stay unsaved, on the new base.
+                    setGrid { current ->
+                        if (current == null || current === before || current === g) {
+                            g.savedAs(view.fileId)
+                        } else {
+                            current.rebasedOn(view.fileId, g.rows)
+                        }
+                    }
                     TableFlush.Saved(view.fileId)
                 }
             }
@@ -376,6 +439,13 @@ private val GridEditor = FC<GridEditorProps> { props ->
     }
 
     val handlers = useMemo(setGrid) {
+        // An editor's blur during a press holds the problem list where it is until the press ends (see [pressing]).
+        val holdWhilePressed = {
+            if (pressing.current == true) {
+                holding.current = true
+                setHeldProblems(shownProblems.current ?: emptyList())
+            }
+        }
         GridHandlers(
             // A click elsewhere commits the open edit, as a spreadsheet's does, rather than dropping it.
             down = { cell, shift ->
@@ -393,9 +463,15 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 if (handled) change { it?.onEditorKey(key, shift) ?: it }
                 handled
             },
-            commit = { change { it?.commitEdit() } },
+            commit = {
+                holdWhilePressed()
+                change { it?.commitEdit() }
+            },
             choose = { value -> change { it?.editText(value)?.commitEdit() } },
-            commitText = { text -> change { it?.takeIf { g -> g.editing != null }?.editText(text)?.commitEdit() ?: it } },
+            commitText = { text ->
+                holdWhilePressed()
+                change { it?.takeIf { g -> g.editing != null }?.editText(text)?.commitEdit() ?: it }
+            },
             keyWithText = { key, shift, text ->
                 val handled = latest.current?.editText(text)?.onEditorKey(key, shift) != null
                 if (handled) change { it?.editText(text)?.onEditorKey(key, shift) ?: it }
@@ -437,9 +513,22 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 // Only the box's own keys: an editor's and a footer picker's are theirs.
                 if (e.target == e.currentTarget) {
                     val ctrl = e.ctrlKey || e.metaKey
+                    // Undo and redo (issue #1954): back to the state before the last change, its cursor, selection, and
+                    // sort arrow with it, or forward again.
+                    val move = historyMoveOf(e.key, e.shiftKey, ctrl)
                     // An edit tried on a computed cell is refused, and why said at the cell (issue #1952).
-                    val refusal = latest.current?.refusalOfKey(e.key, ctrl)
-                    if (refusal != null) {
+                    val refusal = if (move != null) null else latest.current?.refusalOfKey(e.key, ctrl)
+                    if (move != null) {
+                        e.preventDefault()
+                        val current = latest.current?.takeIf { it.editing == null }
+                        val step = current?.let { history.current!!.step(move, it) }
+                        if (step != null) {
+                            history.current = step.history
+                            show(step.state)
+                            note = null
+                            if (refused != null) setRefused(null)
+                        }
+                    } else if (refusal != null) {
                         e.preventDefault()
                         setRefused(refusal)
                     } else {
@@ -482,10 +571,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     tr {
                         th { className = ClassName("data-grid-rownum"); +"#" }
                         g.columns.forEachIndexed { col, column ->
-                            sortableHeader(column, column.label + if (column.required) " *" else "", sort?.takeIf { it.col == col }) {
-                                val next = nextSort(sort, col)
-                                change { it?.sortBy(next.col, next.descending) }
-                                sort = next
+                            sortableHeader(column, column.label + if (column.required) " *" else "", g.sort?.takeIf { it.col == col }) {
+                                change { it?.sortByHeader(col) }
                             }
                         }
                     }
@@ -556,8 +643,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
             asDynamic()["aria-live"] = "polite"
             +(refused?.message ?: "")
         }
-        // A list's are also what the form's validator found that the grid does not already mark (issue #1953).
-        val problems = g.problems() + if (listMode) g.placedFailures(props.path, props.failures.orEmpty()) else emptyList()
+        // A list's are also what the form's validator found that the grid does not already mark (issue #1953). Held as
+        // they were while a press that committed an edit is under way, so what is below the grid stays put under it.
+        val problems = heldProblems ?: (g.problems() + if (listMode) g.placedFailures(props.path, props.failures.orEmpty()) else emptyList())
+        shownProblems.current = problems
         if (problems.isNotEmpty()) {
             ul {
                 className = ClassName("data-grid-problems")

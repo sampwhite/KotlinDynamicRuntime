@@ -613,7 +613,10 @@ for both.
   (`GridEdit.typed`), which stays a text box, since a picker's box cannot start with the key typed; a typed value is
   checked as any cell is, and a bad cell is tinted red (`.data-grid-invalid`). A
   click on another cell commits the open edit first (`clickCell`, `openCell`): React draws the click's update before
-  the browser moves focus, so the editor is gone before its blur could commit it.
+  the browser moves focus, so the editor is gone before its blur could commit it. A press outside the grid -- on the
+  form's Save or Reset -- commits the edit by the editor's blur as the press begins, and the problem list under the grid
+  is held as it was until the press ends (`pressing`, `heldProblems`): grown or shrunk by that commit, it would move the button
+  before the release, and the click would miss it.
 - **Computed columns** (issue #1952, `g-computed`): a column worked out from the row's other cells. `gridRow` works its
   cells out (the kernel's `computeRow`) after the typed ones, puts their text in the row's cells -- whatever a file or
   a paste said there -- and keeps what an empty one waits on (`GridRow.waiting`). `setCells` skips them, so an edit, a
@@ -629,9 +632,19 @@ for both.
   (`GridPaste.skippedComputed`, `pasteSkippedText`) on the grid's note line.
 - **Sorting**: a column's header is a button (`sortableHeader`) -- ascending, then descending, an arrow and
   `aria-sort` on the sorted one. In the grid it reorders the table itself (`sortBy`), as a spreadsheet's Sort does, so the
-  new order is saved with the form and Reset table undoes it; values compare as a report's do (`compareReportValues`,
-  a choice by its label), empty and invalid cells last, equal rows keeping their order. The read-only table sorts only
-  what it shows.
+  new order is saved with the form, and undo or Reset table takes it back; values compare as a report's do
+  (`compareReportValues`, a choice by its label), empty and invalid cells last, equal rows keeping their order. The
+  read-only table sorts only what it shows.
+- **Undo and redo** (issue #1954): Ctrl+Z (⌘Z) on the box takes back the last change to the rows, and Ctrl+Shift+Z
+  (⌘⇧Z) or Ctrl+Y makes it again (`historyMoveOf`); in a cell's editor the keys are the text box's own. Each change --
+  an edit, a clear, a paste, a toggle, a row added or removed, a sort -- keeps the state before it in a `GridHistory`
+  (`record`, at most `GRIDK.historyLimit`, 50, the oldest dropped), whole, since a `GridState` is immutable; moving the
+  cursor or the selection, and typing in an editor, keep nothing. Undo returns to that state with its cursor, selection,
+  and header sort arrow (`GridState.sort`), no editor open (`GridStep`). Undone back to what was loaded, the grid is
+  unsaved no more, and a list emits its loaded value again -- though rows other than those a save is uploading stay
+  unsaved when it lands (`rebasedOn`).
+  A load starts a new history -- the first draw, Reset table, the page's Reset, a list's value set from outside -- and so
+  does a table's save, whose rows are then a new file. A list's form save keeps it: its rows stay the form's.
 - **Copy and paste** go through the clipboard's own events on the box: Copy writes the selected block as tab-separated
   text, and a paste fills from the cursor, skips a header row, adds rows up to the field's limit, and says how many did
   not fit (`GridPaste.droppedRows`). A paste is read by the kernel's codec, lenient about quotes
