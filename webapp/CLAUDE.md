@@ -661,6 +661,14 @@ for both.
   counted (`GridFileLoad.droppedRows`, `loadDoneText`); rows whose cells do not fit are loaded, marked, to fix in place.
   It is a change like any other (`GridState.loadFile`): saved with the form, never uploaded on its own, and undone by
   Ctrl+Z. A list grid loads the same way, its rows then the form's.
+- **Stored summaries follow the grid** (issue #1956). A trait's `summarizeTable` usages -- its `g-onWrite`, in the
+  served schema, read by the kernel's `tableSummaryUsages` -- store summaries of a table in derived fields on save. A
+  form being edited draws each target read-only (`PlannedField.liveSummary`, though friendly forms otherwise hide a
+  derived field while it is filled in) through `LiveSummaryField`, whose value is `liveSummaryValue`: the summary of the
+  grid's rows by the code a save runs (`TableSummaryUsage.valueOf`), a table field's read from the page's `TableDrafts`
+  (`TableDraft.rows`, `rowsOf`; the grid calls `rowsChanged` whenever its rows change, and the field `watchRows` to draw
+  again), a list's from the form's values. Never emitted into the form's values: the save works it out again. With no
+  grid rows to read yet, it shows the value stored.
 - **Saved with the form, not as you type.** The field holds a file's id, so a page that can save a form provides a
   `TableDraftsContext` (`useTableDrafts()`; a workflow page also a `TableDraftsScopeContext` per trait), and each grid
   registers there. Save calls `drafts.flushAll()` first: a grid with a problem refuses (the message names the field, row,

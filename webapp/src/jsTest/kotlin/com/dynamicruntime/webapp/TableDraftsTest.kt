@@ -120,4 +120,33 @@ class TableDraftsTest {
         drafts.endSave()
         assertTrue(drafts.beginSave())
     }
+
+    @Test
+    fun aGridsRowsAreReadAndWatchedByField() {
+        // Issue #1956: a stored summary's field reads its table's rows here, and is told when they change.
+        val drafts = TableDrafts()
+        val key = TableDraftKey("claim", "lines")
+        var told = 0
+        val stop = drafts.watchRows(key) { told++ }
+        assertNull(drafts.rowsOf(key))
+        var rows = listOf(mapOf<String, Any?>("amount" to 1L))
+        var dirty = false
+        drafts.register(key, TableDraft(dirty = { dirty }, flush = { TableFlush.Unchanged }, reset = {}, rows = { rows }))
+        assertEquals(1, told)
+        assertFalse(drafts.unsavedAt(key))
+        dirty = true
+        assertTrue(drafts.unsavedAt(key))
+        assertEquals(rows, drafts.rowsOf(key))
+        rows = rows + mapOf("amount" to 2L)
+        drafts.rowsChanged(key)
+        assertEquals(2, told)
+        assertEquals(2, drafts.rowsOf(key)!!.size)
+        // Another field's change tells nobody here; once stopped, nothing is told.
+        drafts.rowsChanged(TableDraftKey("claim", "other"))
+        assertEquals(2, told)
+        stop()
+        drafts.unregister(key)
+        assertEquals(2, told)
+        assertNull(drafts.rowsOf(key))
+    }
 }

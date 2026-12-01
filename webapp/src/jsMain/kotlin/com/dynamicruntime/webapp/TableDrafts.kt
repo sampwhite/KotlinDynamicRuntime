@@ -29,11 +29,16 @@ sealed class TableFlush {
     data class Refused(val message: String) : TableFlush()
 }
 
-/** One grid's part in a save: whether it has unsaved rows, how to flush them, and how to drop them. */
+/**
+ * One grid's part in a save: whether it has unsaved rows, how to flush them, and how to drop them -- and its [rows] as
+ * they now are, each row's typed values by column name (`GridState.typedRows`, what the footer sums up), from which the
+ * form shows its trait's stored summaries following the grid (issue #1956); null before the grid has any.
+ */
 class TableDraft(
     val dirty: () -> Boolean,
     val flush: suspend () -> TableFlush,
     val reset: () -> Unit,
+    val rows: () -> List<Map<String, Any?>>? = { null },
 )
 
 /** A field's new file, from a flush: the field ([key]) and the file ([fileId]). */
@@ -54,6 +59,7 @@ class TableFlushOutcome(val updates: List<TableUpdate>, val refusal: String?)
 class TableDrafts {
     private val drafts = LinkedHashMap<TableDraftKey, TableDraft>()
     private val kept = LinkedHashMap<TableDraftKey, GridState>()
+    private val rowWatchers = LinkedHashMap<TableDraftKey, MutableList<() -> Unit>>()
 
     /** The page's: re-renders it, since a grid's unsaved rows count as an unsaved change. */
     var onChange: () -> Unit = {}
@@ -79,16 +85,42 @@ class TableDrafts {
     fun register(key: TableDraftKey, draft: TableDraft) {
         drafts[key] = draft
         onChange()
+        rowsChanged(key)
     }
 
     fun unregister(key: TableDraftKey) {
-        if (drafts.remove(key) != null) onChange()
+        if (drafts.remove(key) != null) {
+            onChange()
+            rowsChanged(key)
+        }
     }
 
     /** [state], the unsaved rows of the grid at [key], kept while the grid is not drawn. */
     fun keep(key: TableDraftKey, state: GridState) {
         kept[key] = state
         onChange()
+        rowsChanged(key)
+    }
+
+    /**
+     * The rows of the grid at [key] as they now are (issue #1956), each row's typed values by column name -- the grid's
+     * drawn, or the ones kept while it is not -- or null when there is no grid there yet, or it holds none: what the
+     * form's stored summaries follow.
+     */
+    fun rowsOf(key: TableDraftKey): List<Map<String, Any?>>? = drafts[key]?.rows?.invoke() ?: kept[key]?.typedRows()
+
+    /** Whether the grid at [key] has rows not yet saved, drawn or kept: what a Save would upload as a new file. */
+    fun unsavedAt(key: TableDraftKey): Boolean = drafts[key]?.dirty?.invoke() == true || key in kept
+
+    /** [watcher] told each time the rows at [key] may have changed ([rowsChanged]); the function returned stops it. */
+    fun watchRows(key: TableDraftKey, watcher: () -> Unit): () -> Unit {
+        rowWatchers.getOrPut(key) { mutableListOf() }.add(watcher)
+        return { rowWatchers[key]?.remove(watcher) }
+    }
+
+    /** The grid at [key] changed its rows, or came or went: whoever watches them reads them again. */
+    fun rowsChanged(key: TableDraftKey) {
+        rowWatchers[key]?.toList()?.forEach { it() }
     }
 
     /** The rows kept for the grid at [key], handed back once: the grid is drawn again and holds them. */

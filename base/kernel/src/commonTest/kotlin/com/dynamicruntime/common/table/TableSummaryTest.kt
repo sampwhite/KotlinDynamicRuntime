@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.table
 
+import com.dynamicruntime.common.datafile.STF
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.schema.SCH
@@ -120,5 +121,60 @@ class TableSummaryTest {
         assertEquals(3.3, TableSummary.summarize(read.rows, tableColumns(line).single(), ReportCombine.sum))
         assertEquals(1.65, TableSummary.summarize(read.rows, tableColumns(line).single(), ReportCombine.avg))
         assertEquals(3L, TableSummary.summarize(read.rows, null, ReportCombine.count))
+    }
+
+    /** A claim (issue #1956): its lines, and the summaries its `g-onWrite` stores of them. */
+    private val claim = parseSchemaTypes(
+        mapOf(
+            "ns.ClaimLine" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "day" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.date),
+                    "amount" to mapOf(SCH.type to SCT.number),
+                ),
+            ),
+            "ns.Claim" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "lines" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.dRef to "ns.ClaimLine")),
+                    "count" to mapOf(SCH.type to SCT.integer, SCH.derived to true),
+                    "total" to mapOf(SCH.type to SCT.number, SCH.derived to true),
+                    "last" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.date, SCH.derived to true),
+                ),
+                SCH.onWrite to listOf(
+                    mapOf("fn" to STF.fn, STF.target to "count", STF.table to "lines", STF.combine to "count"),
+                    mapOf("fn" to STF.fn, STF.target to "total", STF.table to "lines", STF.column to "amount", STF.combine to "sum"),
+                    mapOf("fn" to STF.fn, STF.target to "last", STF.table to "lines", STF.column to "day", STF.combine to "max"),
+                    mapOf("fn" to "computeValue", "target" to "other"),
+                    mapOf("fn" to STF.fn, STF.target to "broken", STF.table to "lines", STF.combine to "list"),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun aTypesStoredSummariesAreReadFromItsOnWriteAndWorkedOutAsASaveDoes() {
+        val type = claim.getValue("ns.Claim")
+        val usages = type.tableSummaryUsages()
+        // Only the summarizeTable usages whose settings read: not another function, nor one with an unknown combine.
+        assertEquals(listOf("count", "total", "last"), usages.map { it.target })
+        assertEquals(listOf(null, "amount", "day"), usages.map { it.column })
+        val rowType = claim.getValue("ns.ClaimLine")
+        val rows = listOf(
+            mapOf("day" to LocalDate(2026, 11, 2), "amount" to 12.5),
+            mapOf("day" to LocalDate(2026, 11, 5), "amount" to 30L),
+        )
+        fun stored(target: String, rows: List<Map<String, Any?>>) =
+            usages.single { it.target == target }.valueOf(rows, rowType, type.properties.getValue(target).valueType)
+        assertEquals(2L, stored("count", rows))
+        assertEquals(42.5, stored("total", rows))
+        // A day stored as a day field stores it: in its own spelling.
+        assertEquals("2026-11-05", stored("last", rows).toString())
+        // No rows: a count of none, and no total -- what a save stores as no value.
+        assertEquals(0L, stored("count", emptyList()))
+        assertNull(stored("total", emptyList()))
+        // A column the row type lacks has nothing to store.
+        val missing = TableSummaryUsage("total", "lines", "price", ReportCombine.sum)
+        assertNull(missing.valueOf(rows, rowType, type.properties.getValue("total").valueType))
     }
 }

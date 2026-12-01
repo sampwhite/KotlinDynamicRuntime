@@ -1621,13 +1621,10 @@ The grid draws every row, a memoized row component each (about 10 ms a commit at
 
 ## When a table's summaries must show or slice before a save
 
-A table's summaries are shown live in the grid's footer, by a function picked for each column, and stored in the trait's
-derived fields only when the form is saved (`summarizeTable`, issue #1883).
+A table's summaries are shown live in the grid's footer, by a function picked for each column, stored in the trait's
+derived fields when the form is saved (`summarizeTable`, issue #1883), and shown in those fields following the grid while
+the form is edited (issue #1956).
 
-- **Stored summaries updated live in the form** *(#1886, deferred here 2026-11-24).* A claim's Total field, shown
-  beside the grid, following the grid as it is edited rather than after the save -- by running the field's
-  `summarizeTable` usages in the page, with the kernel's `TableSummary`, as the footer does. Trigger: a client that wants
-  the derived totals shown while a form is filled in.
 - **Summaries grouped or filtered** *(#1886, deferred here 2026-11-24).* A total per category, or of the lines with a
   receipt: a `summarizeTable` with a `groupBy` column (a map in a derived field) or a `where` on another column. Trigger:
   a client asking for a breakdown a single total cannot give.

@@ -511,7 +511,10 @@ type("ExpenseData") {
   day's least or greatest, a plain string for text's. No table, a table that does not fit its columns, or bytes it
   cannot read clear the target; it reads only a file the writer may (`DataTables.summaryRead`: a linked one for the
   system), in the form's client. A total of decimals is rounded to its cells' places. The target checks are shared
-  with `computeValue` (`derivedTargetProblem`). <!-- Theme: #DTABL -->
+  with `computeValue` (`derivedTargetProblem`). A form being edited shows each target read-only following the grid
+  (issue #1956): the usages read in the browser from the served schema (`tableSummaryUsages`, its setting names `STF`
+  now in the kernel) and worked out by the code a save runs (`TableSummaryUsage.valueOf`); shown, never sent.
+  <!-- Theme: #DTABL -->
 - **Published typed**: each kind's settings type and the `kdr.fn.WriteFunction` union over them are in the catalog, and
   the meta-schema types `g-onWrite`'s items with it; workflow function lists are typed the same way
   (`kdr.fn.WorkflowFunction`, `kdr.fn.WorkflowTaskFunction`).
