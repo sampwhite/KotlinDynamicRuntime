@@ -75,6 +75,15 @@ import kotlin.js.Promise
 
 private val gridScope = MainScope()
 
+/**
+ * The text a grid on this page last put on the clipboard (issue #1959): its numbers in the plain spelling, which a paste
+ * of it must not read in a locale's marks -- a German browser would take a copied 1.234 for a thousand.
+ */
+private var lastGridCopy: String? = null
+
+/** Whether [text], being pasted, is what a grid here last copied, line ends aside. */
+private fun isGridCopy(text: String): Boolean = lastGridCopy?.let { it.replace("\r", "") == text.replace("\r", "") } == true
+
 /** How many grids this page has drawn: each one's own prefix for its cells' ids. */
 private var gridsMade = 0
 
@@ -323,7 +332,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
             return@useEffect
         }
         if (id == null) {
-            setGrid(loadGrid(rowType, maxRows, null, null, entryZone()))
+            setGrid(loadGrid(rowType, maxRows, null, null, entryZone(), browserNumberMarks()))
             return@useEffect
         }
         gridScope.launch {
@@ -334,7 +343,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     loadError = DisplayError.expected("The field's file is not a table that can be read: ${parsed.problems.first().message}")
                     return@launch
                 }
-                setGrid(loadGrid(rowType, maxRows, parsed, id, entryZone()))
+                setGrid(loadGrid(rowType, maxRows, parsed, id, entryZone(), browserNumberMarks()))
             } catch (e: Throwable) {
                 if (loadedFor.current == wanted) loadError = userFacingError(e)
             }
@@ -355,7 +364,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         note = null
         pendingLoad = null
         setGrid { old ->
-            val fresh = loadGridFromList(rowType, maxRows, items, entryZone())
+            val fresh = loadGridFromList(rowType, maxRows, items, entryZone(), browserNumberMarks())
             old?.active?.let { fresh.moveTo(it) } ?: fresh
         }
     }
@@ -619,7 +628,9 @@ private val GridEditor = FC<GridEditorProps> { props ->
             onCopy = { e ->
                 val current = latest.current
                 if (current != null && current.editing == null && e.target == e.currentTarget) {
-                    e.asDynamic().clipboardData.setData("text/plain", current.copyText())
+                    val copied = current.copyText()
+                    e.asDynamic().clipboardData.setData("text/plain", copied)
+                    lastGridCopy = copied
                     e.preventDefault()
                 }
             }
@@ -629,7 +640,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     val text = e.asDynamic().clipboardData.getData("text/plain") as? String
                     if (text != null) {
                         e.preventDefault()
-                        val pasted = current.paste(text)
+                        // What a grid itself copied holds plain numbers: not read in the locale's marks (issue #1959).
+                        val pasted = current.paste(text, plainNumbers = isGridCopy(text))
                         change { pasted.state }
                         val said = listOfNotNull(
                             pasted.refusal ?: pasteDroppedText(pasted.droppedRows, current.maxRows),

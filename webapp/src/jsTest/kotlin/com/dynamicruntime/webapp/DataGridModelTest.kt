@@ -828,4 +828,70 @@ class DataGridModelTest {
         assertEquals("days.csv", listCsvName("days"))
         assertEquals("table.csv", listCsvName(null))
     }
+
+    private val german = NumberMarks(',', '.')
+    private val english = NumberMarks('.', ',')
+    private val french = NumberMarks(',', '\u202F')
+
+    /** A grid read by a browser whose locale writes numbers with [marks] (issue #1959). */
+    private fun marked(marks: NumberMarks?, text: String = "amount,day,category\r\n12.50,2026-11-02,meal\r\n") =
+        loadGrid(line, 10, Csv.parse(text), "gd.df.c.1", numberMarks = marks)
+
+    @Test
+    fun aNumberInALocalesSpellingIsReadAsTheNumberItIs() {
+        // Issue #1959: German, French, and English spellings, stored in the plain one.
+        assertEquals("1234.56", localeNumberText("1.234,56", german))
+        assertEquals("1234", localeNumberText("1.234", german))
+        assertEquals("12.5", localeNumberText("12,5", german))
+        assertEquals("-1234567.5", localeNumberText("\u22121.234.567,5", german))
+        assertEquals("1234.56", localeNumberText("1 234,56", french))
+        assertEquals("1234.56", localeNumberText("1\u00A0234,56", french))
+        assertEquals("1234.56", localeNumberText("1\u202F234,56", french))
+        assertEquals("1234.56", localeNumberText("1,234.56", english))
+        assertEquals("1234", localeNumberText("1,234", english))
+        // What the plain reading reads alike is left to it: an English decimal, a German one not grouped in threes.
+        assertNull(localeNumberText("12.5", english))
+        assertNull(localeNumberText("1234", german))
+        assertNull(localeNumberText("1.5", german))
+        // Grouped wrongly, or with more than the locale writes: no number.
+        assertNull(localeNumberText("1,23", english))
+        assertNull(localeNumberText("1.23,4", german))
+        assertNull(localeNumberText("1.234,", german))
+        assertNull(localeNumberText("€1.234", german))
+        assertNull(localeNumberText("1e3", english))
+        // The marks a locale writes, from Intl.
+        assertEquals(german, numberMarksOf("de-DE"))
+        assertEquals(english, numberMarksOf("en-US"))
+        assertEquals(',', numberMarksOf("fr-FR")?.decimal)
+        assertTrue(numberMarksOf("fr-FR")?.group?.let { it == '\u202F' || it == '\u00A0' || it == ' ' } == true)
+    }
+
+    @Test
+    fun aPasteOrATypedCellReadsTheLocalesMarksAndOtherwiseOnlyThePlainSpelling() {
+        val de = marked(german).moveTo(GridCell(0, 2))
+        // Pasted from a German spreadsheet: one thousand two hundred thirty-four and a half, stored plainly.
+        assertEquals("1234.5", de.paste("1.234,5").state.text(GridCell(0, 2)))
+        assertTrue(de.paste("1.234,5").state.rows[0].problems.isEmpty())
+        // Typed alike.
+        assertEquals("1234", de.startEdit("1").editText("1.234").commitEdit().text(GridCell(0, 2)))
+        // Without a locale, the ambiguous English 1,234 is refused, as before.
+        val plain = marked(null).moveTo(GridCell(0, 2)).paste("1,234").state
+        assertEquals("1,234", plain.text(GridCell(0, 2)))
+        assertTrue(2 in plain.rows[0].problems)
+        // With English marks, it is one thousand two hundred thirty-four.
+        assertEquals("1234", marked(english).moveTo(GridCell(0, 2)).paste("1,234").state.text(GridCell(0, 2)))
+    }
+
+    @Test
+    fun theGridsOwnNumbersStayPlainInAGermanBrowser() {
+        // A plain 1.234 the grid holds -- copied and pasted back, loaded from a file, or its editor closed unchanged --
+        // is never read as a German thousand.
+        val de = marked(german, "amount,day\r\n1.234,2026-11-02\r\n")
+        val copied = de.moveTo(GridCell(0, 2)).copyText()
+        assertEquals("1.234", de.moveTo(GridCell(0, 2)).paste(copied, plainNumbers = true).state.text(GridCell(0, 2)))
+        assertEquals("1.234", de.loadFile(Csv.parse("amount,day\r\n1.234,2026-11-03\r\n"), GridLoadMode.replace).state.text(GridCell(0, 2)))
+        val reopened = de.moveTo(GridCell(0, 2)).startEdit().commitEdit()
+        assertEquals("1.234", reopened.text(GridCell(0, 2)))
+        assertFalse(reopened.dirty)
+    }
 }
