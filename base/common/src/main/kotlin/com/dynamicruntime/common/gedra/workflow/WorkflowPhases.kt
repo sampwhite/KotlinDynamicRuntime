@@ -22,6 +22,7 @@ import kotlin.time.Instant
  * because a phase decides what the deriver persists (a frozen entry, a dropped one), and persisted state is
  * stamped on the instance clock throughout; the engagement recorded beside it is.
  */
+@Suppress("ConstPropertyName")
 object WorkflowPhases {
     /**
      * The parameters [def]'s phase is judged by in [client] (issues #1356, #1635): its parameters there -- a sandbox's

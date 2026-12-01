@@ -105,6 +105,7 @@ private const val newPrefix = "new:"
  * ([ClientWorkflowsSectionProps.configEditable] false) -- one declared in source code -- only the workflows are listed,
  * with their parameters.
  */
+@Suppress("DuplicatedCode")
 val ClientWorkflowsSection = FC<ClientWorkflowsSectionProps> { props ->
     val generation = useRefreshGeneration()
     var workflowCatalog by useState<WorkflowCatalogView?>(null)

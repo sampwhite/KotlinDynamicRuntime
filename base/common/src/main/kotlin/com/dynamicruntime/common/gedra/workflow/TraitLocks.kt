@@ -67,9 +67,11 @@ object TraitLocks {
         return locking.flatMap { declared ->
             val workflowId = declared.def.workflowId
             val entry = previousEntry(states, workflowId)
-            val lockFacts = formFacts +
-                entry[WFS.cfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() } +
-                entry[WFS.singletonCfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() }
+            val lockFacts = buildSet {
+                addAll(formFacts)
+                addAll(entry[WFS.cfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
+                addAll(entry[WFS.singletonCfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
+            }
             val judge by lazy {
                 WorkflowTaskJudge(
                     cxt, client, declared, taskEntriesOf(declared, entries), WorkflowApprovals.of(states, workflowId),
