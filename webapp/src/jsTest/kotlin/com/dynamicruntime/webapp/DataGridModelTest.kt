@@ -682,9 +682,28 @@ class DataGridModelTest {
         assertEquals("Nothing was loaded. ${Csv.notUtf8Message}", refusal(Csv.parseBytes(latin1)))
         // Not a table the codec reads: a ragged row.
         assertTrue(refusal(file("day,amount\r\n2026-11-09\r\n")).startsWith("Nothing was loaded. "))
-        // Too large to be a table's file.
+        // Too large to be a table's file, or this field's, whose own limit may be lower.
         assertNull(csvFileSizeProblem(1024))
         assertTrue(csvFileSizeProblem(5L * 1024 * 1024)!!.contains("at most 4 MB"))
+        assertTrue(csvFileSizeProblem(2L * 1024 * 1024, limit = 1024L * 1024)!!.contains("at most 1 MB"))
+        // A file with many problems says the first two, and how many more.
+        val ragged = "day,amount\r\n" + (1..6).joinToString("") { "2026-11-0$it\r\n" }
+        val many = refusal(file(ragged))
+        assertTrue(many.endsWith(" There are 4 more problems like these."), many)
+    }
+
+    @Test
+    fun aFileLongerThanATableHoldsLoadsAsFarAsItFits() {
+        // More rows than a table's file holds: read as far as the codec reads, then loaded as far as the field holds.
+        val text = "day,amount\r\n" + (1..CSVT.maxRows + 5).joinToString("") { "2026-11-02,$it\r\n" }
+        val parsed = file(text)
+        assertTrue(parsed.cutShort)
+        assertEquals("more than ${CSVT.maxRows} rows", fileRowCountText(parsed))
+        val load = grid().loadFile(parsed, GridLoadMode.replace)
+        assertNull(load.refusal)
+        assertTrue(load.cut)
+        assertEquals(5, load.state.rows.size)
+        assertTrue(loadDoneText("big.csv", 5, load.droppedRows, 5, load.cut).endsWith("the rest were not loaded."))
     }
 
     @Test

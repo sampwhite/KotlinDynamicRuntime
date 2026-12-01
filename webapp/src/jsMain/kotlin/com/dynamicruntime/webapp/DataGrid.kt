@@ -8,6 +8,7 @@ import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.listRowLimit
+import com.dynamicruntime.common.schema.fileSizeLimit
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
 import com.dynamicruntime.common.table.Csv
@@ -238,6 +239,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // A picked file (issue #1955) while it is read, and once read, while the grid asks what to do with its rows.
     var readingFile by useState(false)
     var pendingLoad by useState<GridPendingLoad?>(null)
+    val loadQuestion = useRef<HTMLDivElement>(null)
+    useEffect(pendingLoad) {
+        if (pendingLoad != null) loadQuestion.current?.querySelector("button")?.asDynamic()?.focus()
+    }
     val reloadState = useState(0)
     val reloadAsk = reloadState.component1()
     val setReloadAsk = reloadState.component2()
@@ -306,6 +311,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         history.current = GridHistory()
         loadError = null
         note = null
+        pendingLoad = null
         // Rows this grid had unsaved when it was last taken off the page, on the file the field still names.
         val kept = props.drafts?.takeKept(TableDraftKey(scope, props.path))
         if (kept != null && kept.baseFileId == id) {
@@ -343,6 +349,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         held.current = items
         history.current = GridHistory()
         note = null
+        pendingLoad = null
         setGrid { old ->
             val fresh = loadGridFromList(rowType, maxRows, items)
             old?.active?.let { fresh.moveTo(it) } ?: fresh
@@ -510,7 +517,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         pendingLoad = null
         val load = latest.current?.loadFile(pending.parsed, mode) ?: return
         if (load.refusal == null) change { load.state }
-        note = load.refusal ?: loadDoneText(pending.name, pending.parsed.rows.size - load.droppedRows, load.droppedRows, maxRows)
+        note = load.refusal ?: loadDoneText(pending.name, pending.parsed.rows.size - load.droppedRows, load.droppedRows, maxRows, load.cut)
         focusBox()
     }
 
@@ -519,7 +526,9 @@ private val GridEditor = FC<GridEditorProps> { props ->
     fun pickFile(file: dynamic, size: Long) {
         pendingLoad = null
         val name = (file.name as? String)?.ifBlank { null } ?: "the file"
-        csvFileSizeProblem(size)?.let {
+        // A table's file is held to its field's limit as well as a table's; a list's rows go into the form, not a file.
+        val sizeLimit = (if (listMode) null else props.type.fileSizeLimit(FileKinds.csv)) ?: FileKinds.csv.maxSize
+        csvFileSizeProblem(size, sizeLimit)?.let {
             note = it
             return
         }
@@ -698,14 +707,16 @@ private val GridEditor = FC<GridEditorProps> { props ->
             span { className = ClassName("type-hint"); +gridRowCountText(g.rows.size, g.maxRows) }
             if (g.unsaved && !listMode) span { className = ClassName("type-hint"); +" · Unsaved: saved with the form" }
         }
-        // What to do with a file's rows when the grid has its own (issue #1955): in their place, or after them.
+        // What to do with a file's rows when the grid has its own (issue #1955): in their place, or after them. Focused
+        // when it appears, its words the group's label, so a keyboard or a screen reader is told the grid is waiting.
         pendingLoad?.let { pending ->
             div {
+                ref = loadQuestion
                 className = ClassName("data-grid-load")
+                val question = "${pending.name} has ${fileRowCountText(pending.parsed)}; the table has ${tableRowCountText(g.rows.size)}."
                 asDynamic()["role"] = "group"
-                asDynamic()["aria-label"] = "Load ${pending.name}"
-                val has = tableRowCountText(pending.parsed.rows.size)
-                span { +"${pending.name} has $has; the table has ${tableRowCountText(g.rows.size)}." }
+                asDynamic()["aria-label"] = question
+                span { +question }
                 Button {
                     size = "small"
                     onClick = { applyLoad(pending, GridLoadMode.replace) }
