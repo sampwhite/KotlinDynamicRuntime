@@ -792,6 +792,17 @@ class DataGridModelTest {
         assertEquals("2026-11-02 09:00", tableCellText("2026-11-02 09:00", pasted.columns[0]))
         // Sorted in time.
         assertEquals(listOf("4", "3", "2"), pasted.sortBy(0, descending = false).rows.map { it.cells[1] })
+        // A cell's tooltip tells the repeated hour's two 1:30s apart: daylight, then standard, each with its offset and UTC.
+        assertEquals(
+            "Central Daylight Time (GMT-5) · 2026-11-01 06:30 UTC",
+            momentDetailText(kotlin.time.Instant.parse("2026-11-01T06:30:00Z"), chicago),
+        )
+        assertEquals(
+            "Central Standard Time (GMT-6) · 2026-11-01 07:30 UTC",
+            momentDetailText(kotlin.time.Instant.parse("2026-11-01T07:30:00Z"), chicago),
+        )
+        // A zone that is only an offset has no other name.
+        assertEquals("GMT-8 · 2026-11-01 07:30 UTC", momentDetailText(kotlin.time.Instant.parse("2026-11-01T07:30:00Z"), "Etc/GMT+8"))
         // Wall clocks as the grid reads them: a space or a T, seconds or not; a zoned one is none.
         assertEquals("2026-11-02T09:00:00", localWallOrNull(" 2026-11-02 09:00 "))
         assertEquals("2026-11-02T09:00:05", localWallOrNull("2026-11-02T09:00:05"))

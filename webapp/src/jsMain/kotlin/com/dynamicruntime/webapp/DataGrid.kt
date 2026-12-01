@@ -881,6 +881,9 @@ private val GridRowView = memo(
                     if (problem != null) {
                         asDynamic()["aria-invalid"] = true
                         title = problem
+                    } else if (column.moment) {
+                        // A moment's zone in full, its offset, and UTC (issue #1958): what its short label leaves out.
+                        momentCellTip(row.cells[col])?.let { title = it }
                     }
                     onMouseDown = { e ->
                         if (props.editing?.at != cell) {

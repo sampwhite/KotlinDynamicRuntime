@@ -171,6 +171,12 @@ fun tableCellText(text: String, column: TableColumn): String {
     return text
 }
 
+/**
+ * The tooltip of a moment's cell (issue #1958), in the client's zone ([momentDetailText]), or null for an empty cell or
+ * one that does not read: the grid's and the read-only table's alike.
+ */
+fun momentCellTip(text: String): String? = parseMomentOrNull(text)?.let { momentDetailText(it, entryZone()) }
+
 /** A column's summary in words for a table's footer: its function and its value, or nothing when it has none. */
 fun tableSummaryText(column: TableColumn, value: Any?): String {
     if (value == null) return ""
@@ -289,6 +295,8 @@ private val GridTable = FC<GridTableProps> { props ->
                                     if (column.isComputed) "table-computed" else null,
                                 )
                                 if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
+                                // A moment's zone in full, its offset, and UTC (issue #1958), as the grid's cell says it.
+                                if (column.moment) momentCellTip(row.cells[at])?.let { title = it }
                                 +tableCellText(row.cells[at], column)
                             }
                         }

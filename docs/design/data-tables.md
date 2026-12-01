@@ -84,7 +84,9 @@ A column whose type is a `date-time` holds a **moment** (issue #1958; `TableColu
   file uploaded whole with a bare `2026-11-01 01:30` is refused, naming its row ("... is not a date and time with its
   zone"), since the server cannot know which zone it meant.
 - **Shown and entered in the client's zone**, as a form's date-time field is (`DisplayZone`, `ZonedEntry`): a cell reads
-  `Nov 1, 2026, 1:30 AM CT`, the grid says under itself which zone its times are in, and its editor is the zoned picker,
+  `Nov 1, 2026, 1:30 AM CT` -- its tooltip the zone's full name for that time, standard or daylight, its offset, and
+  the moment in UTC ("Central Standard Time (GMT-6) · 2026-11-01 07:30 UTC", `momentDetailText`), which tells apart the
+  two 1:30s of the night clocks fall back -- the grid says under itself which zone its times are in, and its editor is the zoned picker,
   on the moment's wall clock there. A bare date and time typed, pasted, or loaded from a file into the grid is read in
   that zone and stored in UTC (`gridCellText`): a time the clocks pass twice is the earlier moment, as everywhere else.
 - **An editor closed without a change keeps the moment exactly.** `07:30Z` and `06:30Z` both read 01:30 in Chicago on the
