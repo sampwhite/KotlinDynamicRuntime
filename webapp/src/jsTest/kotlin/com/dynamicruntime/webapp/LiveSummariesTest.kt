@@ -5,6 +5,8 @@ import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.parseSchemaTypes
+import com.dynamicruntime.common.gedra.report.ReportCombine
+import com.dynamicruntime.common.table.TableSummaryUsage
 import com.dynamicruntime.common.table.tableSummaryUsages
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -56,6 +58,33 @@ class LiveSummariesTest {
     }
 
     @Test
+    fun aTableWithNoFileAndNothingUnsavedShowsNoSummaryAsTheSaveStoresNone() {
+        // A count of an empty table is 0 -- but a field that names no file, its empty grid untouched, uploads nothing on
+        // Save, and a save stores no summary of no table.
+        val count = TableSummaryUsage("count", "lines", null, ReportCombine.count)
+        val withCount = parseSchemaTypes(
+            mapOf(
+                "ns.Line" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("amount" to mapOf(SCH.type to SCT.number))),
+                "ns.C" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "lines" to mapOf(
+                            SCH.type to SCT.string, SCH.format to SFMT.dataFile, SCH.fileKinds to listOf("csv"),
+                            SCH.fileRows to mapOf(SCH.dRef to "ns.Line"),
+                        ),
+                        "count" to mapOf(SCH.type to SCT.integer, SCH.derived to true),
+                    ),
+                ),
+            ),
+        ).getValue("ns.C")
+        assertNull(liveSummaryValue(count, withCount, emptyMap(), emptyList(), gridUnsaved = false))
+        // Rows added and taken away again make an empty table the save uploads: a count of none.
+        assertEquals(0L, liveSummaryValue(count, withCount, emptyMap(), emptyList(), gridUnsaved = true))
+        // A field naming a file: its empty table counts none.
+        assertEquals(0L, liveSummaryValue(count, withCount, mapOf("lines" to "gd.df.c.1"), emptyList()))
+    }
+
+    @Test
     fun aListsSummaryFollowsTheFormsOwnValues() {
         val values = mapOf("items" to listOf(mapOf("amount" to 2L), mapOf("amount" to 3.5), mapOf("day" to "2026-11-02")), "itemTotal" to 1L)
         assertEquals(5.5, liveSummaryValue(usage("itemTotal"), claim, values, null))
@@ -66,13 +95,13 @@ class LiveSummariesTest {
     fun aStoredSummaryIsShownOnAFormBeingEditedThoughDerived() {
         val friendly = FormOpts(friendly = true)
         val editing = formFieldPlan(claim, emptyMap(), "", true, emptySet(), friendly).associateBy { it.name }
-        assertTrue(editing.getValue("total").liveSummary)
+        assertEquals("total", editing.getValue("total").liveSummary?.target)
         assertNull(editing.getValue("total").hidden)
         assertNull(editing.getValue("itemTotal").hidden)
         // Read, it is what was stored, shown as a derived value is or not at all; the wire-documenting view is unchanged.
         val reading = formFieldPlan(claim, emptyMap(), "", false, emptySet(), friendly).associateBy { it.name }
-        assertEquals(false, reading.getValue("total").liveSummary)
+        assertNull(reading.getValue("total").liveSummary)
         assertEquals(FieldHidden.derived, reading.getValue("total").hidden)
-        assertEquals(false, formFieldPlan(claim, emptyMap(), "", true, emptySet(), FormOpts()).single { it.name == "total" }.liveSummary)
+        assertNull(formFieldPlan(claim, emptyMap(), "", true, emptySet(), FormOpts()).single { it.name == "total" }.liveSummary)
     }
 }

@@ -7,6 +7,7 @@ import com.dynamicruntime.common.gedra.report.coerceReportValue
 import com.dynamicruntime.common.gedra.report.combineReportValues
 import com.dynamicruntime.common.gedra.report.isEmptyReportValue
 import com.dynamicruntime.common.gedra.report.reportNumber
+import com.dynamicruntime.common.schema.SchResult
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.util.toOptStr
@@ -124,14 +125,23 @@ fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.
 }
 
 /**
+ * A summary as its target takes it (issues #1883, #1956): [combine] of [column] of [rows] ([TableSummary.summarize]), then
+ * coerced and checked against [targetType] -- its value, or the failures that keep the target from taking it, where a
+ * save clears the target. Null when there is nothing to store at all. The one step both a save (`SummarizeTableFn`,
+ * which logs a refusal) and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree.
+ */
+fun storedSummary(rows: List<Map<String, Any?>>, column: TableColumn?, combine: ReportCombine, targetType: SchType): SchResult? {
+    val value = TableSummary.summarize(rows, column, combine) ?: return null
+    return coerceAndValidate(targetType, value)
+}
+
+/**
  * What this usage stores in its target from [rows] -- each row's values by column name, as a table's file reads or a grid
- * holds them typed -- whose columns are [rowType]'s, in a target of [targetType]: [TableSummary.summarize], then the
- * value as the target takes it, as a save's `SummarizeTableFn` works it out. Null when there is none to store -- no
- * filled-in cell, a column the row type lacks, or a value the target does not take -- where a save clears the target.
+ * holds them typed -- whose columns are [rowType]'s, in a target of [targetType] ([storedSummary]). Null when there is
+ * none to store -- no filled-in cell, a column the row type lacks, or a value the target does not take -- where a save
+ * clears the target.
  */
 fun TableSummaryUsage.valueOf(rows: List<Map<String, Any?>>, rowType: SchType, targetType: SchType): Any? {
     val summed = column?.let { name -> tableColumns(rowType).firstOrNull { it.name == name } ?: return null }
-    val value = TableSummary.summarize(rows, summed, combine) ?: return null
-    val coerced = coerceAndValidate(targetType, value)
-    return if (coerced.failures.isEmpty()) coerced.value else null
+    return storedSummary(rows, summed, combine, targetType)?.takeIf { it.failures.isEmpty() }?.value
 }

@@ -17,7 +17,6 @@ import com.dynamicruntime.common.schema.SchFunctionUsage
 import com.dynamicruntime.common.schema.SchInitTypeCache
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchWriteFunction
-import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.derivedTargetProblem
 import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
@@ -25,6 +24,7 @@ import com.dynamicruntime.common.schema.schemaDefs
 import com.dynamicruntime.common.schema.validatedFunctionSettings
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
+import com.dynamicruntime.common.table.storedSummary
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -79,10 +79,12 @@ class SummarizeTableFn(
         return store(cxt, data, read.rows)
     }
 
-    /** [data] with the summary of [rows] in [target], or without [target] when there is none or it does not fit. */
+    /**
+     * [data] with the summary of [rows] in [target], or without [target] when there is none or it does not fit: the
+     * kernel's [storedSummary], which a form showing the summary before the save (issue #1956) takes too.
+     */
     private fun store(cxt: KdrCxt, data: Map<String, Any?>, rows: List<Map<String, Any?>>): Map<String, Any?> {
-        val value = TableSummary.summarize(rows, column, combine) ?: return data - target
-        val coerced = coerceAndValidate(targetType, value)
+        val coerced = storedSummary(rows, column, combine, targetType) ?: return data - target
         if (coerced.failures.isNotEmpty()) {
             LogSchema.warn(cxt) {
                 "'${STF.fn}' summed up '$table' as a value '$target' does not take; clearing it: " +

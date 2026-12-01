@@ -8,6 +8,7 @@ import com.dynamicruntime.common.table.TableSummaryUsage
 import com.dynamicruntime.common.table.valueOf
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
 import kotlinx.coroutines.awaitCancellation
 import react.ChildrenBuilder
 import react.FC
@@ -34,19 +35,28 @@ import react.useState
  * What [usage]'s target shows on a form being edited, in an object of [type] holding [values]: the summary of the rows
  * of its table -- a table field's from its grid, [gridRows] (null when there is no grid, or it has not read its file
  * yet), a list's from [values] -- or, with no rows to work from, the value the field holds, as it was stored. Null when
- * the summary has none, which a save stores as no value.
+ * the summary has none, which a save stores as no value, and for a table field that names no file and whose grid has
+ * nothing unsaved ([gridUnsaved] false): its Save uploads no file, and a save stores no summary of no table -- not even
+ * a count of none, which an uploaded empty table gets.
  */
 fun liveSummaryValue(
     usage: TableSummaryUsage,
     type: SchType,
     values: Map<String, Any?>,
     gridRows: List<Map<String, Any?>>?,
+    gridUnsaved: Boolean = false,
 ): Any? {
     val stored = values[usage.target]
     val field = type.properties[usage.table]?.valueType ?: return stored
     val target = type.properties[usage.target]?.valueType ?: return stored
     val rowType = field.fileRowType ?: field.gridListRowType() ?: return stored
-    val rows = if (field.isDataTable()) gridRows ?: return stored else values[usage.table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() }
+    val rows = if (field.isDataTable()) {
+        val rows = gridRows ?: return stored
+        if (values[usage.table].toOptStr().isNullOrBlank() && !gridUnsaved) return null
+        rows
+    } else {
+        values[usage.table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() }
+    }
     return usage.valueOf(rows, rowType, target)
 }
 
@@ -82,6 +92,7 @@ val LiveSummaryField = FC<LiveSummaryFieldProps> { props ->
             stop()
         }
     }
-    val rows = drafts?.rowsOf(TableDraftKey(scope, tablePath))
-    props.draw(this, liveSummaryValue(props.usage, props.objectType, props.values, rows))
+    val key = TableDraftKey(scope, tablePath)
+    val rows = drafts?.rowsOf(key)
+    props.draw(this, liveSummaryValue(props.usage, props.objectType, props.values, rows, drafts?.unsavedAt(key) == true))
 }

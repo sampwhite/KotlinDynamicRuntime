@@ -130,8 +130,12 @@ class TableDraftsTest {
         val stop = drafts.watchRows(key) { told++ }
         assertNull(drafts.rowsOf(key))
         var rows = listOf(mapOf<String, Any?>("amount" to 1L))
-        drafts.register(key, TableDraft(dirty = { false }, flush = { TableFlush.Unchanged }, reset = {}, rows = { rows }))
+        var dirty = false
+        drafts.register(key, TableDraft(dirty = { dirty }, flush = { TableFlush.Unchanged }, reset = {}, rows = { rows }))
         assertEquals(1, told)
+        assertFalse(drafts.unsavedAt(key))
+        dirty = true
+        assertTrue(drafts.unsavedAt(key))
         assertEquals(rows, drafts.rowsOf(key))
         rows = rows + mapOf("amount" to 2L)
         drafts.rowsChanged(key)

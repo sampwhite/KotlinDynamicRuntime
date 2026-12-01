@@ -17,6 +17,7 @@ import com.dynamicruntime.common.schema.errorContextData
 import com.dynamicruntime.common.schema.isDataFile
 import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
+import com.dynamicruntime.common.table.TableSummaryUsage
 import com.dynamicruntime.common.table.tableSummaryUsages
 import com.dynamicruntime.common.schema.SchProperty
 import com.dynamicruntime.common.schema.SchType
@@ -799,7 +800,7 @@ private fun ChildrenBuilder.renderProperties(
         // null elements fall through to the schema's title/description at the render site.
         val copy = layoutCopy(type, name, values, opts)
         // A stored summary (issue #1956), shown while the form is edited as the grid now has it: drawn read-only.
-        val live = if (planned.liveSummary) type.tableSummaryUsages().firstOrNull { it.target == name } else null
+        val live = planned.liveSummary
         if (live != null) {
             designMarked(type, path, name, prop, null, opts) {
                 LiveSummaryField {
@@ -853,7 +854,7 @@ class PlannedField(
     val prop: SchProperty,
     val hidden: FieldHidden?,
     /** A stored summary a form being edited shows following the grid (issue #1956), drawn read-only though derived. */
-    val liveSummary: Boolean = false,
+    val liveSummary: TableSummaryUsage? = null,
 )
 
 /**
@@ -880,11 +881,11 @@ fun formFieldPlan(
     val ordered = orderedFieldNames(type, type.name?.let { opts.fieldLayouts[it] })
     val drawnElsewhere = hideFields + listOfNotNull(skip)
     // The stored summaries a form being edited shows following the grid (issue #1956), though they are derived.
-    val live = if (editable && opts.friendly) type.tableSummaryUsages().map { it.target }.toSet() else emptySet()
+    val live = if (editable && opts.friendly) type.tableSummaryUsages().associateBy { it.target } else emptyMap()
     val considered = ordered.filter { it !in drawnElsewhere }.mapNotNull { name ->
         type.properties[name]?.let { prop ->
-            val summary = name in live && prop.valueType.derived
-            PlannedField(name, prop, fieldHiddenReason(name, prop, path, values, editable, forbidden, opts, summary), summary)
+            val summary = live[name]?.takeIf { prop.valueType.derived }
+            PlannedField(name, prop, fieldHiddenReason(name, prop, path, values, editable, forbidden, opts, summary != null), summary)
         }
     }
     val leftOut = type.properties.filterKeys { it !in ordered && it !in drawnElsewhere }

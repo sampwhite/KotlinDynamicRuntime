@@ -451,7 +451,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // The page's Save and Reset follow whether the grid has unsaved rows.
     useEffect(grid?.unsaved) { props.drafts?.onChange() }
     // And the form's stored summaries follow its rows (issue #1956): whoever shows one reads them again.
-    useEffect(grid?.rows) { props.drafts?.rowsChanged(TableDraftKey(scope, props.path)) }
+    useEffect(grid?.rows, grid?.dirty) { props.drafts?.rowsChanged(TableDraftKey(scope, props.path)) }
 
     // A refusal's pop-up goes by itself after a few seconds; a new refusal starts the wait again.
     useEffect(refused) {

@@ -109,6 +109,9 @@ class TableDrafts {
      */
     fun rowsOf(key: TableDraftKey): List<Map<String, Any?>>? = drafts[key]?.rows?.invoke() ?: kept[key]?.typedRows()
 
+    /** Whether the grid at [key] has rows not yet saved, drawn or kept: what a Save would upload as a new file. */
+    fun unsavedAt(key: TableDraftKey): Boolean = drafts[key]?.dirty?.invoke() == true || key in kept
+
     /** [watcher] told each time the rows at [key] may have changed ([rowsChanged]); the function returned stops it. */
     fun watchRows(key: TableDraftKey, watcher: () -> Unit): () -> Unit {
         rowWatchers.getOrPut(key) { mutableListOf() }.add(watcher)
