@@ -279,9 +279,16 @@ class DataGridModelTest {
         val saved = changed.savedAs("gd.df.c.9")
         assertFalse(saved.dirty)
         assertEquals("gd.df.c.9", saved.baseFileId)
-        val rebased = changed.rebasedOn("gd.df.c.9")
+        // Rows typed while the save went up stay unsaved on the new base.
+        val typedMeanwhile = changed.moveTo(GridCell(1, 2)).startEdit("6").commitEdit()
+        val rebased = typedMeanwhile.rebasedOn("gd.df.c.9", changed.rows)
         assertTrue(rebased.dirty)
         assertEquals("gd.df.c.9", rebased.baseFileId)
+        // So do rows undone while it went up (issue #1954): the rows as loaded were not unsaved, but are against the new file.
+        val undoneMeanwhile = grid().moveTo(GridCell(0, 2)).rebasedOn("gd.df.c.9", changed.rows)
+        assertTrue(undoneMeanwhile.dirty)
+        // Rows that are the ones sent are not.
+        assertFalse(changed.copy(dirty = false).rebasedOn("gd.df.c.9", changed.rows).dirty)
         assertEquals("Count", combineLabel(ReportCombine.count))
         assertEquals("42.5", summaryValueText(42.5))
         assertEquals("30", summaryValueText(30.0))
@@ -587,10 +594,27 @@ class DataGridModelTest {
     }
 
     @Test
-    fun aSortsArrowStaysOnlyWhileTheRowsAreInItsOrder() {
-        val sorted = sortable().sortBy(2, descending = false)
-        assertTrue(sorted.isSortedBy(GridSort(2, false)))
-        assertFalse(sorted.isSortedBy(GridSort(2, true)))
-        assertFalse(sortable().isSortedBy(GridSort(2, false)))
+    fun aSortsArrowComesAndGoesWithItsRows() {
+        // The header asks ascending, then the other way; the arrow is the grid's own, whether or not the rows moved.
+        val asc = sortable().sortByHeader(2)
+        assertEquals(GridSort(2, false), asc.sort)
+        assertEquals(GridSort(2, true), asc.sortByHeader(2).sort)
+        val ordered = grid("day,amount\r\n2026-11-01,1\r\n2026-11-02,2\r\n")
+        assertEquals(GridSort(0, false), ordered.sortByHeader(0).sort)
+        assertNull(ordered.sort)
+
+        // Undo takes the arrow back with the order, and redo brings both again.
+        val sorted = Recorded(sortable()).then { it.sortByHeader(2) }
+        val undone = sorted.undo()!!
+        assertNull(undone.state.sort)
+        val redone = undone.redo()!!
+        assertEquals(GridSort(2, false), redone.state.sort)
+        assertEquals(sorted.state.cells(), redone.state.cells())
+        // An edit after a sort keeps its arrow, as it always has, and undoing the edit leaves the arrow there.
+        val edited = sorted.then { it.moveTo(GridCell(0, 0)).startEdit("2026-11-09").commitEdit() }
+        assertEquals(GridSort(2, false), edited.state.sort)
+        assertEquals(GridSort(2, false), edited.undo()!!.state.sort)
+        // A save keeps it.
+        assertEquals(GridSort(2, false), sorted.state.savedAs("gd.df.c.9").sort)
     }
 }

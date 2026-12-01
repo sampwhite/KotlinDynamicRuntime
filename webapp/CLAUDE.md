@@ -636,9 +636,10 @@ for both.
   (⌘⇧Z) or Ctrl+Y makes it again (`historyMoveOf`); in a cell's editor the keys are the text box's own. Each change --
   an edit, a clear, a paste, a toggle, a row added or removed, a sort -- keeps the state before it in a `GridHistory`
   (`record`, at most `GRIDK.historyLimit`, 50, the oldest dropped), whole, since a `GridState` is immutable; moving the
-  cursor or the selection, and typing in an editor, keep nothing. Undo returns to that state with its cursor and
-  selection, no editor open (`GridStep`), and a header's sort arrow stays only while the rows are still in its order
-  (`isSortedBy`). Undone back to what was loaded, the grid is unsaved no more, and a list emits its loaded value again.
+  cursor or the selection, and typing in an editor, keep nothing. Undo returns to that state with its cursor, selection,
+  and header sort arrow (`GridState.sort`), no editor open (`GridStep`). Undone back to what was loaded, the grid is
+  unsaved no more, and a list emits its loaded value again -- though rows other than those a save is uploading stay
+  unsaved when it lands (`rebasedOn`).
   A load starts a new history -- the first draw, Reset table, the page's Reset, a list's value set from outside -- and so
   does a table's save, whose rows are then a new file. A list's form save keeps it: its rows stay the form's.
 - **Copy and paste** go through the clipboard's own events on the box: Copy writes the selected block as tab-separated

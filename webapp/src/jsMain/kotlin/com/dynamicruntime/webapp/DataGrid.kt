@@ -223,8 +223,6 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val refused = refusedState.component1()
     val setRefused: StateSetter<GridRefusal?> = refusedState.component2()
     var combines by useState(emptyMap<String, ReportCombine>())
-    // The last sort asked of the header, for its arrow; the rows themselves are reordered.
-    var sort by useState<GridSort?>(null)
     val reloadState = useState(0)
     val reloadAsk = reloadState.component1()
     val setReloadAsk = reloadState.component2()
@@ -250,7 +248,6 @@ private val GridEditor = FC<GridEditorProps> { props ->
         history.current = GridHistory()
         loadError = null
         note = null
-        sort = null
         // Rows this grid had unsaved when it was last taken off the page, on the file the field still names.
         val kept = props.drafts?.takeKept(TableDraftKey(scope, props.path))
         if (kept != null && kept.baseFileId == id) {
@@ -279,7 +276,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // A list (issue #1953): the list the grid holds as its field's value -- the one it last loaded or emitted -- and it is
     // loaded from the field's value whenever that is another list: the first draw, the form's Reset, a save's stored
     // copy, a value set from elsewhere. A list equal to the one held, if a new object, is the same rows: nothing reloads,
-    // so an open edit and the sort's arrow stay. A reload keeps the cursor where it was.
+    // so an open edit and the sort's arrow stay. A reload keeps the cursor where it was; its arrow starts afresh.
     val held = useRef<List<Any?>>(null)
     useEffect(props.items) {
         if (!listMode) return@useEffect
@@ -288,7 +285,6 @@ private val GridEditor = FC<GridEditorProps> { props ->
         held.current = items
         history.current = GridHistory()
         note = null
-        sort = null
         setGrid { old ->
             val fresh = loadGridFromList(rowType, maxRows, items)
             old?.active?.let { fresh.moveTo(it) } ?: fresh
@@ -347,8 +343,14 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     loadedFor.current = "${view.fileId}|${reloadAsk}"
                     // The rows are a new file now: what came before it is not taken back (issue #1954).
                     history.current = GridHistory()
-                    // Rows typed while it went up stay unsaved, on the new base.
-                    setGrid { current -> if (current == null || current === before || current === g) g.savedAs(view.fileId) else current.rebasedOn(view.fileId) }
+                    // Rows typed while it went up -- or undone to others -- stay unsaved, on the new base.
+                    setGrid { current ->
+                        if (current == null || current === before || current === g) {
+                            g.savedAs(view.fileId)
+                        } else {
+                            current.rebasedOn(view.fileId, g.rows)
+                        }
+                    }
                     TableFlush.Saved(view.fileId)
                 }
             }
@@ -453,8 +455,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 // Only the box's own keys: an editor's and a footer picker's are theirs.
                 if (e.target == e.currentTarget) {
                     val ctrl = e.ctrlKey || e.metaKey
-                    // Undo and redo (issue #1954): back to the state before the last change, its cursor and selection
-                    // with it, or forward again. A header's sort arrow stays only while the rows are still in its order.
+                    // Undo and redo (issue #1954): back to the state before the last change, its cursor, selection, and
+                    // sort arrow with it, or forward again.
                     val move = historyMoveOf(e.key, e.shiftKey, ctrl)
                     // An edit tried on a computed cell is refused, and why said at the cell (issue #1952).
                     val refusal = if (move != null) null else latest.current?.refusalOfKey(e.key, ctrl)
@@ -465,7 +467,6 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         if (step != null) {
                             history.current = step.history
                             show(step.state)
-                            sort?.let { if (!step.state.isSortedBy(it)) sort = null }
                             note = null
                             if (refused != null) setRefused(null)
                         }
@@ -512,10 +513,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     tr {
                         th { className = ClassName("data-grid-rownum"); +"#" }
                         g.columns.forEachIndexed { col, column ->
-                            sortableHeader(column, column.label + if (column.required) " *" else "", sort?.takeIf { it.col == col }) {
-                                val next = nextSort(sort, col)
-                                change { it?.sortBy(next.col, next.descending) }
-                                sort = next
+                            sortableHeader(column, column.label + if (column.required) " *" else "", g.sort?.takeIf { it.col == col }) {
+                                change { it?.sortByHeader(col) }
                             }
                         }
                     }

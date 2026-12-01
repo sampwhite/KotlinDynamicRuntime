@@ -82,7 +82,8 @@ class GridProblem(val cell: GridCell?, val message: String)
 /**
  * The grid: its [rowType] and [columns], its [rows], the [active] cell (null while there are none), the [anchor] a
  * selection stretches from, the cell being edited ([editing]), whether anything changed since it was loaded ([dirty]),
- * the file it was loaded from ([baseFileId], null for a field with none), and the most rows it may hold ([maxRows]).
+ * the file it was loaded from ([baseFileId], null for a field with none), the most rows it may hold ([maxRows]), and the
+ * last sort its header asked for ([sort]), which the header's arrow shows.
  */
 class GridState(
     val rowType: SchType,
@@ -96,6 +97,12 @@ class GridState(
     val maxRows: Int,
     /** The id the next new row gets. */
     val nextId: Int,
+    /**
+     * The last sort the header asked for ([sortBy]), for its arrow; null until one is. Kept with the rows, so undo and redo
+     * (issue #1954) bring back the arrow the rows had: a sort taken back takes its arrow with it, and one made again
+     * shows it again. A load starts without one.
+     */
+    val sort: GridSort? = null,
 ) {
     fun copy(
         rows: List<GridRow> = this.rows,
@@ -104,7 +111,8 @@ class GridState(
         editing: GridEdit? = this.editing,
         dirty: Boolean = this.dirty,
         nextId: Int = this.nextId,
-    ): GridState = GridState(rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId)
+        sort: GridSort? = this.sort,
+    ): GridState = GridState(rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId, sort)
 
     /** The selected block: from [anchor] to [active], or just [active]; null while there is no cell. */
     val selection: GridBlock?
@@ -514,11 +522,15 @@ object GRIDK {
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */
 fun GridState.savedAs(fileId: String): GridState =
-    GridState(rowType, columns, rows, active, anchor, null, false, fileId, maxRows, nextId)
+    GridState(rowType, columns, rows, active, anchor, null, false, fileId, maxRows, nextId, sort)
 
-/** This grid on a new base file, [fileId], its unsaved rows kept: rows typed while the last save went up. */
-fun GridState.rebasedOn(fileId: String): GridState =
-    GridState(rowType, columns, rows, active, anchor, editing, dirty, fileId, maxRows, nextId)
+/**
+ * This grid on a new base file, [fileId], holding [uploaded] -- the rows the save sent -- its unsaved rows kept: rows
+ * typed while the save went up. Rows other than those sent are unsaved however the grid came by them: an undo during the
+ * upload (issue #1954) can return to rows as loaded, which were not unsaved against the old base and are against the new.
+ */
+fun GridState.rebasedOn(fileId: String, uploaded: List<GridRow>): GridState =
+    GridState(rowType, columns, rows, active, anchor, editing, dirty || rows !== uploaded, fileId, maxRows, nextId, sort)
 
 /** The active cell's yes or no turned the other way, when its column is a yes or no; an empty one becomes yes. */
 fun GridState.toggleBoolean(): GridState {
@@ -608,11 +620,12 @@ private fun sortKey(row: GridRow, column: TableColumn): Any? {
 
 /**
  * The rows sorted by column [col] (issue #1885), as a spreadsheet's Sort does: the table itself reordered, which the
- * form then saves, so a change of order is unsaved (Reset table undoes it). Values compare by their kind, as a report's
- * do ([compareReportValues]) -- numbers by value, days in time, a choice by its label, text without regard to case, no
- * before yes -- and an empty cell, or one with a problem, goes last whichever way. Rows that compare equal keep their
- * order, so sorting by one column and then another groups by the second, ordered by the first. An open edit is
- * committed first; the cursor and the selection keep their places.
+ * form then saves, so a change of order is unsaved (undo or Reset table takes it back). Values compare by their kind, as
+ * a report's do ([compareReportValues]) -- numbers by value, days in time, a choice by its label, text without regard to
+ * case, no before yes -- and an empty cell, or one with a problem, goes last whichever way. Rows that compare equal keep
+ * their order, so sorting by one column and then another groups by the second, ordered by the first. An open edit is
+ * committed first; the cursor and the selection keep their places; the sort is the one the header's arrow shows
+ * ([GridState.sort]), whether or not the rows moved.
  */
 fun GridState.sortBy(col: Int, descending: Boolean): GridState {
     val column = columns.getOrNull(col) ?: return this
@@ -629,11 +642,12 @@ fun GridState.sortBy(col: Int, descending: Boolean): GridState {
         }
     }
     val moved = sorted.zip(g.rows).any { (a, b) -> a !== b }
-    return if (moved) g.copy(rows = sorted, dirty = true) else g
+    val asked = GridSort(col, descending)
+    return if (moved) g.copy(rows = sorted, dirty = true, sort = asked) else g.copy(sort = asked)
 }
 
-/** Whether the rows are in [sort]'s order already, so a header's arrow for it still tells the truth. */
-fun GridState.isSortedBy(sort: GridSort): Boolean = committed().let { it.sortBy(sort.col, sort.descending).rows === it.rows }
+/** The header's click on column [col]: the rows sorted the way [nextSort] asks after the last ([GridState.sort]). */
+fun GridState.sortByHeader(col: Int): GridState = nextSort(sort, col).let { sortBy(it.col, it.descending) }
 
 /**
  * The grid's undo history (issue #1954): the states its changes left behind ([past], the latest last) and those undo took
