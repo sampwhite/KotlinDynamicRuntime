@@ -525,6 +525,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // held while the grid asks whether its rows replace the grid's or follow them.
     fun pickFile(file: dynamic, size: Long) {
         pendingLoad = null
+        // What the last file -- or anything else -- said is gone: what is said next is about this one.
+        note = null
         val name = (file.name as? String)?.ifBlank { null } ?: "the file"
         // A table's file is held to its field's limit as well as a table's; a list's rows go into the form, not a file.
         val sizeLimit = (if (listMode) null else props.type.fileSizeLimit(FileKinds.csv)) ?: FileKinds.csv.maxSize
