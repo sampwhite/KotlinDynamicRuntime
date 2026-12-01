@@ -893,5 +893,9 @@ class DataGridModelTest {
         val reopened = de.moveTo(GridCell(0, 2)).startEdit().commitEdit()
         assertEquals("1.234", reopened.text(GridCell(0, 2)))
         assertFalse(reopened.dirty)
+        // An editor opened on the shown text edits its plain spelling: a digit changed is a decimal, not a thousand.
+        assertEquals("1.235", de.moveTo(GridCell(0, 2)).startEdit().editText("1.235").commitEdit().text(GridCell(0, 2)))
+        // One begun by typing a key is new text, read in the locale's marks.
+        assertEquals("1235", de.moveTo(GridCell(0, 2)).startEdit("1").editText("1.235").commitEdit().text(GridCell(0, 2)))
     }
 }

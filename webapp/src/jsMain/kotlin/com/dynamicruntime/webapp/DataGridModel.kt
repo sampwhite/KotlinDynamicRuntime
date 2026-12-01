@@ -294,7 +294,9 @@ fun GridState.cancelEdit(): GridState = copy(editing = null)
  */
 fun GridState.commitEdit(dRow: Int = 0, dCol: Int = 0, addRowAtEnd: Boolean = false): GridState {
     val edit = editing ?: return this
-    val changed = setCells(mapOf(edit.at to edit.text)).copy(editing = null)
+    // A number in the locale's spelling (issue #1959) only from an edit begun by typing a key: one opened on the cell's
+    // text edits the plain spelling the grid shows, so a German `1.234` changed to `1.235` stays one point two three five.
+    val changed = setCells(mapOf(edit.at to edit.text), localeNumbers = edit.typed).copy(editing = null)
     val pastEnd = dRow > 0 && edit.at.row == changed.rows.size - 1
     if (addRowAtEnd && pastEnd && changed.canAddRow) {
         return changed.addRow(after = edit.at.row).moveTo(GridCell(edit.at.row + 1, edit.at.col))

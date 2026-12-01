@@ -659,15 +659,17 @@ for both.
   (`Csv.parse(..., lenientQuotes = true)`): a quoted cell holding a line break stays one cell, and a quote mark a
   spreadsheet left unquoted (`5" screen`) is pasted as typed. Text the codec refuses (a control character, a cell too
   long) pastes nothing and says why (`GridPaste.refusal`), rather than failing later at the save's upload.
-- **Numbers in a locale's spelling** (issue #1959): a number pasted or typed with the marks of the browser's locale
+- **Numbers in a locale's spelling** (issue #1959): a number pasted, or typed into an edit begun by typing a key
+  (`GridEdit.typed`), with the marks of the browser's locale
   (`navigator.language`, read through `Intl.NumberFormat`'s parts: `numberMarksOf`, `browserNumberMarks`,
   `GridState.numberMarks`) is read as the number it is and stored in the plain spelling (`localeNumberText`) --
   `1.234,56` in German, `1 234,56` in French (any space), `1,234.56` in English. Only the locale's own writing is read
   so: a decimal mark that is not `.`, or a whole part grouped in threes; text the plain reading reads alike is left to
   it. **Grouped text is the locale's**, so a German `1.234` is a thousand two hundred thirty-four. Without a locale, the
   ambiguous `1,234` is refused, as before. **The grid's own numbers stay plain**: a file loaded (`loadFile`), a paste
-  of what a grid here last copied (`lastGridCopy`, `paste(plainNumbers)`), and an editor closed unchanged (its cell's
-  own text keeps the cell) never read the locale's marks, which would turn a plain `1.234` into a German thousand. A
+  of what a grid here last copied (`lastGridCopy`, `paste(plainNumbers)`), an editor opened on the cell's text (Enter,
+  F2, a double-click: it edits the plain spelling the grid shows, `commitEdit`), and one closed unchanged never read the
+  locale's marks, which would turn a plain `1.234` into a German thousand. A
   saved table's file is still held to the plain spelling, so the server's read is unchanged.
 - **Load from file…** (issue #1955), beside Add row (`FilePickButton`, `small`): a picked CSV read in the page, its
   bytes decoded strictly (`Csv.parseBytes`) and its header matched to the columns by name as a save reads a table
