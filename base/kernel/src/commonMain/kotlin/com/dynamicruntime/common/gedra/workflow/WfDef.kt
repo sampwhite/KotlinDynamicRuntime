@@ -64,6 +64,13 @@ object WFD {
      * workflow's implicit call to action. It routes and never gates: eligibility alone says who may engage.
      */
     const val highlightStart = "highlightStart"
+
+    /**
+     * On a normal workflow's definition (issue #1905): the form types (ftypes) it is for, by id. A form of another ftype,
+     * or of none, does not have the workflow at all -- not shown, not offered, and nothing of it counted -- which is not
+     * eligibility, whose failures are shown with their reasons. Absent, it is for every form; empty, for none.
+     */
+    const val ftypes = "ftypes"
     const val traits = "traits"
 
     /**
@@ -1018,6 +1025,8 @@ class WfDef(
      * its first task (issue #1662); see [WFD.highlightStart].
      */
     val highlightStart: Boolean = false,
+    /** The ftypes a normal workflow is for (issue #1905), by id; null for every form. See [WFD.ftypes] and [appliesTo]. */
+    val ftypes: List<String>? = null,
     /**
      * For a workflow made from a template, what is stored of it ([WFD.fromTemplate]): its overlay of the template, as
      * read. Not part of [toJsonMap], which is the workflow as it runs; a store writes this instead.
@@ -1133,6 +1142,12 @@ class WfDef(
             // Deliberately no task ceiling (unlike a core details workflow) and no save-per-task rule (unlike a core details workflow): a
             // normal workflow is a multi-stage process, and a task can legitimately offer no save -- an approval
             // task advances through its own endpoint rather than by persisting collected entries (issue #787).
+        }
+        if (ftypes != null && entry != WfEntry.normal) {
+            throw KdrException.mkConv(
+                "Workflow '$workflowId' is bound to form types, which only a normal workflow may be: a ${entry.words} workflow " +
+                    "serves every type.",
+            )
         }
         if (highlightStart && entry != WfEntry.normal) {
             throw KdrException.mkConv(
@@ -1342,7 +1357,13 @@ class WfDef(
     /** This workflow with [tasks] in place of its own, its resolved functions with it; see [forFtype]. */
     internal fun withTasks(tasks: List<WfTask>): WfDef = WfDef(
         workflowId, entry, tasks, functionUsages, label, eligibility, singletons, locks, typeAlterations, typeBasis, comment,
-        fromTemplate, highlightStart, templateOverlay,
+        fromTemplate, highlightStart, ftypes, templateOverlay,
+    ).also { it.resolvedFunctions = resolvedFunctions }
+
+    /** This workflow bound to [kept] of its ftypes (issue #1905): what a load keeps of a list naming an ftype not defined. */
+    fun withFtypes(kept: List<String>): WfDef = WfDef(
+        workflowId, entry, tasks, functionUsages, label, eligibility, singletons, locks, typeAlterations, typeBasis, comment,
+        fromTemplate, highlightStart, kept, templateOverlay,
     ).also { it.resolvedFunctions = resolvedFunctions }
 
     /**
@@ -1605,6 +1626,16 @@ object WfDefSchema {
                 type = SCT.boolean
                 allowCoerce = false
             }
+            property(
+                WFD.ftypes,
+                "A normal workflow's: the form types it is for, by id. A form of another type, or of none, does not have " +
+                    "the workflow at all; that is not eligibility, whose failures are shown with their reasons. Left out, it " +
+                    "is for every form.",
+            ) {
+                type = SCT.array
+                uniqueItems = true
+                items { type = SCT.string }
+            }
         }
     }
 
@@ -1635,6 +1666,7 @@ fun WfDef.toJsonMap(): Map<String, Any?> = buildMap {
     // Emitted when set, as the builder does -- a stored definition that dropped it would lose its page title.
     if (label.isNotEmpty()) put(WFD.label, label)
     if (highlightStart) put(WFD.highlightStart, true)
+    ftypes?.let { put(WFD.ftypes, it) }
     put(
         WFD.tasks,
         tasks.map { task ->
@@ -1706,6 +1738,7 @@ fun parseWfDef(cxt: KdrCxtBase, raw: Map<String, Any?>, templateOverlay: Map<Str
         label = m[WFD.label].toOptStr() ?: "",
         comment = m[SCH.dComment].toOptStr(),
         highlightStart = m[WFD.highlightStart] == true,
+        ftypes = m[WFD.ftypes]?.let { list -> (list as? List<*>).orEmpty().mapNotNull { it.toOptStr() } },
         tasks = m[WFD.tasks].toJsonListOfMaps().map { t ->
             WfTask(
                 id = t[WFD.id].toOptStr() ?: "",
@@ -1848,6 +1881,12 @@ class WfDefBuilder(private val workflowId: String, private val entry: WfEntry) {
     var highlightStart: Boolean = false
 
     /**
+     * The form types (ftypes) the workflow is for (issue #1905), by id; see [WFD.ftypes]. A normal workflow's only; null
+     * for every form.
+     */
+    var ftypes: List<String>? = null
+
+    /**
      * Alters the type [typeName] for this workflow's pages (issue #984): [alteration] in the shape a client's
      * alteration takes -- for now a `g-layout` only, merged with the client's layout by field.
      */
@@ -1902,6 +1941,7 @@ class WfDefBuilder(private val workflowId: String, private val entry: WfEntry) {
         comment?.let { put(SCH.dComment, it) }
         label?.let { put(WFD.label, it) }
         if (highlightStart) put(WFD.highlightStart, true)
+        ftypes?.let { put(WFD.ftypes, it) }
         put(WFD.tasks, tasks.toList())
         if (functions.isNotEmpty()) put(WFD.functions, functions.toList())
         if (eligibility.isNotEmpty()) put(WFD.eligibility, eligibility.toList())

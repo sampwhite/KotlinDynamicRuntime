@@ -111,6 +111,15 @@ internal fun SchModuleBuilder.clientWorkflowsEndpoints() {
             type = SCT.array
             items { type = SCT.kObject }
         }
+        property(
+            CWF.workflows,
+            "The client's normal workflows a form of the type has (issue #1905), by id: those bound to it, and those bound to " +
+                "no type, which every form has.",
+            required = true,
+        ) {
+            type = SCT.array
+            items { type = SCT.string }
+        }
     }
 
     type(CWF.catalogTypeName) {
@@ -184,7 +193,8 @@ internal fun SchModuleBuilder.clientWorkflowsEndpoints() {
                 "The workflow's slots: `${WFD.workflowId}` (absent for a new workflow), `${WFD.fromTemplate}` (for a new " +
                     "workflow; a change takes its workflow's own, and refuses another), `${WFD.label}`, and `${WFD.tasks}`, " +
                     "each with its `${WFD.id}`, `${WFD.label}` and `${WFD.traits}`, and `${WFD.ftypeTraits}`, whether it also " +
-                    "collects its form's type's traits (absent, as it is now).",
+                    "collects its form's type's traits (absent, as it is now); and for a normal workflow `${WFD.ftypes}`, the " +
+                    "form types it is for, empty for every form (absent, as it is now).",
                 required = true,
             ) { type = SCT.kObject }
             field(

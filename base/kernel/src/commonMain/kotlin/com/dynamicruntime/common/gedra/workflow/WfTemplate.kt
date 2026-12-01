@@ -30,7 +30,8 @@ import com.dynamicruntime.common.util.toOptStr
  * restating the list, and its traits restated (or, if the overlay asks, merged by trait id); a type's layout is merged
  * by the schema type's own rules. A workflow made from a template has its template's structure -- the tasks, their
  * saves, cfacts, and rules -- so an overlay may say only what a client chooses ([templateOverlayProblems]): the
- * workflow's name and label, and per task its label, traits, and save labels, and how its pages lay types out.
+ * workflow's name and label, the form types it is for (issue #1905), and per task its label, traits, and save labels, and
+ * how its pages lay types out.
  *
  * The other direction is a diff ([workflowTemplateOverlay]): an editor changes the expanded workflow, and what is
  * stored is the overlay that makes the template into it.
@@ -108,7 +109,7 @@ val workflowTemplateMergeSpec: MergeSpec = MergeSpec(
  * are a workflow's parameters and never part of a definition or an overlay (issue #1356).
  */
 private val workflowOverlayKeys = setOf(
-    WFD.workflowId, WFD.fromTemplate, WFD.label, SCH.dComment, WFD.tasks, WFD.types, WFD.typeBasis,
+    WFD.workflowId, WFD.fromTemplate, WFD.label, SCH.dComment, WFD.tasks, WFD.types, WFD.typeBasis, WFD.ftypes,
 )
 
 /** What an overlay may say of one of the template's tasks. */
@@ -208,14 +209,24 @@ class WfTaskSlot(val taskId: String, val label: String, val traits: List<WfTrait
  *
  * On the wire it has an overlay's shape, restricted to the slots ([toInfo]), so what the slot form sends reads as what
  * is stored.
+ *
+ * A normal workflow's slots also say the form types it is for (issue #1905): [ftypes], empty for every form, and null --
+ * as a caller who does not say sends it -- to leave that as it is.
  */
-class WfTemplateSlots(val workflowId: String?, val templateId: String, val label: String, val tasks: List<WfTaskSlot>) {
+class WfTemplateSlots(
+    val workflowId: String?,
+    val templateId: String,
+    val label: String,
+    val tasks: List<WfTaskSlot>,
+    val ftypes: List<String>? = null,
+) {
     fun task(taskId: String): WfTaskSlot? = tasks.firstOrNull { it.taskId == taskId }
 
     fun toInfo(): Map<String, Any?> = buildMap {
         workflowId?.let { put(WFD.workflowId, it) }
         put(WFD.fromTemplate, templateId)
         put(WFD.label, label)
+        ftypes?.let { put(WFD.ftypes, it) }
         put(
             WFD.tasks,
             tasks.map { t ->
@@ -242,6 +253,7 @@ fun templateSlotsFromInfo(raw: Map<String, Any?>): WfTemplateSlots = WfTemplateS
             ftypeTraits = t[WFD.ftypeTraits] as? Boolean,
         )
     },
+    ftypes = (raw[WFD.ftypes] as? List<*>)?.mapNotNull { it.toOptStr() },
 )
 
 /**
@@ -253,11 +265,13 @@ fun templateSlotsOf(def: WfDef): WfTemplateSlots = WfTemplateSlots(
     templateId = def.fromTemplate ?: def.workflowId,
     label = def.label,
     tasks = def.tasks.filter { it.isDataEntry }.map { WfTaskSlot(it.id, it.label, it.traits, it.ftypeTraits) },
+    // A normal workflow's, empty for every form (issue #1905); a creation or core details workflow has none to say.
+    ftypes = if (def.entry == WfEntry.normal) def.ftypes.orEmpty() else null,
 )
 
 /**
  * [base] -- a template, or a workflow made from it -- with [slots] filled in, as the workflow [workflowId] (issue #1120):
- * its name, and each named task's label, traits, and whether it collects its form's type's. What is not a slot is
+ * its name, the form types it is for, and each named task's label, traits, and whether it collects its form's type's. What is not a slot is
  * [base]'s, so a workflow's other changes (Design View's layouts and save labels) survive a change of its slots.
  */
 fun withTemplateSlots(cxt: KdrCxtBase, base: WfDef, slots: WfTemplateSlots, workflowId: String): WfDef {
@@ -265,6 +279,8 @@ fun withTemplateSlots(cxt: KdrCxtBase, base: WfDef, slots: WfTemplateSlots, work
     json[WFD.workflowId] = workflowId
     json[WFD.fromTemplate] = slots.templateId
     json[WFD.label] = slots.label
+    // The form types it is for (issue #1905): none chosen is every form, which a definition says by leaving them out.
+    slots.ftypes?.let { if (it.isEmpty()) json.remove(WFD.ftypes) else json[WFD.ftypes] = it }
     json[WFD.tasks] = json[WFD.tasks].toJsonListOfMaps().map { task ->
         val slot = slots.task(task[WFD.id].toOptStr().orEmpty()) ?: return@map task
         val filled = task + mapOf(
@@ -290,6 +306,9 @@ fun withTemplateSlots(cxt: KdrCxtBase, base: WfDef, slots: WfTemplateSlots, work
 fun templateSlotProblems(template: WfDef, slots: WfTemplateSlots): List<String> = buildList {
     if (slots.templateId != template.workflowId) add("These are the slots of '${slots.templateId}', not of '${template.workflowId}'.")
     if (slots.label.isBlank()) add("The workflow needs a name.")
+    if (!slots.ftypes.isNullOrEmpty() && template.entry != WfEntry.normal) {
+        add("Only a normal workflow is for particular form types; a ${template.entry.words} workflow serves every type.")
+    }
     for (slot in slots.tasks) {
         val task = template.tasksById[slot.taskId]
         when {

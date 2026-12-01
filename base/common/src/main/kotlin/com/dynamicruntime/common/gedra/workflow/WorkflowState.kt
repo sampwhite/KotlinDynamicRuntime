@@ -8,6 +8,7 @@ import com.dynamicruntime.common.gedra.GedraStateDeriver
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.StateTraitClass
+import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.gedra.GT
@@ -253,6 +254,12 @@ fun addWorkflowSingletonCFacts(collector: SchemaCollector) {
  *
  * See [WorkflowEligibility] for why only the form's own cfacts, never the caller's.
  *
+ * ### Form types (issue #1905)
+ *
+ * A workflow bound to form types ([WfDef.ftypes]) is emitted only for a form of one of them, judged on the form's stored
+ * type. For any other form it is as a workflow outside its lifetime: no entry and no singletons, its engagement and
+ * approvals kept, and back as it was if the form's type comes back to one of its own.
+ *
  * ### Time windows (issue #790)
  *
  * Each workflow's [WfPhase] is taken once, on the instance clock (see [WorkflowPhases]). Outside its **lifetime** a workflow is not emitted at
@@ -276,8 +283,12 @@ object WorkflowStateDeriver : GedraStateDeriver {
     override val appliesTo: Set<GedraDataType> = setOf(GedraDataType.formDoc)
 
     override fun derive(cxt: KdrCxt, state: GedraStateContext): List<Map<String, Any?>> {
+        // A workflow bound to form types the form is not of (issue #1905) is not the form's at all: as one past its lifetime,
+        // it is not emitted and contributes nothing, and the form's engagement and approvals, asserted, are kept for when the
+        // form's type is one of them again. Judged on the form's stored type, whoever is writing.
+        val ftype = ftypeOf(state.row.entries)
         val normal = WorkflowService.get(cxt).forClient(state.row.client).workflows.values
-            .filter { it.def.entry == WfEntry.normal }
+            .filter { it.def.entry == WfEntry.normal && it.def.appliesTo(ftype) }
             .associateBy { it.def.workflowId }
         // The workflows this form is engaged with, read off the asserted entries the recompute preserves.
         val engaged = engagedWorkflowIds(state.currentState)

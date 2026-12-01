@@ -154,6 +154,40 @@ class ClientWorkflowsTest {
     }
 
     @Test
+    fun aNormalWorkflowIsBoundToFormTypes() {
+        // Issue #1905: offered on a normal workflow of a client with types, its choices the client's, named as it names them.
+        val typed = parseWorkflowCatalog(
+            mapOf(
+                CWF.ftypes to listOf(
+                    mapOf(FTYPE.ftypeId to "lead", FTYPE.label to "Lead", CWF.workflows to listOf("followUp")),
+                    mapOf(FTYPE.ftypeId to "video", FTYPE.label to "Video", CWF.workflows to emptyList<String>()),
+                ),
+            ),
+        )
+        val normal = parseWfDef(LiteCxt(), WfDefBuilder("kdr:n", WfEntry.normal).apply { task("t", "T") { trait("ask") } }.build())
+        val slots = newWorkflowSlots(normal)
+        assertEquals(emptyList(), slots.ftypes)
+        assertTrue(ftypesOffered(typed, normal, slots))
+        assertFalse(ftypesOffered(catalog, normal, slots))
+        assertTrue(ftypesHint(slots).contains("every form"))
+        val details = parseWfDef(
+            LiteCxt(),
+            WfDefBuilder("kdr:details", WfEntry.coreDetails).apply {
+                task("b", "B") { trait("ask"); save("s", "Save", WfSaveKind.edit) }
+            }.build(),
+        )
+        assertFalse(ftypesOffered(typed, details, newWorkflowSlots(details)))
+        // Chosen, it is kept through every other edit, and a type the client no longer has is still offered to take off.
+        val bound = slots.withFtypes(listOf("lead", "gone")).withLabel("Mine").withTaskLabel("t", "Step").withTaskTraits("t", listOf("ask"))
+        assertEquals(listOf("lead", "gone"), bound.ftypes)
+        assertEquals(listOf("Lead" to "lead", "Video" to "video", "gone" to "gone"), ftypeChoices(typed, bound))
+        assertTrue(ftypesOffered(catalog, normal, bound))
+        assertTrue(ftypesHint(bound).contains("does not have this workflow at all"))
+        assertTrue(workflowSlotsChanged(bound, slots))
+        assertEquals(listOf("lead", "gone"), withTemplateSlots(LiteCxt(), normal, bound, "mine").ftypes)
+    }
+
+    @Test
     fun collectsKeepsAKeyboardUsersPlace() {
         // Issue #1891: after a move, the same arrow on the moved row -- or the other once it reaches an end.
         val order = listOf("a", "b", "c")

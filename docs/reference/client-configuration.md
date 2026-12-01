@@ -408,6 +408,7 @@ Each is a type the server declares, named as the endpoint catalog names it. A fi
 | `typeBasis` | object |  | For each altered layout entry, the inherited entry it replaced when it was made, by type name and then field -- what a page compares to say the shared copy has changed since. |
 | `fromTemplate` | string |  | The global workflow this one was made from, by its rooted id. Stored, such a workflow is an overlay of the template's current definition. |
 | `highlightStart` | boolean |  | A normal workflow's: whether its Start is highlighted, as their turn, for whoever could act on its first task, while a form is eligible for it and not yet in it. It never decides who may engage. |
+| `ftypes` | array of string |  | A normal workflow's: the form types it is for, by id. A form of another type, or of none, does not have the workflow at all; that is not eligibility, whose failures are shown with their reasons. Left out, it is for every form. |
 
 ### WfTask
 

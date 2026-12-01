@@ -93,6 +93,13 @@ not the form owner's to take, such as a review or an approval, its definition se
 forms list as the turn of whoever could take that step. Without it, a reviewer is not told of the form until
 someone has started the review. It never decides who may start it.
 
+**A workflow for some kinds of form only lists their form types.** A normal workflow whose definition sets
+`ftypes` to a list of form type ids belongs to forms of those types alone. A form of another type, or
+of none, does not have it at all: it is not shown on the form, cannot be started there, and counts toward
+nothing. That is not an eligibility test, whose failures are shown with their reasons. If a form's type
+changes while it is in the workflow, the form's progress is kept and hidden until the type comes back. The
+Clients page's workflow editor sets it as **For form types**.
+
 | Change | Where a person makes it | Endpoint | Assistant tool | Dry run |
 |---|---|---|---|---|
 | A workflow made from a template, the starter New form and core details among them: made, renamed, or its tasks' traits changed | Clients page, **Forms and data**, **Workflows** | `POST /clientAdmin/client/workflows/save` | `save_template_workflow` | Yes |

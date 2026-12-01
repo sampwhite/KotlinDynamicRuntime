@@ -533,7 +533,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // exactly the state of the forms they can already see.
         val withStates = request.getOptBool(GDF.withStates) == true
         // As a caller is shown them (issue #1354): no deleted or past-lifetime workflow's entries.
-        val statesByGedra = if (withStates) svc.readShownStates(c, page.rows.map { it.gedraId }, scope) else emptyMap()
+        val statesByGedra = if (withStates) svc.readShownStates(c, page.rows, scope) else emptyMap()
         // Whose turn each row's workflows are (issue #1597), with the page's owners read in one batch -- none again for
         // the owners a keyword search already read.
         if (withStates) waiting.readOwners(page.rows.map { it.userId })
@@ -931,6 +931,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         } else {
             // A named form seeds each task from its current entries -- which also makes completeness real.
             val row = if (gedraId == null) null else coreDetailsFormRow(c, gedraId)
+            // A workflow bound to form types the form is not of (issue #1905) is not the form's: refused as an unknown one is.
+            row?.let { WorkflowPhases.requireForForm(found, it.entries, EXC.notFound) }
             // As it is for a form of this one's type (issue #1903), or the type a Design View asks to be drawn for.
             val drawn = drawnFtypes(c, found, row, request[DSV.drawnFtype].toOptStr())
             val declared = when (drawn?.asked) {
@@ -1100,6 +1102,9 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             throw KdrException("No workflow '$workflowId' for this caller.", code = EXC.notFound)
         }
         val isNormal = declared != null && declared.def.entry == WfEntry.normal
+        // Not one bound to form types the form is not of (issue #1905): the form is not offered it, so neither engages nor
+        // withdraws, and an engagement it has from another type is kept for when the type comes back.
+        declared?.takeIf { isNormal }?.let { WorkflowPhases.requireForForm(it, row.entries) }
         val canDisengage = !engaged &&
             WorkflowEngagement.hasEngagement(GedraDataService.get(c).readState(c, row.gedraId, ReadScopeRules.forCaller(c)), workflowId)
         if (!isNormal && !canDisengage) {
@@ -1115,7 +1120,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val states = WorkflowEngagement.setEngaged(c, row, workflowId, engaged, declared?.def?.takeIf { isNormal })
         // Shown as every answer is (issue #1354) -- but the workflow acted on always, so withdrawing a form from one since
         // deleted answers with the withdrawal it made.
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states, alsoShow = workflowId))
+        mapOf(
+            GDF.gedraId to row.gedraId.fullId,
+            GDF.states to WorkflowPhases.shownStates(c, row.client, states, row.entries, alsoShow = workflowId),
+        )
     }
 
     // A reviewer approves an approval task (issue #787), one step at a time (issue #1702). When is settled under the
@@ -1148,8 +1156,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val declared = WorkflowPhases.liveFor(c, WorkflowService.get(c).forClient(row.client), workflowId)
             ?.takeIf { it.def.entry == WfEntry.normal }
             ?: throw KdrException.mkInput("'$workflowId' is not a normal workflow of client '${row.client}'.")
-        // A frozen workflow (past its relevancy, issue #790) takes no approvals: nothing would recalculate after it.
+        // A frozen workflow (past its relevancy, issue #790) takes no approvals: nothing would recalculate after it. Nor
+        // does one that is not for a form of this type (issue #1905).
         WorkflowPhases.requireCalculated(c, row.client, declared.def, "approved")
+        WorkflowPhases.requireForForm(declared, row.entries)
         val task = declared.def.task(taskId)?.takeIf { it.approval != null }
             ?: throw KdrException.mkInput("'$taskId' is not an approval task of workflow '$workflowId'.")
         val stepId = request[GDF.stepId].toOptStr()
@@ -1169,7 +1179,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 throw KdrException(approveRefusal(c, judge, task, row), code = EXC.notAuthorized)
             }
         }
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states))
+        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states, row.entries))
     }
 
     // An administrator of the form's client reverses an approval (issue #1787): the step named, and every later step and
@@ -1223,11 +1233,13 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             ?.takeIf { it.def.entry == WfEntry.normal }
             ?: throw KdrException.mkInput("'$workflowId' is not a normal workflow of client '${row.client}'.")
         // A frozen workflow (past its relevancy, issue #790) keeps what it recorded: no approval is given or taken back.
+        // Nor does one that is not for a form of this type (issue #1905).
         WorkflowPhases.requireCalculated(c, row.client, declared.def, "reversed")
+        WorkflowPhases.requireForForm(declared, row.entries)
         val task = declared.def.task(taskId)?.takeIf { it.approval != null }
             ?: throw KdrException.mkInput("'$taskId' is not an approval task of workflow '$workflowId'.")
         val states = WorkflowApprovals.reverse(c, row, declared, task, request[GDF.stepId].toOptStr(), reason)
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states))
+        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states, row.entries))
     }
 
     // What stands behind a form's Needs Review / Finished chip (issue #789): the engaged workflows emitting that
@@ -1337,7 +1349,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val scope = ReadScopeRules.forCaller(c)
         val svc = GedraDataService.get(c)
         svc.recomputeDerivedState(c, row)
-        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to svc.readShownState(c, row.gedraId, scope))
+        mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to svc.readShownState(c, row, scope))
     }
 
     // Reads one form's state as it stands, with no recompute (issue #1366) -- the read the listing's `withStates`
@@ -1364,7 +1376,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
     ) { c, request ->
         val row = stateTargetRow(c, request)
         val includeRetired = request.getOptBool(GDF.includeRetired) == true
-        val states = GedraDataService.get(c).readShownState(c, row.gedraId, ReadScopeRules.forCaller(c), includeRetired)
+        val states = GedraDataService.get(c).readShownState(c, row, ReadScopeRules.forCaller(c), includeRetired)
         val answer = mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to states)
         if (includeRetired) answer + (GDF.retiredWorkflows to WorkflowPhases.retiredWorkflows(c, row.client, states)) else answer
     }
@@ -1703,6 +1715,8 @@ private fun entriesByTaskOf(declared: WfDeclared, row: GedraDataRow): Map<String
 private fun normalTaskSaveCheck(c: KdrCxt, declared: WfDeclared, taskId: String): (GedraDataRow, List<Map<String, Any?>>) -> Unit {
     val workflowId = declared.def.workflowId
     return { row, states ->
+        // Not one bound to form types the form is not of (issue #1905), judged on the form as stored.
+        WorkflowPhases.requireForForm(declared, row.entries)
         if (workflowId !in engagedWorkflowIds(states)) {
             throw KdrException.mkInput("This form is not in workflow '$workflowId'. Put it into the workflow before working on its tasks.")
         }
@@ -1925,7 +1939,7 @@ private fun gedraSortFor(
                 UsageKind.number,
                 descending,
                 prepare = { rows ->
-                    val states = svc.readShownStates(cxt, rows.map { it.gedraId }, scope)
+                    val states = svc.readShownStates(cxt, rows, scope)
                     waiting.readOwners(rows.map { it.userId })
                     for (row in rows) {
                         val id = row.gedraId.fullId

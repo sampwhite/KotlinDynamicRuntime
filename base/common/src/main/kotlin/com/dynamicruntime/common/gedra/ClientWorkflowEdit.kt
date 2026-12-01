@@ -10,6 +10,7 @@ import com.dynamicruntime.common.gedra.workflow.WfDef
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfTaskSlot
 import com.dynamicruntime.common.gedra.workflow.WfTemplateSlots
+import com.dynamicruntime.common.gedra.workflow.appliesTo
 import com.dynamicruntime.common.gedra.workflow.ResolvedWorkflowParams
 import com.dynamicruntime.common.gedra.workflow.WFP
 import com.dynamicruntime.common.gedra.workflow.WfParams
@@ -86,9 +87,10 @@ object ClientWorkflowEdit {
             // definition as drafts, which only the sandbox runs, and a workflow made now may collect a draft trait, be
             // seen by a draft label, and show its windows in a draft time zone.
             put(CWF.traits, usableTraits(cxt, view))
-            // The ftypes (issue #1903) whose traits a task may collect, as [view] has them.
+            // The ftypes (issue #1903) whose traits a task may collect, as [view] has them, and the workflows each has
+            // (issue #1905).
             FTypeService.getOrNull(cxt)?.forClient(view)?.values?.takeIf { it.isNotEmpty() }?.let { types ->
-                put(CWF.ftypes, types.map { ftypeInfo(it) })
+                put(CWF.ftypes, types.map { ftypeInfo(it, own) })
             }
             ClientService.get(cxt).displayZoneOf(view)?.let { put(CWF.timeZone, it) }
             // The labels a workflow's visibility may name, as the Users page offers them (issue #1384).
@@ -151,11 +153,16 @@ object ClientWorkflowEdit {
         put(CWF.params, paramsInfo(WorkflowParamsService.get(cxt).resolve(cxt, scope, def.workflowId), names))
     }
 
-    /** One ftype for the catalog (issue #1903): what it is called and the traits a form of it collects. */
-    private fun ftypeInfo(type: FTypeDef): Map<String, Any?> = linkedMapOf(
+    /**
+     * One ftype for the catalog (issue #1903): what it is called, the traits a form of it collects, and the normal
+     * workflows of [own] a form of it has (issue #1905) -- those bound to it, and those bound to no type, which every form
+     * has -- by id, in the client's order.
+     */
+    private fun ftypeInfo(type: FTypeDef, own: List<WfDeclared>): Map<String, Any?> = linkedMapOf(
         FTYPE.ftypeId to type.ftypeId,
         FTYPE.label to type.label,
         FTYPE.traits to type.traits.map { linkedMapOf(WFD.traitId to it.traitId, WFD.required to it.required) },
+        CWF.workflows to own.filter { it.def.entry == WfEntry.normal && it.def.appliesTo(type.ftypeId) }.map { it.def.workflowId },
     )
 
     /**
@@ -285,9 +292,11 @@ object ClientWorkflowEdit {
         // What the slots are filled into, and where a task not said to collect its ftype's traits, or not to, keeps what
         // it does now (issue #1903): a caller who does not know of the choice must not undo it.
         val base = stored?.let { WorkflowTemplates.readStored(bound, it.second) } ?: template
+        // Likewise the form types a normal workflow is for (issue #1905): left as they are when the caller does not say.
         val chosen = WfTemplateSlots(
             workflowId, templateId, slots.label,
             slots.tasks.map { WfTaskSlot(it.taskId, it.label, it.traits, it.ftypeTraits ?: base.task(it.taskId)?.ftypeTraits) },
+            ftypes = slots.ftypes,
         )
         templateSlotProblems(template, chosen).takeIf { it.isNotEmpty() }?.let { throw KdrException.mkInput(it.joinToString(" ")) }
         val written: GedraConfigRow

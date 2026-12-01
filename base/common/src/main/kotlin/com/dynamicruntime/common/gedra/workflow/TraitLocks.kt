@@ -9,6 +9,7 @@ import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraWriteGuard
+import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -18,7 +19,8 @@ import com.dynamicruntime.common.util.toOptStr
  * Which of a form's traits are **locked for this caller** (issue #857), from the form's stored state and the caller --
  * computed on every read and every write, never stored, so nothing has to be written to lift a lock.
  *
- * A lock ([WfLock]) of a normal workflow is **active** on a form while the form is engaged with the workflow, the
+ * A lock ([WfLock]) of a normal workflow is **active** on a form while the form is engaged with the workflow -- one the form
+ * has, not one bound to form types it is not of (issue #1905) -- the
  * workflow is within its lifetime and seen by the caller ([WorkflowPhases.liveFor], issue #1384: a workflow they do not
  * see is to them as one deleted, so its locks are released for them -- while a writer that is no person, a system
  * context with no user row behind it, is held by every workflow's locks, as it always was), and the lock's condition
@@ -48,9 +50,12 @@ object TraitLocks {
         val engaged = engagedWorkflowIds(states)
         // Only a person sees some workflows and not others; a system writer (an import, a job) answers to them all.
         val person = cxt.userProfile.isRowBacked
+        // A workflow bound to form types the form is not of (issue #1905) holds nothing: its engagement is kept, its locks
+        // released. Judged on the form as stored, before a write, so a lock on the form's type stops a change of it.
+        val ftype = ftypeOf(entries)
         val locking = engaged.mapNotNull { id ->
             (if (person) WorkflowPhases.liveFor(cxt, registry, id) else WorkflowPhases.live(cxt, registry, id))?.takeIf { d ->
-                d.def.entry == WfEntry.normal && d.def.locks.any { traitIds == null || it.traitId in traitIds }
+                d.def.entry == WfEntry.normal && d.def.appliesTo(ftype) && d.def.locks.any { traitIds == null || it.traitId in traitIds }
             }
         }
         if (locking.isEmpty()) return emptyList()
@@ -62,9 +67,11 @@ object TraitLocks {
         return locking.flatMap { declared ->
             val workflowId = declared.def.workflowId
             val entry = previousEntry(states, workflowId)
-            val lockFacts = formFacts +
-                entry[WFS.cfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() } +
-                entry[WFS.singletonCfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() }
+            val lockFacts = buildSet {
+                addAll(formFacts)
+                addAll(entry[WFS.cfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
+                addAll(entry[WFS.singletonCfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
+            }
             val judge by lazy {
                 WorkflowTaskJudge(
                     cxt, client, declared, taskEntriesOf(declared, entries), WorkflowApprovals.of(states, workflowId),

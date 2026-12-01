@@ -462,12 +462,35 @@ fun buildWorkflowRegistries(
         return true
     }
 
+    // The ftypes a normal workflow is bound to (issue #1905): each one the scope defines. One it does not is refused at a
+    // write and, forgiven at a load, left out of the list rather than costing the workflow; with none left, the workflow
+    // is for no form rather than for every one, which is what the list was there to prevent. A list naming none is the
+    // same. A template has no ftypes to be bound to, so a template bound to any is refused here too. Judged against the
+    // ftypes as declared, as a task's ftype traits are: this runs in a write's trial too, before the candidate's ftypes are
+    // kept anywhere, and an ftype the load drops is reported there as a problem of its own.
+    fun boundToDefined(scope: String?, w: WfDeclared): WfDeclared {
+        val bound = w.def.ftypes ?: return w
+        if (unchecked(w)) return w
+        val defined = ftypesOf(scope).map { it.ftypeId }.toSet()
+        val kept = bound.filter { it in defined }
+        val where = scope?.let { "client '$it'" } ?: "the global registry"
+        fun report(what: String, remedy: String) =
+            reportConfigProblem(cxt, w.bundle.issue("Workflow '${w.ref}' $what", remedy, GCEL.workflow, w.def.workflowId), issues)
+        val noneLeft = "With no form type left, it is for no form."
+        for (id in bound.filter { it !in defined }) {
+            report("is bound to the form type '$id', which $where does not define.", "Leaving the type out of its list." +
+                if (kept.isEmpty()) " $noneLeft" else "")
+        }
+        if (bound.isEmpty()) report("is bound to no form type; leave its ftypes out to have it for every form.", noneLeft)
+        return if (kept.size == bound.size) w else WfDeclared(w.bundle, w.def.withFtypes(kept))
+    }
+
     // One scope: its own workflows, then the singleton rule over the result.
     fun assemble(scope: String?, own: List<WfDeclared>, usable: Set<String>): WorkflowRegistry {
         val out = LinkedHashMap<String, WfDeclared>()
         // Two bundles of one scope naming one workflow is a collision, refused the way two configs declaring one trait
         // are: first kept, second dropped, and said so, since a silent last-wins is the shape nobody reports.
-        for (w in own.filter { admits(scope, it, usable) }) {
+        for (w in own.filter { admits(scope, it, usable) }.map { boundToDefined(scope, it) }) {
             out[w.def.workflowId]?.let { first ->
                 reportConfigProblem(
                     cxt,

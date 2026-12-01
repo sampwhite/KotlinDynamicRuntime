@@ -173,6 +173,11 @@ later schema rejects" test.
     before it is judged -- `WfDeclared.forForm(cxt, client, entries)` -- and `def.traitIdsOverFtypes(types)` answers what
     asks without a form; `WfTask.traits` of the definition as written holds only what the task lists. `FTypeTraitsTest`
     is the example.
+  - **A normal workflow for some form types only** (issue #1905): `ftypes = listOf("lead")` in its block. A form of
+    another type, or of none, does not have it at all -- no state entry (the deriver skips it), its view refused as not
+    found, its engage, save, and approvals refused -- and a form whose type changes keeps its engagement hidden, its locks
+    released, until the type comes back. `def.appliesTo(ftypeOf(entries))` is the rule; an id the client does not define
+    is refused at a write and left out at a load. `FTypeWorkflowsTest` is the example.
   - **What a task's call to action carries** (issue #1594): `keyword(CTAK.review)` in a task block declares its
     search keyword, and an approval task carries `review` without it. **`review` is the only way a form needs review**
     (issue #1596): while an engaged workflow's CTA carries it, the form has `kdr:needsReview` (the Status column's

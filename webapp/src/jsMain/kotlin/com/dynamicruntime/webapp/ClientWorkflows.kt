@@ -270,7 +270,10 @@ fun newWorkflowSlots(template: WfDef): WfTemplateSlots = templateSlotsOf(templat
 fun workflowSlots(workflow: WfDef): WfTemplateSlots = templateSlotsOf(workflow)
 
 /** These slots with the workflow named [label]. */
-fun WfTemplateSlots.withLabel(label: String) = WfTemplateSlots(workflowId, templateId, label, tasks)
+fun WfTemplateSlots.withLabel(label: String) = WfTemplateSlots(workflowId, templateId, label, tasks, ftypes)
+
+/** These slots with the workflow for the form types [ids] (issue #1905), none for every form. */
+fun WfTemplateSlots.withFtypes(ids: List<String>) = WfTemplateSlots(workflowId, templateId, label, tasks, ids.distinct())
 
 /** These slots with task [taskId] relabeled [label]. */
 fun WfTemplateSlots.withTaskLabel(taskId: String, label: String) =
@@ -278,7 +281,7 @@ fun WfTemplateSlots.withTaskLabel(taskId: String, label: String) =
 
 /** These slots with task [taskId] as [edit] makes it. */
 private fun WfTemplateSlots.withTask(taskId: String, edit: (WfTaskSlot) -> WfTaskSlot) =
-    WfTemplateSlots(workflowId, templateId, label, tasks.map { if (it.taskId == taskId) edit(it) else it })
+    WfTemplateSlots(workflowId, templateId, label, tasks.map { if (it.taskId == taskId) edit(it) else it }, ftypes)
 
 /** These slots with task [taskId] also collecting the traits of its form's type (issue #1903), or not. */
 fun WfTemplateSlots.withFtypeTraits(taskId: String, on: Boolean) =
@@ -313,6 +316,27 @@ fun WfTemplateSlots.withTraitMoved(taskId: String, traitId: String, by: Int) = w
 fun WfTemplateSlots.withTraitRequired(taskId: String, traitId: String, required: Boolean) = withTask(taskId) { t ->
     WfTaskSlot(t.taskId, t.label, t.traits.map { if (it.traitId == traitId) WfTraitRef(traitId, required) else it }, t.ftypeTraits)
 }
+
+/**
+ * Whether the editor offers to bind a normal workflow to form types (issue #1905): the client has some, or the workflow is
+ * bound already, so a binding left from a type since removed can still be taken off.
+ */
+fun ftypesOffered(catalog: WorkflowCatalogView, template: WfDef, slots: WfTemplateSlots): Boolean =
+    template.entry == WfEntry.normal && (catalog.ftypes.isNotEmpty() || !slots.ftypes.isNullOrEmpty())
+
+/** The choices of the form types a workflow is for (issue #1905): the client's, and any the slots name it no longer has. */
+fun ftypeChoices(catalog: WorkflowCatalogView, slots: WfTemplateSlots): List<Pair<String, String>> {
+    val known = catalog.ftypes.map { it.label.ifBlank { it.ftypeId } to it.ftypeId }
+    return known + slots.ftypes.orEmpty().filter { id -> catalog.ftypes.none { it.ftypeId == id } }.map { it to it }
+}
+
+/** What the choice of form types means, under it (issue #1905). */
+fun ftypesHint(slots: WfTemplateSlots): String =
+    if (slots.ftypes.isNullOrEmpty()) {
+        "None chosen: every form has this workflow."
+    } else {
+        "A form of another type, or of none, does not have this workflow at all."
+    }
 
 /** Whether the editor offers a step the traits of its form's type (issue #1903): [ftypeTraitsHint] says what it then does. */
 fun ftypeTraitsOffered(catalog: WorkflowCatalogView, template: WfDef, task: WfTaskSlot): Boolean =

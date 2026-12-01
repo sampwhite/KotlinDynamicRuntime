@@ -5,6 +5,7 @@ import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
+import com.dynamicruntime.common.gedra.workflow.appliesTo
 import com.dynamicruntime.common.gedra.workflow.engagedWorkflowIds
 import com.dynamicruntime.common.user.AdminRules
 
@@ -29,7 +30,11 @@ object EditorDeleteGuard : GedraWriteGuard {
         if (!write.deletesGedra || !AdminRules.editsClient(cxt)) return null
         if (write.row.userId == cxt.userProfile.userId) return null
         val registry = WorkflowService.get(cxt).forClient(write.row.client)
-        val inWork = engagedWorkflowIds(write.states).filter { WorkflowPhases.live(cxt, registry, it) != null }
+        // Not one bound to form types the form is not of (issue #1905), whose engagement is kept but counts toward nothing.
+        val ftype = ftypeOf(write.row.entries)
+        val inWork = engagedWorkflowIds(write.states).filter { id ->
+            WorkflowPhases.live(cxt, registry, id)?.def?.appliesTo(ftype) == true
+        }
         if (inWork.isEmpty()) return null
         val seen = inWork.any { WorkflowPhases.liveFor(cxt, registry, it) != null }
         throw KdrException(

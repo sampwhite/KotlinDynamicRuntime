@@ -23,7 +23,8 @@ object CWF {
 
     /**
      * On the catalog: the client's ftypes (issue #1903), each its `ftypeId`, `label`, and `traits` as a task's are
-     * -- what a task that collects its form's type's traits may collect. Absent when the client has none.
+     * -- what a task that collects its form's type's traits may collect -- and the normal workflows a form of it has, as
+     * [workflows] (issue #1905). Absent when the client has none.
      */
     const val ftypes = "ftypes"
     const val ftypeTypeName = "ClientWorkflowFType"

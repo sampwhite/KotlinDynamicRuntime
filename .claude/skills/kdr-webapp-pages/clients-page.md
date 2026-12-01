@@ -721,7 +721,11 @@ traits of the form's type**, and, while it is checked, **each form type with the
 or not (`ftypeTraitLines`): the step's list no longer says by itself what it collects, so the page does, by the kernel's
 own rule (`ftypeBrings`). The catalog carries the ftypes (`CWF.ftypes`); a slot that does not say the choice
 (`WfTaskSlot.ftypeTraits` null, as another caller sends it) leaves it as it is, and a listed workflow's step that makes it
-says so. The editors also say
+says so. Under the name of a normal workflow of a client with ftypes (issue #1905, `ftypesOffered`), **For form types**:
+a multiple choice of the client's ftypes (`ftypeChoices`, which keeps one the client no longer has so it can be taken
+off), empty for every form, with a line saying what that means (`ftypesHint`). It rides the slots as `ftypes`
+(`WfTemplateSlots.ftypes`, null to leave it as it is), and the catalog's entry for each ftype lists the normal workflows a
+form of it has (`CWF.workflows`). The editors also say
 in words what the template fixes (`workflowFixedParts`), from the workflow
 the slots make (`workflowPreview`, the kernel's `withTemplateSlots`). Save posts `/clientAdmin/client/workflows/save`
 (`workflowSaveRequest`, with `mode`): a new workflow lands in a configuration of its own, `workflow_<id>`; a change is

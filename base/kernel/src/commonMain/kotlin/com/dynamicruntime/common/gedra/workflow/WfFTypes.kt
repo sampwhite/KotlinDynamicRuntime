@@ -8,6 +8,13 @@ import com.dynamicruntime.common.gedra.FTypeDef
  * workflow editor by [ftypeBrings].
  */
 
+/**
+ * Whether this workflow is for a form whose ftype is [ftype], null for none (issue #1905): a workflow bound to ftypes
+ * ([WfDef.ftypes]) is for a form of one of them only, and any other is for every form. A form it is not for does not have
+ * it at all; see [WFD.ftypes].
+ */
+fun WfDef.appliesTo(ftype: String?): Boolean = ftypes?.let { ftype != null && ftype in it } ?: true
+
 /** Whether a task of this workflow collects the traits of its form's type, so what it collects depends on the form. */
 val WfDef.collectsFtype: Boolean get() = tasks.any { it.ftypeTraits }
 

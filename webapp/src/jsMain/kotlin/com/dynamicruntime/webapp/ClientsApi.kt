@@ -1815,6 +1815,10 @@ fun impactFindingText(f: ImpactFindingView): String {
             "$forms ${verb("takes", "take")} part in workflow ${f.workflowId}, which ${verb("its owner", "their owners")} " +
                 "would no longer see: nothing would show them ${verb("its", "their")} part in it, though the progress is " +
                 "kept for whoever still sees it."
+        ImpactKind.workflowNotForType.name ->
+            "$forms ${verb("takes", "take")} part in workflow ${f.workflowId}, which would no longer be for " +
+                "${verb("its", "their")} form type: nothing would show ${verb("its", "their")} part in it, though the " +
+                "progress is kept for when the type is one of the workflow's again."
         ImpactKind.valuesRecomputed.name ->
             "$forms ${verb("holds", "hold")} entries of trait ${f.traitId} whose computed values would change, at " +
                 "${verb("its", "their")} next save or when the client's forms are recalculated."
