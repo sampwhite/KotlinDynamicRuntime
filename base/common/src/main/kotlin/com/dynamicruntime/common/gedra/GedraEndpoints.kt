@@ -129,7 +129,7 @@ import com.dynamicruntime.common.util.toOptStr
 private fun withDisplayValues(cxt: KdrCxt, row: GedraDataRow): Map<String, Any?> {
     val out = row.toJsonMap() +
         (GDF.displayValues to computeDisplayValues(
-            cxt, row, SchemaService.get(cxt).listingColumnsFor(cxt.client), cxt.client,
+            cxt, row, SchemaService.get(cxt).listingColumnsFor(cxt, cxt.client), cxt.client,
         )) +
         (GDF.traitNames to rowTraitNames(row, traitNamesByClient(cxt, listOf(row))))
     // The files its fields name (issue #1838), when it names any.
@@ -505,7 +505,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // before paging, so the page and its `numAvailable` are both over the matched set (see `listGedras`). Each is
         // its usage rule resolved against the client's schema (issue #1508), as its query parameters were generated:
         // a column over a choice field matches a choice's label too and sorts in their order (issue #1500).
-        val columns = SchemaService.get(c).listingColumnsFor(c.client)
+        val columns = SchemaService.get(c).listingColumnsFor(c, c.client)
         val filter = searchFilter(c, request, columns)
         // What waits on the caller in each form (issues #1637, #1597, #1599), worked out once for the listing: its sort
         // by the caller's turn, `needsMe`, a keyword search, and the page's rows all read it.
@@ -640,7 +640,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // The column must be one of the client's *text* columns -- the same set the search boxes are built from. A
         // number or date, or an unknown column, has no value list to suggest and is a 400 rather than an empty page,
         // so a caller learns the parameter was wrong rather than that nothing matched.
-        val textColumn = SchemaService.get(c).listingColumnsFor(c.client)
+        val textColumn = SchemaService.get(c).listingColumnsFor(c, c.client)
             .firstOrNull { it.columnKey == column && it.kind == UsageKind.string }
             ?: throw KdrException.mkInput("'$column' is not a text search field of this client.")
         // Scan the caller's scope up to a cap, compute this one column's display value per row, and keep the

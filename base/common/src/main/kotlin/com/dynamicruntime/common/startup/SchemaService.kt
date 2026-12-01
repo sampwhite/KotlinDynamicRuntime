@@ -12,6 +12,7 @@ import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ClientSchemaSource
 import com.dynamicruntime.common.context.DebugTagDef
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.util.loneFieldPath
 import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.counter.CTR
@@ -1073,6 +1074,24 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         val snap = snapshot
         return snap.columns.getOrPut(client) {
             resolveColumns(snap.usagesFor(client), (snap.clientStores[client] ?: snap.store).types)
+        }
+    }
+
+    /**
+     * [client]'s listing columns ([listingColumnsFor]) as a request reads them (issue #1970): a column over a field whose
+     * choices are drawn from a source has them asked of the source now, so they are current -- a type added or renamed
+     * since the schema was built shows at once. Asked as [client]: a column's choices are the client's, the same for
+     * every reader, unlike a form's field, whose source may answer for the person filling it in. What the listing, its
+     * search and sort, and its value suggestions read.
+     */
+    fun listingColumnsFor(cxt: KdrCxt, client: String): List<UsageColumn> {
+        val columns = listingColumnsFor(client)
+        if (columns.none { it.shape.choicesSource != null }) return columns
+        val asClient = if (cxt.client == client) cxt else cxt.mkSubContext("listingChoices", client)
+        return columns.map { column ->
+            val provider = column.shape.choicesSource?.let { optionsProviders[it] } ?: return@map column
+            val field = column.usage.display.loneFieldPath()?.lastOrNull() ?: return@map column
+            column.withChoices(provider(asClient, field))
         }
     }
 

@@ -491,6 +491,7 @@ fun parseNode(
         itemType = itemType,
         options = parseOptions(where, map[SCH.options], jsonType, format),
         openOptions = map[SCH.openOptions] == true,
+        optionsSource = map[SCH.optionsSource].toOptStr(),
         constValue = parseConst(where, map[SCH.const], jsonType, format),
         // `true` or an object; either says the value is produced elsewhere, and only that much is read today.
         // An object's content is deliberately not kept: there is nothing to consume it, and a ride-along raw

@@ -151,7 +151,8 @@ object ClientUsageEdit {
                 put(CUS.field, key)
                 put(CUS.label, fieldLabelOf(layout, key, prop))
                 put(CUS.readsAs, shape.kind.name)
-                if (shape.choices.isNotEmpty()) put(CUS.hasChoices, true)
+                // Its own, or drawn from a source when the listing reads it (issue #1970).
+                if (shape.choices.isNotEmpty() || shape.choicesSource != null) put(CUS.hasChoices, true)
             }
         }
     }

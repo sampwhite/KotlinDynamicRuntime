@@ -73,10 +73,16 @@ class ListingColumn(
  * Built from a few facts about the field ([fieldSearchShape]), never copied from its schema: most of a field's schema
  * says what may be **stored** -- required, lengths, bounds, patterns, visibility, conditionals -- and none of it
  * belongs in a search, where a value that is not there finds nothing, which is a harmless answer.
+ *
+ * A field whose choices are drawn from a source when rendered (`g-optionsSource`, issue #1970) names it as
+ * [choicesSource], with no [choices] of its own: the source is asked where the column is read
+ * (`SchemaService.listingColumnsFor`), so the choices are current, and a search parameter names it for whoever renders
+ * the schema to ask.
  */
 class ColumnSearchShape(
     val kind: UsageKind,
     val choices: List<SchOption> = emptyList(),
+    val choicesSource: String? = null,
 )
 
 /**
@@ -104,7 +110,9 @@ fun fieldSearchShape(field: SchType): ColumnSearchShape? = when (field.jsonType)
     SCT.boolean -> ColumnSearchShape(UsageKind.boolean)
     SCT.string -> when {
         isDateFormat(field.format) -> ColumnSearchShape(UsageKind.date)
-        else -> ColumnSearchShape(UsageKind.string, choices = field.options.orEmpty())
+        else -> ColumnSearchShape(
+            UsageKind.string, choices = field.options.orEmpty(), choicesSource = field.optionsSource.takeIf { field.options == null },
+        )
     }
     else -> null
 }
@@ -122,6 +130,10 @@ class UsageColumn(val usage: ClientTraitUsage, val shape: ColumnSearchShape, val
     val kind: UsageKind get() = shape.kind
     val choices: List<SchOption> get() = shape.choices
 
+    /** This column with [choices] as its source answered them (issue #1970); see [ColumnSearchShape.choicesSource]. */
+    fun withChoices(choices: List<SchOption>): UsageColumn =
+        UsageColumn(usage, ColumnSearchShape(shape.kind, choices, shape.choicesSource), fieldShape)
+
     /**
      * Whether the usage declares a kind its field contradicts -- a `string` column over a number, say, which would sort
      * "100" before "9", or a `date` over a boolean, whose range would match nothing. Plain text contradicts nothing:
@@ -131,7 +143,7 @@ class UsageColumn(val usage: ClientTraitUsage, val shape: ColumnSearchShape, val
         get() {
             val field = fieldShape ?: return false
             val declared = usage.kind ?: return false
-            val plainText = field.kind == UsageKind.string && field.choices.isEmpty()
+            val plainText = field.kind == UsageKind.string && field.choices.isEmpty() && field.choicesSource == null
             return !plainText && field.kind != declared
         }
 }

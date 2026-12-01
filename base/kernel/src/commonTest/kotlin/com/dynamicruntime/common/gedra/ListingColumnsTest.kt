@@ -8,6 +8,7 @@ import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.util.ScriptEnv
 import com.dynamicruntime.common.util.ScriptZone
 import com.dynamicruntime.common.util.loneFieldPath
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import kotlinx.datetime.FixedOffsetTimeZone
 import kotlinx.datetime.UtcOffset
 import kotlin.test.Test
@@ -156,6 +157,31 @@ class ListingColumnsTest {
         assertEquals(Pair(UsageKind.number, emptyList()), shapeOf($$"${amount}"))
         assertEquals(Pair(UsageKind.date, emptyList()), shapeOf($$"${due}"))
         assertEquals(Pair(UsageKind.string, emptyList()), shapeOf($$"${note}"))
+    }
+
+    @Test
+    fun aColumnOverASourcedFieldNamesItsSourceAndTakesTheChoicesItAnswers() {
+        // Issue #1970: a field whose choices are drawn from a source has none of its own, and names the source.
+        val sourced = parseSchemaTypes(
+            mapOf(
+                "ns.T" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf("kind" to mapOf(SCH.type to SCT.string, SCH.optionsSource to "x:kinds")),
+                ),
+            ),
+        ).getValue("ns.T")
+        val column = resolveUsageColumn(ClientTraitUsage("t", "T", $$"${kind}"), sourced)
+        assertEquals("x:kinds", column.shape.choicesSource)
+        assertEquals(emptyList(), column.choices)
+        assertFalse(column.kindConflict)
+        // Its search parameter names the source, open, for whoever renders the schema to ask.
+        val prop = searchParamProperties(gedraSearchParams(listOf(column)))["t"].toJsonMapOrEmpty()
+        assertEquals("x:kinds", prop[SCH.optionsSource])
+        assertEquals(true, prop[SCH.openOptions])
+        // Answered, it has the choices as a column over written ones does, and still names the source.
+        val answered = column.withChoices(listOf(SchOption("a", "Kind A")))
+        assertEquals("Kind A", answered.choices.single().label)
+        assertEquals("x:kinds", answered.shape.choicesSource)
     }
 
     @Test
