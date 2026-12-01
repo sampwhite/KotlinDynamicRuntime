@@ -8,13 +8,18 @@ import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.listRowLimit
+import com.dynamicruntime.common.schema.fileSizeLimit
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
+import com.dynamicruntime.common.table.Csv
+import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.await
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -43,6 +48,7 @@ import react.useRef
 import react.useState
 import web.cssom.ClassName
 import web.html.HTMLDivElement
+import kotlin.js.Promise
 
 /**
  * The data grid (issue #1885): a table field's rows edited in the page, as a spreadsheet is, and saved with the form. Its
@@ -59,6 +65,8 @@ import web.html.HTMLDivElement
  *   from the field's value, and the list emitted into it on every change, so the form's Save and Reset are its own.
  * - **Undo and redo** (issue #1954): each change the grid makes to its rows is kept in a [GridHistory], which Ctrl+Z and
  *   Ctrl+Shift+Z (or Ctrl+Y) walk; a load, a Reset, and a save start it afresh.
+ * - **Load from file** (issue #1955): a picked CSV read in the page ([GridState.loadFile]), its rows replacing the grid's
+ *   or following them -- asked when the grid has rows -- and saved with the form, as any change is.
  *
  * Theme: #DTABL.
  */
@@ -195,6 +203,9 @@ private external interface GridEditorProps : Props {
     var onItems: ((List<Map<String, Any?>>) -> Unit)?
 }
 
+/** A picked file read and waiting on whether its rows replace the grid's or follow them (issue #1955). */
+private class GridPendingLoad(val name: String, val parsed: CsvParsed)
+
 /** What a row's cells do, the same object across renders, so the memoized rows are not redrawn for a new callback. */
 private class GridHandlers(
     val down: (GridCell, Boolean) -> Unit,
@@ -225,6 +236,13 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val refused = refusedState.component1()
     val setRefused: StateSetter<GridRefusal?> = refusedState.component2()
     var combines by useState(emptyMap<String, ReportCombine>())
+    // A picked file (issue #1955) while it is read, and once read, while the grid asks what to do with its rows.
+    var readingFile by useState(false)
+    var pendingLoad by useState<GridPendingLoad?>(null)
+    val loadQuestion = useRef<HTMLDivElement>(null)
+    useEffect(pendingLoad) {
+        if (pendingLoad != null) loadQuestion.current?.querySelector("button")?.asDynamic()?.focus()
+    }
     val reloadState = useState(0)
     val reloadAsk = reloadState.component1()
     val setReloadAsk = reloadState.component2()
@@ -293,6 +311,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         history.current = GridHistory()
         loadError = null
         note = null
+        pendingLoad = null
         // Rows this grid had unsaved when it was last taken off the page, on the file the field still names.
         val kept = props.drafts?.takeKept(TableDraftKey(scope, props.path))
         if (kept != null && kept.baseFileId == id) {
@@ -330,6 +349,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         held.current = items
         history.current = GridHistory()
         note = null
+        pendingLoad = null
         setGrid { old ->
             val fresh = loadGridFromList(rowType, maxRows, items)
             old?.active?.let { fresh.moveTo(it) } ?: fresh
@@ -491,6 +511,51 @@ private val GridEditor = FC<GridEditorProps> { props ->
         if (ended && (focused == null || focused == web.dom.document.body || box.current?.contains(focused) == true)) focusBox()
     }
 
+    // A file's rows put in the grid (issue #1955), in place of its rows or after them: a change like any other, which
+    // undo takes back and the form's Save keeps.
+    fun applyLoad(pending: GridPendingLoad, mode: GridLoadMode) {
+        pendingLoad = null
+        val load = latest.current?.loadFile(pending.parsed, mode) ?: return
+        if (load.refusal == null) change { load.state }
+        note = load.refusal ?: loadDoneText(pending.name, pending.parsed.rows.size - load.droppedRows, load.droppedRows, maxRows, load.cut)
+        focusBox()
+    }
+
+    // A picked file read in the page, as a save would read it: refused with why, loaded at once into an empty grid, or
+    // held while the grid asks whether its rows replace the grid's or follow them.
+    fun pickFile(file: dynamic, size: Long) {
+        pendingLoad = null
+        // What the last file -- or anything else -- said is gone: what is said next is about this one.
+        note = null
+        val name = (file.name as? String)?.ifBlank { null } ?: "the file"
+        // A table's file is held to its field's limit as well as a table's; a list's rows go into the form, not a file.
+        val sizeLimit = (if (listMode) null else props.type.fileSizeLimit(FileKinds.csv)) ?: FileKinds.csv.maxSize
+        csvFileSizeProblem(size, sizeLimit)?.let {
+            note = it
+            return
+        }
+        readingFile = true
+        gridScope.launch {
+            try {
+                val buffer = (file.arrayBuffer() as Promise<dynamic>).await()
+                val parsed = Csv.parseBytes(js("new Int8Array(buffer)").unsafeCast<ByteArray>())
+                val current = latest.current ?: return@launch
+                val problem = current.fileProblem(parsed)
+                when {
+                    problem != null -> note = problem
+                    current.rows.isEmpty() -> applyLoad(GridPendingLoad(name, parsed), GridLoadMode.replace)
+                    else -> pendingLoad = GridPendingLoad(name, parsed)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                note = "Nothing was loaded: $name could not be read."
+            } finally {
+                readingFile = false
+            }
+        }
+    }
+
     val g = grid
     div {
         className = ClassName("data-grid-field")
@@ -610,6 +675,15 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 }
                 +"Add row"
             }
+            FilePickButton {
+                label = "Load from file…"
+                accept = listOf(".csv", "text/csv")
+                busy = readingFile
+                disabled = pendingLoad != null
+                primary = false
+                small = true
+                onPicked = { file, size -> pickFile(file.asDynamic(), size) }
+            }
             val removable = selection?.let { it.bottom - it.top + 1 } ?: 0
             Button {
                 size = "small"
@@ -634,6 +708,38 @@ private val GridEditor = FC<GridEditorProps> { props ->
             }
             span { className = ClassName("type-hint"); +gridRowCountText(g.rows.size, g.maxRows) }
             if (g.unsaved && !listMode) span { className = ClassName("type-hint"); +" · Unsaved: saved with the form" }
+        }
+        // What to do with a file's rows when the grid has its own (issue #1955): in their place, or after them. Focused
+        // when it appears, its words the group's label, so a keyboard or a screen reader is told the grid is waiting.
+        pendingLoad?.let { pending ->
+            div {
+                ref = loadQuestion
+                className = ClassName("data-grid-load")
+                val question = "${pending.name} has ${fileRowCountText(pending.parsed)}; the table has ${tableRowCountText(g.rows.size)}."
+                asDynamic()["role"] = "group"
+                asDynamic()["aria-label"] = question
+                span { +question }
+                Button {
+                    size = "small"
+                    onClick = { applyLoad(pending, GridLoadMode.replace) }
+                    +"Replace the table's rows"
+                }
+                Button {
+                    size = "small"
+                    disabled = !g.canAddRow
+                    onClick = { applyLoad(pending, GridLoadMode.append) }
+                    +"Add them after"
+                }
+                Button {
+                    size = "small"
+                    type = "link"
+                    onClick = {
+                        pendingLoad = null
+                        focusBox()
+                    }
+                    +"Cancel"
+                }
+            }
         }
         note?.let { div { className = ClassName("type-hint"); +it } }
         // The refusal said to a screen reader too: the pop-up is drawn apart from the grid, so it is not read with it.

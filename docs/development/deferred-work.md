@@ -1603,12 +1603,9 @@ table field's grid has.
 
 ## When people bring their tables in from elsewhere
 
-The grid takes a spreadsheet's paste (tab-separated, a header row skipped) and a typed cell; a table field outside a
-form surface takes an uploaded CSV whole (issues #1885 and #1886).
+The grid takes a spreadsheet's paste (tab-separated, a header row skipped), a typed cell, and a CSV file loaded into it
+(issue #1955); a table field outside a form surface takes an uploaded CSV whole (issues #1885 and #1886).
 
-- **Importing a CSV file into the grid** *(#1886, deferred here 2026-11-24).* A "Load from file" beside Add row that
-  reads a picked CSV into the grid -- matched to the columns by header, as a save reads one -- replacing or appending to
-  its rows, so a person with a file need not open it to copy it. Trigger: a client whose people keep claims in files.
 - **Numbers in a locale's spelling on paste** *(#1886, deferred here 2026-11-24).* `1.234,56` or `1,234.56` from a
   spreadsheet set to another locale is read as text today and refused as not a number. Reading the client's locale (or
   the browser's) when a paste's cells are typed, and storing the plain spelling, would accept it. Trigger: a client

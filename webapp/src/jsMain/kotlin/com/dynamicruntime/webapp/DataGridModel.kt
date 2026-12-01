@@ -1,5 +1,6 @@
 package com.dynamicruntime.webapp
 
+import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.compareReportValues
@@ -10,16 +11,19 @@ import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.uniquenessKey
 import com.dynamicruntime.common.table.CSVT
 import com.dynamicruntime.common.table.Csv
+import com.dynamicruntime.common.table.CsvError
 import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.canonicalText
 import com.dynamicruntime.common.table.cellTextOf
 import com.dynamicruntime.common.table.computeRow
+import com.dynamicruntime.common.table.tableHeaderProblems
 import com.dynamicruntime.common.table.jsonValueOf
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.table.typedCell
 import com.dynamicruntime.common.table.writeTable
+import com.dynamicruntime.common.util.byteSizeText
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 
 /**
@@ -384,6 +388,112 @@ fun GridState.paste(text: String): GridPaste {
     return GridPaste(pasted.copy(active = GridCell(lastRow, lastCol), anchor = start), dropped, skippedComputed = skipped)
 }
 
+/** Whether a file's rows take the place of the grid's or follow them (issue #1955). */
+@Suppress("EnumEntryName")
+enum class GridLoadMode { replace, append }
+
+/**
+ * A file's load ([GridState.loadFile]): the grid after it, how many of the file's rows did not fit -- past the most rows
+ * the field holds -- which the grid says, as a paste's, whether the file was [cut] short at the most rows a table's file
+ * holds ([CSVT.maxRows], so more were never read), and, for a file that is not a table this grid reads, the [refusal] it
+ * shows, nothing loaded.
+ */
+class GridFileLoad(val state: GridState, val droppedRows: Int, val refusal: String? = null, val cut: Boolean = false)
+
+/**
+ * Whether this parse stopped at the most rows a table's file holds ([CSVT.maxRows]): its rows are then the first of the
+ * file's, which a load takes as far as they fit, as it takes a shorter file's.
+ */
+val CsvParsed.cutShort: Boolean get() = problems.any { it.error == CsvError.tooManyRows }
+
+/** How many rows [parsed] has, in words: "more than 5000 rows" for one [cutShort]. */
+fun fileRowCountText(parsed: CsvParsed): String =
+    if (parsed.cutShort) "more than ${CSVT.maxRows} rows" else tableRowCountText(parsed.rows.size)
+
+/**
+ * Why [parsed], a picked file read as CSV with its header ([Csv.parse], [Csv.parseBytes]), cannot be loaded into this
+ * grid, or null when it can: what the codec found -- not UTF-8, a quote out of place, a ragged row, a cell too long --
+ * or what the header leaves out or names wrongly, by the rule a save reads a table by ([tableHeaderProblems]). The same
+ * words an upload of the file would be refused with, the first [GRIDK.loadProblemsShown] of them and how many more. A
+ * file only too long is not refused ([cutShort]): its rows load as far as they fit.
+ */
+fun GridState.fileProblem(parsed: CsvParsed): String? {
+    val problems = parsed.problems.filter { it.error != CsvError.tooManyRows }.map { it.message }
+        .ifEmpty { tableHeaderProblems(columns, parsed.header) }
+    if (problems.isEmpty()) return null
+    val more = problems.size - GRIDK.loadProblemsShown
+    val rest = when {
+        more <= 0 -> ""
+        more == 1 -> " There is 1 more problem like these."
+        else -> " There are $more more problems like these."
+    }
+    return "Nothing was loaded. ${problems.take(GRIDK.loadProblemsShown).joinToString(" ")}$rest"
+}
+
+/**
+ * [parsed], a picked CSV file (issue #1955), loaded into the grid: its rows matched to the columns by its header, in any
+ * order, as a save reads a table -- a column it leaves out empty -- and each cell stored as a typed one is
+ * ([canonicalText]: a choice by its label read as its value). With [GridLoadMode.replace] they take the place of the
+ * grid's rows; with [GridLoadMode.append] they follow them. Rows past the most the field holds are left out and counted
+ * ([GridFileLoad.droppedRows]); a row whose cells do not fit their columns is loaded anyway, its problems marked, to be
+ * fixed in place -- the grid's checks stop a save. An open edit is committed first; the cursor and selection then cover
+ * what was loaded, and the header's sort arrow goes, the rows no longer in its order. Like any change, it is saved with
+ * the form, and undo takes it back. A file the grid cannot read ([fileProblem]) loads nothing and says why.
+ */
+fun GridState.loadFile(parsed: CsvParsed, mode: GridLoadMode): GridFileLoad {
+    fileProblem(parsed)?.let { return GridFileLoad(this, 0, it) }
+    val g = committed()
+    val at = parsed.header.map { name -> columns.indexOfFirst { it.name == name } }
+    val kept = if (mode == GridLoadMode.append) g.rows else emptyList()
+    val taken = parsed.rows.take((maxRows - kept.size).coerceAtLeast(0))
+    val dropped = parsed.rows.size - taken.size
+    // Nothing loaded and nothing taken away: an empty file appended, or loaded into an empty grid.
+    if (taken.isEmpty() && kept.size == g.rows.size) return GridFileLoad(g, dropped, cut = parsed.cutShort)
+    val added = taken.mapIndexed { i, cells ->
+        val ordered = MutableList(columns.size) { "" }
+        cells.forEachIndexed { j, cell ->
+            val c = at.getOrNull(j)?.takeIf { it >= 0 } ?: return@forEachIndexed
+            ordered[c] = canonicalText(cell, columns[c])
+        }
+        gridRow(g.nextId + i, ordered, rowType, columns)
+    }
+    val first = kept.size
+    val anchor = if (added.isEmpty() || columns.isEmpty()) null else GridCell(first, 0)
+    val active = anchor?.let { GridCell(first + added.size - 1, columns.size - 1) }
+    val loaded = g.copy(
+        rows = kept + added, active = active, anchor = anchor, editing = null, dirty = true, nextId = g.nextId + added.size,
+        sort = null,
+    )
+    return GridFileLoad(loaded, dropped, cut = parsed.cutShort)
+}
+
+/**
+ * Why a picked file of [size] bytes is not read into a grid (issue #1955), or null: larger than [limit], the most a save's
+ * upload of this field's table takes -- the field's own `g-fileMaxSize` within a table's file's ([FileKinds.csv],
+ * `fileSizeLimit`), or a table's file's for a list -- which that upload would refuse too.
+ */
+fun csvFileSizeProblem(size: Long, limit: Long = FileKinds.csv.maxSize): String? = limit.takeIf { size > it }?.let {
+    "Nothing was loaded. This file is ${byteSizeText(size)}; this table's file may be at most ${byteSizeText(it)}."
+}
+
+/**
+ * What a load says it did (issue #1955): how many of the file [name]'s rows it put in the grid, and any left out -- or,
+ * for a file [cut] short at the most rows a table's file holds, that the rest were not read.
+ */
+fun loadDoneText(name: String, loaded: Int, dropped: Int, maxRows: Int, cut: Boolean = false): String =
+    listOfNotNull(
+        "Loaded ${tableRowCountText(loaded)} from $name.",
+        if (cut) "The file has more than ${CSVT.maxRows} rows, the most a table's file holds; the rest were not loaded."
+        else loadDroppedText(dropped, maxRows),
+    ).joinToString(" ")
+
+/** What a load that did not fit says: how many of the file's rows were left out, and why. */
+fun loadDroppedText(dropped: Int, maxRows: Int): String? = when (dropped) {
+    0 -> null
+    1 -> "1 row of the file did not fit: this field holds at most $maxRows rows."
+    else -> "$dropped rows of the file did not fit: this field holds at most $maxRows rows."
+}
+
 /**
  * Why [column], a computed column, is not typed into (issue #1952): what it is worked out from, its inputs named by their
  * labels in the order the columns are -- "Amount is worked out from Quantity and Unit price: change those instead."
@@ -518,6 +628,9 @@ object GRIDK {
 
     /** How many changes the grid can take back (issue #1954): the oldest goes once there are more. */
     const val historyLimit = 50
+
+    /** How many of a refused file's problems the grid says (issue #1955), before how many more there are. */
+    const val loadProblemsShown = 2
 }
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */

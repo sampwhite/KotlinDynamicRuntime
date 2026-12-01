@@ -257,5 +257,8 @@ file, and its id set in the field -- and then sends the form, whose save checks 
 summaries. An empty field gets its file this way, and a grid emptied of rows saves a header-only one. Reset reloads
 every grid from its field's file, and a grid's own Reset table reloads it alone. Before that, **Ctrl+Z** (⌘Z) takes back
 the grid's last change, one at a time, up to its last 50, and **Ctrl+Shift+Z** or **Ctrl+Y** makes it again (issue #1954);
-a save starts the history afresh, since its rows are then a new file. Outside a page that can save a form, a table field
-is a file field, a CSV uploaded whole.
+a save starts the history afresh, since its rows are then a new file. **Load from file…** beside Add row reads a picked
+CSV into the grid (issue #1955), its header matched to the columns as a save reads a table, its rows replacing the
+grid's or added after them; a file a save would refuse -- not UTF-8, a column the table lacks -- loads nothing, and rows
+whose cells do not fit are loaded marked, to fix before the save. Outside a page that can save a form, a table field is
+a file field, a CSV uploaded whole.
