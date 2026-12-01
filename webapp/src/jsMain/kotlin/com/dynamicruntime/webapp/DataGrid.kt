@@ -239,8 +239,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
     // one is. A press outside an open editor blurs it, and the blur commits the edit as the press begins: a list grown or
     // shrunk by that commit moved what is below the grid -- the form's Save or Reset -- before the press ended, so its
     // click missed (a Reset after a required cell was emptied took two clicks). The list is held as it was until the
-    // press ends, and follows the grid again once its click is made.
+    // press ends, and follows the grid again once its click is made -- or at once when the window loses focus, where a
+    // press may end unheard (released in another window).
     val pressing = useRef(false)
+    val holding = useRef(false)
     val shownProblems = useRef<List<GridProblem>>(null)
     val heldState = useState<List<GridProblem>?>(null)
     val heldProblems = heldState.component1()
@@ -249,19 +251,31 @@ private val GridEditor = FC<GridEditorProps> { props ->
         val onDown: (dynamic) -> Unit = { pressing.current = true }
         val onUp: (dynamic) -> Unit = {
             pressing.current = false
-            // After the click this release makes: a change now would move its target before it lands.
-            window.setTimeout({ setHeldProblems(null) }, 0)
+            if (holding.current == true) {
+                holding.current = false
+                // After the click this release makes: a change now would move its target before it lands.
+                window.setTimeout({ setHeldProblems(null) }, 0)
+            }
+        }
+        val onWindowBlur: (dynamic) -> Unit = {
+            pressing.current = false
+            if (holding.current == true) {
+                holding.current = false
+                setHeldProblems(null)
+            }
         }
         val options = js("({ capture: true })")
         document.asDynamic().addEventListener("pointerdown", onDown, options)
         document.asDynamic().addEventListener("pointerup", onUp, options)
         document.asDynamic().addEventListener("pointercancel", onUp, options)
+        window.asDynamic().addEventListener("blur", onWindowBlur)
         try {
             awaitCancellation()
         } finally {
             document.asDynamic().removeEventListener("pointerdown", onDown, options)
             document.asDynamic().removeEventListener("pointerup", onUp, options)
             document.asDynamic().removeEventListener("pointercancel", onUp, options)
+            window.asDynamic().removeEventListener("blur", onWindowBlur)
         }
     }
 
@@ -426,7 +440,12 @@ private val GridEditor = FC<GridEditorProps> { props ->
 
     val handlers = useMemo(setGrid) {
         // An editor's blur during a press holds the problem list where it is until the press ends (see [pressing]).
-        val holdWhilePressed = { if (pressing.current == true) setHeldProblems(shownProblems.current ?: emptyList()) }
+        val holdWhilePressed = {
+            if (pressing.current == true) {
+                holding.current = true
+                setHeldProblems(shownProblems.current ?: emptyList())
+            }
+        }
         GridHandlers(
             // A click elsewhere commits the open edit, as a spreadsheet's does, rather than dropping it.
             down = { cell, shift ->
