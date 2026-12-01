@@ -141,7 +141,7 @@ class GedraEntryFixtureTest : StringSpec({
         explained[GFX.knownTraits] shouldBe
             listOf(
                 GT.name, ST.expenseClaim, ST.expenseReport, ST.managerApproval, ST.questionnaire, ST.quote, ST.siteMedia,
-                ST.siteVisit, ST.yearly,
+                ST.siteVisit, ST.timesheet, ST.yearly,
             )
         explained[GFX.branches] shouldBe listOf(GT.name, GFX.default)
     }
@@ -278,7 +278,7 @@ class GedraEntryFixtureTest : StringSpec({
         // which is also why adding `questionnaire` (issue #337) landed it last rather than anywhere.
         variants.values shouldContainExactly listOf(
             GT.name, ST.expenseClaim, ST.expenseReport, ST.managerApproval, ST.questionnaire, ST.quote, ST.siteMedia,
-            ST.siteVisit, ST.yearly,
+            ST.siteVisit, ST.timesheet, ST.yearly,
         )
         variants.discriminator shouldBe GE.traitId
         // A default branch, always -- see below for why.
@@ -305,7 +305,7 @@ class GedraEntryFixtureTest : StringSpec({
         strict.first().options.shouldNotBeNull().map { it.value } shouldContainExactly
             listOf(
                 GT.name, ST.expenseClaim, ST.expenseReport, ST.managerApproval, ST.questionnaire, ST.quote, ST.siteMedia,
-                ST.siteVisit, ST.yearly,
+                ST.siteVisit, ST.timesheet, ST.yearly,
             )
     }
 })

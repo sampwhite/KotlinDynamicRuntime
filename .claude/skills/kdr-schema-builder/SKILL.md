@@ -492,7 +492,8 @@ type("ExpenseData") {
 - **Stored values follow a changed script** through the derived-state recompute (nightly, or Recalculate form states),
   and the publish impact report counts the forms a change would recompute (`ImpactKind.valuesRecomputed`).
 - **A table's summary: `summarizeTable`** (issue #1883, `datafile/SummarizeTable.kt`) is the second kind. It stores a
-  column of a table field's CSV table summed up -- `count`, `sum`, `avg`, `min`, or `max` (`TableSummary.combines`), a
+  column of a table field's CSV table -- or of a list of objects with plain fields (issue #1953), read from the data
+  itself -- summed up -- `count`, `sum`, `avg`, `min`, or `max` (`TableSummary.combines`), a
   count with no column counting the rows -- in a `g-derived` property, computed by the kernel's
   `TableSummary.summarize`, which a grid's footer runs too:
 
@@ -504,7 +505,7 @@ type("ExpenseData") {
   )
   ```
 
-  Checked when loaded: `table` is a table field of the type, `column` one of its row type's columns, the combine one
+  Checked when loaded: `table` is a table field of the type (or such a list), `column` one of its row type's columns, the combine one
   the column's kind allows, and the target derived, ungated, and of a type that holds the result -- a number for a
   sum or an average (an integer only for a count, or a sum or the least or greatest of whole numbers), a day for a
   day's least or greatest, a plain string for text's. No table, a table that does not fit its columns, or bytes it
@@ -625,6 +626,12 @@ is equivalent):
   path (`elementRowHeader`, `entryHeading` in the webapp). It is the
   layout's, not the schema's, because what an entry is called varies by form. It is checked at load to say only
   `${n}`, and to be on a list of entries (`entryLabelProblems`), not a list of choices, which a form draws as one control.
+- **A list drawn as a grid** (`listAs`, issue #1953): `field(name, listAs = SLLA.grid)`. A user-facing form edits the
+  list as the data grid, a row per entry, its rows the form's own data, and reads it as a table with a summary footer;
+  unset (or `SLLA.entries`), it draws an entry per section. Opt-in, so a list never changes look because it qualifies.
+  Checked at load (`listAsProblems`): `grid` only on a list whose items a table's row type could be
+  (`gridListProblem`: declared plain fields, no nested object, list, file, or gated field), and not beside an
+  `entryLabel`. See `docs/design/data-tables.md`.
 - **A description for reading** (`readDescription`, issue #1876): `field(name, readDescription = "Their best guess.")`.
   Where a form is read rather than filled in (an approval's traits, a form's info page), the webapp shows it in place of
   the `description`, which is entry help; unset, a field being read shows no description unless nobody enters it

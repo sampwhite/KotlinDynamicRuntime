@@ -251,6 +251,37 @@ fun canonicalText(text: String, column: TableColumn): String {
     }
 }
 
+/**
+ * [value], a field of a list's item (issue #1953), as the text of [column]'s cell: what a grid edits it as. An absent
+ * value is an empty cell; a yes or no and a day are spelled as a stored table spells them; a whole number has no
+ * fraction, and any other number is written in full, never rounded to a format's places; text, and a value of the
+ * wrong type, is shown as it is -- so the grid marks it, as the form's validator would.
+ *
+ * Theme: #DTABL.
+ */
+fun cellTextOf(value: Any?, column: TableColumn): String = when (value) {
+    null -> ""
+    is String -> canonicalText(value, column)
+    is Boolean -> value.toString()
+    is LocalDate -> value.formatDay()
+    is Long -> value.toString()
+    // Before any other number: in JS every number is a Double (and an Int).
+    // A fraction as its shortest exact text, which reads back as the same number on both platforms.
+    is Double -> if (value.isFinite() && value == kotlin.math.floor(value) && kotlin.math.abs(value) < 1e15) {
+        value.toLong().toString()
+    } else {
+        value.toString()
+    }
+    is Number -> value.toString()
+    else -> value.toString()
+}
+
+/**
+ * [value], a cell's typed value ([typedCell]), as it is stored in a form's JSON (issue #1953): a day as its
+ * `yyyy-MM-dd` text, anything else as it is.
+ */
+fun jsonValueOf(value: Any?): Any? = if (value is LocalDate) value.formatDay() else value
+
 /** One problem with a table: the data [row] (from 1) and [column] it is in, when it is in one, and its [message]. */
 class TableProblem(val row: Int?, val column: String?, val message: String) {
     override fun toString(): String = message

@@ -4,6 +4,8 @@ import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
+import com.dynamicruntime.common.schema.SchFailCode
+import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.table.CSVT
@@ -433,5 +435,54 @@ class DataGridModelTest {
             "Amount and Tax are worked out, so their pasted values were skipped.",
             pasteSkippedText(listOf("Amount", "Tax")),
         )
+    }
+
+    @Test
+    fun aListOfObjectsLoadsAndSavesAsTheFormsOwnData() {
+        val items = listOf(
+            mapOf("day" to "2026-11-02", "category" to "meal", "amount" to 12.5, "receipt" to true),
+            mapOf("day" to "2026-11-03", "amount" to 30L),
+        )
+        // Each item a row, each field its column's cell (issue #1953); nothing unsaved, and no file.
+        val g = loadGridFromList(line, 100, items)
+        assertEquals(listOf(listOf("2026-11-02", "meal", "12.5", "true"), listOf("2026-11-03", "", "30", "")), g.cells())
+        assertFalse(g.dirty)
+        assertNull(g.baseFileId)
+        assertEquals(100, g.maxRows)
+        // Unchanged, the rows are the list they came from.
+        assertEquals(items, g.listValue())
+        // Edited: a choice stored by its value, an empty cell left out, and a cell that does not read kept as its text,
+        // so the form's validator names it too.
+        val edited = g.setCells(mapOf(GridCell(1, 1) to "Taxi", GridCell(1, 2) to "abc", GridCell(0, 3) to ""))
+        assertEquals(mapOf("day" to "2026-11-03", "category" to "taxi", "amount" to "abc"), edited.listValue()[1])
+        assertEquals(setOf("day", "category", "amount"), edited.listValue()[0].keys)
+        // A number the validator refuses is still a number.
+        assertEquals(-5L, g.setCells(mapOf(GridCell(0, 2) to "-5")).listValue()[0]["amount"])
+        // A field of the wrong type in the form is shown as it is, and marked.
+        val wrong = loadGridFromList(line, 100, listOf(mapOf("day" to "2026-11-02", "amount" to "lots")))
+        assertEquals("lots", wrong.text(GridCell(0, 2)))
+        assertTrue(2 in wrong.rows[0].problems)
+    }
+
+    @Test
+    fun theFormsFailuresBelowAListArePlacedInItsCells() {
+        val items = listOf(mapOf("day" to "2026-11-02", "amount" to "lots"), mapOf("day" to "2026-11-03", "amount" to 4L))
+        val g = loadGridFromList(line, 100, items)
+        val failures = listOf(
+            // The grid marks this one already: left out.
+            SchFailure("lines[0].amount", SchFailCode.badValue, "is not a number"),
+            // One only the server knows: placed in its row and column.
+            SchFailure("lines[1].day", SchFailCode.badValue, "is taken", userMessage = "That day is already claimed."),
+            // About a whole row the grid has nothing against.
+            SchFailure("lines[1]", SchFailCode.badValue, "is not allowed"),
+            // A key repeated across rows, which the grid says itself.
+            SchFailure("lines[1]", SchFailCode.duplicateItem, "repeats a key"),
+            // Not below the list.
+            SchFailure("lines", SchFailCode.badValue, "has too many"),
+            SchFailure("other[0].day", SchFailCode.badValue, "elsewhere"),
+        )
+        val placed = g.placedFailures("lines", failures)
+        assertEquals(listOf("Row 2, Day: That day is already claimed.", "Row 2: is not allowed"), placed.map { it.message })
+        assertEquals(listOf(GridCell(1, 0), GridCell(1, 0)), placed.map { it.cell })
     }
 }

@@ -10,6 +10,7 @@ import com.dynamicruntime.common.gedra.IMP
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SL
+import com.dynamicruntime.common.schema.SLLA
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchLayoutField
@@ -423,6 +424,9 @@ class DesignViewTest {
         assertEquals(listOf(SL.label, SL.description, SL.readDescription, SL.hint), editableCopyKeys(props.getValue("visits")))
         assertEquals(listOf(SL.label, SL.description, SL.readDescription, SL.hint), editableCopyKeys(props.getValue("tags")))
         assertEquals("Entry label", humanizeFieldName(SL.entryLabel))
+        // A list its layout draws as a grid heads no entries (issue #1953), and the load refuses a label beside it.
+        assertEquals(listOf(SL.label, SL.description, SL.readDescription, SL.hint), editableCopyKeys(props.getValue("speakers"), SLLA.grid))
+        assertEquals(SL.entryLabel, editableCopyKeys(props.getValue("speakers"), SLLA.entries).last())
     }
 
     @Test

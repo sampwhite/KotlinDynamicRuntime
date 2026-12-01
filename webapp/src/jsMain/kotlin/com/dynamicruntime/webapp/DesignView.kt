@@ -13,6 +13,7 @@ import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SL
+import com.dynamicruntime.common.schema.SLLA
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchLayoutField
 import com.dynamicruntime.common.schema.SchProperty
@@ -559,11 +560,13 @@ class OverrideWords(val owner: String, val over: String, val others: String, val
 
 /**
  * The copy attributes the edit forms offer for [prop], in the order they show them: every field's label, description,
- * description where it is read (issue #1876), and hint, and the heading each entry has where a form heads entries by it ([entryLabelHeadsEntries], issue #1748, the
- * layout's `entryLabel`), as **Choices on this form** is offered only for a field with a closed list. Pure.
+ * description where it is read (issue #1876), and hint, and the heading each entry has where a form heads entries by it
+ * ([entryLabelHeadsEntries], issue #1748, the layout's `entryLabel`), as **Choices on this form** is offered only for a
+ * field with a closed list. Not where the field's layout entry draws the list as a grid ([listAs] `grid`, issue #1953),
+ * which heads no entries and whose load refuses one. Pure.
  */
-fun editableCopyKeys(prop: SchProperty): List<String> =
-    if (entryLabelHeadsEntries(prop.valueType)) fieldCopyKeys + SL.entryLabel else fieldCopyKeys
+fun editableCopyKeys(prop: SchProperty, listAs: String? = null): List<String> =
+    if (listAs != SLLA.grid && entryLabelHeadsEntries(prop.valueType)) fieldCopyKeys + SL.entryLabel else fieldCopyKeys
 
 /** The copy attributes every field's edit forms offer. */
 private val fieldCopyKeys: List<String> = listOf(SL.label, SL.description, SL.readDescription, SL.hint)

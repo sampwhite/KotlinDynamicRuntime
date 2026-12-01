@@ -367,7 +367,7 @@ val DesignInspector = FC<DesignInspectorProps> { props ->
                         overrideFacts(edit, pageCopy.explanation(PFRAG.ownCopyNs), scoped.overrideWords)
                         edit?.let {
                             val pulled = pulledCopyOf(definition?.response, owner.typeName, selected.name)
-                            sharedCopyFacts(it.inherited, pulled, editableCopyKeys(selected.prop))
+                            sharedCopyFacts(it.inherited, pulled, editableCopyKeys(selected.prop, it.entry[SL.listAs].toOptStr()))
                         }
                         p {
                             className = ClassName("dv-note")
@@ -384,7 +384,7 @@ val DesignInspector = FC<DesignInspectorProps> { props ->
                         key = "${selected.id}|wording".unsafeCast<Key>()
                         this.session = session
                         this.subject = "This field's copy"
-                        this.slots = editableCopyKeys(selected.prop).mapNotNull { k ->
+                        this.slots = editableCopyKeys(selected.prop, shown?.listAs).mapNotNull { k ->
                             pulled[k]?.let { WordingSlot(humanizeFieldName(k), it, shownCopy(shown, k)) }
                         }
                         this.refusal = sharedWordingRefusalOf(definition?.response)
@@ -749,8 +749,9 @@ private val WorkflowCopyEditor = FC<WorkflowCopyEditorProps> { props ->
     val edit = session.design.layoutEdit(owner.typeName, target.name)
     val shared = edit?.inherited ?: props.authored
     val start = edit?.entry ?: props.authored ?: emptyMap()
-    // The copy this field takes: an entry label on a list of entries (issue #1748) beside the label, description and hint.
-    val copyKeys = editableCopyKeys(target.prop)
+    // The copy this field takes: an entry label on a list of entries (issue #1748) beside the label, description and hint,
+    // unless the entry draws the list as a grid (issue #1953).
+    val copyKeys = editableCopyKeys(target.prop, start[SL.listAs].toOptStr())
     var editing by useState(false)
     var asJson by useState(false)
     var values by useState(copyKeys.associateWith { start[it].toOptStr().orEmpty() })
@@ -1128,8 +1129,9 @@ private val SharedFieldSection = FC<SharedFieldSectionProps> { props ->
     val target = props.target
     val start = props.authored ?: emptyMap()
     val startRows = choiceRowsOf(props.fieldSchema)
-    // The copy this field takes: an entry label on a list of entries (issue #1748) beside the label, description and hint.
-    val copyKeys = editableCopyKeys(target.prop)
+    // The copy this field takes: an entry label on a list of entries (issue #1748) beside the label, description and hint,
+    // unless the entry draws the list as a grid (issue #1953).
+    val copyKeys = editableCopyKeys(target.prop, start[SL.listAs].toOptStr())
     var editing by useState(false)
     var values by useState(copyKeys.associateWith { start[it].toOptStr().orEmpty() })
     var rows by useState(startRows.orEmpty())

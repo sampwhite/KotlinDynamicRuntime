@@ -15,6 +15,7 @@ import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchLayoutField
 import com.dynamicruntime.common.schema.errorContextData
 import com.dynamicruntime.common.schema.isDataFile
+import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
 import com.dynamicruntime.common.schema.SchProperty
 import com.dynamicruntime.common.schema.SchType
@@ -496,7 +497,7 @@ class FieldErrors(
      * would be marked nowhere and named only in the listing at the foot of the page.
      */
     fun messagesWithin(path: String): List<SchFailure> = messagesAt(path) +
-        all.filter { it.path != path && isPathAtOrBelow(it.path, path) }
+        failuresUnder(path)
             .map { it.copy(message = "${it.path.substring(path.length).trimStart('.')}: ${it.message}") }
 
     /**
@@ -512,7 +513,13 @@ class FieldErrors(
      * itself (which the field frame already shows). A table has no per-cell slot for these, so their presence
      * is what sends an array to the block form instead (issue #540).
      */
-    fun anyUnder(path: String): Boolean = all.any { it.path != path && isPathAtOrBelow(it.path, path) }
+    fun anyUnder(path: String): Boolean = failuresUnder(path).isNotEmpty()
+
+    /**
+     * The failures strictly below [path], as they are, unprefixed: what [messagesWithin] leads with where each is, and what
+     * a list edited as a grid places in its cells (issue #1953).
+     */
+    fun failuresUnder(path: String): List<SchFailure> = all.filter { it.path != path && isPathAtOrBelow(it.path, path) }
 }
 
 /**
@@ -1170,6 +1177,17 @@ private fun ChildrenBuilder.renderField(
     prefill: FieldPrefill? = null,
 ) {
     val vt = prop.valueType
+    // A list of objects with plain fields (issue #1953) is a grid -- edited as a spreadsheet is, and read as a table -- not
+    // a section per item, when its layout asks for one (`listAs: grid`; the load refuses it on a list a grid cannot edit,
+    // and beside an `entryLabel`). Layouts reach only a form people fill in ([layoutCopy], friendly), so never a response
+    // an operator reads, where a column's total would mean nothing. Read-only, while nothing failed below it, which the
+    // table has no place for, and not where the item type asks for the plain table of `presentation: table` (below).
+    val gridRows = vt.gridListRowType()?.takeIf { copy?.entry?.asGrid == true }
+    val readsAsGrid = gridRows?.presentation != PRES.table && !errors.anyUnder(path)
+    if (gridRows != null && (editable || readsAsGrid)) {
+        renderGridList(name, prop, required, value, editable, path, errors, emit, omit, opts, copy)
+        return
+    }
     val elementType = objectElementType(vt)
     if (elementType != null) {
         // A read-only array whose element type declares `presentation: table` (issue #540) renders as a real
@@ -1538,6 +1556,51 @@ private fun ChildrenBuilder.renderObjectList(
         p {
             className = ClassName("type-hint")
             +"(none)"
+        }
+    }
+}
+
+/**
+ * A list of objects edited as a grid (issue #1953, [ListGrid]), or shown as a table ([ListTableValue]): its rows are the
+ * field's value, emitted on every change -- an empty list dropped unless the field is required, as the sections drop
+ * it. A failure at the list itself shows with the field; one below it, in the grid's own list of problems.
+ */
+private fun ChildrenBuilder.renderGridList(
+    name: String,
+    prop: SchProperty,
+    required: Boolean,
+    value: Any?,
+    editable: Boolean,
+    path: String,
+    errors: FieldErrors,
+    emit: (Any?) -> Unit,
+    omit: () -> Unit,
+    opts: FormOpts,
+    copy: LayoutCopy?,
+) {
+    val messages = errors.messagesAt(path)
+    val items = value.toJsonListOrEmpty()
+    fieldFrame(name, prop, required, path, messages, opts, copy, value = value, editable = editable) {
+        if (!editable) {
+            if (items.isEmpty()) {
+                span { className = ClassName("type-hint"); +"(none)" }
+            } else {
+                ListTableValue { type = prop.valueType; this.items = items }
+            }
+            return@fieldFrame
+        }
+        ListGrid {
+            type = prop.valueType
+            this.items = items
+            this.path = path
+            label = fieldLabel(name, prop, opts, copy)
+            describedBy = messages.ifEmpty { null }?.let { fieldErrorsId(path) }
+            failures = errors.failuresUnder(path)
+            onItems = { list ->
+                errors.noteEdit(path)
+                if (list.isEmpty() && !required) omit() else emit(list)
+                errors.noteCommit(path)
+            }
         }
     }
 }

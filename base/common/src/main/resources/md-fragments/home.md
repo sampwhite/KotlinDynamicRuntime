@@ -249,7 +249,7 @@ form stands in each.
 # @formEntries
 /- What a form heads each entry of a list with (issue #1714), unless the form's layout gives the field an `entryLabel` of
    its own: "Co-speaker ${n}". `${n}` is the entry's number, counting from 1. -/
-/-where Form: the heading over each entry of a list, unless the form's layout gives the field its own. -/
+/-where Form: the heading over each entry of a list the form shows entry by entry, unless the form's layout gives the field its own. -/
 # +label Entry ${n}
 
 # @ftype

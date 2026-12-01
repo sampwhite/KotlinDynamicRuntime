@@ -6,6 +6,8 @@ import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.gridListRowType
+import com.dynamicruntime.common.schema.listRowLimit
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -277,5 +279,57 @@ class DataTableTest {
         assertTrue(read.ok, read.problems.toString())
         assertEquals("a, \"b\"", read.rows.single()["note"])
         assertTrue(checkTable(line, text).isEmpty())
+    }
+
+    @Test
+    fun aListsFieldsAreACellsTextAndBack() {
+        // As a grid edits a list of objects (issue #1953): each field as its column's cell, a number never rounded.
+        assertEquals("", cellTextOf(null, columns.getValue("amount")))
+        assertEquals("2026-11-02", cellTextOf("2026-11-02", columns.getValue("day")))
+        assertEquals("2026-11-02", cellTextOf(LocalDate(2026, 11, 2), columns.getValue("day")))
+        assertEquals("meal", cellTextOf("Meal", columns.getValue("category")))
+        assertEquals("true", cellTextOf(true, columns.getValue("receipt")))
+        assertEquals("3", cellTextOf(3L, columns.getValue("count")))
+        assertEquals("3", cellTextOf(3.0, columns.getValue("amount")))
+        assertEquals("12.3456789012", cellTextOf(12.3456789012, columns.getValue("amount")))
+        // A value of the wrong type is shown as it is, for the grid to mark.
+        assertEquals("abc", cellTextOf("abc", columns.getValue("amount")))
+        // And back: a day as its text, anything else as it is.
+        assertEquals("2026-11-02", jsonValueOf(LocalDate(2026, 11, 2)))
+        assertEquals(3.5, jsonValueOf(3.5))
+    }
+
+    @Test
+    fun aListOfObjectsWithPlainFieldsIsAGrid() {
+        val types = parseSchemaTypes(
+            mapOf(
+                "ns.Line" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("note" to mapOf(SCH.type to SCT.string))),
+                "ns.Nested" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "inner" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("x" to mapOf(SCH.type to SCT.string))),
+                    ),
+                ),
+                "ns.Holder" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "lines" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.dRef to "ns.Line"), SCH.maxItems to 12),
+                        "nested" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.dRef to "ns.Nested")),
+                        "words" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string)),
+                        "open" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.kObject)),
+                    ),
+                ),
+            ),
+        )
+        val holder = types.getValue("ns.Holder").properties
+        val lines = holder.getValue("lines").valueType
+        assertEquals("note", lines.gridListRowType()?.properties?.keys?.single())
+        assertEquals(12, lines.listRowLimit())
+        // A nested object, a list of plain values, and an object declaring no fields keep their own controls.
+        assertNull(holder.getValue("nested").valueType.gridListRowType())
+        assertNull(holder.getValue("words").valueType.gridListRowType())
+        assertNull(holder.getValue("open").valueType.gridListRowType())
+        // With no maxItems, the most a grid is built to draw.
+        assertEquals(DTAB.defaultMaxRows, holder.getValue("words").valueType.listRowLimit())
     }
 }

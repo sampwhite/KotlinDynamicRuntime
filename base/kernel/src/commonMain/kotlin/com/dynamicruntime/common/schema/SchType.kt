@@ -300,6 +300,35 @@ fun SchType.isDataTable(): Boolean = isDataFile() && fileKinds.size == 1 && file
 fun SchType.tableRowLimit(): Int = fileMaxRows ?: DTAB.defaultMaxRows
 
 /**
+ * The item type of this list when it can be edited as a grid (issue #1953), or null: a list ([SCT.array]) whose items
+ * are objects a table's row type could be ([gridListProblem]) -- declared scalar fields only, each one a column. Its rows
+ * are the form's own data rather than a file's. A form draws such a list as a grid only when its layout asks
+ * (`listAs: grid`, [SLLA.grid]); otherwise, and always for a list with a nested object, a list, a file, or a gated
+ * field, it keeps its sections.
+ *
+ * Theme: #DTABL.
+ */
+fun SchType.gridListRowType(): SchType? = itemType?.takeIf { gridListProblem() == null }
+
+/**
+ * What keeps this type from being a list a form can edit as a grid ([gridListRowType]), in a sentence, or null when it
+ * is one: the reason a layout's `listAs: grid` is refused on it.
+ *
+ * Theme: #DTABL.
+ */
+fun SchType.gridListProblem(): String? {
+    if (jsonType != SCT.array) return "It is not a list."
+    val item = itemType ?: return "Its entries have no declared type."
+    return rowTypeProblem(item, "Its entry type")
+}
+
+/**
+ * The most rows a list edited as a grid takes (issue #1953): its own `maxItems`, which the validator holds it to too, else
+ * [DTAB.defaultMaxRows], the most a grid is built to draw -- a bound of the grid's, not one the list's schema sets.
+ */
+fun SchType.listRowLimit(): Int = maxBound?.takeIf { it >= 1 }?.toInt() ?: DTAB.defaultMaxRows
+
+/**
  * The modes of the `g-outerWhitespace` keyword (issues #541, #765), resolved from its [SOWS] wire values. An
  * enum rather than a string because it is a genuinely closed operational set the validator switches on -- the
  * kind of use enums are kept for here. Entries are lower-case-first to match the wire spelling ([SOWS.trim] /

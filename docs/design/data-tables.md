@@ -6,14 +6,17 @@ file's id, and the table is that file's text.
 
 Built so far: the CSV codec and the `csv` kind (#1881), table fields (#1882), summaries of a column stored in the
 trait's derived fields (#1883), the read-only table and the grid's model (#1884), the editable grid (#1885), a sample
-trait (#1886), and computed columns (#1952). What was left out, and what would bring each back, is in `deferred-work.md`.
+trait (#1886), computed columns (#1952), and a list of objects edited as the same grid (#1953). What was left out, and
+what would bring each back, is in `deferred-work.md`.
 
 **To try it**, the sample component (loaded in developer environments) declares a global trait, `sample:expenseClaim`:
 its `lines` a table of `ExpenseLine`s -- a day, a category (travel, meals, lodging, supplies, other), a description, an
 amount, and whether there is a receipt -- at most 200 of them, and its count, total, and latest day stored on each save.
 The sample client `globex` takes every global trait, so its users' forms carry it. A second, `sample:quote`, shows a
 computed column: a quote's items each have a quantity and a unit price, their amount worked out from the two, and the
-quote's count and total stored from them.
+quote's count and total stored from them. A third, `sample:timesheet`, is a list of objects in the form's own data: a
+timesheet's days, each a day, a task, hours, and whether they are billed, with its count, total hours, and latest day
+stored the same way.
 
 Theme: #DTABL.
 
@@ -139,6 +142,47 @@ picked and uploaded, and the save reads it. The picker cannot tell a table by it
 and the form names it; the old one is unlinked and swept after the grace. When two people edit the same form, the
 last save wins.
 
+## A list of objects as a grid
+
+A trait field that is a **list of objects with plain fields** -- a claim's lines, a quote's items, a grant's budget
+lines -- can be edited as the same grid (issue #1953), its rows saved straight into the form's data instead of into a
+file. **Which one to declare:**
+
+| | A table field | A list of objects |
+| --- | --- | --- |
+| Declared by | a file field with `g-fileRows` | a list, and a form layout entry `listAs: grid` |
+| The rows are | a CSV file the field names | the field's own value, JSON in the form |
+| Suits | hundreds of rows, up to `g-fileMaxRows` (1,000 by default), and a spreadsheet download | tens of rows, up to its `maxItems`, counted in the form's size |
+| Saved | as a new file on each save, the old one swept later | with the rest of the form, as any field is |
+| Read by | its summaries (`summarizeTable`), the read-only table | reports, listing columns, workflows, `computeValue`, and `summarizeTable`, which reach into a form's data |
+| Computed columns | yes (`g-computed`) | not yet (`deferred-work.md`) |
+
+- **When a list is a grid**: when its form layout asks, `field(name, listAs = SLLA.grid)` (`"listAs": "grid"`), and
+  never on its own, so no form changes look because its list happens to qualify. A grid can edit an array whose items are
+  an object a table's row type could be (`gridListRowType`, `gridListProblem`, the rules above: declared scalar fields
+  only, none a timestamp, file, derived, counted, unique, secret, or gated value); the load refuses `grid` on any other
+  list (`listAsNotFit`, naming the column at fault), and beside an `entryLabel` (`entryLabelOnGrid`), since a grid heads
+  no entries. Unset, or `entries`, a list keeps its sections, one per item. A client's own layout entry for the field
+  replaces the shared one whole, as any layout entry does, so one that rewords a grid list restates `listAs: grid` or
+  draws the list as sections again; Design View's copy editor starts from the shared entry and keeps it. Layouts reach
+  only forms people fill in, so
+  the endpoint catalog and the operator pages draw every list as they always have. Read-only, a grid list is a sortable
+  table with a summary footer (`ListTableValue`); one whose item type asks for `presentation: table` keeps that plain
+  table.
+- **The same model, another store.** `loadGridFromList` reads each item's fields as cells (`cellTextOf`: a number
+  written in full, never rounded to a format's places), and `listValue` writes the rows back -- each cell that reads as
+  its column's type as that value (a day as its text), one that does not as its text, so the form's validator names it
+  too, and an empty cell left out.
+- **Saved as the form's values.** The grid emits the list on every change, so the form's own Save and Reset are the
+  grid's; it has no Reset table of its own and no `TableDrafts` entry. A list emptied of rows is dropped unless the field
+  is required. What the form's validator, or a refused save, finds below the list is listed under the grid in its row
+  and column (`placedFailures`), apart from what the grid already marks, since it checks each row by the same validator.
+- **Its limit** is the list's `maxItems`, which the validator holds it to as well, else the 1,000 rows a grid is built to
+  draw: add row and paste hold to it as a table's grid holds to `g-fileMaxRows`. A list's rows count toward the form's
+  size, so a list meant for more than tens of rows is better a table field.
+- **Lost against the sections**: the per-item heading (the client's `formEntries.label` copy, `Entry 1`, which a row
+  does not have) and a layout's relabeling of an item's fields; the grid's columns are the item type's titles.
+
 ## Summaries
 
 A **summary** is one value summing up a column of a table: how many rows, a total, an average, the least, or the
@@ -149,7 +193,8 @@ stores one, run the same code and cannot disagree. Unlike a report's, a total of
 places among its cells, and an average to ten: a summary is stored, so `1.10 + 2.20` is kept as `3.3`, not floating
 point's `3.3000000000000003`.
 
-**Stored in the trait's own derived fields** by the write function `summarizeTable(target, table, combine, column)`,
+**Stored in the trait's own derived fields** by the write function `summarizeTable(target, table, combine, column)`
+-- whose `table` is a table field or, since #1953, a list of objects edited as a grid, read straight from the data --
 beside `computeValue` among a type's `g-onWrite` functions, so a listing, a report, or a workflow reads a claim's total
 as any field:
 
@@ -164,7 +209,7 @@ onWrite(
 )
 ```
 
-- **Checked when the type loads**: the table is a table field of the same type; the column, when named, is one of its
+- **Checked when the type loads**: the table is a table field of the same type, or a list of objects with plain fields; the column, when named, is one of its
   row type's; the combine is one of the five and allowed for the column's kind (a sum or an average of numbers only, no
   least or greatest of a yes or no), and a count when no column is named; the target is derived, not gated by
   `g-visibleWhen`, and holds what the combine gives -- a number (an integer only where the result is always whole), a

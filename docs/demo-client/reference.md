@@ -210,6 +210,10 @@ A layout entry for a [list](#lists) can say what the form calls each of its entr
 **Co-speaker 1**, **Co-speaker 2**, and so on. Without one, they read **Entry 1**, **Entry 2**. The
 [abstract's co-speakers](abstract.md#the-abstract-trait) have one.
 
+A layout entry for a list whose entries are a few plain fields can instead ask for a grid, with `"listAs": "grid"`: a
+row for each entry and a column for each field, typed into or pasted from a spreadsheet. A grid heads no entries, so it
+takes no `entryLabel`. The demo's lists keep their entries.
+
 A layout entry can give a field a description for whoever **reads** the form, with a `readDescription`. A form is read
 where nobody can change it, such as an approval showing the traits it asks about. There the form shows no required
 marks and no hints, and in place of the field's `description`, which says how to fill the field in, it shows its
