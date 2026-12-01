@@ -31,6 +31,7 @@ import com.dynamicruntime.common.gedra.IMP
 import com.dynamicruntime.common.gedra.GedraId
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WFT
@@ -190,9 +191,19 @@ class FTypeWorkflowsTest : StringSpec({
                 .toString() shouldContain "is not for a form of this type"
             user.expectError(EXC.badInput, GEP.workflowEngage, mapOf(GDF.gedraId to form, WFD.workflowId to "followUp"))
                 .toString() shouldContain "is not for a form of this type"
+            // Nor is anything given or taken back in it there.
+            val act = mapOf(GDF.gedraId to form, GDF.workflowId to "followUp", GDF.taskId to "call")
+            user.expectError(EXC.badInput, GEP.workflowApprove, act).toString() shouldContain "is not for a form of this type"
+            site.admin.expectError(EXC.badInput, GEP.workflowReverseApproval, act + (GDF.reason to "Wrong form."))
+                .toString() shouldContain "is not for a form of this type"
         }
         // The one for every form is every form's.
         user.view(untyped, "notes")[WVF.found] shouldBe true
+        // The workflow pages count a bound workflow's forms of its types alone: the lead's followUp, the lead's and the
+        // video's pinned, and every form's notes. The lead fails gated's test, so gated is listed with none eligible.
+        user.getItems(GEP.workflowAggregate).associate { it[WFD.workflowId] to it[WAGG.eligible] } shouldBe mapOf(
+            "followUp" to 1L, "gated" to 0L, "pinned" to 2L, "notes" to 4L,
+        )
     }
 
     "a form of the type that fails an eligibility test still shows the workflow and its reasons" {
