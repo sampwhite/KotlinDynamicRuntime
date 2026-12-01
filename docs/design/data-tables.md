@@ -162,7 +162,10 @@ file. **Which one to declare:**
   an object a table's row type could be (`gridListRowType`, `gridListProblem`, the rules above: declared scalar fields
   only, none a timestamp, file, derived, counted, unique, secret, or gated value); the load refuses `grid` on any other
   list (`listAsNotFit`, naming the column at fault), and beside an `entryLabel` (`entryLabelOnGrid`), since a grid heads
-  no entries. Unset, or `entries`, a list keeps its sections, one per item. Layouts reach only forms people fill in, so
+  no entries. Unset, or `entries`, a list keeps its sections, one per item. A client's own layout entry for the field
+  replaces the shared one whole, as any layout entry does, so one that rewords a grid list restates `listAs: grid` or
+  draws the list as sections again; Design View's copy editor starts from the shared entry and keeps it. Layouts reach
+  only forms people fill in, so
   the endpoint catalog and the operator pages draw every list as they always have. Read-only, a grid list is a sortable
   table with a summary footer (`ListTableValue`); one whose item type asks for `presentation: table` keeps that plain
   table.

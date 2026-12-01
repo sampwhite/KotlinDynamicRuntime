@@ -19,8 +19,9 @@ remembered per browser. Its JSON blocks are read-only text areas, starting at th
 (`jsonBlockRowsFor`), that drag taller. A field's copy -- label, description, **Read description** (issue #1876, the
 layout's `readDescription`, shown where the form is read rather than filled in), hint, and on a list of entries its
 **Entry label** (issue #1748: the layout's `entryLabel`, what a form heads each entry with, offered only on a list of
-objects neither keyed nor a union, where a form heads entries by it, as **Choices on this form** is only for a closed
-list; `entryLabelHeadsEntries`, `editableCopyKeys(prop)`) -- can be
+objects neither keyed nor a union, where a form heads entries by it, and not on one its layout draws as a grid,
+`listAs: grid`, which heads no entries; as **Choices on this form** is only for a closed list;
+`entryLabelHeadsEntries`, `editableCopyKeys(prop, listAs)`) -- can be
 edited there as **this workflow's own** (issue #984, `WorkflowCopyEditor`): the edit is written into the workflow's
 stored definition as an alteration of the field's type, shows on that workflow's pages only, and **Reset to shared**
 removes it. It is offered where

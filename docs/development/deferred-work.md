@@ -1598,8 +1598,8 @@ table field's grid has.
   need an amount worked out across the row, in the form's own data rather than a file.
 - **A form layout's field labels in the grid** *(#1953, deferred here 2026-11-30).* A list drawn as sections takes its
   layout's relabeling of an item's fields; the grid takes the item type's titles. Reading the layout's field labels into
-  the columns' headers would carry the relabeling over. Trigger: a client that relabels an item's fields in a layout and sees the schema's titles in the
-  grid.
+  the columns' headers would carry the relabeling over. Trigger: a client that relabels an item's fields in a layout and
+  sees the schema's titles in the grid.
 
 ## When people bring their tables in from elsewhere
 

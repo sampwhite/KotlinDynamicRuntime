@@ -507,7 +507,8 @@ object SL {
             "it. Unset, a form being read shows a description only for a value nobody enters (a computed or counted one).",
         listAs to "How the form draws a list: one of the list options below. Unset is `${SLLA.entries}`. `${SLLA.grid}` " +
             "only on a list whose entries are objects of plain fields, and not beside an `entryLabel`, since a grid " +
-            "heads no entries.",
+            "heads no entries. A client's entry for the field replaces the shared one whole, so one rewording a grid " +
+            "list says `${SLLA.grid}` again.",
         SCH.dComment to "A note for whoever maintains the layout, never delivered to a page.",
     )
 
