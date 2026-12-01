@@ -20,6 +20,7 @@ import com.dynamicruntime.common.table.cellTextOf
 import com.dynamicruntime.common.table.computeRow
 import com.dynamicruntime.common.table.tableHeaderProblems
 import com.dynamicruntime.common.table.jsonValueOf
+import com.dynamicruntime.common.table.momentCellText
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.table.typedCell
 import com.dynamicruntime.common.table.writeTable
@@ -107,6 +108,12 @@ class GridState(
      * shows it again. A load starts without one.
      */
     val sort: GridSort? = null,
+    /**
+     * The zone a date and time typed, pasted, or loaded without one is read in (issue #1958): the client's
+     * (`entryZone`), as a form's date-time field reads its picker. Empty reads none, and leaves such text as it is,
+     * marked.
+     */
+    val zone: String = "",
 ) {
     fun copy(
         rows: List<GridRow> = this.rows,
@@ -116,7 +123,7 @@ class GridState(
         dirty: Boolean = this.dirty,
         nextId: Int = this.nextId,
         sort: GridSort? = this.sort,
-    ): GridState = GridState(rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId, sort)
+    ): GridState = GridState(rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId, sort, zone)
 
     /** The selected block: from [anchor] to [active], or just [active]; null while there is no cell. */
     val selection: GridBlock?
@@ -176,7 +183,7 @@ fun gridRow(id: Int, cells: List<String>, rowType: SchType, columns: List<TableC
  * does not name is empty in every row; a name that is no column is dropped, which a save would refuse. [baseFileId] is
  * the file it came from.
  */
-fun loadGrid(rowType: SchType, maxRows: Int, parsed: CsvParsed?, baseFileId: String?): GridState {
+fun loadGrid(rowType: SchType, maxRows: Int, parsed: CsvParsed?, baseFileId: String?, zone: String = ""): GridState {
     val columns = tableColumns(rowType)
     val at = parsed?.header?.map { name -> columns.indexOfFirst { it.name == name } }.orEmpty()
     val rows = parsed?.rows.orEmpty().mapIndexed { id, cells ->
@@ -185,21 +192,21 @@ fun loadGrid(rowType: SchType, maxRows: Int, parsed: CsvParsed?, baseFileId: Str
         gridRow(id, ordered, rowType, columns)
     }
     val first = if (rows.isEmpty() || columns.isEmpty()) null else GridCell(0, 0)
-    return GridState(rowType, columns, rows, first, first, null, false, baseFileId, maxRows, rows.size)
+    return GridState(rowType, columns, rows, first, first, null, false, baseFileId, maxRows, rows.size, zone = zone)
 }
 
 /**
  * A grid over [items], a list of objects edited as a grid (issue #1953), whose rows are the form's own data: each item a
  * row, each of its fields the text of its column's cell ([cellTextOf]). Nothing is unsaved: the form holds the list.
  */
-fun loadGridFromList(rowType: SchType, maxRows: Int, items: List<Any?>): GridState {
+fun loadGridFromList(rowType: SchType, maxRows: Int, items: List<Any?>, zone: String = ""): GridState {
     val columns = tableColumns(rowType)
     val rows = items.mapIndexed { id, item ->
         val fields = item.toJsonMapOrEmpty()
         gridRow(id, columns.map { cellTextOf(fields[it.name], it) }, rowType, columns)
     }
     val first = if (rows.isEmpty() || columns.isEmpty()) null else GridCell(0, 0)
-    return GridState(rowType, columns, rows, first, first, null, false, null, maxRows, rows.size)
+    return GridState(rowType, columns, rows, first, first, null, false, null, maxRows, rows.size, zone = zone)
 }
 
 /**
@@ -289,7 +296,42 @@ fun GridState.clear(): GridState {
 }
 
 /**
- * The cells of [changes] set, each to its stored text ([canonicalText]), and each row they touch checked again. Cells
+ * [text] -- typed, picked, pasted, or loaded into a cell of [column] -- as the cell stores it ([canonicalText]). For a
+ * **moment** column (issue #1958), a bare date and time ([localWallOrNull]) is read in [zone], the client's, as a form's
+ * date-time field reads its picker ([instantOfWallClock]: a time the clocks pass twice is the earlier moment), and
+ * stored in UTC. **A wall clock the cell already reads in [zone] keeps the cell as it is**: [current], its text before,
+ * is a later occurrence of a repeated hour -- `07:30Z` reads 01:30 in Chicago on the night clocks fall back, as `06:30Z`
+ * does -- or carries seconds or milliseconds the wall clock drops, and an editor opened and closed without a change must
+ * not move it. A wall clock given only to the minute -- the picker's box shows no seconds -- is compared to the minute,
+ * so `…15:00:30Z` is kept when the box says `07:00`. A moment written with its zone is read as it says. With no [zone],
+ * a bare date and time stays as typed, marked.
+ */
+fun gridCellText(text: String, column: TableColumn, zone: String, current: String = ""): String {
+    if (!column.moment || zone.isEmpty()) return canonicalText(text, column)
+    val wall = localWallOrNull(text) ?: return canonicalText(text, column)
+    val reads = current.takeIf { it.isNotBlank() }?.let { pickerWallOf(it, zone) }?.let { localWallOrNull(it) }
+    if (reads != null) {
+        val toTheMinute = localWallPattern.matchEntire(text.trim())?.groupValues?.get(3).isNullOrEmpty()
+        val same = if (toTheMinute) reads.take(GRIDK.wallMinuteLength) == wall.take(GRIDK.wallMinuteLength) else reads == wall
+        if (same) return current
+    }
+    return instantOfWallClock(wall, zone)?.let { momentCellText(it) } ?: text
+}
+
+
+/**
+ * [text] as a bare date and time (issue #1958) -- `yyyy-MM-dd HH:mm`, a `T` for the space, seconds or not, no zone --
+ * as the picker's wall clock, `yyyy-MM-ddTHH:mm:ss`; null for anything else, a moment that says its zone among them.
+ */
+fun localWallOrNull(text: String): String? {
+    val m = localWallPattern.matchEntire(text.trim()) ?: return null
+    return "${m.groupValues[1]}T${m.groupValues[2]}${m.groupValues[3].ifEmpty { ":00" }}"
+}
+
+private val localWallPattern = Regex("""^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?$""")
+
+/**
+ * The cells of [changes] set, each to its stored text ([gridCellText]), and each row they touch checked again. Cells
  * past the grid, and a computed column's (issue #1952) -- an edit, a clear, a paste, a toggle -- are ignored. Dirty when
  * any cell changed.
  */
@@ -302,7 +344,7 @@ fun GridState.setCells(changes: Map<GridCell, String>): GridState {
         val cells = row.cells.toMutableList()
         for ((cell, text) in edits) {
             val column = columns.getOrNull(cell.col)?.takeIf { !it.isComputed } ?: continue
-            val stored = canonicalText(text, column)
+            val stored = gridCellText(text, column, zone, cells[cell.col])
             if (cells[cell.col] != stored) {
                 cells[cell.col] = stored
                 changed = true
@@ -453,7 +495,7 @@ fun GridState.loadFile(parsed: CsvParsed, mode: GridLoadMode): GridFileLoad {
         val ordered = MutableList(columns.size) { "" }
         cells.forEachIndexed { j, cell ->
             val c = at.getOrNull(j)?.takeIf { it >= 0 } ?: return@forEachIndexed
-            ordered[c] = canonicalText(cell, columns[c])
+            ordered[c] = gridCellText(cell, columns[c], zone)
         }
         gridRow(g.nextId + i, ordered, rowType, columns)
     }
@@ -631,11 +673,14 @@ object GRIDK {
 
     /** How many of a refused file's problems the grid says (issue #1955), before how many more there are. */
     const val loadProblemsShown = 2
+
+    /** How long a wall clock is to the minute, `yyyy-MM-ddTHH:mm` (issue #1958): what a picker's box shows. */
+    const val wallMinuteLength = 16
 }
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */
 fun GridState.savedAs(fileId: String): GridState =
-    GridState(rowType, columns, rows, active, anchor, null, false, fileId, maxRows, nextId, sort)
+    GridState(rowType, columns, rows, active, anchor, null, false, fileId, maxRows, nextId, sort, zone)
 
 /**
  * This grid on a new base file, [fileId], holding [uploaded] -- the rows the save sent -- its unsaved rows kept: rows
@@ -643,7 +688,7 @@ fun GridState.savedAs(fileId: String): GridState =
  * upload (issue #1954) can return to rows as loaded, which were not unsaved against the old base and are against the new.
  */
 fun GridState.rebasedOn(fileId: String, uploaded: List<GridRow>): GridState =
-    GridState(rowType, columns, rows, active, anchor, editing, dirty || rows !== uploaded, fileId, maxRows, nextId, sort)
+    GridState(rowType, columns, rows, active, anchor, editing, dirty || rows !== uploaded, fileId, maxRows, nextId, sort, zone)
 
 /** The active cell's yes or no turned the other way, when its column is a yes or no; an empty one becomes yes. */
 fun GridState.toggleBoolean(): GridState {

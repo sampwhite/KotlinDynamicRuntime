@@ -799,6 +799,8 @@ private fun globexClient(cxt: KdrCxt): GedraConfig =
                 enabledEnvironments = setOf(ENV.unit, ENV.local, ENV.dev),
                 includedTraits = listOf(CLD.allGlobal),
                 customerId = SC.globex,
+                // A place, not an offset (issue #1958): its moments read "CT", and say "Central Time (Chicago)".
+                timeZone = "America/Chicago",
             ),
         )
 

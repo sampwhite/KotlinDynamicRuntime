@@ -2,7 +2,9 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.util.formatDate
 import com.dynamicruntime.common.util.isPlaceZoneName
+import com.dynamicruntime.common.util.offsetLabel
 import com.dynamicruntime.common.util.parseDateOrNull
+import kotlinx.datetime.UtcOffset
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -125,6 +127,27 @@ fun zonedPickerIso(date: Dayjs?, zone: String = entryZone()): String? = date?.le
 fun entryZoneNote(zone: String, at: Instant): String {
     val choice = timeZoneChoice(zone, at) ?: return zone
     return if (isPlaceZoneName(zone)) choice.label else choice.offset.ifEmpty { zone }
+}
+
+/**
+ * A moment's full reading in [zone] (issue #1958), for a table cell's tooltip: the zone's specific name for the time --
+ * standard or daylight, which the cell's short generic name ("CT") leaves out -- its offset then, and the moment in UTC:
+ * "Central Daylight Time (GMT-5) · 2026-11-01 06:30 UTC". What tells apart two moments the clocks show alike in the
+ * hour they repeat, `06:30Z` and `07:30Z`, both "1:30 AM CT" in Chicago on the night they fall back. A zone `Intl` names
+ * only by its offset (an `Etc/GMT+8`) has no other name: its offset and the UTC time alone. Null for a zone `Intl` does
+ * not know, which has nothing to say. Pure over its arguments (it reads `Intl`), and covered under `jsNodeTest`.
+ */
+fun momentDetailText(at: Instant, zone: String): String? {
+    val (name, minutes) = try {
+        val long = intlZonedParts(at.toEpochMilliseconds().toDouble(), zone, js("({ timeZoneName: 'long' })"))["timeZoneName"]
+        long to zoneOffset(at, zone).inWholeMinutes.toInt()
+    } catch (_: Throwable) {
+        return null
+    }
+    val offset = offsetLabel(UtcOffset(hours = minutes / 60, minutes = minutes % 60))
+    val utc = zonedWallClock(at, "UTC").replace('T', ' ').take(16) + " UTC"
+    val named = name != null && !name.startsWith("GMT") && name != "Coordinated Universal Time"
+    return if (named) "$name ($offset) · $utc" else "$offset · $utc"
 }
 
 /**

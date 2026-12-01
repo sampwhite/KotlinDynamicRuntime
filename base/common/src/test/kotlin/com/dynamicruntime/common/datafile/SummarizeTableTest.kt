@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.filekind.FKIND
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.resolveWriteFunctions
@@ -32,6 +33,10 @@ class SummarizeTableTest : StringSpec({
                 property("amount", "How much.") { type = SCT.number }
                 property("count", "How many.") { type = SCT.integer }
                 property("receipt", "Whether there is one.") { type = SCT.boolean }
+                property("at", "When.") {
+                    type = SCT.string
+                    format = SFMT.dateTime
+                }
             }
             type("Trip") {
                 type = SCT.kObject
@@ -72,6 +77,11 @@ class SummarizeTableTest : StringSpec({
                 }
                 property("countsByNote", "Counted per note.") {
                     mapOfValues { type = SCT.integer }
+                    derived = true
+                }
+                property("firstAt", "The earliest moment.") {
+                    type = SCT.string
+                    format = SFMT.dateTime
                     derived = true
                 }
                 property("typed", "Not derived.") { type = SCT.number }
@@ -121,7 +131,7 @@ class SummarizeTableTest : StringSpec({
         problems(summarizeTable("total", "photo", ReportCombine.count)).single() shouldContain "no table field 'photo'"
         problems(summarizeTable("total", "missing", ReportCombine.count)).single() shouldContain "no table field 'missing'"
         problems(summarizeTable("total", "lines", ReportCombine.sum, "tip")).single() shouldContain
-            "no column 'tip'. Its columns are: day, note, amount, count, receipt."
+            "no column 'tip'. Its columns are: day, note, amount, count, receipt, at."
     }
 
     "the combine must be one the column allows" {
@@ -193,5 +203,9 @@ class SummarizeTableTest : StringSpec({
         problems(summarizeTable("whole", "lines", ReportCombine.sum, "amount")).single() shouldContain "needs a number"
         problems(summarizeTable("total", "lines", ReportCombine.max, "day")).single() shouldContain "needs a day"
         problems(summarizeTable("lastDay", "lines", ReportCombine.max, "note")).single() shouldContain "needs a plain string"
+        // A moment's least or greatest is a moment (issue #1958), which a day field would cut short; a day's is no moment.
+        problems(summarizeTable("firstAt", "lines", ReportCombine.min, "at")).shouldBeEmpty()
+        problems(summarizeTable("lastDay", "lines", ReportCombine.min, "at")).single() shouldContain "needs a date and time"
+        problems(summarizeTable("firstAt", "lines", ReportCombine.min, "day")).single() shouldContain "needs a day"
     }
 })

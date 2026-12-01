@@ -5,6 +5,7 @@ import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
 import com.dynamicruntime.common.table.TableSummaryUsage
+import com.dynamicruntime.common.table.jsonValueOf
 import com.dynamicruntime.common.table.valueOf
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -57,7 +58,17 @@ fun liveSummaryValue(
     } else {
         values[usage.table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() }
     }
-    return usage.valueOf(rows, rowType, target)
+    return storedForm(usage.valueOf(rows, rowType, target))
+}
+
+/**
+ * [value], a summary as the kernel works it out, as the stored form reads back: a moment (issue #1958) as its ISO text
+ * and a day as its own, also in a grouped summary's map -- so the field shows it as it shows the value once saved, a
+ * moment in the client's zone rather than as the kernel's own text.
+ */
+private fun storedForm(value: Any?): Any? = when (value) {
+    is Map<*, *> -> value.entries.associate { (k, v) -> k.toString() to jsonValueOf(v) }
+    else -> jsonValueOf(value)
 }
 
 external interface LiveSummaryFieldProps : Props {

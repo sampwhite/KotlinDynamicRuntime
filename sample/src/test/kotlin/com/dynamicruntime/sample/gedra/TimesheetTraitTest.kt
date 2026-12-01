@@ -43,8 +43,12 @@ class TimesheetTraitTest : StringSpec({
 
     "a timesheet's days are saved as its own data, and its totals stored from them" {
         val days = listOf(
-            mapOf(ST.workedOn to "2026-11-02", ST.task to "design", ST.hours to 7.5, ST.billable to true),
-            mapOf(ST.workedOn to "2026-11-04", ST.task to "review", ST.hours to 2L),
+            mapOf(
+                ST.workedOn to "2026-11-02", ST.task to "design", ST.hours to 7.5, ST.billable to true,
+                ST.startedAt to "2026-11-02T15:00:00Z",
+            ),
+            // A moment (issue #1958): the earliest start is a moment's least, stored as one.
+            mapOf(ST.workedOn to "2026-11-04", ST.task to "review", ST.hours to 2L, ST.startedAt to "2026-11-02T14:30:00Z"),
             // Sent as a form sends text: coerced as any field is.
             mapOf(ST.workedOn to "2026-11-03", ST.task to "build", ST.hours to "6"),
         )
@@ -54,7 +58,10 @@ class TimesheetTraitTest : StringSpec({
         val data = stored(formId)
         data[ST.days].toJsonListOfMaps().map { it[ST.hours] } shouldBe listOf(7.5, 2L, 6L)
         data.filterKeys { it != ST.days } shouldBe
-            mapOf(ST.dayCount to 3L, ST.totalHours to 15.5, ST.lastWorkedOn to "2026-11-04")
+            mapOf(
+                ST.dayCount to 3L, ST.totalHours to 15.5, ST.lastWorkedOn to "2026-11-04",
+                ST.firstStartedAt to "2026-11-02T14:30:00.000Z",
+            )
     }
 
     "a day the list's item type refuses refuses the save, named by its place in the list" {

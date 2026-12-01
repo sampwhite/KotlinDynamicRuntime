@@ -12,6 +12,8 @@ import com.dynamicruntime.common.table.Csv
 import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
+import com.dynamicruntime.common.table.momentCellText
+import com.dynamicruntime.common.table.parseMomentOrNull
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.util.byteSizeText
 import com.dynamicruntime.common.util.fmt
@@ -30,6 +32,7 @@ import react.dom.html.ReactHTML.th
 import react.dom.html.ReactHTML.thead
 import react.dom.html.ReactHTML.tr
 import react.useEffect
+import kotlin.time.Instant
 import react.useMemo
 import react.useRef
 import react.useState
@@ -160,9 +163,26 @@ fun useTableFile(fileId: String?): TableFileState {
 fun tableCellText(text: String, column: TableColumn): String {
     val cell = text.trim()
     if (cell.isEmpty()) return ""
+    // A moment (issue #1958) in the client's zone, labeled with it, as every moment is shown; one that does not read is
+    // shown as it is, marked.
+    if (column.moment) return parseMomentOrNull(cell)?.let { formatTimestamp(momentCellText(it)) } ?: text
     column.type.options?.firstOrNull { it.value == cell }?.let { return it.label }
     if (column.kind == ReportKind.boolean) parseExactBool(cell)?.let { return if (it) "Yes" else "No" }
     return text
+}
+
+/**
+ * The tooltip of a moment's cell (issue #1958), in the client's zone ([momentDetailText]), or null for an empty cell or
+ * one that does not read: the grid's and the read-only table's alike.
+ */
+fun momentCellTip(text: String): String? = parseMomentOrNull(text)?.let { momentDetailText(it, entryZone()) }
+
+/**
+ * [cell]'s tooltip set to the moment [text]'s ([momentCellTip]) as the pointer reaches it: worked out then, for the one
+ * cell, rather than for every moment cell each time a table is drawn.
+ */
+fun showMomentTip(cell: Any, text: String) {
+    cell.asDynamic().title = momentCellTip(text) ?: ""
 }
 
 /** A column's summary in words for a table's footer: its function and its value, or nothing when it has none. */
@@ -171,6 +191,7 @@ fun tableSummaryText(column: TableColumn, value: Any?): String {
     val combine = TableSummary.defaultFor(column)
     val shown = when (value) {
         is Double -> wholeNumberTextOrNull(value) ?: value.fmt()
+        is Instant -> formatTimestamp(momentCellText(value))
         else -> value.fmt()
     }
     return "${combine.name.replaceFirstChar { it.uppercase() }} $shown"
@@ -235,17 +256,47 @@ external interface ListTableValueProps : Props {
 
     /** The list's items. */
     var items: List<Any?>
+
+    /** The list's field name, which its download is named after (`days.csv`). */
+    var name: String?
 }
 
 /**
  * A list of objects shown read-only as a table (issue #1953): its items as a grid shows them, under the item type's
- * fields, sortable, with a footer summing up each column, as a table field's rows are ([DataTableValue]).
+ * fields, sortable, with a footer summing up each column, as a table field's rows are ([DataTableValue]) -- and, as a
+ * table field's file is, offered as a **Download CSV**: the rows written as a table's file would be, a copy made safe
+ * for a spreadsheet ([listSpreadsheetCopy]).
  */
 val ListTableValue = FC<ListTableValueProps> { props ->
     val rowType = props.type.gridListRowType()
     val grid = useMemo(props.items, rowType) { rowType?.let { loadGridFromList(it, props.type.listRowLimit(), props.items) } }
-    if (grid != null) GridTable { this.grid = grid }
+    if (grid == null) return@FC
+    div {
+        className = ClassName("data-table-value")
+        div {
+            className = ClassName("data-table-file")
+            Button {
+                type = "link"
+                size = "small"
+                onClick = {
+                    saveTextFile(listCsvName(props.name), FileKinds.csv.mimeType + ";charset=utf-8", listSpreadsheetCopy(grid))
+                }
+                +"Download CSV"
+            }
+        }
+        GridTable { this.grid = grid }
+    }
 }
+
+/**
+ * A list's rows (issue #1953) as a spreadsheet copy: written as a table field's file is ([GridState.csvText] -- a header
+ * of the field names, a day and a moment in their stored spellings), then made safe for a spreadsheet as a table field's
+ * download is ([Csv.spreadsheetCopy]), so a cell beginning `=` is not run as a formula.
+ */
+fun listSpreadsheetCopy(grid: GridState): String = Csv.spreadsheetCopy(grid.csvText()).orEmpty()
+
+/** A list's download's name: its field's name, or `table`, ending `.csv`. */
+fun listCsvName(name: String?): String = "${name?.takeIf { it.isNotBlank() } ?: "table"}.csv"
 
 private external interface GridTableProps : Props {
     var grid: GridState
@@ -282,6 +333,8 @@ private val GridTable = FC<GridTableProps> { props ->
                                     if (column.isComputed) "table-computed" else null,
                                 )
                                 if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
+                                // A moment's zone in full, its offset, and UTC (issue #1958), as the grid's cell says it.
+                                if (column.moment) onMouseEnter = { e -> showMomentTip(e.currentTarget, row.cells[at]) }
                                 +tableCellText(row.cells[at], column)
                             }
                         }

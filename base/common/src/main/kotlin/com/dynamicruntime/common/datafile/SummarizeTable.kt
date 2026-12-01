@@ -240,14 +240,15 @@ object SummarizeTableCreation : SchFunctionCreation {
         val whole = combine == ReportCombine.count || (column?.whole == true && combine != ReportCombine.avg)
         val fits = when (kind) {
             ReportKind.number -> type.jsonType == SCT.number || (type.jsonType == SCT.integer && whole)
-            ReportKind.date -> type.jsonType == SCT.string && type.format == SFMT.date
+            // A moment's least or greatest (issue #1958) is a moment, which a day field would cut short.
+            ReportKind.date -> type.jsonType == SCT.string && type.format == (if (column?.moment == true) SFMT.dateTime else SFMT.date)
             ReportKind.string -> type.jsonType == SCT.string && type.format == null
             ReportKind.boolean -> type.jsonType == SCT.boolean
         }
         if (fits) return null
         val needs = when (kind) {
             ReportKind.number -> if (whole) "a number or an integer" else "a number (an average or a sum of decimals has a fraction)"
-            ReportKind.date -> "a day ('${SFMT.date}')"
+            ReportKind.date -> if (column?.moment == true) "a date and time ('${SFMT.dateTime}')" else "a day ('${SFMT.date}')"
             ReportKind.string -> "a plain string"
             ReportKind.boolean -> "a boolean"
         }

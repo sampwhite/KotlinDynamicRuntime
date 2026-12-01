@@ -599,7 +599,8 @@ the form's own data: loaded from the field's value (`loadGridFromList`) whenever
 emitted -- the first draw, the form's Reset -- keeping the cursor; and emitted (`listValue`) on every change to the
 rows, so the form saves and resets it, with no `TableDrafts` entry, no Reset table, and no "Unsaved" note. Failures the
 form holds below the list are listed under it where the grid does not already mark the cell (`placedFailures`).
-Read-only it is `ListTableValue`, the table a table field shows (`GridTable`), without the file. Everything below holds
+Read-only it is `ListTableValue`, the table a table field shows (`GridTable`), with no file but its own **Download
+CSV**, written from the rows (`listSpreadsheetCopy`). Everything below holds
 for both.
 
 - **One Tab stop.** The grid box (`.data-grid-box`, `role="grid"`) takes the keys and names its active cell
@@ -609,7 +610,14 @@ for both.
   across, Escape drops the edit (`onEditorKey`). A choice column edits with an antd `Select` (`virtual = false`,
   `choiceEditor`; clearable when the column is optional), a yes-or-no column with the same `Select` over Yes and No (the
   form's `friendlyBooleanOptions`, writing `true` or `false`), and a day column with an antd `DatePicker`, its calendar
-  open, writing the CSV's `yyyy-MM-dd` -- a yes or no and a day except when the edit began by typing a key
+  open, writing the CSV's `yyyy-MM-dd`, and a date-and-time column (issue #1958, `TableColumn.moment`) with the zoned
+  picker (`momentEditor`: `zonedPickerValue`, its time, no Now), the grid naming the zone under itself (`entryZoneNote`,
+  in the box's `aria-describedby`) and each moment cell's tooltip giving the zone's specific name, offset, and UTC
+  (`momentCellTip`, `momentDetailText`: what tells the repeated hour's two 1:30s apart), worked out as the pointer
+  reaches the cell (`showMomentTip`), not for every cell on every render
+  -- a bare date and time, typed, picked, pasted, or loaded, read in the client's zone (`GridState.zone`, `gridCellText`)
+  and stored in UTC, and a wall clock the cell already reads keeping the cell exactly, so an editor closed unchanged never
+  moves a moment in the hour clocks repeat -- a yes or no, a day, and a moment except when the edit began by typing a key
   (`GridEdit.typed`), which stays a text box, since a picker's box cannot start with the key typed; a typed value is
   checked as any cell is, and a bad cell is tinted red (`.data-grid-invalid`). A
   click on another cell commits the open edit first (`clickCell`, `openCell`): React draws the click's update before

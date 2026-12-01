@@ -67,12 +67,35 @@ What the parser holds a table field to:
   to 5,000, and only beside it. Unset, a table holds 1,000 rows.
 - The row type, a `$ref` (bound like an array's `items`) or inline: an object of 1 to 100 declared properties, no union
   and no undeclared properties.
-- Each column a value a cell carries as text: a string (with choices or without), an integer, a number, a boolean, or
-  a day. Refused: a timestamp (a cell would need a zone), a file, binary content, a derived or counted value, a secret,
+- Each column a value a cell carries as text: a string (with choices or without), an integer, a number, a boolean, a
+  day, or a date and time (since #1958, below). Refused: a file, binary content, a derived or counted value, a secret,
   a `g-visibleWhen` gate, and a name with spaces around it (a header is read without them, so it could never match).
 
 A client's alteration may lower `g-fileMaxRows`, never raise it, and narrows an inline row type by the usual rules --
 fewer columns, fewer choices, more required. A `$ref` row type is the shared type and stays as it is.
+
+### Date-and-time columns
+
+A column whose type is a `date-time` holds a **moment** (issue #1958; `TableColumn.moment`):
+
+- **Stored in UTC, with its zone**, in ISO-8601 (`2026-11-01T07:30:00Z`), its fraction of a second written only when it
+  has one (`momentCellText`), so a file means one thing wherever it is read and a round trip neither drops milliseconds
+  nor adds them. A cell is read only when it says its zone, `Z` or an offset (`parseMomentOrNull`, in `typedCell`): a
+  file uploaded whole with a bare `2026-11-01 01:30` is refused, naming its row ("... is not a date and time with its
+  zone"), since the server cannot know which zone it meant.
+- **Shown and entered in the client's zone**, as a form's date-time field is (`DisplayZone`, `ZonedEntry`): a cell reads
+  `Nov 1, 2026, 1:30 AM CT` -- its tooltip the zone's full name for that time, standard or daylight, its offset, and
+  the moment in UTC ("Central Standard Time (GMT-6) · 2026-11-01 07:30 UTC", `momentDetailText`), which tells apart the
+  two 1:30s of the night clocks fall back -- the grid says under itself which zone its times are in, and its editor is the zoned picker,
+  on the moment's wall clock there. A bare date and time typed, pasted, or loaded from a file into the grid is read in
+  that zone and stored in UTC (`gridCellText`): a time the clocks pass twice is the earlier moment, as everywhere else.
+- **An editor closed without a change keeps the moment exactly.** `07:30Z` and `06:30Z` both read 01:30 in Chicago on the
+  night clocks fall back, so a wall clock read back would move the later one an hour; a wall clock the cell already
+  reads keeps the cell as it is, milliseconds and all.
+- **Summed up** by its least and its greatest, stored in a `date-time` field (a day field would cut it short); sorted in
+  time; read by a condition or a computed column as its ISO text.
+- **Downloaded as stored**, UTC with `Z`, under the same header: unambiguous across the repeated hour, and loaded back
+  unchanged; a spreadsheet shows it as text.
 
 ### Computed columns
 
@@ -160,15 +183,16 @@ file. **Which one to declare:**
 - **When a list is a grid**: when its form layout asks, `field(name, listAs = SLLA.grid)` (`"listAs": "grid"`), and
   never on its own, so no form changes look because its list happens to qualify. A grid can edit an array whose items are
   an object a table's row type could be (`gridListRowType`, `gridListProblem`, the rules above: declared scalar fields
-  only, none a timestamp, file, derived, counted, unique, secret, or gated value); the load refuses `grid` on any other
+  only, none a file, derived, counted, unique, secret, or gated value); the load refuses `grid` on any other
   list (`listAsNotFit`, naming the column at fault), and beside an `entryLabel` (`entryLabelOnGrid`), since a grid heads
   no entries. Unset, or `entries`, a list keeps its sections, one per item. A client's own layout entry for the field
   replaces the shared one whole, as any layout entry does, so one that rewords a grid list restates `listAs: grid` or
   draws the list as sections again; Design View's copy editor starts from the shared entry and keeps it. Layouts reach
   only forms people fill in, so
   the endpoint catalog and the operator pages draw every list as they always have. Read-only, a grid list is a sortable
-  table with a summary footer (`ListTableValue`); one whose item type asks for `presentation: table` keeps that plain
-  table.
+  table with a summary footer (`ListTableValue`) and a **Download CSV**, its rows written as a table's file would be and
+  made safe for a spreadsheet as a table field's download is (`listSpreadsheetCopy`); one whose item type asks for
+  `presentation: table` keeps that plain table.
 - **The same model, another store.** `loadGridFromList` reads each item's fields as cells (`cellTextOf`: a number
   written in full, never rounded to a format's places), and `listValue` writes the rows back -- each cell that reads as
   its column's type as that value (a day as its text), one that does not as its text, so the form's validator names it

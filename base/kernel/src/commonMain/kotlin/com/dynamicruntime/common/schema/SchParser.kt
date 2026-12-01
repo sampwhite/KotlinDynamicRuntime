@@ -1022,7 +1022,6 @@ fun rowTypeProblem(rows: SchType, inRows: String): String? {
         val refused = when {
             type.computed != null && name in rows.required -> "is computed, and so cannot be required of a row"
             !isScalarType(type.jsonType) -> "is not a string, number, integer, or boolean"
-            type.format == SFMT.dateTime -> "is a timestamp; a column holds a day ('${SFMT.date}') at most"
             type.format == SFMT.dataFile || type.format == SFMT.binary -> "is a file"
             type.derived -> "is derived"
             type.counter != null -> "is numbered by a counter"
