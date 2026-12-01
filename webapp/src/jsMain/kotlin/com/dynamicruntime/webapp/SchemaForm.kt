@@ -17,6 +17,7 @@ import com.dynamicruntime.common.schema.errorContextData
 import com.dynamicruntime.common.schema.isDataFile
 import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
+import com.dynamicruntime.common.table.tableSummaryUsages
 import com.dynamicruntime.common.schema.SchProperty
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchVariants
@@ -797,6 +798,25 @@ private fun ChildrenBuilder.renderProperties(
         // The layout's copy override for this field (issue #586), resolved against the object's own values;
         // null elements fall through to the schema's title/description at the render site.
         val copy = layoutCopy(type, name, values, opts)
+        // A stored summary (issue #1956), shown while the form is edited as the grid now has it: drawn read-only.
+        val live = if (planned.liveSummary) type.tableSummaryUsages().firstOrNull { it.target == name } else null
+        if (live != null) {
+            designMarked(type, path, name, prop, null, opts) {
+                LiveSummaryField {
+                    usage = live
+                    objectType = type
+                    this.values = values
+                    this.path = path
+                    draw = { builder, value ->
+                        builder.renderField(
+                            name, prop, false, value, seen, false, childPath(path, name), errors,
+                            emit = {}, omit = {}, opts = opts, copy = copy,
+                        )
+                    }
+                }
+            }
+            return@forEach
+        }
         designMarked(type, path, name, prop, null, opts) {
             renderField(
                 // Never marked required, derived: the asterisk means "you must supply this", and a field with no
@@ -828,7 +848,13 @@ private fun ChildrenBuilder.renderProperties(
 }
 
 /** One field of an object's form, in drawing order, and -- when the form leaves it out -- why (issue #972). */
-class PlannedField(val name: String, val prop: SchProperty, val hidden: FieldHidden?)
+class PlannedField(
+    val name: String,
+    val prop: SchProperty,
+    val hidden: FieldHidden?,
+    /** A stored summary a form being edited shows following the grid (issue #1956), drawn read-only though derived. */
+    val liveSummary: Boolean = false,
+)
 
 /**
  * The fields of [type] an object's form considers, in order, each with the reason it is left out or null when it is
@@ -853,8 +879,13 @@ fun formFieldPlan(
 ): List<PlannedField> {
     val ordered = orderedFieldNames(type, type.name?.let { opts.fieldLayouts[it] })
     val drawnElsewhere = hideFields + listOfNotNull(skip)
+    // The stored summaries a form being edited shows following the grid (issue #1956), though they are derived.
+    val live = if (editable && opts.friendly) type.tableSummaryUsages().map { it.target }.toSet() else emptySet()
     val considered = ordered.filter { it !in drawnElsewhere }.mapNotNull { name ->
-        type.properties[name]?.let { PlannedField(name, it, fieldHiddenReason(name, it, path, values, editable, forbidden, opts)) }
+        type.properties[name]?.let { prop ->
+            val summary = name in live && prop.valueType.derived
+            PlannedField(name, prop, fieldHiddenReason(name, prop, path, values, editable, forbidden, opts, summary), summary)
+        }
     }
     val leftOut = type.properties.filterKeys { it !in ordered && it !in drawnElsewhere }
         .map { (name, prop) -> PlannedField(name, prop, FieldHidden.notInLayout) }
@@ -874,6 +905,8 @@ fun fieldHiddenReason(
     editable: Boolean,
     forbidden: Set<String>,
     opts: FormOpts,
+    // A stored summary on a form being edited (issue #1956): shown following the grid, though derived.
+    liveSummary: Boolean = false,
 ): FieldHidden? = when {
     // A field the form was told to omit, only at the root: an advanced flag an end-user form should not offer (issue
     // #408). A same-named field deeper in the tree is a different field and stays.
@@ -886,7 +919,7 @@ fun fieldHiddenReason(
     // one -- an expense report's total, computed by the backend -- read-only, while a derived *envelope* field (an id, an
     // entry's audit stamps) stays hidden. `revealsDerivedAt` draws that content/envelope line structurally, from the
     // field's path. The render path already draws a shown derived field read-only and never marks it required.
-    opts.friendly && prop.valueType.derived && !opts.revealsDerivedAt(childPath(path, name), editable, values[name]) ->
+    opts.friendly && prop.valueType.derived && !liveSummary && !opts.revealsDerivedAt(childPath(path, name), editable, values[name]) ->
         FieldHidden.derived
     // A field gated by g-visibleWhen (issue #564) is hidden when the caller's cfacts fail its expression -- but only in
     // an *editable* form, where the caller would be entering a value. A read-only render (the catalog documenting the

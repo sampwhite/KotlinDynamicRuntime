@@ -227,6 +227,14 @@ onWrite(
   `computedDataCurrent`, which runs the functions again and compares. A summary changes only with its table, which only
   a write changes, so a recompute finds it current -- at the cost of reading each form's table to know so (see
   `deferred-work.md`).
+- **Shown following the grid while the form is edited** (issue #1956). A form being filled in draws each summary's target
+  read-only, though it is derived, holding the summary as the grid now has it: worked out in the page from the type's
+  `g-onWrite` usages, which the served schema carries (`tableSummaryUsages`), by the code a save runs
+  (`TableSummaryUsage.valueOf`: `TableSummary.summarize`, then the target's type). A table field's rows come from its
+  grid, through the page's `TableDrafts` (`rowsOf`, `watchRows`); a list's are the form's own values. So a claim's
+  Lines claimed, Total, and Last spent change as its lines do, and read what the save then stores. The value is shown,
+  never sent: the save works it out again on the server, which stays the authority. Until a table field's grid has read
+  its file -- and on a page with no grid -- the field shows the value stored.
 
 ## In the webapp
 

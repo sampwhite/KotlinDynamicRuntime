@@ -30,32 +30,6 @@ import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 
-/** The `summarizeTable` function's name, its settings, and its schema names (issue #1883). Each name matches its value. */
-@Suppress("ConstPropertyName")
-object STF {
-    /** The `fn` discriminator this function is declared under. */
-    const val fn = "summarizeTable"
-
-    /** The property the summary is stored in -- one the type declares `g-derived`. */
-    const val target = "target"
-
-    /**
-     * The field whose rows are summed up: a property of the same type holding a CSV table, or a list of objects edited as
-     * a grid (issue #1953).
-     */
-    const val table = "table"
-
-    /** The column summed up: a property of the table's row type. Absent, a count of the rows. */
-    const val column = "column"
-
-    /** How: one of `TableSummary.combines` -- count, sum, avg, min, or max. */
-    const val combine = "combine"
-
-    /** The schema namespace and type name for this function's settings. */
-    const val namespace = "kdr.sfnts"
-    const val initDataType = "SummarizeTable"
-}
-
 /**
  * The settings of a [STF.fn] usage, for a type's `onWrite(...)` in the schema builder (issue #1883): store [combine] of
  * [column] of table field [table]'s table -- or, with no column, how many rows it has -- in [target]. The same shape a

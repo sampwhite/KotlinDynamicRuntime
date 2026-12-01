@@ -1,11 +1,15 @@
 package com.dynamicruntime.common.table
 
+import com.dynamicruntime.common.datafile.STF
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.coerceReportValue
 import com.dynamicruntime.common.gedra.report.combineReportValues
 import com.dynamicruntime.common.gedra.report.isEmptyReportValue
 import com.dynamicruntime.common.gedra.report.reportNumber
+import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.coerceAndValidate
+import com.dynamicruntime.common.util.toOptStr
 import kotlin.math.pow
 
 /**
@@ -98,4 +102,36 @@ object TableSummary {
         if (kotlin.math.abs(scaled) >= 9.0e15) return value
         return kotlin.math.round(scaled) / scale
     }
+}
+
+/**
+ * One `summarizeTable` usage a type's `g-onWrite` lists (issue #1956), read from its settings ([STF]): store [combine] of
+ * [column] -- or, with none, a count of the rows -- of the rows of field [table] in derived field [target]. What a form
+ * needs to show the stored summary following the grid, before the save stores it.
+ */
+class TableSummaryUsage(val target: String, val table: String, val column: String?, val combine: ReportCombine)
+
+/**
+ * This type's stored summaries ([TableSummaryUsage]): each `summarizeTable` its `g-onWrite` lists, in run order. A usage
+ * whose settings do not read is left out; the server's load refuses it anyway.
+ */
+fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.fn == STF.fn }.mapNotNull { usage ->
+    val m = usage.initData
+    val target = m[STF.target].toOptStr() ?: return@mapNotNull null
+    val table = m[STF.table].toOptStr() ?: return@mapNotNull null
+    val combine = TableSummary.combines.firstOrNull { it.name == m[STF.combine].toOptStr() } ?: return@mapNotNull null
+    TableSummaryUsage(target, table, m[STF.column].toOptStr(), combine)
+}
+
+/**
+ * What this usage stores in its target from [rows] -- each row's values by column name, as a table's file reads or a grid
+ * holds them typed -- whose columns are [rowType]'s, in a target of [targetType]: [TableSummary.summarize], then the
+ * value as the target takes it, as a save's `SummarizeTableFn` works it out. Null when there is none to store -- no
+ * filled-in cell, a column the row type lacks, or a value the target does not take -- where a save clears the target.
+ */
+fun TableSummaryUsage.valueOf(rows: List<Map<String, Any?>>, rowType: SchType, targetType: SchType): Any? {
+    val summed = column?.let { name -> tableColumns(rowType).firstOrNull { it.name == name } ?: return null }
+    val value = TableSummary.summarize(rows, summed, combine) ?: return null
+    val coerced = coerceAndValidate(targetType, value)
+    return if (coerced.failures.isEmpty()) coerced.value else null
 }
