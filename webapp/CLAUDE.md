@@ -593,8 +593,8 @@ pure model (`DataGridModel.kt`, `GridState`, covered by `DataGridModelTest`): a 
 each row keeps its typed values and its problems, worked out when the row changes.
 
 **A list of objects with plain fields** (`gridListRowType`, issue #1953) is edited by the same grid (`ListGrid`, the
-editor's `listMode`), drawn by `renderField` before the sections a list otherwise gets (`renderGridList`), unless its
-layout names its entries (`entryLabel`), which keeps the sections. Its rows are
+editor's `listMode`) when its layout asks (`listAs: grid`, `SchLayoutField.asGrid`), drawn by `renderField` before the
+sections a list otherwise gets (`renderGridList`). Its rows are
 the form's own data: loaded from the field's value (`loadGridFromList`) whenever that is not the list the grid last
 emitted -- the first draw, the form's Reset -- keeping the cursor; and emitted (`listValue`) on every change to the
 rows, so the form saves and resets it, with no `TableDrafts` entry, no Reset table, and no "Unsaved" note. Failures the

@@ -626,6 +626,12 @@ is equivalent):
   path (`elementRowHeader`, `entryHeading` in the webapp). It is the
   layout's, not the schema's, because what an entry is called varies by form. It is checked at load to say only
   `${n}`, and to be on a list of entries (`entryLabelProblems`), not a list of choices, which a form draws as one control.
+- **A list drawn as a grid** (`listAs`, issue #1953): `field(name, listAs = SLLA.grid)`. A user-facing form edits the
+  list as the data grid, a row per entry, its rows the form's own data, and reads it as a table with a summary footer;
+  unset (or `SLLA.entries`), it draws an entry per section. Opt-in, so a list never changes look because it qualifies.
+  Checked at load (`listAsProblems`): `grid` only on a list whose items a table's row type could be
+  (`gridListProblem`: declared plain fields, no nested object, list, file, or gated field), and not beside an
+  `entryLabel`. See `docs/design/data-tables.md`.
 - **A description for reading** (`readDescription`, issue #1876): `field(name, readDescription = "Their best guess.")`.
   Where a form is read rather than filled in (an approval's traits, a form's info page), the webapp shows it in place of
   the `description`, which is entry help; unset, a field being read shows no description unless nobody enters it

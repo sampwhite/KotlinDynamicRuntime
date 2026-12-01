@@ -10,7 +10,7 @@ import com.dynamicruntime.common.util.toJsonStr
  * client's layout merges with the shared one, and what the load refuses. A Markdown document served on the Documents
  * page to anyone, signed in or not, and readable by the assistant's `read_doc`.
  *
- * Made from the vocabulary the layout parser reads -- [SL]'s keys and their meanings, [SLM], [SLDM], [LAYSTR], and
+ * Made from the vocabulary the layout parser reads -- [SL]'s keys and their meanings, [SLM], [SLDM], [SLLA], [LAYSTR], and
  * [LayoutError] -- so it says what the parser accepts and cannot drift from it. Depends on nothing but code, as a
  * generated document must: its build id is a hash of this text.
  *
@@ -77,6 +77,12 @@ Every mode narrows and orders; none adds a field. A field the schema keeps from 
 default from the caller's account.
 
 $${valueTable(SLDM.meanings)}
+
+## How a list is drawn
+
+`$${SL.listAs}` says how the form draws a list field. A list is drawn entry by entry unless its layout asks for a grid.
+
+$${valueTable(SLLA.meanings)}
 
 ## Form strings
 

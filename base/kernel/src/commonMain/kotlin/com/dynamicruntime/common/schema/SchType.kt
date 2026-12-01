@@ -300,18 +300,26 @@ fun SchType.isDataTable(): Boolean = isDataFile() && fileKinds.size == 1 && file
 fun SchType.tableRowLimit(): Int = fileMaxRows ?: DTAB.defaultMaxRows
 
 /**
- * The item type of this list when it is edited as a grid (issue #1953), or null: a list ([SCT.array]) whose items are
- * objects a table's row type could be ([rowTypeProblem]) -- declared scalar fields only, each one a column. Its rows are
- * the form's own data rather than a file's. A list with a nested object, a list, a file, or a gated field keeps its
- * sections.
+ * The item type of this list when it can be edited as a grid (issue #1953), or null: a list ([SCT.array]) whose items
+ * are objects a table's row type could be ([gridListProblem]) -- declared scalar fields only, each one a column. Its rows
+ * are the form's own data rather than a file's. A form draws such a list as a grid only when its layout asks
+ * (`listAs: grid`, [SLLA.grid]); otherwise, and always for a list with a nested object, a list, a file, or a gated
+ * field, it keeps its sections.
  *
  * Theme: #DTABL.
  */
-fun SchType.gridListRowType(): SchType? {
-    if (jsonType != SCT.array) return null
-    val item = itemType ?: return null
-    if (item.jsonType != SCT.kObject || item.properties.isEmpty()) return null
-    return item.takeIf { rowTypeProblem(it, "") == null }
+fun SchType.gridListRowType(): SchType? = itemType?.takeIf { gridListProblem() == null }
+
+/**
+ * What keeps this type from being a list a form can edit as a grid ([gridListRowType]), in a sentence, or null when it
+ * is one: the reason a layout's `listAs: grid` is refused on it.
+ *
+ * Theme: #DTABL.
+ */
+fun SchType.gridListProblem(): String? {
+    if (jsonType != SCT.array) return "It is not a list."
+    val item = itemType ?: return "Its entries have no declared type."
+    return rowTypeProblem(item, "Its entry type")
 }
 
 /**

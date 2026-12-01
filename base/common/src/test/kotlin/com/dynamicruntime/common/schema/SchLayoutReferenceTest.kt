@@ -19,10 +19,11 @@ class SchLayoutReferenceTest : StringSpec({
         SL.choiceMeanings.keys shouldBe SL.choiceKeys
         SLM.meanings.keys shouldBe SLM.values
         SLDM.meanings.keys shouldBe SLDM.values
+        SLLA.meanings.keys shouldBe SLLA.values
         LAYSTR.meanings.keys shouldBe LAYSTR.keys
         LAYSTR.defaults.keys shouldBe LAYSTR.keys
         val all = SL.blockMeanings.values + SL.fieldMeanings.values + SL.choiceMeanings.values + SLM.meanings.values +
-            SLDM.meanings.values + LAYSTR.meanings.values + LayoutError.entries.map { it.meaning }
+            SLDM.meanings.values + SLLA.meanings.values + LAYSTR.meanings.values + LayoutError.entries.map { it.meaning }
         all.filter { it.isBlank() }.shouldBeEmpty()
     }
 
@@ -34,7 +35,7 @@ class SchLayoutReferenceTest : StringSpec({
 
     "the page lists the parser's vocabulary" {
         val page = formLayoutsMarkdown()
-        for (key in SL.blockKeys + SL.fieldKeys + SLM.values + SLDM.values + LAYSTR.keys) {
+        for (key in SL.blockKeys + SL.fieldKeys + SLM.values + SLDM.values + SLLA.values + LAYSTR.keys) {
             page shouldContain "`$key`"
         }
         page shouldContain LAYSTR.defaultSaveHint

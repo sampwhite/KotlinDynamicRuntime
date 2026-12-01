@@ -1178,12 +1178,12 @@ private fun ChildrenBuilder.renderField(
 ) {
     val vt = prop.valueType
     // A list of objects with plain fields (issue #1953) is a grid -- edited as a spreadsheet is, and read as a table -- not
-    // a section per item. Not when its layout names its entries (`entryLabel`), which asks for entries to head. Read-only,
-    // only on a form people fill in ([FormOpts.friendly]), whose table's footer sums up what they entered -- not a
-    // response an operator reads, where a column's total would mean nothing -- while nothing failed below it, which the
+    // a section per item, when its layout asks for one (`listAs: grid`; the load refuses it on a list a grid cannot edit,
+    // and beside an `entryLabel`). Layouts reach only a form people fill in ([layoutCopy], friendly), so never a response
+    // an operator reads, where a column's total would mean nothing. Read-only, while nothing failed below it, which the
     // table has no place for, and not where the item type asks for the plain table of `presentation: table` (below).
-    val gridRows = vt.gridListRowType()?.takeIf { copy?.entry?.entryLabel == null }
-    val readsAsGrid = opts.friendly && gridRows?.presentation != PRES.table && !errors.anyUnder(path)
+    val gridRows = vt.gridListRowType()?.takeIf { copy?.entry?.asGrid == true }
+    val readsAsGrid = gridRows?.presentation != PRES.table && !errors.anyUnder(path)
     if (gridRows != null && (editable || readsAsGrid)) {
         renderGridList(name, prop, required, value, editable, path, errors, emit, omit, opts, copy)
         return

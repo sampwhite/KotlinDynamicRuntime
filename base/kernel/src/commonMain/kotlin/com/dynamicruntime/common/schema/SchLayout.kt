@@ -186,7 +186,19 @@ class SchLayoutField(
      * says what it is.
      */
     val readDescription: String? = null,
+    /**
+     * How a user-facing form draws a **list** field (issue #1953), one of [SLLA]: its entries each under a heading
+     * ([SLLA.entries], also what null means), or a grid with a row for each ([SLLA.grid]). A grid is asked for, never
+     * assumed, so a list's form changes only when its layout says so; only a list a grid can edit takes it
+     * ([listAsProblems]), and a grid heads no entries, so not beside an [entryLabel].
+     *
+     * Theme: #DTABL.
+     */
+    val listAs: String? = null,
 ) : JsonMappable {
+    /** Whether a form draws this field as a grid (issue #1953): its layout asks for one. */
+    val asGrid: Boolean get() = listAs == SLLA.grid
+
     /**
      * The copy this entry gives in [slot], one of its copy keys ([SL.fieldCopyKeys]) -- or null when it gives none, or
      * [slot] names no copy. The one place a slot's name is read as a
@@ -215,6 +227,7 @@ class SchLayoutField(
         lines?.let { out[SL.lines] = it }
         entryLabel?.let { out[SL.entryLabel] = it }
         readDescription?.let { out[SL.readDescription] = it }
+        listAs?.let { out[SL.listAs] = it }
         return out
     }
 }
@@ -277,6 +290,7 @@ class SchLayoutBuilder(
         lines: Int? = null,
         entryLabel: String? = null,
         readDescription: String? = null,
+        listAs: String? = null,
         errors: (SchErrors.() -> Unit)? = null,
     ) {
         comment?.let { fieldComments[name] = it }
@@ -286,7 +300,10 @@ class SchLayoutBuilder(
             data.mapValues { it.value.toOptStr().orEmpty() }
         } ?: emptyMap()
         fields.add(
-            SchLayoutField(name, label, description, hint, errMap, defaultMode, required, choices, lines, entryLabel, readDescription),
+            SchLayoutField(
+                name, label, description, hint, errMap, defaultMode, required, choices, lines, entryLabel, readDescription,
+                listAs,
+            ),
         )
     }
 
@@ -398,6 +415,9 @@ object SL {
     /** On a [schemaFields] entry: the field's description for whoever reads the form rather than fills it in (issue #1876). */
     const val readDescription = "readDescription"
 
+    /** On a [schemaFields] entry: how the form draws a list field (issue #1953); one of [SLLA]. */
+    const val listAs = "listAs"
+
     /** On a [choices] entry: the schema's value it offers. Its [label] and [description] are the form's copy for it. */
     const val value = "value"
 
@@ -427,7 +447,7 @@ object SL {
     val fieldKeys: Set<String> =
         setOf(
             field, label, description, hint, errors, defaultMode, required, choices, lines, entryLabel, readDescription,
-            SCH.dComment,
+            listAs, SCH.dComment,
         )
 
     /**
@@ -485,6 +505,9 @@ object SL {
         readDescription to "The field's description where the form is read rather than filled in, such as an approval " +
             "showing it: words for whoever reads the value, in place of the `description`, which is for whoever enters " +
             "it. Unset, a form being read shows a description only for a value nobody enters (a computed or counted one).",
+        listAs to "How the form draws a list: one of the list options below. Unset is `${SLLA.entries}`. `${SLLA.grid}` " +
+            "only on a list whose entries are objects of plain fields, and not beside an `entryLabel`, since a grid " +
+            "heads no entries.",
         SCH.dComment to "A note for whoever maintains the layout, never delivered to a page.",
     )
 
@@ -553,6 +576,32 @@ object SLDM {
     val meanings: Map<String, String> = linkedMapOf(
         filled to "The value is shown in the field at once, marked as one nobody entered. The default.",
         offer to "The field stays empty, beside a button that puts the value in, as though it had been entered.",
+    )
+}
+
+/**
+ * How a form draws a list field, the values of a layout field's [SL.listAs] (issue #1953). A list is drawn entry by entry
+ * unless its layout asks for a grid, so no form changes look on its own.
+ *
+ * Theme: #DTABL.
+ */
+@Suppress("ConstPropertyName")
+object SLLA {
+    /** Each entry under its own heading, its fields beneath it, with a button to add another. The default. */
+    const val entries = "entries"
+
+    /** A grid, a row for each entry and a column for each of its fields, typed or pasted into as a spreadsheet is. */
+    const val grid = "grid"
+
+    /** The closed set; a value outside it fails the boot. */
+    val values: Set<String> = setOf(entries, grid)
+
+    /** What each option does; held to [values] by a test. */
+    val meanings: Map<String, String> = linkedMapOf(
+        entries to "Each entry under its own heading, its fields beneath it, and a button to add another. The default.",
+        grid to "A grid with a row for each entry and a column for each of its fields, which a person types into or " +
+            "pastes rows from a spreadsheet into. Read-only, it is a table with a summary row. Only for a list whose " +
+            "entries are objects of plain fields: text, numbers, yes or no, choices, and days.",
     )
 }
 
@@ -720,9 +769,21 @@ fun parseSchLayoutResult(where: String, raw: Map<String, Any?>): Parsed<SchLayou
                 null
             }
         }
+        val listAs = m[SL.listAs]?.let { r ->
+            (r as? String)?.takeIf { it in SLLA.values } ?: run {
+                problems.add(
+                    layoutProblem(
+                        LayoutError.badValue,
+                        "$where: field '$field' has '${SL.listAs}' '$r', not one of ${SLLA.values.sorted()}.",
+                        "$at.${SL.listAs}",
+                    ),
+                )
+                null
+            }
+        }
         SchLayoutField(
             field, m[SL.label].toOptStr(), m[SL.description].toOptStr(), m[SL.hint].toOptStr(), errors, defaultMode,
-            required, choices, lines, m[SL.entryLabel].toOptStr(), m[SL.readDescription].toOptStr(),
+            required, choices, lines, m[SL.entryLabel].toOptStr(), m[SL.readDescription].toOptStr(), listAs,
         )
     }
     val strings = readLayoutStrings(where, raw[SL.strings], problems)
@@ -1012,6 +1073,7 @@ fun layoutFieldProblems(where: String, layout: SchLayout, type: SchType?): List<
         addAll(formRequirementProblems(where, layout, type))
         addAll(linesProblems(where, layout, type))
         addAll(entryLabelProblems(where, layout, type))
+        addAll(listAsProblems(where, layout, type))
         addAll(authoritativeLayoutProblems(where, layout, type))
     }
 }
@@ -1053,6 +1115,33 @@ fun entryLabelProblems(where: String, layout: SchLayout, type: SchType): List<Pr
                 "entries.",
             "${SL.schemaFields}[$i].${SL.entryLabel}",
         )
+    }
+
+/**
+ * The fields [layout] gives a `listAs` (issue #1953) that cannot be drawn so in [type]: `entries` on a field that is not
+ * a list of entries, `grid` on one a grid cannot edit ([gridListProblem]) -- a list of choices, or of entries holding a
+ * nested object, a list, a file, or a gated field -- and `grid` beside an `entryLabel`, since a grid heads no entries.
+ *
+ * Theme: #DTABL.
+ */
+fun listAsProblems(where: String, layout: SchLayout, type: SchType): List<Problem> =
+    layout.fields.withIndex().mapNotNull { (i, field) ->
+        val listAs = field.listAs ?: return@mapNotNull null
+        val prop = type.properties[field.field] ?: return@mapNotNull null
+        val at = "${SL.schemaFields}[$i].${SL.listAs}"
+        val said = "$where: '${SCH.layout}' gives field '${field.field}' ${SL.listAs} '$listAs'"
+        val unfit = when {
+            !isListOfEntries(prop.valueType) -> "the field is not a list of entries."
+            field.asGrid -> prop.valueType.gridListProblem()?.let { "a grid cannot edit it. $it" }
+            else -> null
+        }
+        when {
+            unfit != null -> layoutProblem(LayoutError.listAsNotFit, "$said, but $unfit", at)
+            field.asGrid && field.entryLabel != null -> layoutProblem(
+                LayoutError.entryLabelOnGrid, "$said and an ${SL.entryLabel}, but a grid heads no entries.", at,
+            )
+            else -> null
+        }
     }
 
 /** Whether [type] is a list a form draws entry by entry (issue #1714): a list, but not one of closed choices. */
@@ -1510,7 +1599,10 @@ enum class LayoutError(
     unknownKey("A key the block, a field entry, a choice, or `strings` does not know -- usually a typo."),
     noFields("A block that says nothing: no field entries, and no name, introduction, or strings."),
     noFieldName("A field entry with no `field`."),
-    badValue("A value of the wrong shape, or outside its closed set: a `mode`, a `defaultMode`, a `lines`, or a `strings` value."),
+    badValue(
+        "A value of the wrong shape, or outside its closed set: a `mode`, a `defaultMode`, a `lines`, a `listAs`, or a " +
+            "`strings` value.",
+    ),
     nestedLayout("A `g-layout` below a type's top level, where there is no type name to key it by."),
     unresolvedType("A layout on a type that did not resolve."),
     notAnObjectType("A layout on a union or an array, which has no single set of fields to lay out."),
@@ -1523,6 +1615,11 @@ enum class LayoutError(
     ),
     linesNotLongText("A field entry's `lines` on a field the schema does not mark long text."),
     entryLabelNotList("A field entry's `entryLabel` on a field that is not a list of entries: not a list, or a list of choices."),
+    listAsNotFit(
+        "A field entry's `listAs` on a field that is not a list of entries, or `grid` on a list whose entries are not " +
+            "objects of plain fields.",
+    ),
+    entryLabelOnGrid("A field entry's `entryLabel` beside `listAs` `grid`: a grid heads no entries."),
     malformedTemplate("Copy whose `\${…}` or `%{…}` template does not parse."),
     frontendPull("A frontend `\${@t(…)}` pull, where a layout pulls with the backend `%{@t(…)}`, or a pull where none is allowed."),
     unknownParam(

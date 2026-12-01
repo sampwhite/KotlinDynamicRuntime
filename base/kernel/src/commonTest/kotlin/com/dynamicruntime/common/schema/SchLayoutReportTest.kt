@@ -134,6 +134,45 @@ class SchLayoutReportTest {
     }
 
     @Test
+    fun aListIsAGridOnlyWhereItsLayoutAsksAndAGridCanEditIt() {
+        // Issue #1953: a list of objects with plain fields is drawn as a grid when its layout says `listAs: grid`.
+        val line = mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("item" to mapOf(SCH.type to SCT.string)))
+        val nested = mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("where" to line))
+        val type = objType(
+            "lines" to mapOf(SCH.type to SCT.array, SCH.items to line),
+            "visits" to mapOf(SCH.type to SCT.array, SCH.items to nested),
+            "topics" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string, SCH.options to listOf("a", "b"))),
+            "title" to mapOf(SCH.type to SCT.string),
+        )
+        val good = layoutOf(mapOf(SL.field to "lines", SL.listAs to SLLA.grid), mapOf(SL.field to "visits", SL.listAs to SLLA.entries))
+        assertEquals(listOf(true, false), good.fields.map { it.asGrid })
+        assertEquals(SLLA.grid, good.fields.first().toJsonMap()[SL.listAs])
+        assertEquals(emptyList(), layoutFieldProblems(where, good, type))
+        // Nothing said is entries: a list never becomes a grid on its own.
+        assertEquals(false, layoutOf(mapOf(SL.field to "lines", SL.label to "Lines")).fields.single().asGrid)
+
+        // A value outside the set is refused at the parse.
+        val badValue = failed(mapOf(SL.schemaFields to listOf(mapOf(SL.field to "lines", SL.listAs to "table")))).single()
+        assertEquals(LayoutError.badValue, badValue.code)
+        assertEquals("schemaFields[0].listAs", badValue.location?.path)
+
+        // A grid only where one can edit the list, and `entries` only on a list of entries.
+        val unfit = layoutOf(
+            mapOf(SL.field to "visits", SL.listAs to SLLA.grid),
+            mapOf(SL.field to "topics", SL.listAs to SLLA.grid),
+            mapOf(SL.field to "title", SL.listAs to SLLA.entries),
+        )
+        val unfitProblems = layoutFieldProblems(where, unfit, type)
+        assertEquals(List(3) { LayoutError.listAsNotFit }, unfitProblems.map { it.code })
+        assertEquals((0..2).map { "schemaFields[$it].listAs" }, unfitProblems.map { it.location?.path })
+        assertTrue("column 'where'" in unfitProblems.first().message, unfitProblems.first().message)
+
+        // A grid heads no entries, so it takes no entryLabel.
+        val headed = layoutOf(mapOf(SL.field to "lines", SL.listAs to SLLA.grid, SL.entryLabel to $$"Line ${n}"))
+        assertEquals(listOf(LayoutError.entryLabelOnGrid), layoutFieldProblems(where, headed, type).map { it.code })
+    }
+
+    @Test
     fun aFieldTheTypeLacksIsLocatedAtItsEntry() {
         val layout = layoutOf(mapOf(SL.field to "a"), mapOf(SL.field to "b"))
         val problem = layoutFieldProblems(where, layout, objType("a" to emptyMap())).single()

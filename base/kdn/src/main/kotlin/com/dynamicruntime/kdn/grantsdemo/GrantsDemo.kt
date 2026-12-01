@@ -35,6 +35,8 @@ import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.mail.MCOPY
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SLLA
+import com.dynamicruntime.common.schema.layout
 import com.dynamicruntime.common.simulation.SimulationReport
 import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.simulation.simulationEndpoint
@@ -205,6 +207,10 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 title = "Budget lines"
                 type = SCT.array
                 items { ref(GrantsDemo.budgetLineType) }
+            }
+            // A line is an item and a cost, so the form edits the lines as a grid, a row each.
+            layout(comment = "The budget lines are a grid: typed or pasted from a spreadsheet, a row each.") {
+                field(GrantsDemo.lines, listAs = SLLA.grid)
             }
         }
         trait(GrantsDemo.scoreEntry, GrantsDemo.scoreTrait, setOf(GedraDataType.formDoc), "A reviewer's score of the application.") {

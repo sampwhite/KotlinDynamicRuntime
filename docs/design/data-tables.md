@@ -145,22 +145,27 @@ last save wins.
 ## A list of objects as a grid
 
 A trait field that is a **list of objects with plain fields** -- a claim's lines, a quote's items, a grant's budget
-lines -- is edited as the same grid (issue #1953), its rows saved straight into the form's data instead of into a file.
-**Which one to declare:**
+lines -- can be edited as the same grid (issue #1953), its rows saved straight into the form's data instead of into a
+file. **Which one to declare:**
 
 | | A table field | A list of objects |
 | --- | --- | --- |
+| Declared by | a file field with `g-fileRows` | a list, and a form layout entry `listAs: grid` |
 | The rows are | a CSV file the field names | the field's own value, JSON in the form |
 | Suits | hundreds of rows, up to `g-fileMaxRows` (1,000 by default), and a spreadsheet download | tens of rows, up to its `maxItems`, counted in the form's size |
 | Saved | as a new file on each save, the old one swept later | with the rest of the form, as any field is |
 | Read by | its summaries (`summarizeTable`), the read-only table | reports, listing columns, workflows, `computeValue`, and `summarizeTable`, which reach into a form's data |
 | Computed columns | yes (`g-computed`) | not yet (`deferred-work.md`) |
 
-- **When a list is a grid** (`gridListRowType`): an array whose items are an object a table's row type could be
-  (`rowTypeProblem`, the rules above: declared scalar fields only, none a timestamp, file, derived, counted, unique,
-  secret, or gated value). It needs no hint. A list with a nested object, a list, or a gated field keeps its sections, one
-  per item, and so does one whose form layout names its entries (`entryLabel`): naming entries asks for entries to head. Read-only, a grid list is a sortable table with a summary footer (`ListTableValue`); one whose item type
-  asks for `presentation: table` keeps that plain table.
+- **When a list is a grid**: when its form layout asks, `field(name, listAs = SLLA.grid)` (`"listAs": "grid"`), and
+  never on its own, so no form changes look because its list happens to qualify. A grid can edit an array whose items are
+  an object a table's row type could be (`gridListRowType`, `gridListProblem`, the rules above: declared scalar fields
+  only, none a timestamp, file, derived, counted, unique, secret, or gated value); the load refuses `grid` on any other
+  list (`listAsNotFit`, naming the column at fault), and beside an `entryLabel` (`entryLabelOnGrid`), since a grid heads
+  no entries. Unset, or `entries`, a list keeps its sections, one per item. Layouts reach only forms people fill in, so
+  the endpoint catalog and the operator pages draw every list as they always have. Read-only, a grid list is a sortable
+  table with a summary footer (`ListTableValue`); one whose item type asks for `presentation: table` keeps that plain
+  table.
 - **The same model, another store.** `loadGridFromList` reads each item's fields as cells (`cellTextOf`: a number
   written in full, never rounded to a format's places), and `listValue` writes the rows back -- each cell that reads as
   its column's type as that value (a day as its text), one that does not as its text, so the form's validator names it

@@ -15,6 +15,7 @@ import com.dynamicruntime.common.gedra.GedraStateDeriver
 import com.dynamicruntime.common.gedra.StateTraitClass
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SLLA
 import com.dynamicruntime.common.schema.layout
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
@@ -536,6 +537,10 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
             title = "Last worked"
             dayOnlyDate()
             derived = true
+        }
+        // The form edits the days as a grid only because its layout asks: a list is drawn entry by entry otherwise.
+        layout(comment = "The days are a grid: a row each, typed or pasted from a spreadsheet.") {
+            field(ST.days, listAs = SLLA.grid)
         }
         onWrite(
             summarizeTable(ST.dayCount, ST.days, ReportCombine.count),

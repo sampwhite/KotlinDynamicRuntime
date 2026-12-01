@@ -106,9 +106,9 @@ and a report's label. The demo changes all five, so a reviewer reads "Score" whe
 
 **What a list's entries are called** is one key for every list a form shows entry by entry, so it is general words: the
 demo's are `Line ${n}`. A form's layout can give one list words of its own (its `entryLabel`), which then win over this
-key for that list. A list whose entries are a few plain fields is shown as a grid instead, a row for each entry, and a
-row has no heading. The demo's budget lines are such a list, so its people never see these words. It rewords them
-anyway, as it does the words for a form's type below.
+key for that list. A layout can instead ask for a list whose entries are a few plain fields to be shown as a grid (its
+`listAs`), a row for each entry, and a row has no heading. The demo's budget lines are a grid, so its people never see
+these words. It rewords them anyway, as it does the words for a form's type below.
 
 **What a form says under its type** is two keys, `ftype.settles` and `ftype.settled`: a client whose forms have types
 says them when a type can't be changed once saved. The demo's applications have no types, so its people never see

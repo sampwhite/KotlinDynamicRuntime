@@ -68,6 +68,7 @@ Each entry of `schemaFields` is about one field. The keys besides `field` are ea
 | `lines` | How many lines a long text field's box starts with, from 1 to 40 (3 when unset). Only on a field the schema marks long text (`g-longText`). |
 | `entryLabel` | What the form heads each entry of a list with, such as `Co-speaker ${n}`, where `${n}` is the entry's number, counting from 1. Unset, the form says "Entry 1", "Entry 2", and so on. Only on a list of entries, not a list of choices. |
 | `readDescription` | The field's description where the form is read rather than filled in, such as an approval showing it: words for whoever reads the value, in place of the `description`, which is for whoever enters it. Unset, a form being read shows a description only for a value nobody enters (a computed or counted one). |
+| `listAs` | How the form draws a list: one of the list options below. Unset is `entries`. `grid` only on a list whose entries are objects of plain fields, and not beside an `entryLabel`, since a grid heads no entries. |
 | `$comment` | A note for whoever maintains the layout, never delivered to a page. |
 
 The codes a message under `errors` is keyed by, and the parameters each may use, are in
@@ -108,6 +109,15 @@ default from the caller's account.
 |---|---|
 | `filled` | The value is shown in the field at once, marked as one nobody entered. The default. |
 | `offer` | The field stays empty, beside a button that puts the value in, as though it had been entered. |
+
+## How a list is drawn
+
+`listAs` says how the form draws a list field. A list is drawn entry by entry unless its layout asks for a grid.
+
+| Value | What it does |
+|---|---|
+| `entries` | Each entry under its own heading, its fields beneath it, and a button to add another. The default. |
+| `grid` | A grid with a row for each entry and a column for each of its fields, which a person types into or pastes rows from a spreadsheet into. Read-only, it is a table with a summary row. Only for a list whose entries are objects of plain fields: text, numbers, yes or no, choices, and days. |
 
 ## Form strings
 
@@ -162,7 +172,7 @@ those fields, which is not a fault.
 | `unknownKey` | A key the block, a field entry, a choice, or `strings` does not know -- usually a typo. |
 | `noFields` | A block that says nothing: no field entries, and no name, introduction, or strings. |
 | `noFieldName` | A field entry with no `field`. |
-| `badValue` | A value of the wrong shape, or outside its closed set: a `mode`, a `defaultMode`, a `lines`, or a `strings` value. |
+| `badValue` | A value of the wrong shape, or outside its closed set: a `mode`, a `defaultMode`, a `lines`, a `listAs`, or a `strings` value. |
 | `nestedLayout` | A `g-layout` below a type's top level, where there is no type name to key it by. |
 | `unresolvedType` | A layout on a type that did not resolve. |
 | `notAnObjectType` | A layout on a union or an array, which has no single set of fields to lay out. |
@@ -173,6 +183,8 @@ those fields, which is not a fault.
 | `requiredUnfillable` | A field entry's `required` on a field nobody at the form could always fill in: derived, or gated by `g-visibleWhen`. |
 | `linesNotLongText` | A field entry's `lines` on a field the schema does not mark long text. |
 | `entryLabelNotList` | A field entry's `entryLabel` on a field that is not a list of entries: not a list, or a list of choices. |
+| `listAsNotFit` | A field entry's `listAs` on a field that is not a list of entries, or `grid` on a list whose entries are not objects of plain fields. |
+| `entryLabelOnGrid` | A field entry's `entryLabel` beside `listAs` `grid`: a grid heads no entries. |
 | `malformedTemplate` | Copy whose `${…}` or `%{…}` template does not parse. |
 | `frontendPull` | A frontend `${@t(…)}` pull, where a layout pulls with the backend `%{@t(…)}`, or a pull where none is allowed. |
 | `unknownParam` | A template parameter its context does not provide: `${max}` on a field with no maximum, or anything but `${n}` in an `entryLabel`. |
