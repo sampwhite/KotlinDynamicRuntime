@@ -621,13 +621,6 @@ fun parsePattern(where: String, raw: Any?, jsonType: String?, format: String?): 
 }
 
 /**
- * Reads the custom `g-counter` keyword (issue #1849): absent is null, and otherwise the id of the counter that fills the
- * field. Refused where a counter's value could not go -- anything but a plain string -- and beside what would say the
- * value comes from elsewhere ([SCH.derived]) or must be one of a list ([SCH.options], [SCH.const]). Whether the client
- * defines the counter is judged where its counters are known, not here.
- */
-@KdrPrivate
-/**
  * Reads the custom `g-computed` keyword (issue #1952): absent is null; otherwise text that parses as one script
  * expression, pulling no fragment copy (`@t`, which has no copy to pull from over a row's cells), on a scalar a cell can
  * carry -- a string (plain, or a day), a number, an integer, or a boolean -- and not beside a keyword that says the value
@@ -669,6 +662,13 @@ fun parseComputed(where: String, map: Map<String, Any?>, jsonType: String?, form
     return text
 }
 
+/**
+ * Reads the custom `g-counter` keyword (issue #1849): absent is null, and otherwise the id of the counter that fills the
+ * field. Refused where a counter's value could not go -- anything but a plain string -- and beside what would say the
+ * value comes from elsewhere ([SCH.derived]) or must be one of a list ([SCH.options], [SCH.const]). Whether the client
+ * defines the counter is judged where its counters are known, not here.
+ */
+@KdrPrivate
 fun parseCounter(where: String, map: Map<String, Any?>, jsonType: String?, format: String?): String? {
     val raw = map[SCH.counter] ?: return null
     val id = raw as? String

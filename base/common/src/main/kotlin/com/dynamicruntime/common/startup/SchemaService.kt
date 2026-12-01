@@ -892,8 +892,11 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     ) {
         val problems = LinkedHashSet<String>()
         forEachLayoutToCheck(onlyClient) { where, _, _, layout, type ->
-            (layoutFieldProblems(where, layout, type) + layoutTemplateProblems(where, layout, type) +
-                layoutBackendBlockProblems(where, layout)).mapTo(problems) { it.message }
+            buildList {
+                addAll(layoutFieldProblems(where, layout, type))
+                addAll(layoutTemplateProblems(where, layout, type))
+                addAll(layoutBackendBlockProblems(where, layout))
+            }.mapTo(problems) { it.message }
         }
         if (problems.isNotEmpty()) {
             throw KdrException(
@@ -1202,7 +1205,10 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         val variants = (from.variants - client) + (variant?.let { mapOf(client to it) } ?: emptyMap())
         // A client that varied keeps its place until it is the one reloaded, as it always has: this client is
         // varying now if it has a variant or declares cfacts, and the rest are as they were.
-        val varyingClients = (from.varyingClients - client) + variants.keys + collected.clientCFacts.keys
+        val varyingClients = buildSet {
+            addAll((from.varyingClients - client))
+            addAll(variants.keys)
+            addAll(collected.clientCFacts.keys) }
         val rebuilt = SchemaBase(from.store, variants, varyingClients)
         // Only this client's cfact registry is rebuilt (through the same additive-only check the boot runs); the
         // rest are carried across by reference, since a client's registry is global plus its own.
