@@ -755,6 +755,13 @@ class DataGridModelTest {
         val left = g.moveTo(GridCell(1, 0)).startEdit().editText("2026-11-01 01:30").commitEdit()
         assertEquals("2026-11-01T07:30:00.123Z", left.text(GridCell(1, 0)))
         assertFalse(left.dirty)
+        // Seconds the picker's box does not show are kept too, when the box is left as it shows -- to the minute.
+        val withSeconds = visits("at,hours\r\n2026-11-02T15:00:30Z,1\r\n")
+        val boxLeft = withSeconds.moveTo(GridCell(0, 0)).startEdit().editText("2026-11-02 09:00").commitEdit()
+        assertEquals("2026-11-02T15:00:30Z", boxLeft.text(GridCell(0, 0)))
+        assertFalse(boxLeft.dirty)
+        // Given its seconds, a different second is a change.
+        assertEquals("2026-11-02T15:00:10Z", withSeconds.setCells(mapOf(GridCell(0, 0) to "2026-11-02T09:00:10")).text(GridCell(0, 0)))
         // A wall clock changed is read in the zone: a time the clocks pass twice is the earlier moment.
         val moved = g.moveTo(GridCell(0, 0)).startEdit().editText("2026-11-01T01:45:00").commitEdit()
         assertEquals("2026-11-01T06:45:00Z", moved.text(GridCell(0, 0)))

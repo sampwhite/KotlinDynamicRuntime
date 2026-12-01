@@ -301,15 +301,23 @@ fun GridState.clear(): GridState {
  * date-time field reads its picker ([instantOfWallClock]: a time the clocks pass twice is the earlier moment), and
  * stored in UTC. **A wall clock the cell already reads in [zone] keeps the cell as it is**: [current], its text before,
  * is a later occurrence of a repeated hour -- `07:30Z` reads 01:30 in Chicago on the night clocks fall back, as `06:30Z`
- * does -- or carries milliseconds the wall clock drops, and an editor opened and closed without a change must not move
- * it. A moment written with its zone is read as it says. With no [zone], a bare date and time stays as typed, marked.
+ * does -- or carries seconds or milliseconds the wall clock drops, and an editor opened and closed without a change must
+ * not move it. A wall clock given only to the minute -- the picker's box shows no seconds -- is compared to the minute,
+ * so `…15:00:30Z` is kept when the box says `07:00`. A moment written with its zone is read as it says. With no [zone],
+ * a bare date and time stays as typed, marked.
  */
 fun gridCellText(text: String, column: TableColumn, zone: String, current: String = ""): String {
     if (!column.moment || zone.isEmpty()) return canonicalText(text, column)
     val wall = localWallOrNull(text) ?: return canonicalText(text, column)
-    if (current.isNotBlank() && pickerWallOf(current, zone)?.let { localWallOrNull(it) } == wall) return current
+    val reads = current.takeIf { it.isNotBlank() }?.let { pickerWallOf(it, zone) }?.let { localWallOrNull(it) }
+    if (reads != null) {
+        val toTheMinute = localWallPattern.matchEntire(text.trim())?.groupValues?.get(3).isNullOrEmpty()
+        val same = if (toTheMinute) reads.take(GRIDK.wallMinuteLength) == wall.take(GRIDK.wallMinuteLength) else reads == wall
+        if (same) return current
+    }
     return instantOfWallClock(wall, zone)?.let { momentCellText(it) } ?: text
 }
+
 
 /**
  * [text] as a bare date and time (issue #1958) -- `yyyy-MM-dd HH:mm`, a `T` for the space, seconds or not, no zone --
@@ -665,6 +673,9 @@ object GRIDK {
 
     /** How many of a refused file's problems the grid says (issue #1955), before how many more there are. */
     const val loadProblemsShown = 2
+
+    /** How long a wall clock is to the minute, `yyyy-MM-ddTHH:mm` (issue #1958): what a picker's box shows. */
+    const val wallMinuteLength = 16
 }
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */

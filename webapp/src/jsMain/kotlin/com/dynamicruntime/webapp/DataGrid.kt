@@ -580,7 +580,9 @@ private val GridEditor = FC<GridEditorProps> { props ->
             asDynamic()["role"] = "grid"
             asDynamic()["aria-label"] = props.label ?: "Table"
             activeId?.let { asDynamic()["aria-activedescendant"] = it }
-            props.describedBy?.let { asDynamic()["aria-describedby"] = it }
+            // The zone its dates and times are in (issue #1958) is read out with the grid, as a form's date-time field's is.
+            listOfNotNull(props.describedBy, zoneNoteId(gridId).takeIf { showsZone(g) }).ifEmpty { null }
+                ?.let { asDynamic()["aria-describedby"] = it.joinToString(" ") }
             onKeyDown = { e ->
                 // Only the box's own keys: an editor's and a footer picker's are theirs.
                 if (e.target == e.currentTarget) {
@@ -750,8 +752,12 @@ private val GridEditor = FC<GridEditorProps> { props ->
         }
         note?.let { div { className = ClassName("type-hint"); +it } }
         // The zone its dates and times are shown and entered in (issue #1958), as a form's date-time field names it.
-        if (g.zone.isNotEmpty() && g.columns.any { it.moment }) {
-            div { className = ClassName("type-hint entry-zone"); +"Dates and times are in ${entryZoneNote(g.zone)}." }
+        if (showsZone(g)) {
+            div {
+                asDynamic()["id"] = zoneNoteId(gridId)
+                className = ClassName("type-hint entry-zone")
+                +"Dates and times are in ${entryZoneNote(g.zone)}."
+            }
         }
         // The refusal said to a screen reader too: the pop-up is drawn apart from the grid, so it is not read with it.
         div {
@@ -785,6 +791,12 @@ private val GridEditor = FC<GridEditorProps> { props ->
         }
     }
 }
+
+/** Whether [g] says the zone its dates and times are in (issue #1958): it has a moment column, and a zone to read them in. */
+private fun showsZone(g: GridState): Boolean = g.zone.isNotEmpty() && g.columns.any { it.moment }
+
+/** The id of a grid's zone note, which its box names as part of its description. */
+private fun zoneNoteId(gridId: String): String = "$gridId-zone"
 
 /** The id of [cell]'s element, which the box names as its active descendant. */
 private fun cellId(gridId: String, g: GridState, cell: GridCell): String? =

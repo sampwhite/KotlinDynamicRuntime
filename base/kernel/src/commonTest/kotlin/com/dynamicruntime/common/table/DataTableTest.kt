@@ -363,6 +363,8 @@ class DataTableTest {
         )
         assertTrue(typedCell("2026-11-01T01:30", at).problem != null)
         assertTrue(typedCell("2026-11-01", at).problem != null)
+        // A fraction follows only seconds: one on the minutes is no moment.
+        assertTrue(typedCell("2026-11-01T07:30.5Z", at).problem != null)
         assertEquals("2026-11-01 01:30", canonicalText("2026-11-01 01:30", at))
         // Read back from a list's JSON, and written to it, as the same text.
         val read = typedCell("2026-11-01T07:30:00Z", at).value

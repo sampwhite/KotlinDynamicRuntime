@@ -275,8 +275,8 @@ fun canonicalText(text: String, column: TableColumn): String {
 fun parseMomentOrNull(text: String): Instant? {
     val cell = text.trim()
     val m = momentPattern.matchEntire(cell) ?: return null
-    // Seconds written, so the ISO parser on both platforms reads it alike.
-    val full = if (m.groupValues[2].isEmpty()) "${m.groupValues[1]}:00${m.groupValues[3]}${m.groupValues[4]}" else cell
+    // Seconds written, so the ISO parser on both platforms reads it alike. A fraction follows only seconds.
+    val full = if (m.groupValues[2].isEmpty()) "${m.groupValues[1]}:00${m.groupValues[3]}" else cell
     return try {
         Instant.parse(full)
     } catch (_: IllegalArgumentException) {
@@ -284,7 +284,7 @@ fun parseMomentOrNull(text: String): Instant? {
     }
 }
 
-private val momentPattern = Regex("""^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$""")
+private val momentPattern = Regex("""^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$""")
 
 /**
  * A moment as a table stores it (issue #1958): ISO-8601 in UTC with `Z`, its fraction of a second written only when it
