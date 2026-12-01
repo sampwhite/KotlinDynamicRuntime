@@ -86,6 +86,7 @@ config           # configuration builders; re-exports the base modules (com.dyna
 launch           # application entry points; source root is launch/apps (package roots there)
 sample           # demo app (file upload/download endpoints) the launcher loads in developer environments
 webapp           # Kotlin/JS + React (antd) front end (the browser bundle)
+embed            # embed.js: the kernel as a script for websites built on their own stack, held to a size budget
 appui            # JVM host that serves the webapp bundle under the /wa context root
 edge             # the KdrEdge component: the front door a node booted in the edge role serves (StartEdge)
 multiNodeTest    # the multi-node test harness and the in-backend fixtures it drives (development only)
@@ -103,7 +104,7 @@ gradle           # the canonical Gradle wrapper, which kdr-install copies into t
 Module dependencies: `base/common` → `base/kernel` (JVM variant); `base/kdn` → `base/common`;
 `config` → `base/common` + `base/kdn`; `sample`, `appui`, `edge`, `multiNodeTest`, `assistant`, and `assistantTrials`
 → `config`; `launch` → `config` + `appui`, with `sample`, `edge`, `multiNodeTest`, and `assistant` on its runtime
-classpath only; `webapp` → `base/kernel` (JS variant). Nothing may compile-depend on `edge` or `assistant`, except
+classpath only; `webapp` and `embed` → `base/kernel` (JS variant). Nothing may compile-depend on `edge` or `assistant`, except
 `assistantTrials`'s own test, which runs a trial in-process against the assistant. `launch` picks up `edge`,
 `multiNodeTest`, and `assistant` only when the workspace's `settings.gradle.kts` includes them, and leaves
 `multiNodeTest` out of the distribution it builds.
