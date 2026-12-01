@@ -96,7 +96,15 @@ class SummarizeTableFn(
      * kernel's [storedSummary], which a form showing the summary before the save (issue #1956) takes too.
      */
     private fun store(cxt: KdrCxt, data: Map<String, Any?>, rows: List<Map<String, Any?>>): Map<String, Any?> {
-        val coerced = storedSummary(rows, spec, targetType) ?: return data - target
+        val faults = mutableListOf<String>()
+        val coerced = storedSummary(rows, spec, targetType, faults)
+        if (faults.isNotEmpty()) {
+            LogSchema.warn(cxt) {
+                "'${STF.fn}' of '$target': its condition '${spec.where?.text}' could not be worked out for ${faults.size} " +
+                    "row(s), which it left out: ${faults.first()}"
+            }
+        }
+        if (coerced == null) return data - target
         if (coerced.failures.isNotEmpty()) {
             LogSchema.warn(cxt) {
                 "'${STF.fn}' summed up '$table' as a value '$target' does not take; clearing it: " +
@@ -195,7 +203,7 @@ object SummarizeTableCreation : SchFunctionCreation {
             val map = prop.valueType
             val values = map.additionalValueType?.takeIf { map.jsonType == SCT.kObject && map.properties.isEmpty() }
                 ?: refuse("'$target' is not a map, which a summary grouped by '${groupBy.name}' is stored in: declare it with mapOfValues.")
-            targetProblem(values, column, combine)?.let { refuse("'$target''s values $it") }
+            targetProblem(values, column, combine)?.let { refuse("the values of '$target' $it") }
         } else {
             targetProblem(prop.valueType, column, combine)?.let { refuse("'$target' $it") }
         }

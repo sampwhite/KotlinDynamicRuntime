@@ -147,7 +147,7 @@ class SummarizeTableTest : StringSpec({
         // Into a map whose values hold the summary; a plain field is no map, and a map of integers holds no decimals.
         problems(summarizeTable("total", "lines", ReportCombine.sum, "amount", groupBy = "note")).single() shouldContain "is not a map"
         problems(summarizeTable("countsByNote", "lines", ReportCombine.sum, "amount", groupBy = "note")).single() shouldContain
-            "values cannot hold a 'sum'"
+            "the values of 'countsByNote' cannot hold a 'sum'"
         // An ungrouped summary is not stored in a map.
         problems(summarizeTable("byNote", "lines", ReportCombine.sum, "amount")).single() shouldContain "cannot hold"
 

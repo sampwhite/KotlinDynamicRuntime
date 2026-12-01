@@ -219,6 +219,17 @@ class TableSummaryTest {
         assertEquals(mapOf("travel" to 42.5, "meals" to 12.25), spec(groupBy = "category", where = "receipt").of(rows))
         assertNull(spec(where = "amount > 100").of(rows))
         assertNull(spec(groupBy = "category", where = "amount > 100").of(rows))
+        // A row missing a value the condition reads is no fault; a condition that cannot work for a row is, and is said.
+        val faults = mutableListOf<String>()
+        assertEquals(54.75, spec(where = "receipt").of(rows, faults))
+        assertEquals(emptyList(), faults)
+        assertNull(spec(where = "amount > 'ten'").of(rows, faults))
+        assertEquals(4, faults.size)
+        // Text groups in alphabetical order, whatever their case.
+        val textType = parseSchemaTypes(mapOf("ns.T" to mapOf(SCH.type to SCT.string))).getValue("ns.T")
+        val text = TableSummarySpec(null, ReportCombine.count, emptyList(), TableColumn("p", "P", textType, false, ReportKind.string))
+        val projects = listOf(mapOf("p" to "Zephyr"), mapOf("p" to "apollo"), mapOf("p" to "beta"))
+        assertEquals(listOf("apollo", "beta", "Zephyr"), (text.of(projects) as Map<*, *>).keys.toList())
         // A usage naming what the row type lacks, or a condition that does not parse, has no spec.
         assertNull(TableSummaryUsage("t", "lines", "amount", ReportCombine.sum, groupBy = "tip").specFor(line))
         assertNull(TableSummaryUsage("t", "lines", "amount", ReportCombine.sum, where = "amount >").specFor(line))

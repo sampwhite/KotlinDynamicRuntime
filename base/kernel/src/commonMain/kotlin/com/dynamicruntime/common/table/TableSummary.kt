@@ -11,6 +11,7 @@ import com.dynamicruntime.common.gedra.report.reportNumber
 import com.dynamicruntime.common.schema.SchResult
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
+import com.dynamicruntime.common.util.ScriptError
 import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.math.pow
@@ -126,16 +127,17 @@ class TableSummarySpec(
      * or null when there is nothing to store:
      *
      * - **[where]** keeps the rows its condition comes out true for, each read as a computed column reads its row
-     *   ([scriptValue]: a day as its text). A row the condition cannot be worked out for -- a value it reads missing,
-     *   a value of the wrong kind -- is not picked: the condition is strict, as every expression is, and `?:` says
-     *   what to read instead.
+     *   ([scriptValue]: a day as its text). A row missing a value the condition reads is not picked: the condition is
+     *   strict, as every expression is, and `?:` says what to read instead. A row it cannot be worked out for otherwise
+     *   -- a value of the wrong kind, a division by zero, a condition that can never work -- is not picked either, and
+     *   is said in [faults], when given, which a save logs.
      * - **[groupBy]** sums up each group of the picked rows, by the group column's value, into a map: a choice
      *   column's groups in its choices' order, a text column's in alphabetical order. A row with no value there is in
      *   no group, and a group whose summary has no value -- a sum of nothing -- is left out. No group at all is no
      *   value.
      */
-    fun of(rows: List<Map<String, Any?>>): Any? {
-        val picked = where?.let { condition -> rows.filter { picks(condition, it) } } ?: rows
+    fun of(rows: List<Map<String, Any?>>, faults: MutableList<String>? = null): Any? {
+        val picked = where?.let { condition -> rows.filter { picks(condition, it, faults) } } ?: rows
         val group = groupBy ?: return TableSummary.summarize(picked, column, combine)
         val groups = LinkedHashMap<String, MutableList<Map<String, Any?>>>()
         for (row in picked) {
@@ -143,18 +145,22 @@ class TableSummarySpec(
             groups.getOrPut(key) { mutableListOf() }.add(row)
         }
         val order = group.type.options?.map { it.value }.orEmpty()
-        val keys = order.filter { it in groups } + groups.keys.filter { it !in order }.sorted()
+        val others = groups.keys.filter { it !in order }.sortedWith(compareBy<String> { it.lowercase() }.thenBy { it })
+        val keys = order.filter { it in groups } + others
         val summed = LinkedHashMap<String, Any?>()
         for (key in keys) TableSummary.summarize(groups.getValue(key), column, combine)?.let { summed[key] = it }
         return summed.takeIf { it.isNotEmpty() }
     }
 
-    private fun picks(condition: ScriptExpression, row: Map<String, Any?>): Boolean {
+    private fun picks(condition: ScriptExpression, row: Map<String, Any?>, faults: MutableList<String>?): Boolean {
         val data = LinkedHashMap<String, Any?>()
         row.forEach { (name, value) -> byName[name]?.let { data[name] = scriptValue(value, it) } }
         return try {
             condition.evaluate(data) == true
-        } catch (_: KdrException) {
+        } catch (e: KdrException) {
+            // A value missing is a row the condition does not pick; anything else is a fault in the condition, said.
+            val code = e.extraData[KdrException.errorCodeKey]
+            if (code != ScriptError.missingKey && code != ScriptError.nullValue) faults?.add(e.message ?: code.toString())
             false
         }
     }
@@ -209,11 +215,17 @@ fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.
 /**
  * A summary as its target takes it (issues #1883, #1956, #1957): [spec] of [rows] ([TableSummarySpec.of]), then coerced
  * and checked against [targetType] -- its value, or the failures that keep the target from taking it, where a save clears
- * the target. Null when there is nothing to store at all. The one step both a save (`SummarizeTableFn`, which logs a
- * refusal) and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree.
+ * the target. Null when there is nothing to store at all. A `where` condition's faults, rows it could not be worked
+ * out for, go in [faults] when given. The one step both a save (`SummarizeTableFn`, which logs a refusal and a fault)
+ * and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree.
  */
-fun storedSummary(rows: List<Map<String, Any?>>, spec: TableSummarySpec, targetType: SchType): SchResult? {
-    val value = spec.of(rows) ?: return null
+fun storedSummary(
+    rows: List<Map<String, Any?>>,
+    spec: TableSummarySpec,
+    targetType: SchType,
+    faults: MutableList<String>? = null,
+): SchResult? {
+    val value = spec.of(rows, faults) ?: return null
     return coerceAndValidate(targetType, value)
 }
 
