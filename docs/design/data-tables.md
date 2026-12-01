@@ -227,6 +227,18 @@ onWrite(
   `computedDataCurrent`, which runs the functions again and compares. A summary changes only with its table, which only
   a write changes, so a recompute finds it current -- at the cost of reading each form's table to know so (see
   `deferred-work.md`).
+- **Grouped by a column, or of the rows a condition picks** (issue #1957). `groupBy` names a text or choice column:
+  the summary is then a map from each of its values to that group's summary -- a choice column's groups in its choices'
+  order, a text column's in alphabetical order -- stored in a derived field declared `mapOfValues { ... }`, whose values
+  hold what the combine gives. A row with no value in the group column is in no group, and a group whose summary has no
+  value is left out. `where` is a condition on the row's columns in the expression language, as a computed column's is
+  written (`receipt`, `amount > 100 && category == 'travel'`), checked at load to read only the table's columns and
+  pull no copy; a row counts only when it comes out true, so one missing a value the condition reads is left out (`?:`
+  says what to read instead). Both may be given: a total per category of the lines with a receipt. The sample claim
+  stores `totalByCategory` and `receiptedTotal` so. Worked out by the kernel's `TableSummarySpec`, the save and the form
+  alike. **Reading one elsewhere:** a listing column's template reads a map's entry (`${totalByCategory.travel}`), but a
+  report's path cannot yet step into a map (`deferred-work.md`). A form read shows a map of plain values as a line per
+  key (`map-value`).
 - **Shown following the grid while the form is edited** (issue #1956). A form being filled in draws each summary's target
   read-only, though it is derived, holding the summary as the grid now has it: worked out in the page from the type's
   `g-onWrite` usages, which the served schema carries (`tableSummaryUsages`), by the code a save runs

@@ -177,4 +177,61 @@ class TableSummaryTest {
         val missing = TableSummaryUsage("total", "lines", "price", ReportCombine.sum)
         assertNull(missing.valueOf(rows, rowType, type.properties.getValue("total").valueType))
     }
+
+    @Test
+    fun aSummaryGroupedByAColumnIsAMapInItsChoicesOrderOfTheRowsAConditionPicks() {
+        // Issue #1957: a total per category, and of only the lines with a receipt.
+        val line = parseSchemaTypes(
+            mapOf(
+                "ns.L" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "category" to mapOf(
+                            SCH.type to SCT.string,
+                            SCH.options to listOf(mapOf(SCH.value to "travel"), mapOf(SCH.value to "meals"), mapOf(SCH.value to "other")),
+                        ),
+                        "amount" to mapOf(SCH.type to SCT.number),
+                        "receipt" to mapOf(SCH.type to SCT.boolean),
+                        "day" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.date),
+                    ),
+                ),
+            ),
+        ).getValue("ns.L")
+        val rows = listOf(
+            mapOf("category" to "meals", "amount" to 12.25, "receipt" to true, "day" to LocalDate(2026, 11, 2)),
+            mapOf("category" to "travel", "amount" to 42.5, "receipt" to true, "day" to LocalDate(2026, 11, 3)),
+            mapOf("category" to "meals", "amount" to 7L, "receipt" to false),
+            mapOf("amount" to 3L),
+        )
+        fun spec(groupBy: String? = null, where: String? = null, combine: ReportCombine = ReportCombine.sum, column: String? = "amount") =
+            TableSummaryUsage("t", "lines", column, combine, groupBy, where).specFor(line)!!
+        // Grouped: in the choices' order, a row with no category in none.
+        assertEquals(mapOf("travel" to 42.5, "meals" to 19.25), spec(groupBy = "category").of(rows))
+        assertEquals(listOf("travel", "meals"), (spec(groupBy = "category").of(rows) as Map<*, *>).keys.toList())
+        val counted = spec(groupBy = "category", combine = ReportCombine.count, column = null)
+        assertEquals(mapOf("travel" to 1L, "meals" to 2L), counted.of(rows))
+        // Picked: a row the condition cannot read (no receipt said) is not picked.
+        assertEquals(54.75, spec(where = "receipt").of(rows))
+        assertEquals(42.5, spec(where = "receipt && amount > 20").of(rows))
+        // A day reads as its text, as a computed column reads it.
+        assertEquals(12.25, spec(where = "day == '2026-11-02'").of(rows))
+        // Both: per category, of the receipted lines; none picked is no value.
+        assertEquals(mapOf("travel" to 42.5, "meals" to 12.25), spec(groupBy = "category", where = "receipt").of(rows))
+        assertNull(spec(where = "amount > 100").of(rows))
+        assertNull(spec(groupBy = "category", where = "amount > 100").of(rows))
+        // A row missing a value the condition reads is no fault; a condition that cannot work for a row is, and is said.
+        val faults = mutableListOf<String>()
+        assertEquals(54.75, spec(where = "receipt").of(rows, faults))
+        assertEquals(emptyList(), faults)
+        assertNull(spec(where = "amount > 'ten'").of(rows, faults))
+        assertEquals(4, faults.size)
+        // Text groups in alphabetical order, whatever their case.
+        val textType = parseSchemaTypes(mapOf("ns.T" to mapOf(SCH.type to SCT.string))).getValue("ns.T")
+        val text = TableSummarySpec(null, ReportCombine.count, emptyList(), TableColumn("p", "P", textType, false, ReportKind.string))
+        val projects = listOf(mapOf("p" to "Zephyr"), mapOf("p" to "apollo"), mapOf("p" to "beta"))
+        assertEquals(listOf("apollo", "beta", "Zephyr"), (text.of(projects) as Map<*, *>).keys.toList())
+        // A usage naming what the row type lacks, or a condition that does not parse, has no spec.
+        assertNull(TableSummaryUsage("t", "lines", "amount", ReportCombine.sum, groupBy = "tip").specFor(line))
+        assertNull(TableSummaryUsage("t", "lines", "amount", ReportCombine.sum, where = "amount >").specFor(line))
+    }
 }

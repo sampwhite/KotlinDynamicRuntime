@@ -168,7 +168,7 @@ fun computeRow(columns: List<TableColumn>, typed: Map<String, Any?>): ComputedRo
  * would give 2 for 10 and 4 -- so only two integer columns divide as whole numbers. A day is its `yyyy-MM-dd` text;
  * anything else is as it is.
  */
-private fun scriptValue(value: Any?, column: TableColumn): Any? = when {
+fun scriptValue(value: Any?, column: TableColumn): Any? = when {
     value is LocalDate -> value.formatDay()
     value is Long && column.kind == ReportKind.number && !column.whole -> value.toDouble()
     else -> value

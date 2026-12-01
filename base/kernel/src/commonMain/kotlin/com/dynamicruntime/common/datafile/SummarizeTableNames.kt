@@ -27,6 +27,19 @@ object STF {
     /** How: one of `TableSummary.combines` -- count, sum, avg, min, or max. */
     const val combine = "combine"
 
+    /**
+     * A text or choice column the rows are grouped by (issue #1957): the summary is then a map from each of its values to
+     * that group's summary, stored in a derived field holding a map. A row with no value there is in no group.
+     */
+    const val groupBy = "groupBy"
+
+    /**
+     * Which rows are summed up (issue #1957): a condition on the row's cells, in the kernel's expression language, as a
+     * computed column's is written (`receipt`, `amount > 100`). A row counts only when it comes out true; one missing a
+     * value the condition reads is left out.
+     */
+    const val where = "where"
+
     /** The schema namespace and type name for this function's settings. */
     const val namespace = "kdr.sfnts"
     const val initDataType = "SummarizeTable"

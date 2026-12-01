@@ -65,6 +65,15 @@ class SummarizeTableTest : StringSpec({
                     dayOnlyDate()
                     derived = true
                 }
+                // A map of totals, and one of whole counts (issue #1957): where a grouped summary is stored.
+                property("byNote", "Summed per note.") {
+                    mapOfValues { type = SCT.number }
+                    derived = true
+                }
+                property("countsByNote", "Counted per note.") {
+                    mapOfValues { type = SCT.integer }
+                    derived = true
+                }
                 property("typed", "Not derived.") { type = SCT.number }
                 onWrite(*usages)
             }
@@ -123,6 +132,57 @@ class SummarizeTableTest : StringSpec({
         // A report's other rollups are not a column's.
         problems(mapOf("fn" to STF.fn, STF.target to "total", STF.table to "lines", STF.combine to "list")).single() shouldContain
             "combine: 'list' is not one of the choices"
+    }
+
+    "a summary may be grouped by a text column, into a map (issue #1957)" {
+        problems(
+            summarizeTable("byNote", "lines", ReportCombine.sum, "amount", groupBy = "note"),
+            summarizeTable("countsByNote", "lines", ReportCombine.count, groupBy = "note"),
+        ).shouldBeEmpty()
+        // Grouped by a column the table has, of text or choices.
+        problems(summarizeTable("byNote", "lines", ReportCombine.sum, "amount", groupBy = "tip")).single() shouldContain
+            "no column 'tip' to group by"
+        problems(summarizeTable("byNote", "lines", ReportCombine.sum, "amount", groupBy = "amount")).single() shouldContain
+            "rows are grouped by a text or choice column"
+        // Into a map whose values hold the summary; a plain field is no map, and a map of integers holds no decimals.
+        problems(summarizeTable("total", "lines", ReportCombine.sum, "amount", groupBy = "note")).single() shouldContain "is not a map"
+        problems(summarizeTable("countsByNote", "lines", ReportCombine.sum, "amount", groupBy = "note")).single() shouldContain
+            "the values of 'countsByNote' cannot hold a 'sum'"
+        // An ungrouped summary is not stored in a map.
+        problems(summarizeTable("byNote", "lines", ReportCombine.sum, "amount")).single() shouldContain "cannot hold"
+
+        val function = resolveWriteFunctions(
+            cxt, creations, dataType(summarizeTable("byNote", "lines", ReportCombine.sum, "amount", groupBy = "note")),
+        ).single().function!!
+        val items = listOf(mapOf("note" to "b", "amount" to 1.5), mapOf("note" to "a", "amount" to 2L), mapOf("amount" to 9L))
+        val grouped = resolveWriteFunctions(
+            cxt, creations, dataType(summarizeTable("byNote", "items", ReportCombine.sum, "amount", groupBy = "note")),
+        ).single().function!!
+        // A text column's groups in alphabetical order; a row with no value there is in no group.
+        grouped.onWrite(cxt, mapOf("items" to items))["byNote"] shouldBe mapOf("a" to 2L, "b" to 1.5)
+        function.reads shouldBe setOf("lines")
+    }
+
+    "a summary may be of the rows a condition picks (issue #1957)" {
+        problems(summarizeTable("total", "lines", ReportCombine.sum, "amount", where = "receipt && amount > 10")).shouldBeEmpty()
+        problems(summarizeTable("total", "lines", ReportCombine.sum, "amount", where = "amount >")).single() shouldContain
+            "not an expression"
+        problems(summarizeTable("total", "lines", ReportCombine.sum, "amount", where = "tip > 1")).single() shouldContain
+            "reads 'tip', not a column of the table"
+        problems(summarizeTable("total", "lines", ReportCombine.sum, "amount", where = "@t('a.b') == note")).single() shouldContain
+            "pulls copy"
+        val picked = resolveWriteFunctions(
+            cxt, creations, dataType(summarizeTable("total", "items", ReportCombine.sum, "amount", where = "receipt")),
+        ).single().function!!
+        val items = listOf(
+            mapOf("amount" to 1.5, "receipt" to true),
+            mapOf("amount" to 2L, "receipt" to false),
+            // No receipt said: the condition cannot read it, so the row is not picked.
+            mapOf("amount" to 9L),
+        )
+        picked.onWrite(cxt, mapOf("items" to items))["total"] shouldBe 1.5
+        // None picked: no total.
+        picked.onWrite(cxt, mapOf("items" to items.drop(1), "total" to 4)).containsKey("total") shouldBe false
     }
 
     "the target must be derived and hold what the combine gives" {

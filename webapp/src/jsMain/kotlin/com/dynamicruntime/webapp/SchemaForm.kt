@@ -31,6 +31,7 @@ import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.schema.isBinaryFormat
 import com.dynamicruntime.common.schema.isDateFormat
 import com.dynamicruntime.common.schema.isPathAtOrBelow
+import com.dynamicruntime.common.schema.isScalarType
 import com.dynamicruntime.common.schema.orderedFieldNames
 import com.dynamicruntime.common.util.analyzeTemplate
 import com.dynamicruntime.common.util.evalTemplate
@@ -1814,6 +1815,29 @@ internal fun ChildrenBuilder.readOnlyValue(
     val elementType = vt.itemType
     if (vt.jsonType == SCT.array && elementType != null && elementType.properties.isNotEmpty() && value is List<*>) {
         schemaTable(elementType, value, opts)
+        return
+    }
+    // A map of plain values on a form people fill in -- a summary grouped by a column (issue #1957), a total per category
+    // -- reads as a line for each key, its value as any such value reads, rather than as JSON.
+    val mapValues = vt.additionalValueType?.takeIf { vt.properties.isEmpty() && isScalarType(it.jsonType) }
+    if (opts.friendly && mapValues != null && value is Map<*, *>) {
+        if (value.isNotEmpty()) {
+            table {
+                className = ClassName("op-table map-value")
+                tbody {
+                    value.forEach { (key, entry) ->
+                        tr {
+                            this.key = key.toString().unsafeCast<react.Key>()
+                            th { +key.toString() }
+                            td {
+                                if (mapValues.jsonType == SCT.number || mapValues.jsonType == SCT.integer) className = ClassName("op-num")
+                                readOnlyValue(mapValues, entry, opts = opts)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         return
     }
     // A JSON structure (a generic object, or an array with structured elements) reads far better as pretty
