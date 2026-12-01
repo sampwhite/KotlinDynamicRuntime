@@ -391,7 +391,9 @@ Two things follow, and both are deliberate:
   client whose schema is served (`c.client`); who is asking is `c.userProfile`.
 - **A sourced list takes no part in validation.** The callback's answer is never parsed into a `SchType`, so
   there is no path by which one caller's list rejects another caller's value. That is what makes a per-caller
-  list safe; a field that must actually be bounded is enforced by its handler, which can say *why*.
+  list safe; a field that must actually be bounded is enforced by its handler, which can say *why*. The parsed type
+  keeps only the source's id (`SchType.optionsSource`, issue #1970), for a reader that must know the field offers
+  choices -- a forms-list column over it, which asks the source as the client when the listing is read.
 
 Declaring both an `option` and an `optionsSource` fails the boot, as does an id no component registered. Both
 checks run in `SchemaService.checkInit`, which is the one moment holding the compiled document and the full

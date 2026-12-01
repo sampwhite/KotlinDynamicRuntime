@@ -264,6 +264,13 @@ class SchType(
      * Mutable for the reason [itemType] is: a `$ref` here is bound in the reference-resolution pass.
      */
     var additionalValueType: SchType? = null,
+    /**
+     * Custom `g-optionsSource` keyword: the id of the registered source a field's choices are drawn from when they are
+     * rendered (issue #413), or null for none. Kept so a reader that must know a field offers choices -- a listing column
+     * over it (issue #1970) -- can ask the source. It takes no part in validation, as a sourced list never does, and
+     * [options] stays null for it.
+     */
+    val optionsSource: String? = null,
 )
 
 /**

@@ -293,7 +293,11 @@ never the classification.
 
 The listing's summary carries each column's `choices` when its `display` is a lone `${field}` over a field that
 offers them (`ListingColumn.choices`, from the column's search shape, which the backend resolves
-against the client's schema). The page reads them from the columns it already has; there is no second fetch. A column
+against the client's schema). A field whose choices are drawn from a source (`g-optionsSource`, such as the form's type,
+`kdr:ftypes`) has them asked of the source as the client when the listing is read (issue #1970,
+`SchemaService.listingColumnsFor(cxt, client)`), so a type renamed or added shows at its client's next reload; its search
+parameter names the source rather than listing them. The page reads them from the columns it already has; there is no
+second fetch. A column
 over a number field arrives with kind `number` even when its usage declares none, so the page draws a range for it;
 the query schema says the same.
 

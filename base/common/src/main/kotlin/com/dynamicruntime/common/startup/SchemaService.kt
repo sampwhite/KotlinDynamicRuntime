@@ -12,6 +12,7 @@ import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ClientSchemaSource
 import com.dynamicruntime.common.context.DebugTagDef
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.util.loneFieldPath
 import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.counter.CTR
@@ -891,8 +892,11 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     ) {
         val problems = LinkedHashSet<String>()
         forEachLayoutToCheck(onlyClient) { where, _, _, layout, type ->
-            (layoutFieldProblems(where, layout, type) + layoutTemplateProblems(where, layout, type) +
-                layoutBackendBlockProblems(where, layout)).mapTo(problems) { it.message }
+            buildList {
+                addAll(layoutFieldProblems(where, layout, type))
+                addAll(layoutTemplateProblems(where, layout, type))
+                addAll(layoutBackendBlockProblems(where, layout))
+            }.mapTo(problems) { it.message }
         }
         if (problems.isNotEmpty()) {
             throw KdrException(
@@ -1077,6 +1081,24 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     }
 
     /**
+     * [client]'s listing columns ([listingColumnsFor]) as a request reads them (issue #1970): a column over a field whose
+     * choices are drawn from a source has them asked of the source now, so they are current -- a type added or renamed
+     * since the schema was built shows at once. Asked as [client]: a column's choices are the client's, the same for
+     * every reader, unlike a form's field, whose source may answer for the person filling it in. What the listing, its
+     * search and sort, and its value suggestions read.
+     */
+    fun listingColumnsFor(cxt: KdrCxt, client: String): List<UsageColumn> {
+        val columns = listingColumnsFor(client)
+        if (columns.none { it.shape.choicesSource != null }) return columns
+        val asClient = if (cxt.client == client) cxt else cxt.mkSubContext("listingChoices", client)
+        return columns.map { column ->
+            val provider = column.shape.choicesSource?.let { optionsProviders[it] } ?: return@map column
+            val field = column.usage.display.loneFieldPath()?.lastOrNull() ?: return@map column
+            column.withChoices(provider(asClient, field))
+        }
+    }
+
+    /**
      * The schema each client sees, for the clients that vary something. Absent from this map means the global
      * store; see [storeFor].
      */
@@ -1183,7 +1205,10 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         val variants = (from.variants - client) + (variant?.let { mapOf(client to it) } ?: emptyMap())
         // A client that varied keeps its place until it is the one reloaded, as it always has: this client is
         // varying now if it has a variant or declares cfacts, and the rest are as they were.
-        val varyingClients = (from.varyingClients - client) + variants.keys + collected.clientCFacts.keys
+        val varyingClients = buildSet {
+            addAll((from.varyingClients - client))
+            addAll(variants.keys)
+            addAll(collected.clientCFacts.keys) }
         val rebuilt = SchemaBase(from.store, variants, varyingClients)
         // Only this client's cfact registry is rebuilt (through the same additive-only check the boot runs); the
         // rest are carried across by reference, since a client's registry is global plus its own.

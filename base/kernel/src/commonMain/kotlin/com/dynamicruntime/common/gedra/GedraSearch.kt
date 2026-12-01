@@ -71,6 +71,8 @@ class GedraSearchParam(
     val role: SearchRole,
     val kind: UsageKind,
     val choices: List<SchOption> = emptyList(),
+    /** The source its column's choices are drawn from (issue #1970), which its property names when it has none of its own. */
+    val choicesSource: String? = null,
 )
 
 /**
@@ -96,7 +98,7 @@ fun gedraSearchParams(columns: List<UsageColumn>): List<GedraSearchParam> = colu
 private fun mintedSearchParams(column: UsageColumn): List<GedraSearchParam> = buildList {
     val shape = column.shape
     fun param(role: SearchRole) = GedraSearchParam(
-        column.columnKey + role.nameSuffix, column.label, column.columnKey, role, shape.kind, shape.choices,
+        column.columnKey + role.nameSuffix, column.label, column.columnKey, role, shape.kind, shape.choices, shape.choicesSource,
     )
     when (shape.kind) {
         UsageKind.string -> {
@@ -148,9 +150,15 @@ fun searchParamProperties(params: List<GedraSearchParam>): Map<String, Any?> {
                 prop[SCH.description] = boundDescription(param)
             }
         }
-        if (param.choices.isNotEmpty() && (param.role == SearchRole.exact || param.role == SearchRole.contains)) {
-            prop[SCH.options] = param.choices.map { mapOf(SCH.label to it.label, SCH.value to it.value) }
-            prop[SCH.openOptions] = true
+        if (param.role == SearchRole.exact || param.role == SearchRole.contains) {
+            if (param.choices.isNotEmpty()) {
+                prop[SCH.options] = param.choices.map { mapOf(SCH.label to it.label, SCH.value to it.value) }
+                prop[SCH.openOptions] = true
+            } else if (param.choicesSource != null) {
+                // Drawn from a source (issue #1970): named, for whoever renders the schema to ask, as any sourced field is.
+                prop[SCH.optionsSource] = param.choicesSource
+                prop[SCH.openOptions] = true
+            }
         }
         props[param.name] = prop
     }
