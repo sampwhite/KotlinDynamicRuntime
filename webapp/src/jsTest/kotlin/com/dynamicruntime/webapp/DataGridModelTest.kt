@@ -485,4 +485,112 @@ class DataGridModelTest {
         assertEquals(listOf("Row 2, Day: That day is already claimed.", "Row 2: is not allowed"), placed.map { it.message })
         assertEquals(listOf(GridCell(1, 0), GridCell(1, 0)), placed.map { it.cell })
     }
+
+    /** [change] made to this grid, recorded in [history] as the grid records a person's change (issue #1954). */
+    private class Recorded(val state: GridState, val history: GridHistory = GridHistory()) {
+        fun then(change: (GridState) -> GridState): Recorded {
+            val next = change(state)
+            return Recorded(next, history.record(state, next))
+        }
+
+        fun undo(): Recorded? = history.undo(state)?.let { Recorded(it.state, it.history) }
+
+        fun redo(): Recorded? = history.redo(state)?.let { Recorded(it.state, it.history) }
+    }
+
+    @Test
+    fun onlyAChangeToTheRowsIsKeptToTakeBack() {
+        val start = Recorded(grid())
+        // Moving, selecting, and typing in an open editor change nothing to take back.
+        val moved = start.then { it.move(1, 0) }.then { it.extend(0, 1) }.then { it.moveTo(GridCell(0, 2)).startEdit("4") }
+        assertFalse(moved.history.canUndo)
+        // An edit committed with no change to its cell is no change either.
+        assertFalse(start.then { it.startEdit().commitEdit() }.history.canUndo)
+        // Every kind of change is.
+        val changes: List<(GridState) -> GridState> = listOf(
+            { it.moveTo(GridCell(0, 2)).startEdit("4").commitEdit() },
+            { it.extend(1, 1).clear() },
+            { it.paste("2026-11-09\tmeal\t7").state },
+            { it.moveTo(GridCell(0, 3)).toggleBoolean() },
+            { it.addRow() },
+            { it.removeRows() },
+            { it.sortBy(2, descending = true) },
+        )
+        for (change in changes) assertEquals(1, start.then(change).history.past.size)
+    }
+
+    @Test
+    fun undoTakesBackEachChangeWithItsCursorAndRedoMakesItAgain() {
+        val loaded = grid()
+        // A click is a move, kept nowhere; the edit after it is the change.
+        val edited = Recorded(loaded).then { it.moveTo(GridCell(1, 2)) }.then { it.startEdit("31").commitEdit(dRow = -1) }
+        val three = "2026-11-05\ttaxi\t8\n2026-11-06\tmeal\t9\n2026-11-07\tmeal\t10"
+        val pasted = edited.then { it.moveTo(GridCell(0, 0)) }.then { it.paste(three).state }
+        assertEquals(3, pasted.state.rows.size)
+
+        // Back before the paste, with the cursor where the paste began.
+        val beforePaste = pasted.undo()!!
+        assertEquals(edited.state.cells(), beforePaste.state.cells())
+        assertEquals(GridCell(0, 0), beforePaste.state.active)
+        // Back before the edit: the cursor on the cell edited, no editor open, and nothing unsaved -- the grid as loaded.
+        val beforeEdit = beforePaste.undo()!!
+        assertEquals(loaded.cells(), beforeEdit.state.cells())
+        assertEquals(GridCell(1, 2), beforeEdit.state.active)
+        assertNull(beforeEdit.state.editing)
+        assertFalse(beforeEdit.state.unsaved)
+        assertNull(beforeEdit.undo())
+
+        // Redo makes each again, in order.
+        val again = beforeEdit.redo()!!.redo()!!
+        assertEquals(pasted.state.cells(), again.state.cells())
+        assertNull(again.redo())
+        // A new change after an undo ends what could be redone.
+        val other = beforePaste.then { it.addRow() }
+        assertFalse(other.history.canRedo)
+        assertEquals(2, other.history.past.size)
+    }
+
+    @Test
+    fun theHistoryKeepsTheLastChangesUpToItsLimit() {
+        var r = Recorded(grid())
+        repeat(GRIDK.historyLimit + 10) { n -> r = r.then { it.moveTo(GridCell(0, 2)).startEdit("$n").commitEdit() } }
+        assertEquals(GRIDK.historyLimit, r.history.past.size)
+        var undone = 0
+        while (true) r = r.undo()?.also { undone++ } ?: break
+        assertEquals(GRIDK.historyLimit, undone)
+        // The oldest kept is the grid before the eleventh change, the first ten's states dropped.
+        assertEquals("9", r.state.text(GridCell(0, 2)))
+        assertEquals(GRIDK.historyLimit, r.history.future.size)
+    }
+
+    @Test
+    fun aListUndoneToItsLoadedRowsIsTheFormsListAgain() {
+        val items = listOf(mapOf("day" to "2026-11-02", "amount" to 12.5))
+        val loaded = loadGridFromList(line, 100, items)
+        val changed = Recorded(loaded).then { it.addRow() }
+            .then { it.setCells(mapOf(GridCell(1, 0) to "2026-11-03", GridCell(1, 2) to "4")) }
+        assertEquals(2, changed.state.listValue().size)
+        val back = changed.undo()!!.undo()!!
+        assertEquals(items, back.state.listValue())
+        assertFalse(back.state.dirty)
+    }
+
+    @Test
+    fun theUndoKeysAreCtrlZAndRedosCtrlShiftZOrCtrlY() {
+        assertEquals(GridHistoryMove.undo, historyMoveOf("z", shift = false, ctrl = true))
+        assertEquals(GridHistoryMove.redo, historyMoveOf("Z", shift = true, ctrl = true))
+        assertEquals(GridHistoryMove.redo, historyMoveOf("y", shift = false, ctrl = true))
+        assertNull(historyMoveOf("y", shift = true, ctrl = true))
+        // Without Ctrl (or Command), a z is a z typed into the cell.
+        assertNull(historyMoveOf("z", shift = false, ctrl = false))
+        assertNull(grid().onGridKey("z", shift = false, ctrl = true))
+    }
+
+    @Test
+    fun aSortsArrowStaysOnlyWhileTheRowsAreInItsOrder() {
+        val sorted = sortable().sortBy(2, descending = false)
+        assertTrue(sorted.isSortedBy(GridSort(2, false)))
+        assertFalse(sorted.isSortedBy(GridSort(2, true)))
+        assertFalse(sortable().isSortedBy(GridSort(2, false)))
+    }
 }

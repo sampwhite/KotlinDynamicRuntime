@@ -55,6 +55,8 @@ import web.html.HTMLDivElement
  * - **Rows are drawn by a memoized row component**, so an edit redraws its own row, and a thousand rows stay quick.
  * - **A list of objects** (issue #1953, [ListGrid]) is edited by the same grid, its rows the form's own data: loaded
  *   from the field's value, and the list emitted into it on every change, so the form's Save and Reset are its own.
+ * - **Undo and redo** (issue #1954): each change the grid makes to its rows is kept in a [GridHistory], which Ctrl+Z and
+ *   Ctrl+Shift+Z (or Ctrl+Y) walk; a load, a Reset, and a save start it afresh.
  *
  * Theme: #DTABL.
  */
@@ -231,6 +233,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val box = useRef<HTMLDivElement>(null)
     // What the grid holds is the field's file at this reload: a file the grid itself saved is not read back.
     val loadedFor = useRef<String>(null)
+    // The changes undo can take back and redo make again (issue #1954), started afresh by each load and save.
+    val history = useRef(GridHistory())
 
     fun focusBox() {
         box.current?.focus()
@@ -243,6 +247,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         val wanted = "$id|$reloadAsk"
         if (loadedFor.current == wanted) return@useEffect
         loadedFor.current = wanted
+        history.current = GridHistory()
         loadError = null
         note = null
         sort = null
@@ -281,6 +286,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         val items = props.items.orEmpty()
         if (held.current != null && items == held.current) return@useEffect
         held.current = items
+        history.current = GridHistory()
         note = null
         sort = null
         setGrid { old ->
@@ -291,22 +297,30 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val onItems = useRef(props.onItems)
     onItems.current = props.onItems
 
-    // A person's change to the grid, applied at once. For a list, its rows are emitted as the field's value in the same
-    // event, not after the redraw: a Save clicked straight from a cell's editor -- whose blur commits it -- then sends
-    // what the grid shows, as a table's flush commits the open edit first.
-    val change: ((GridState?) -> GridState?) -> Unit = useMemo(setGrid) {
-        { update ->
+    // The grid shown as [next], at once. For a list, its rows are emitted as the field's value in the same event, not after
+    // the redraw: a Save clicked straight from a cell's editor -- whose blur commits it -- then sends what the grid shows,
+    // as a table's flush commits the open edit first. Whenever the rows change, an undo back to the list as loaded too.
+    val show: (GridState?) -> Unit = useMemo(setGrid) {
+        { next ->
             val before = latest.current
-            val next = update(before)
             latest.current = next
             setGrid(next)
-            if (listMode && next != null && next.dirty && next.rows !== before?.rows) {
+            if (listMode && next != null && next.rows !== before?.rows) {
                 val value = next.listValue()
                 if (value != held.current) {
                     held.current = value
                     onItems.current?.invoke(value)
                 }
             }
+        }
+    }
+    // A person's change to the grid, applied at once, and kept to take back when it changed the rows (issue #1954).
+    val change: ((GridState?) -> GridState?) -> Unit = useMemo(show) {
+        { update ->
+            val before = latest.current
+            val next = update(before)
+            history.current = history.current!!.record(before, next)
+            show(next)
         }
     }
 
@@ -331,6 +345,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     DataFileCache.remember(view)
                     DataTableApi.remember(view.fileId, text)
                     loadedFor.current = "${view.fileId}|${reloadAsk}"
+                    // The rows are a new file now: what came before it is not taken back (issue #1954).
+                    history.current = GridHistory()
                     // Rows typed while it went up stay unsaved, on the new base.
                     setGrid { current -> if (current == null || current === before || current === g) g.savedAs(view.fileId) else current.rebasedOn(view.fileId) }
                     TableFlush.Saved(view.fileId)
@@ -437,9 +453,23 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 // Only the box's own keys: an editor's and a footer picker's are theirs.
                 if (e.target == e.currentTarget) {
                     val ctrl = e.ctrlKey || e.metaKey
+                    // Undo and redo (issue #1954): back to the state before the last change, its cursor and selection
+                    // with it, or forward again. A header's sort arrow stays only while the rows are still in its order.
+                    val move = historyMoveOf(e.key, e.shiftKey, ctrl)
                     // An edit tried on a computed cell is refused, and why said at the cell (issue #1952).
-                    val refusal = latest.current?.refusalOfKey(e.key, ctrl)
-                    if (refusal != null) {
+                    val refusal = if (move != null) null else latest.current?.refusalOfKey(e.key, ctrl)
+                    if (move != null) {
+                        e.preventDefault()
+                        val current = latest.current?.takeIf { it.editing == null }
+                        val step = current?.let { history.current!!.step(move, it) }
+                        if (step != null) {
+                            history.current = step.history
+                            show(step.state)
+                            sort?.let { if (!step.state.isSortedBy(it)) sort = null }
+                            note = null
+                            if (refused != null) setRefused(null)
+                        }
+                    } else if (refusal != null) {
                         e.preventDefault()
                         setRefused(refusal)
                     } else {

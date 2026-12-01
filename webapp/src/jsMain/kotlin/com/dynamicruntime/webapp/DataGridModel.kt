@@ -507,6 +507,9 @@ object GRIDK {
 
     /** How long a refused edit's pop-up stays at a computed cell (issue #1952), unless the next key takes it first. */
     const val refusalShownMs = 4000L
+
+    /** How many changes the grid can take back (issue #1954): the oldest goes once there are more. */
+    const val historyLimit = 50
 }
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */
@@ -627,4 +630,77 @@ fun GridState.sortBy(col: Int, descending: Boolean): GridState {
     }
     val moved = sorted.zip(g.rows).any { (a, b) -> a !== b }
     return if (moved) g.copy(rows = sorted, dirty = true) else g
+}
+
+/** Whether the rows are in [sort]'s order already, so a header's arrow for it still tells the truth. */
+fun GridState.isSortedBy(sort: GridSort): Boolean = committed().let { it.sortBy(sort.col, sort.descending).rows === it.rows }
+
+/**
+ * The grid's undo history (issue #1954): the states its changes left behind ([past], the latest last) and those undo took
+ * back ([future], the next to redo last), each at most [GRIDK.historyLimit]. A [GridState] is immutable, so a state is
+ * kept whole -- rows not changed are shared with the states beside it, so a kept state costs a list, not a table.
+ *
+ * A change is what alters the rows ([record]): an edit, a clear, a paste, a toggle, a row added or removed, a sort.
+ * Moving the cursor or the selection, and typing in a cell's editor, change nothing to take back. The grid starts a new
+ * history whenever it loads -- its table's file or a list's value, a Reset -- and when a save makes its rows a new file.
+ *
+ * Theme: #DTABL.
+ */
+class GridHistory(val past: List<GridState> = emptyList(), val future: List<GridState> = emptyList()) {
+    val canUndo: Boolean get() = past.isNotEmpty()
+    val canRedo: Boolean get() = future.isNotEmpty()
+}
+
+/**
+ * Where undo or redo leaves the grid: the [history] after it, and the [state] it returns to -- with that state's cursor
+ * and selection, and no editor open.
+ */
+class GridStep(val history: GridHistory, val state: GridState)
+
+/** A state as history keeps it: as it was, but with no editor open, which undo would otherwise reopen. */
+private fun GridState.settled(): GridState = if (editing == null) this else copy(editing = null)
+
+/**
+ * The history after [before] became [after]: when the rows changed, [before] is kept to go back to -- the oldest dropped
+ * past [GRIDK.historyLimit] -- and what undo had taken back is gone, as a new change in any editor ends its redo.
+ * Anything else, a move or an edit's typing, leaves it as it was.
+ */
+fun GridHistory.record(before: GridState?, after: GridState?): GridHistory {
+    if (before == null || after == null || after.rows === before.rows) return this
+    return GridHistory((past + before.settled()).takeLast(GRIDK.historyLimit), emptyList())
+}
+
+/** The last change taken back from [current]: the grid as it was before it, and [current] kept to redo; null with none. */
+fun GridHistory.undo(current: GridState): GridStep? {
+    val back = past.lastOrNull() ?: return null
+    return GridStep(GridHistory(past.dropLast(1), (future + current.settled()).takeLast(GRIDK.historyLimit)), back)
+}
+
+/** The last change undo took back, made again from [current]: null when there is none. */
+fun GridHistory.redo(current: GridState): GridStep? {
+    val again = future.lastOrNull() ?: return null
+    return GridStep(GridHistory((past + current.settled()).takeLast(GRIDK.historyLimit), future.dropLast(1)), again)
+}
+
+/** Which way a key moves through the grid's history (issue #1954). */
+@Suppress("EnumEntryName")
+enum class GridHistoryMove { undo, redo }
+
+/**
+ * The history move [key] asks for on the grid, no cell being edited, or null: Ctrl+Z (⌘Z on a Mac, [ctrl] either) undoes,
+ * and Ctrl+Shift+Z or Ctrl+Y redoes. In a cell's editor the keys are the text box's own, and never reach here.
+ */
+fun historyMoveOf(key: String, shift: Boolean, ctrl: Boolean): GridHistoryMove? {
+    if (!ctrl) return null
+    return when (key.lowercase()) {
+        "z" -> if (shift) GridHistoryMove.redo else GridHistoryMove.undo
+        "y" -> if (shift) null else GridHistoryMove.redo
+        else -> null
+    }
+}
+
+/** [move] made through this history from [current]: the step, or null when there is nothing that way. */
+fun GridHistory.step(move: GridHistoryMove, current: GridState): GridStep? = when (move) {
+    GridHistoryMove.undo -> undo(current)
+    GridHistoryMove.redo -> redo(current)
 }
