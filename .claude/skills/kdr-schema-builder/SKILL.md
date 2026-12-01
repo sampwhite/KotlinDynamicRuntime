@@ -126,12 +126,14 @@ format means adding a helper and a predicate — not special-casing at each call
   name) or an inline object, bound like `items`; `g-fileMaxRows` is 1 to 5,000, and 1,000 unset
   (`tableRowLimit()`); `isDataTable()` says which file fields are tables. The parser holds the two together -- `csv`
   only alone and only with `g-fileRows`, either table keyword only on such a field -- and, once refs are bound, the row
-  type to 1 to 100 declared **scalar** columns: a string (choices allowed), an integer, a number, a boolean, or a day
-  (`dayOnlyDate()`). A timestamp, a file, a derived, counted, secret, or `g-visibleWhen` column is refused, as is a
-  name with spaces around it. The column's own `required`, bounds, choices, and `pattern`, and the row type's
-  `g-primaryKey` (unique across rows), are what a table is checked against when the form naming it is saved
-  (`readTable` in the kernel's `common.table`: "Row 4, Amount: 'abc' is not a number."). A client's alteration may
-  lower `g-fileMaxRows` and narrow an inline row type by the usual rules; a `$ref` row type stays the same.
+  type to 1 to 100 declared **scalar** columns: a string (choices allowed), an integer, a number, a boolean, a day
+  (`dayOnlyDate()`), or a date and time (`format = SFMT.dateTime`, issue #1958: stored in UTC with `Z`, a cell read only
+  when it says its zone, shown and entered in the client's zone). A file, a derived, counted, secret, or
+  `g-visibleWhen` column is refused, as is a name with spaces around it. The column's own `required`, bounds, choices,
+  and `pattern`, and the row type's `g-primaryKey` (unique across rows), are what a table is checked against when the
+  form naming it is saved (`readTable` in the kernel's `common.table`: "Row 4, Amount: 'abc' is not a number."). A
+  client's alteration may lower `g-fileMaxRows` and narrow an inline row type by the usual rules; a `$ref` row type
+  stays the same.
 - **A computed column** — `computed = "quantity * unitPrice"` on a row type's property → `"g-computed": "quantity *
   unitPrice"` (issue #1952). Its value is worked out from the row's other columns by a script expression (the template
   language, written bare), never typed: a grid shows it read-only as cells change, and every read of a table works it

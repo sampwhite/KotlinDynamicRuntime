@@ -175,13 +175,12 @@ class SchDataTableParseTest {
     fun aColumnIsAValueACellCarries() {
         fun column(body: Map<String, Any?>, name: String = "c") = refusal(rowsOf(mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf(name to body))))
         assertTrue("not a string, number" in column(mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string))))
-        assertTrue("timestamp" in column(mapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime)))
         assertTrue("is a file" in column(table(SCH.fileKinds to listOf(FKIND.png))))
         assertTrue("is derived" in column(mapOf(SCH.type to SCT.number, SCH.derived to true)))
         assertTrue("is a secret" in column(mapOf(SCH.type to SCT.string, SCH.sensitive to true)))
         assertTrue("shown only by a fact" in column(mapOf(SCH.type to SCT.string, SCH.visibleWhen to "isAdmin")))
         assertTrue("spaces around its name" in column(mapOf(SCH.type to SCT.string), name = "amount "))
-        // Choices, booleans, integers, and days are columns.
+        // Choices, booleans, integers, days, and moments (issue #1958) are columns.
         val fine = mapOf(
             SCH.type to SCT.kObject,
             SCH.properties to mapOf(
@@ -189,9 +188,10 @@ class SchDataTableParseTest {
                 "receipt" to mapOf(SCH.type to SCT.boolean),
                 "count" to mapOf(SCH.type to SCT.integer),
                 "on" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.date),
+                "at" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime),
             ),
         )
-        assertEquals(4, field(rowsOf(fine)).fileRowType?.properties?.size)
+        assertEquals(5, field(rowsOf(fine)).fileRowType?.properties?.size)
     }
 
     @Test

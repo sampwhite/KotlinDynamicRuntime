@@ -609,7 +609,11 @@ for both.
   across, Escape drops the edit (`onEditorKey`). A choice column edits with an antd `Select` (`virtual = false`,
   `choiceEditor`; clearable when the column is optional), a yes-or-no column with the same `Select` over Yes and No (the
   form's `friendlyBooleanOptions`, writing `true` or `false`), and a day column with an antd `DatePicker`, its calendar
-  open, writing the CSV's `yyyy-MM-dd` -- a yes or no and a day except when the edit began by typing a key
+  open, writing the CSV's `yyyy-MM-dd`, and a date-and-time column (issue #1958, `TableColumn.moment`) with the zoned
+  picker (`momentEditor`: `zonedPickerValue`, its time, no Now), the grid naming the zone under itself (`entryZoneNote`)
+  -- a bare date and time, typed, picked, pasted, or loaded, read in the client's zone (`GridState.zone`, `gridCellText`)
+  and stored in UTC, and a wall clock the cell already reads keeping the cell exactly, so an editor closed unchanged never
+  moves a moment in the hour clocks repeat -- a yes or no, a day, and a moment except when the edit began by typing a key
   (`GridEdit.typed`), which stays a text box, since a picker's box cannot start with the key typed; a typed value is
   checked as any cell is, and a bad cell is tinted red (`.data-grid-invalid`). A
   click on another cell commits the open edit first (`clickCell`, `openCell`): React draws the click's update before

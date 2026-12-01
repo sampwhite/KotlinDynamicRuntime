@@ -723,4 +723,72 @@ class DataGridModelTest {
         assertNull(emptied.active)
         assertTrue(emptied.dirty)
     }
+
+    /** Visits (issue #1958): when each was, a moment, and for how long. */
+    private val visit: SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Visit" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "at" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime, SCH.title to "When"),
+                    "hours" to mapOf(SCH.type to SCT.number, SCH.title to "Hours"),
+                ),
+            ),
+        ),
+    ).getValue("ns.Visit")
+
+    private val chicago = "America/Chicago"
+
+    private fun visits(text: String, zone: String = chicago) = loadGrid(visit, 10, Csv.parse(text), "gd.df.c.9", zone)
+
+    @Test
+    fun anEditorOpenedAndClosedWithoutAChangeKeepsItsMomentEvenInARepeatedHour() {
+        // On the night Chicago's clocks fall back, 06:30Z and 07:30Z both read 01:30. The later one, and one with
+        // milliseconds the wall clock drops, are kept as they are when their editor is closed unchanged.
+        val g = visits("at,hours\r\n2026-11-01T07:30:00Z,1\r\n2026-11-01T07:30:00.123Z,2\r\n")
+        assertEquals("2026-11-01T01:30:00", pickerWallOf("2026-11-01T07:30:00Z", chicago))
+        assertEquals("2026-11-01T01:30:00", pickerWallOf("2026-11-01T06:30:00Z", chicago))
+        // The picker's wall clock chosen again, or its box left as it shows: unchanged, and nothing unsaved.
+        val picked = g.moveTo(GridCell(0, 0)).startEdit().editText("2026-11-01T01:30:00").commitEdit()
+        assertEquals("2026-11-01T07:30:00Z", picked.text(GridCell(0, 0)))
+        assertFalse(picked.dirty)
+        val left = g.moveTo(GridCell(1, 0)).startEdit().editText("2026-11-01 01:30").commitEdit()
+        assertEquals("2026-11-01T07:30:00.123Z", left.text(GridCell(1, 0)))
+        assertFalse(left.dirty)
+        // A wall clock changed is read in the zone: a time the clocks pass twice is the earlier moment.
+        val moved = g.moveTo(GridCell(0, 0)).startEdit().editText("2026-11-01T01:45:00").commitEdit()
+        assertEquals("2026-11-01T06:45:00Z", moved.text(GridCell(0, 0)))
+        assertTrue(moved.dirty)
+    }
+
+    @Test
+    fun aBareDateAndTimeIsReadInTheClientsZoneAndAZonedOneAsItSays() {
+        val g = visits("at,hours\r\n")
+        // Typed or pasted without a zone: read in Chicago's, stored in UTC. With one: as it says.
+        val pasted = g.paste("2026-11-02 09:00\t2\n2026-11-02T09:00:00-05:00\t3\n2026-11-02T09:00Z\t4").state
+        assertEquals(listOf("2026-11-02T15:00:00Z", "2026-11-02T14:00:00Z", "2026-11-02T09:00:00Z"), pasted.rows.map { it.cells[0] })
+        assertTrue(pasted.rows.all { it.problems.isEmpty() })
+        // A file loaded into the grid alike.
+        val loaded = g.loadFile(Csv.parse("at,hours\r\n2026-07-04 12:00,1\r\n"), GridLoadMode.replace).state
+        assertEquals("2026-07-04T17:00:00Z", loaded.text(GridCell(0, 0)))
+        // With no zone to read it in, a bare one stays as typed, marked.
+        val noZone = visits("at,hours\r\n", zone = "").paste("2026-11-02 09:00\t1").state
+        assertEquals("2026-11-02 09:00", noZone.text(GridCell(0, 0)))
+        assertTrue(0 in noZone.rows.single().problems)
+        // Saved as the stored text; a moment's least and greatest are moments, shown in a zone.
+        val saved = "at,hours\r\n2026-11-02T15:00:00Z,2\r\n2026-11-02T14:00:00Z,3\r\n2026-11-02T09:00:00Z,4\r\n"
+        assertEquals(saved, pasted.csvText().removePrefix("\uFEFF"))
+        val latest = pasted.summaries(mapOf("at" to ReportCombine.max))["at"]
+        assertEquals("2026-11-02T15:00:00Z", latest.toString())
+        assertEquals(formatTimestamp("2026-11-02T15:00:00Z"), summaryValueText(latest))
+        assertEquals(formatTimestamp("2026-11-02T15:00:00Z"), tableCellText("2026-11-02T15:00:00Z", pasted.columns[0]))
+        assertEquals("2026-11-02 09:00", tableCellText("2026-11-02 09:00", pasted.columns[0]))
+        // Sorted in time.
+        assertEquals(listOf("4", "3", "2"), pasted.sortBy(0, descending = false).rows.map { it.cells[1] })
+        // Wall clocks as the grid reads them: a space or a T, seconds or not; a zoned one is none.
+        assertEquals("2026-11-02T09:00:00", localWallOrNull(" 2026-11-02 09:00 "))
+        assertEquals("2026-11-02T09:00:05", localWallOrNull("2026-11-02T09:00:05"))
+        assertNull(localWallOrNull("2026-11-02T09:00Z"))
+        assertNull(localWallOrNull("2026-11-02"))
+    }
 }

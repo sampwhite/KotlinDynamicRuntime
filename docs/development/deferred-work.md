@@ -1575,11 +1575,9 @@ require their numbers to run without a gap.
 ## When a table needs a column the grid cannot hold
 
 A table field's columns are its row type's properties, held to a string (with choices or without), an integer, a number,
-a boolean, or a day (`tableRowsProblem`, issues #1882 and #1886); `docs/design/data-tables.md` says why.
+a boolean, a day, or a date and time (`tableRowsProblem`, issues #1882, #1886, and #1958); `docs/design/data-tables.md`
+says why.
 
-- **Date-time columns** *(#1886, deferred here 2026-11-24).* A moment in a cell needs a zone: written as UTC in the
-  CSV, shown and entered in the client's zone (`DisplayZone`, `ZonedEntry`) as a form's date-time field is, and read by
-  `typedCell` the same way on both sides. Trigger: a client whose lines need a time of day, not only a day.
 - **A CSV with no declared columns** *(#1886, deferred here 2026-11-24).* A file field of kind `csv` with no
   `g-fileRows`, holding whatever table is uploaded -- the grid drawing its header's columns as text, nothing checked but
   the codec's rules, and no summaries, since no column has a kind. Trigger: a client that collects spreadsheets whose

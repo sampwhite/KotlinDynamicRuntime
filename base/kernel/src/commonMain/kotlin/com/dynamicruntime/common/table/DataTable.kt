@@ -6,6 +6,7 @@ import com.dynamicruntime.common.gedra.report.plainNumberOrNull
 import com.dynamicruntime.common.gedra.report.reportKindOf
 import com.dynamicruntime.common.gedra.report.reportNumber
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SchOuterWhitespace
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
@@ -16,6 +17,7 @@ import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.formatDay
 import com.dynamicruntime.common.util.parseDayOrNull
 import kotlinx.datetime.LocalDate
+import kotlin.time.Instant
 
 /** A table's bounds and defaults (issue #1882). Each name matches its value. */
 @Suppress("ConstPropertyName")
@@ -49,6 +51,13 @@ class TableColumn(
 
     /** Whether this column holds whole numbers only. */
     val whole: Boolean get() = type.jsonType == SCT.integer
+
+    /**
+     * Whether this column holds a **moment** -- a date and time (`date-time`, issue #1958) -- rather than a day: stored
+     * in UTC with its zone (`2026-11-01T07:30:00Z`), so a file means one thing wherever it is read, and shown and
+     * entered in the client's zone, which is the browser's to apply ([typedCell] reads only a moment that says its zone).
+     */
+    val moment: Boolean get() = type.format == SFMT.dateTime
 
     /** Whether a cell must be one of a closed list of choices: its value, or its label, which reads as the value. */
     val closedChoices: Boolean get() = type.options != null && !type.openOptions
@@ -165,11 +174,12 @@ fun computeRow(columns: List<TableColumn>, typed: Map<String, Any?>): ComputedRo
 /**
  * [value], a typed cell of [column], as an expression reads it. A number column's value is a decimal even when it is
  * whole -- a cell keeps `10` whole, and the language divides two whole numbers as whole numbers, so `total / quantity`
- * would give 2 for 10 and 4 -- so only two integer columns divide as whole numbers. A day is its `yyyy-MM-dd` text;
- * anything else is as it is.
+ * would give 2 for 10 and 4 -- so only two integer columns divide as whole numbers. A day is its `yyyy-MM-dd` text, a
+ * moment its ISO UTC text ([momentCellText], issue #1958); anything else is as it is.
  */
 fun scriptValue(value: Any?, column: TableColumn): Any? = when {
     value is LocalDate -> value.formatDay()
+    value is Instant -> momentCellText(value)
     value is Long && column.kind == ReportKind.number && !column.whole -> value.toDouble()
     else -> value
 }
@@ -216,8 +226,12 @@ fun typedCell(text: String, column: TableColumn): TypedCell {
         }
         ReportKind.boolean -> parseExactBool(cell)?.let { TypedCell(it) }
             ?: TypedCell(null, "'$shown' is not yes or no (true or false).")
-        ReportKind.date -> cell.parseDayOrNull()?.let { TypedCell(it) }
-            ?: TypedCell(null, "'$shown' is not a day (yyyy-MM-dd).")
+        ReportKind.date -> if (column.moment) {
+            parseMomentOrNull(cell)?.let { TypedCell(it) }
+                ?: TypedCell(null, "'$shown' is not a date and time with its zone (such as 2026-11-01T07:30:00Z).")
+        } else {
+            cell.parseDayOrNull()?.let { TypedCell(it) } ?: TypedCell(null, "'$shown' is not a day (yyyy-MM-dd).")
+        }
         ReportKind.string -> {
             val options = column.type.options
             val free = if (column.type.outerWhitespace == SchOuterWhitespace.keep) text else cell
@@ -246,10 +260,37 @@ fun canonicalText(text: String, column: TableColumn): String {
         null -> ""
         is Boolean -> value.toString()
         is LocalDate -> value.formatDay()
+        is Instant -> momentCellText(value)
         is String -> if (column.type.options != null) value else text
         else -> text.trim()
     }
 }
+
+/**
+ * [text] read as a **moment that says its zone** (issue #1958): ISO-8601, a date and a time to the minute or finer,
+ * then `Z` or an offset (`2026-11-01T07:30:00Z`, `2026-11-01T01:30-05:00`). Null for anything else -- above all a bare
+ * date and time, whose zone a cell cannot know: the grid reads one in the client's zone before it is stored, and a file
+ * uploaded whole is refused one.
+ */
+fun parseMomentOrNull(text: String): Instant? {
+    val cell = text.trim()
+    val m = momentPattern.matchEntire(cell) ?: return null
+    // Seconds written, so the ISO parser on both platforms reads it alike.
+    val full = if (m.groupValues[2].isEmpty()) "${m.groupValues[1]}:00${m.groupValues[3]}${m.groupValues[4]}" else cell
+    return try {
+        Instant.parse(full)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+private val momentPattern = Regex("""^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$""")
+
+/**
+ * A moment as a table stores it (issue #1958): ISO-8601 in UTC with `Z`, its fraction of a second written only when it
+ * has one -- `2026-11-01T07:30:00Z`, `2026-11-01T07:30:00.123Z` -- so a round trip keeps milliseconds and adds none.
+ */
+fun momentCellText(at: Instant): String = at.toString()
 
 /**
  * [value], a field of a list's item (issue #1953), as the text of [column]'s cell: what a grid edits it as. An absent
@@ -264,6 +305,7 @@ fun cellTextOf(value: Any?, column: TableColumn): String = when (value) {
     is String -> canonicalText(value, column)
     is Boolean -> value.toString()
     is LocalDate -> value.formatDay()
+    is Instant -> momentCellText(value)
     is Long -> value.toString()
     // Before any other number: in JS every number is a Double (and an Int).
     // A fraction as its shortest exact text, which reads back as the same number on both platforms.
@@ -278,9 +320,13 @@ fun cellTextOf(value: Any?, column: TableColumn): String = when (value) {
 
 /**
  * [value], a cell's typed value ([typedCell]), as it is stored in a form's JSON (issue #1953): a day as its
- * `yyyy-MM-dd` text, anything else as it is.
+ * `yyyy-MM-dd` text, a moment as its ISO UTC text ([momentCellText], issue #1958), anything else as it is.
  */
-fun jsonValueOf(value: Any?): Any? = if (value is LocalDate) value.formatDay() else value
+fun jsonValueOf(value: Any?): Any? = when (value) {
+    is LocalDate -> value.formatDay()
+    is Instant -> momentCellText(value)
+    else -> value
+}
 
 /** One problem with a table: the data [row] (from 1) and [column] it is in, when it is in one, and its [message]. */
 class TableProblem(val row: Int?, val column: String?, val message: String) {

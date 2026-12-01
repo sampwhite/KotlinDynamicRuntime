@@ -332,4 +332,51 @@ class DataTableTest {
         // With no maxItems, the most a grid is built to draw.
         assertEquals(DTAB.defaultMaxRows, holder.getValue("words").valueType.listRowLimit())
     }
+
+    @Test
+    fun aMomentColumnStoresUtcWithItsZoneAndReadsOnlyOneThatSaysIt() {
+        // Issue #1958: a date and time, stored in UTC, read only when its zone is written.
+        val visit = parseSchemaTypes(
+            mapOf(
+                "ns.Visit" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "at" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime),
+                        "hours" to mapOf(SCH.type to SCT.number),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Visit")
+        val at = tableColumns(visit).first()
+        assertTrue(at.moment)
+        assertEquals(ReportKind.date, at.kind)
+        // With Z or an offset, to the minute or finer; stored in UTC, its fraction only when it has one.
+        assertEquals("2026-11-01T07:30:00Z", canonicalText("2026-11-01T07:30:00Z", at))
+        assertEquals("2026-11-01T07:30:00Z", canonicalText(" 2026-11-01T07:30Z ", at))
+        assertEquals("2026-11-01T07:30:00Z", canonicalText("2026-11-01T01:30:00-06:00", at))
+        assertEquals("2026-11-01T07:30:00.123Z", canonicalText("2026-11-01T07:30:00.123Z", at))
+        assertEquals("2026-11-01T07:30:00Z", canonicalText("2026-11-01T07:30:00.000Z", at))
+        // A bare date and time says no zone, and a day is no moment: both refused, the text kept for the grid to mark.
+        assertEquals(
+            "'2026-11-01 01:30' is not a date and time with its zone (such as 2026-11-01T07:30:00Z).",
+            typedCell("2026-11-01 01:30", at).problem,
+        )
+        assertTrue(typedCell("2026-11-01T01:30", at).problem != null)
+        assertTrue(typedCell("2026-11-01", at).problem != null)
+        assertEquals("2026-11-01 01:30", canonicalText("2026-11-01 01:30", at))
+        // Read back from a list's JSON, and written to it, as the same text.
+        val read = typedCell("2026-11-01T07:30:00Z", at).value
+        assertEquals("2026-11-01T07:30:00Z", jsonValueOf(read))
+        assertEquals("2026-11-01T07:30:00Z", cellTextOf(read, at))
+        assertEquals("2026-11-01T07:30:00Z", cellTextOf("2026-11-01T07:30:00.000Z", at))
+        // A table of them is read as a save reads one, and its least and greatest are moments.
+        val table = readTable(visit, "at,hours\r\n2026-11-01T07:30:00Z,2\r\n2026-11-01T06:30:00Z,1\r\n")
+        assertTrue(table.ok)
+        fun moment(combine: ReportCombine) = momentCellText(TableSummary.summarize(table.rows, at, combine) as kotlin.time.Instant)
+        assertEquals("2026-11-01T06:30:00Z", moment(ReportCombine.min))
+        assertEquals("2026-11-01T07:30:00Z", moment(ReportCombine.max))
+        // A bare time in a file uploaded whole is refused, naming its row.
+        val bare = readTable(visit, "at,hours\r\n2026-11-01 01:30,2\r\n")
+        assertTrue(bare.problems.single().message.startsWith("Row 1, at: '2026-11-01 01:30' is not a date and time with its zone"))
+    }
 }

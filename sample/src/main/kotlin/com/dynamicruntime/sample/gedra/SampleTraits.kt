@@ -15,6 +15,7 @@ import com.dynamicruntime.common.gedra.GedraStateDeriver
 import com.dynamicruntime.common.gedra.StateTraitClass
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SLLA
 import com.dynamicruntime.common.schema.layout
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -158,6 +159,12 @@ object ST {
     const val dayCount = "dayCount"
     const val totalHours = "totalHours"
     const val lastWorkedOn = "lastWorkedOn"
+
+    /** When a day's work started, a moment (issue #1958): a column stored in UTC and shown in the client's zone. */
+    const val startedAt = "startedAt"
+
+    /** The earliest a timesheet's work started: a moment's least, stored as a moment. */
+    const val firstStartedAt = "firstStartedAt"
 
     /** What a day's work may be. */
     val timesheetTasks: List<Pair<String, String>> =
@@ -527,6 +534,12 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
             title = "Billable"
             type = SCT.boolean
         }
+        // A moment (issue #1958): stored in UTC, shown and entered in the client's zone.
+        property(ST.startedAt, "When the day's work started.") {
+            title = "Started"
+            type = SCT.string
+            format = SFMT.dateTime
+        }
     }
 
     trait(
@@ -557,6 +570,12 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
             dayOnlyDate()
             derived = true
         }
+        property(ST.firstStartedAt, "The earliest the timesheet's work started.") {
+            title = "First started"
+            type = SCT.string
+            format = SFMT.dateTime
+            derived = true
+        }
         // The form edits the days as a grid only because its layout asks: a list is drawn entry by entry otherwise.
         layout(comment = "The days are a grid: a row each, typed or pasted from a spreadsheet.") {
             field(ST.days, listAs = SLLA.grid)
@@ -565,6 +584,7 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
             summarizeTable(ST.dayCount, ST.days, ReportCombine.count),
             summarizeTable(ST.totalHours, ST.days, ReportCombine.sum, ST.hours),
             summarizeTable(ST.lastWorkedOn, ST.days, ReportCombine.max, ST.workedOn),
+            summarizeTable(ST.firstStartedAt, ST.days, ReportCombine.min, ST.startedAt),
         )
     }
 

@@ -12,6 +12,8 @@ import com.dynamicruntime.common.table.Csv
 import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
+import com.dynamicruntime.common.table.momentCellText
+import com.dynamicruntime.common.table.parseMomentOrNull
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.util.byteSizeText
 import com.dynamicruntime.common.util.fmt
@@ -30,6 +32,7 @@ import react.dom.html.ReactHTML.th
 import react.dom.html.ReactHTML.thead
 import react.dom.html.ReactHTML.tr
 import react.useEffect
+import kotlin.time.Instant
 import react.useMemo
 import react.useRef
 import react.useState
@@ -160,6 +163,9 @@ fun useTableFile(fileId: String?): TableFileState {
 fun tableCellText(text: String, column: TableColumn): String {
     val cell = text.trim()
     if (cell.isEmpty()) return ""
+    // A moment (issue #1958) in the client's zone, labeled with it, as every moment is shown; one that does not read is
+    // shown as it is, marked.
+    if (column.moment) return parseMomentOrNull(cell)?.let { formatTimestamp(momentCellText(it)) } ?: text
     column.type.options?.firstOrNull { it.value == cell }?.let { return it.label }
     if (column.kind == ReportKind.boolean) parseExactBool(cell)?.let { return if (it) "Yes" else "No" }
     return text
@@ -171,6 +177,7 @@ fun tableSummaryText(column: TableColumn, value: Any?): String {
     val combine = TableSummary.defaultFor(column)
     val shown = when (value) {
         is Double -> wholeNumberTextOrNull(value) ?: value.fmt()
+        is Instant -> formatTimestamp(momentCellText(value))
         else -> value.fmt()
     }
     return "${combine.name.replaceFirstChar { it.uppercase() }} $shown"

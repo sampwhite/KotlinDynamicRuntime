@@ -15,6 +15,7 @@ import com.dynamicruntime.common.table.Csv
 import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
+import com.dynamicruntime.common.table.momentCellText
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CancellationException
@@ -48,6 +49,7 @@ import react.useRef
 import react.useState
 import web.cssom.ClassName
 import web.html.HTMLDivElement
+import kotlin.time.Instant
 import kotlin.js.Promise
 
 /**
@@ -90,6 +92,8 @@ fun combineLabel(combine: ReportCombine): String = when (combine) {
 fun summaryValueText(value: Any?): String = when (value) {
     null -> "—"
     is Double -> wholeNumberTextOrNull(value) ?: value.toString()
+    // A moment's least or greatest (issue #1958), in the client's zone, as its cells are shown.
+    is Instant -> formatTimestamp(momentCellText(value))
     else -> value.toString()
 }
 
@@ -319,7 +323,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
             return@useEffect
         }
         if (id == null) {
-            setGrid(loadGrid(rowType, maxRows, null, null))
+            setGrid(loadGrid(rowType, maxRows, null, null, entryZone()))
             return@useEffect
         }
         gridScope.launch {
@@ -330,7 +334,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     loadError = DisplayError.expected("The field's file is not a table that can be read: ${parsed.problems.first().message}")
                     return@launch
                 }
-                setGrid(loadGrid(rowType, maxRows, parsed, id))
+                setGrid(loadGrid(rowType, maxRows, parsed, id, entryZone()))
             } catch (e: Throwable) {
                 if (loadedFor.current == wanted) loadError = userFacingError(e)
             }
@@ -351,7 +355,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
         note = null
         pendingLoad = null
         setGrid { old ->
-            val fresh = loadGridFromList(rowType, maxRows, items)
+            val fresh = loadGridFromList(rowType, maxRows, items, entryZone())
             old?.active?.let { fresh.moveTo(it) } ?: fresh
         }
     }
@@ -745,6 +749,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
             }
         }
         note?.let { div { className = ClassName("type-hint"); +it } }
+        // The zone its dates and times are shown and entered in (issue #1958), as a form's date-time field names it.
+        if (g.zone.isNotEmpty() && g.columns.any { it.moment }) {
+            div { className = ClassName("type-hint entry-zone"); +"Dates and times are in ${entryZoneNote(g.zone)}." }
+        }
         // The refusal said to a screen reader too: the pop-up is drawn apart from the grid, so it is not read with it.
         div {
             className = ClassName("visually-hidden")
@@ -906,6 +914,10 @@ private val GridRowView = memo(
  * instead when the edit began with a key typed, so `y` or a day typed goes where it is typed.
  */
 private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, handlers: GridHandlers) {
+    if (column.moment && !edit.typed) {
+        momentEditor(edit, handlers)
+        return
+    }
     if (column.kind == ReportKind.date && !edit.typed) {
         dayEditor(edit, handlers)
         return
@@ -989,10 +1001,42 @@ private fun ChildrenBuilder.dayEditor(edit: GridEdit, handlers: GridHandlers) {
     }
 }
 
-/** How a day is spelled in a grid's picker: the CSV's own spelling. */
+/**
+ * A moment's editor (issue #1958): antd's `DatePicker` with its time, its calendar open, on the cell's moment as its wall
+ * clock in the client's zone ([zonedPickerValue]), as a form's date-time field is. What is picked -- or typed into its
+ * box and left -- goes to the cell as that wall clock, which the grid reads in the zone ([gridCellText]); one it already
+ * reads keeps the cell as it is, so opening and closing the editor never moves a stored moment. Tab and Escape are the
+ * grid's, as in every editor.
+ */
+private fun ChildrenBuilder.momentEditor(edit: GridEdit, handlers: GridHandlers) {
+    val zone = entryZone()
+    DatePicker {
+        value = zonedPickerValue(edit.text, zone)
+        showTime = true
+        // antd's now is the browser's wall clock, not the client's: as a form's date-time field leaves it out.
+        showNow = false
+        asDynamic()["autoFocus"] = true
+        asDynamic()["defaultOpen"] = true
+        asDynamic()["format"] = DAYF.moment
+        asDynamic()["size"] = "small"
+        style = js("({ width: '100%' })")
+        onChange = { date, _ -> handlers.choose(date?.format(pickerWallFormat).orEmpty()) }
+        asDynamic()["onKeyDown"] = { e: dynamic ->
+            val key = e.key as String
+            if ((key == "Escape" || key == "Tab") && handlers.keyWithText(key, e.shiftKey == true, (e.target.value as? String).orEmpty())) {
+                e.preventDefault()
+                e.stopPropagation()
+            }
+        }
+        asDynamic()["onBlur"] = { e: dynamic -> handlers.commitText((e.target.value as? String).orEmpty()) }
+    }
+}
+
+/** How a day, and a moment's wall clock (issue #1958), are spelled in a grid's pickers: the day the CSV's own spelling. */
 @Suppress("ConstPropertyName")
 object DAYF {
     const val pattern = "YYYY-MM-DD"
+    const val moment = "YYYY-MM-DD HH:mm"
 }
 
 /**

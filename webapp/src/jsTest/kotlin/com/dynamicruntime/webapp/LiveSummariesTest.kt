@@ -104,4 +104,31 @@ class LiveSummariesTest {
         assertEquals(FieldHidden.derived, reading.getValue("total").hidden)
         assertNull(formFieldPlan(claim, emptyMap(), "", true, emptySet(), FormOpts()).single { it.name == "total" }.liveSummary)
     }
+
+    @Test
+    fun aMomentsSummaryIsShownAsTheStoredTextAMomentFieldReads() {
+        // Issue #1958: the earliest start, as the form shows a stored moment, not as the kernel's own value.
+        val types = parseSchemaTypes(
+            mapOf(
+                "ns.Day" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf("at" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime)),
+                ),
+                "ns.Sheet" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "days" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.dRef to "ns.Day")),
+                        "first" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime, SCH.derived to true),
+                    ),
+                    SCH.onWrite to listOf(
+                        mapOf("fn" to STF.fn, STF.target to "first", STF.table to "days", STF.column to "at", STF.combine to "min"),
+                    ),
+                ),
+            ),
+        )
+        val sheet = types.getValue("ns.Sheet")
+        val values = mapOf("days" to listOf(mapOf("at" to "2026-11-02T15:00:00.123Z"), mapOf("at" to "2026-11-03T09:00:00Z")))
+        val first = liveSummaryValue(sheet.tableSummaryUsages().single(), sheet, values, null)
+        assertEquals("2026-11-02T15:00:00.123Z", first)
+    }
 }
