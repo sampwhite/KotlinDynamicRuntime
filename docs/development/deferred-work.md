@@ -1622,12 +1622,21 @@ The grid draws every row, a memoized row component each (about 10 ms a commit at
 ## When a table's summaries must show or slice before a save
 
 A table's summaries are shown live in the grid's footer, by a function picked for each column, stored in the trait's
-derived fields when the form is saved (`summarizeTable`, issue #1883), and shown in those fields following the grid while
-the form is edited (issue #1956).
+derived fields when the form is saved (`summarizeTable`, issue #1883), shown in those fields following the grid while
+the form is edited (issue #1956), and may be grouped by a column into a map or taken of the rows a condition picks (issue
+#1957).
 
-- **Summaries grouped or filtered** *(#1886, deferred here 2026-11-24).* A total per category, or of the lines with a
-  receipt: a `summarizeTable` with a `groupBy` column (a map in a derived field) or a `where` on another column. Trigger:
-  a client asking for a breakdown a single total cannot give.
+- **A report column reading a grouped summary** *(#1957, deferred here 2026-12-01).* A report's path cannot step into a
+  map: `form.expenseClaim.totalByCategory.travel` is refused ("has no field"), since the path walk reads declared
+  properties only (`ReportBind`). Stepping into a map's value type by key -- and `[*]` for every entry -- would let a
+  report show one category's total, or sum them across forms. A listing column's template can read one today. Trigger:
+  a client asking for a report of a grouped summary.
+- **A breakdown in the grid's footer** *(#1957, deferred here 2026-12-01).* The footer sums up each column whole; a
+  per-group footer (a total per category under the grid) would show what a grouped summary will store. Trigger: a
+  client that wants the breakdown while editing, beside the grid rather than in the stored field.
+- **A grouped summary's keys by their labels** *(#1957, deferred here 2026-12-01).* A map read on a form shows its keys
+  as stored -- a choice's value, `travel` -- since a map field does not know the column it was grouped by. Carrying the
+  group column's choices to the map's display would show `Travel`. Trigger: a client whose choice values read poorly.
 
 ## When a client wants a value unique beyond one owner's forms
 

@@ -116,6 +116,12 @@ object ST {
     // Its total is [totalAmount], the expense trait's name for one.
     const val lastSpentOn = "lastSpentOn"
 
+    /** A claim's total per category (issue #1957): a map from each category its lines name to their amounts' total. */
+    const val totalByCategory = "totalByCategory"
+
+    /** A claim's total of the lines with a receipt (issue #1957): the rows a condition picks. */
+    const val receiptedTotal = "receiptedTotal"
+
     /** What a line may be for. */
     val expenseCategories: List<Pair<String, String>> =
         listOf("travel" to "Travel", "meals" to "Meals", "lodging" to "Lodging", "supplies" to "Supplies", "other" to "Other")
@@ -424,10 +430,23 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
             dayOnlyDate()
             derived = true
         }
+        // A summary grouped by a column, and one of the rows a condition picks (issue #1957).
+        property(ST.totalByCategory, "The lines' amounts added up for each category they name.") {
+            title = "Total by category"
+            mapOfValues { type = SCT.number }
+            derived = true
+        }
+        property(ST.receiptedTotal, "The amounts of the lines with a receipt, added up.") {
+            title = "Total with receipts"
+            type = SCT.number
+            derived = true
+        }
         onWrite(
             summarizeTable(ST.lineCount, ST.lines, ReportCombine.count),
             summarizeTable(ST.totalAmount, ST.lines, ReportCombine.sum, ST.amount),
             summarizeTable(ST.lastSpentOn, ST.lines, ReportCombine.max, ST.spentOn),
+            summarizeTable(ST.totalByCategory, ST.lines, ReportCombine.sum, ST.amount, groupBy = ST.category),
+            summarizeTable(ST.receiptedTotal, ST.lines, ReportCombine.sum, ST.amount, where = ST.receipt),
         )
     }
 

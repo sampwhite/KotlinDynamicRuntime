@@ -90,9 +90,14 @@ class ExpenseClaimTraitTest : StringSpec({
         created[EP.status] shouldBe null
         val formId = formIdOf(created)
         stored(formId).filterKeys { it != ST.lines } shouldBe
-            mapOf(ST.lineCount to 3L, ST.totalAmount to 152.75, ST.lastSpentOn to "2026-11-03")
+            mapOf(
+                ST.lineCount to 3L, ST.totalAmount to 152.75, ST.lastSpentOn to "2026-11-03",
+                // Grouped by category, in the choices' order (issue #1957); and only the lines with a receipt.
+                ST.totalByCategory to mapOf("travel" to 42.5, "meals" to 12.25, "lodging" to 98L),
+                ST.receiptedTotal to 140.5,
+            )
 
-        // Another table: the summaries follow it.
+        // Another table: the summaries follow it. No line names a category or has a receipt, so neither is stored.
         setLines(formId, upload("more.csv", "spentOn,amount\r\n2026-11-09,1.10\r\n2026-11-08,2.20\r\n"))
         stored(formId).filterKeys { it != ST.lines } shouldBe
             mapOf(ST.lineCount to 2L, ST.totalAmount to 3.3, ST.lastSpentOn to "2026-11-09")

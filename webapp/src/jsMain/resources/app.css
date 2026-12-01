@@ -615,6 +615,9 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 .data-table-file { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
 .data-table-value .data-table-scroll { max-height: 420px; overflow: auto; }
 .op-table.data-table { margin-top: 0; }
+/* A map of plain values read on a form (issue #1957): a key and its value a line, as narrow as they are. */
+.op-table.map-value { width: auto; margin-top: 0; }
+.op-table.map-value th { font-weight: normal; text-align: left; color: var(--text-dim); padding-right: 16px; }
 .op-table.data-table td { white-space: pre-wrap; }
 .op-table.data-table tfoot td { font-weight: 600; border-top: 2px solid var(--border); }
 /* The data grid (issue #1885): one focusable box, a cursor outline, a selection tint, invalid cells marked. */

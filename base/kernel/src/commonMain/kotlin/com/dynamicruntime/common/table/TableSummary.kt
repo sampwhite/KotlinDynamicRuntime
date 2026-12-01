@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.table
 
 import com.dynamicruntime.common.datafile.STF
+import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.coerceReportValue
@@ -10,6 +11,7 @@ import com.dynamicruntime.common.gedra.report.reportNumber
 import com.dynamicruntime.common.schema.SchResult
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
+import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.math.pow
 
@@ -106,11 +108,91 @@ object TableSummary {
 }
 
 /**
- * One `summarizeTable` usage a type's `g-onWrite` lists (issue #1956), read from its settings ([STF]): store [combine] of
- * [column] -- or, with none, a count of the rows -- of the rows of field [table] in derived field [target]. What a form
- * needs to show the stored summary following the grid, before the save stores it.
+ * A summary of a table's rows resolved against its [columns] (issues #1883, #1957): [combine] of [column] -- none for a
+ * count of rows -- of the rows [where] picks, or of every row with no condition, as one value; or, with [groupBy], a map
+ * from each value of that column to its group's summary ([of]).
  */
-class TableSummaryUsage(val target: String, val table: String, val column: String?, val combine: ReportCombine)
+class TableSummarySpec(
+    val column: TableColumn?,
+    val combine: ReportCombine,
+    val columns: List<TableColumn>,
+    val groupBy: TableColumn? = null,
+    val where: ScriptExpression? = null,
+) {
+    private val byName = columns.associateBy { it.name }
+
+    /**
+     * The summary of [rows] -- each row's values by column name, as a table's file reads or a grid holds them typed --
+     * or null when there is nothing to store:
+     *
+     * - **[where]** keeps the rows its condition comes out true for, each read as a computed column reads its row
+     *   ([scriptValue]: a day as its text). A row the condition cannot be worked out for -- a value it reads missing,
+     *   a value of the wrong kind -- is not picked: the condition is strict, as every expression is, and `?:` says
+     *   what to read instead.
+     * - **[groupBy]** sums up each group of the picked rows, by the group column's value, into a map: a choice
+     *   column's groups in its choices' order, a text column's in alphabetical order. A row with no value there is in
+     *   no group, and a group whose summary has no value -- a sum of nothing -- is left out. No group at all is no
+     *   value.
+     */
+    fun of(rows: List<Map<String, Any?>>): Any? {
+        val picked = where?.let { condition -> rows.filter { picks(condition, it) } } ?: rows
+        val group = groupBy ?: return TableSummary.summarize(picked, column, combine)
+        val groups = LinkedHashMap<String, MutableList<Map<String, Any?>>>()
+        for (row in picked) {
+            val key = row[group.name]?.toString()?.takeIf { it.isNotBlank() } ?: continue
+            groups.getOrPut(key) { mutableListOf() }.add(row)
+        }
+        val order = group.type.options?.map { it.value }.orEmpty()
+        val keys = order.filter { it in groups } + groups.keys.filter { it !in order }.sorted()
+        val summed = LinkedHashMap<String, Any?>()
+        for (key in keys) TableSummary.summarize(groups.getValue(key), column, combine)?.let { summed[key] = it }
+        return summed.takeIf { it.isNotEmpty() }
+    }
+
+    private fun picks(condition: ScriptExpression, row: Map<String, Any?>): Boolean {
+        val data = LinkedHashMap<String, Any?>()
+        row.forEach { (name, value) -> byName[name]?.let { data[name] = scriptValue(value, it) } }
+        return try {
+            condition.evaluate(data) == true
+        } catch (_: KdrException) {
+            false
+        }
+    }
+}
+
+/**
+ * One `summarizeTable` usage a type's `g-onWrite` lists (issue #1956), read from its settings ([STF]): store [combine] of
+ * [column] -- or, with none, a count of the rows -- of the rows of field [table] in derived field [target]; only of the
+ * rows [where] picks, and, with [groupBy], per value of that column (issue #1957). What a form needs to show the stored
+ * summary following the grid, before the save stores it.
+ */
+class TableSummaryUsage(
+    val target: String,
+    val table: String,
+    val column: String?,
+    val combine: ReportCombine,
+    val groupBy: String? = null,
+    val where: String? = null,
+) {
+    /**
+     * This usage resolved against [rowType]'s columns, or null when a name is not one of them or the condition does not
+     * parse -- what the server's load refuses, so a served usage reads.
+     */
+    fun specFor(rowType: SchType): TableSummarySpec? {
+        val columns = tableColumns(rowType)
+        fun named(name: String?) = name?.let { n -> columns.firstOrNull { it.name == n } }
+        val summed = column?.let { named(it) ?: return null }
+        val grouped = groupBy?.let { named(it) ?: return null }
+        val condition = where?.let {
+            try {
+                ScriptExpression.parse(it)
+            } catch (_: KdrException) {
+                return null
+            }
+        }
+        return TableSummarySpec(summed, combine, columns, grouped, condition)
+    }
+}
 
 /**
  * This type's stored summaries ([TableSummaryUsage]): each `summarizeTable` its `g-onWrite` lists, in run order. A usage
@@ -121,17 +203,17 @@ fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.
     val target = m[STF.target].toOptStr() ?: return@mapNotNull null
     val table = m[STF.table].toOptStr() ?: return@mapNotNull null
     val combine = TableSummary.combines.firstOrNull { it.name == m[STF.combine].toOptStr() } ?: return@mapNotNull null
-    TableSummaryUsage(target, table, m[STF.column].toOptStr(), combine)
+    TableSummaryUsage(target, table, m[STF.column].toOptStr(), combine, m[STF.groupBy].toOptStr(), m[STF.where].toOptStr())
 }
 
 /**
- * A summary as its target takes it (issues #1883, #1956): [combine] of [column] of [rows] ([TableSummary.summarize]), then
- * coerced and checked against [targetType] -- its value, or the failures that keep the target from taking it, where a
- * save clears the target. Null when there is nothing to store at all. The one step both a save (`SummarizeTableFn`,
- * which logs a refusal) and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree.
+ * A summary as its target takes it (issues #1883, #1956, #1957): [spec] of [rows] ([TableSummarySpec.of]), then coerced
+ * and checked against [targetType] -- its value, or the failures that keep the target from taking it, where a save clears
+ * the target. Null when there is nothing to store at all. The one step both a save (`SummarizeTableFn`, which logs a
+ * refusal) and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree.
  */
-fun storedSummary(rows: List<Map<String, Any?>>, column: TableColumn?, combine: ReportCombine, targetType: SchType): SchResult? {
-    val value = TableSummary.summarize(rows, column, combine) ?: return null
+fun storedSummary(rows: List<Map<String, Any?>>, spec: TableSummarySpec, targetType: SchType): SchResult? {
+    val value = spec.of(rows) ?: return null
     return coerceAndValidate(targetType, value)
 }
 
@@ -142,6 +224,6 @@ fun storedSummary(rows: List<Map<String, Any?>>, column: TableColumn?, combine: 
  * clears the target.
  */
 fun TableSummaryUsage.valueOf(rows: List<Map<String, Any?>>, rowType: SchType, targetType: SchType): Any? {
-    val summed = column?.let { name -> tableColumns(rowType).firstOrNull { it.name == name } ?: return null }
-    return storedSummary(rows, summed, combine, targetType)?.takeIf { it.failures.isEmpty() }?.value
+    val spec = specFor(rowType) ?: return null
+    return storedSummary(rows, spec, targetType)?.takeIf { it.failures.isEmpty() }?.value
 }

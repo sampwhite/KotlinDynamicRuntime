@@ -24,18 +24,29 @@ import com.dynamicruntime.common.schema.schemaDefs
 import com.dynamicruntime.common.schema.validatedFunctionSettings
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
+import com.dynamicruntime.common.table.TableSummarySpec
 import com.dynamicruntime.common.table.storedSummary
 import com.dynamicruntime.common.table.tableColumns
+import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 
 /**
  * The settings of a [STF.fn] usage, for a type's `onWrite(...)` in the schema builder (issue #1883): store [combine] of
- * [column] of table field [table]'s table -- or, with no column, how many rows it has -- in [target]. The same shape a
+ * [column] of table field [table]'s table -- or, with no column, how many rows it has -- in [target]; only of the rows
+ * [where] picks, and, with [groupBy], per value of that column, in a target holding a map (issue #1957). The same shape a
  * stored definition writes.
  */
-fun summarizeTable(target: String, table: String, combine: ReportCombine, column: String? = null, priority: Int? = null): Map<String, Any?> =
+fun summarizeTable(
+    target: String,
+    table: String,
+    combine: ReportCombine,
+    column: String? = null,
+    priority: Int? = null,
+    groupBy: String? = null,
+    where: String? = null,
+): Map<String, Any?> =
     buildMap {
         put(SFU.fn, STF.fn)
         if (priority != null) put(SFU.priority, priority)
@@ -43,6 +54,8 @@ fun summarizeTable(target: String, table: String, combine: ReportCombine, column
         put(STF.table, table)
         if (column != null) put(STF.column, column)
         put(STF.combine, combine.name)
+        if (groupBy != null) put(STF.groupBy, groupBy)
+        if (where != null) put(STF.where, where)
     }
 
 /**
@@ -63,8 +76,7 @@ class SummarizeTableFn(
     private val target: String,
     private val table: String,
     private val field: SchType,
-    private val column: TableColumn?,
-    private val combine: ReportCombine,
+    private val spec: TableSummarySpec,
     private val targetType: SchType,
 ) : SchWriteFunction {
     override val fn: String = STF.fn
@@ -84,7 +96,7 @@ class SummarizeTableFn(
      * kernel's [storedSummary], which a form showing the summary before the save (issue #1956) takes too.
      */
     private fun store(cxt: KdrCxt, data: Map<String, Any?>, rows: List<Map<String, Any?>>): Map<String, Any?> {
-        val coerced = storedSummary(rows, column, combine, targetType) ?: return data - target
+        val coerced = storedSummary(rows, spec, targetType) ?: return data - target
         if (coerced.failures.isNotEmpty()) {
             LogSchema.warn(cxt) {
                 "'${STF.fn}' summed up '$table' as a value '$target' does not take; clearing it: " +
@@ -129,6 +141,18 @@ object SummarizeTableCreation : SchFunctionCreation {
             property(STF.combine, "How the column is summed up.", required = true) {
                 TableSummary.combines.forEach { option(it.name) }
             }
+            property(
+                STF.groupBy,
+                "A text or choice column of the table to group the rows by: the summary is then a map from each of its " +
+                    "values to that group's summary, stored in a derived property holding a map. A row with no value " +
+                    "there is in no group.",
+            )
+            property(
+                STF.where,
+                "Which rows are summed up: a condition on the row's columns in the expression language, such as " +
+                    "'receipt' or 'amount > 100'. A row counts only when it comes out true; one missing a value the " +
+                    "condition reads is left out.",
+            )
         }
     }
 
@@ -155,10 +179,51 @@ object SummarizeTableCreation : SchFunctionCreation {
                 else "a '${combine.name}' does not sum up the ${column.kind.name} column '${column.name}'.",
             )
         }
+        val columns = tableColumns(rowType)
+        val groupBy = m[STF.groupBy].toOptStr()?.let { name ->
+            val grouped = columns.firstOrNull { it.name == name }
+                ?: refuse("the table in '$table' has no column '$name' to group by. Its columns are: ${columns.joinToString(", ")}.")
+            if (grouped.kind != ReportKind.string) {
+                refuse("'${STF.groupBy}' names the ${grouped.kind.name} column '$name'; rows are grouped by a text or choice column.")
+            }
+            grouped
+        }
+        val where = m[STF.where].toOptStr()?.let { whereProblemOrExpression(it, columns, ::refuse) }
         derivedTargetProblem(dataType, target, "summary")?.let { refuse(it) }
         val prop = dataType.properties.getValue(target)
-        targetProblem(prop.valueType, column, combine)?.let { refuse("'$target' $it") }
-        return SummarizeTableFn(usage.priority, target, table, field, column, combine, prop.valueType)
+        if (groupBy != null) {
+            val map = prop.valueType
+            val values = map.additionalValueType?.takeIf { map.jsonType == SCT.kObject && map.properties.isEmpty() }
+                ?: refuse("'$target' is not a map, which a summary grouped by '${groupBy.name}' is stored in: declare it with mapOfValues.")
+            targetProblem(values, column, combine)?.let { refuse("'$target''s values $it") }
+        } else {
+            targetProblem(prop.valueType, column, combine)?.let { refuse("'$target' $it") }
+        }
+        val spec = TableSummarySpec(column, combine, columns, groupBy, where)
+        return SummarizeTableFn(usage.priority, target, table, field, spec, prop.valueType)
+    }
+
+    /**
+     * [text], a `where` condition (issue #1957), parsed -- or refused: not an expression, pulling copy with `@t` (there
+     * is no copy where a save runs), or reading a name that is not one of the table's [columns].
+     */
+    private fun whereProblemOrExpression(text: String, columns: List<TableColumn>, refuse: (String) -> Nothing): ScriptExpression {
+        val expression = try {
+            ScriptExpression.parse(text)
+        } catch (e: KdrException) {
+            refuse("'${STF.where}' is '$text', which is not an expression: ${e.message}")
+        }
+        if (expression.pullsFragments) refuse("'${STF.where}' is '$text', which pulls copy with '@t'; a condition reads only its row.")
+        val names = columns.map { it.name }.toSet()
+        val unknown = (expression.paths.required + expression.paths.optional).map { it.substringBefore('.').substringBefore('[') }
+            .filter { it !in names }.distinct()
+        if (unknown.isNotEmpty()) {
+            refuse(
+                "'${STF.where}' is '$text', which reads ${unknown.joinToString(", ") { "'$it'" }}, not a column of the table. " +
+                    "Its columns are: ${columns.joinToString(", ")}.",
+            )
+        }
+        return expression
     }
 
     /** What keeps [type] from holding [combine] of [column], or null when it holds it. */
