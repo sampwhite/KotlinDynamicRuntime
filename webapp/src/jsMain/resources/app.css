@@ -657,6 +657,8 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 .data-grid-input { width: 100%; min-width: 72px; box-sizing: border-box; font: inherit; color: inherit; background: var(--surface-page, #0f172a); border: 1px solid var(--accent-bright); border-radius: 3px; padding: 1px 4px; user-select: text; }
 .data-grid-summary { display: flex; align-items: center; gap: 4px; justify-content: inherit; white-space: nowrap; }
 .data-grid-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+/* A picked file's question (issue #1955): its rows in place of the grid's, or after them. */
+.data-grid-load { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
 .data-grid-problems { margin: 0; padding-left: 18px; color: #f87171; }
 .data-grid-problems .ant-btn { padding: 0; height: auto; color: #fca5a5 !important; white-space: normal; text-align: left; }
 .data-grid-empty { padding: 8px 12px; }

@@ -651,6 +651,16 @@ for both.
   (`Csv.parse(..., lenientQuotes = true)`): a quoted cell holding a line break stays one cell, and a quote mark a
   spreadsheet left unquoted (`5" screen`) is pasted as typed. Text the codec refuses (a control character, a cell too
   long) pastes nothing and says why (`GridPaste.refusal`), rather than failing later at the save's upload.
+- **Load from file…** (issue #1955), beside Add row (`FilePickButton`, `small`): a picked CSV read in the page, its
+  bytes decoded strictly (`Csv.parseBytes`) and its header matched to the columns by name as a save reads a table
+  (`tableHeaderProblems`, shared with the kernel's `readTable`), each cell stored as a typed one is (`canonicalText`).
+  A file the grid cannot read -- larger than a table's file may be (`csvFileSizeProblem`), not UTF-8, not CSV the codec
+  reads, a column the table lacks, a required one left out -- loads nothing and says why in an upload's words
+  (`fileProblem`). Into an empty grid the rows load at once; when the grid has rows it asks (`.data-grid-load`):
+  **Replace the table's rows** or **Add them after** (`GridLoadMode`). Rows past the field's limit are left out and
+  counted (`GridFileLoad.droppedRows`, `loadDoneText`); rows whose cells do not fit are loaded, marked, to fix in place.
+  It is a change like any other (`GridState.loadFile`): saved with the form, never uploaded on its own, and undone by
+  Ctrl+Z. A list grid loads the same way, its rows then the form's.
 - **Saved with the form, not as you type.** The field holds a file's id, so a page that can save a form provides a
   `TableDraftsContext` (`useTableDrafts()`; a workflow page also a `TableDraftsScopeContext` per trait), and each grid
   registers there. Save calls `drafts.flushAll()` first: a grid with a problem refuses (the message names the field, row,

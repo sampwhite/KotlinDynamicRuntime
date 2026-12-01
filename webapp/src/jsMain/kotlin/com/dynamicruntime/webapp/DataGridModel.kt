@@ -1,5 +1,6 @@
 package com.dynamicruntime.webapp
 
+import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.compareReportValues
@@ -16,10 +17,12 @@ import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.canonicalText
 import com.dynamicruntime.common.table.cellTextOf
 import com.dynamicruntime.common.table.computeRow
+import com.dynamicruntime.common.table.tableHeaderProblems
 import com.dynamicruntime.common.table.jsonValueOf
 import com.dynamicruntime.common.table.tableColumns
 import com.dynamicruntime.common.table.typedCell
 import com.dynamicruntime.common.table.writeTable
+import com.dynamicruntime.common.util.byteSizeText
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 
 /**
@@ -382,6 +385,84 @@ fun GridState.paste(text: String): GridPaste {
     val lastCol = minOf(start.col + lines.maxOf { it.size }, columns.size) - 1
     val dropped = (start.row + lines.size - pasted.rows.size).coerceAtLeast(0)
     return GridPaste(pasted.copy(active = GridCell(lastRow, lastCol), anchor = start), dropped, skippedComputed = skipped)
+}
+
+/** Whether a file's rows take the place of the grid's or follow them (issue #1955). */
+@Suppress("EnumEntryName")
+enum class GridLoadMode { replace, append }
+
+/**
+ * A file's load ([GridState.loadFile]): the grid after it, how many of the file's rows did not fit -- past the most rows
+ * the field holds -- which the grid says, as a paste's, and, for a file that is not a table this grid reads, the
+ * [refusal] it shows, nothing loaded.
+ */
+class GridFileLoad(val state: GridState, val droppedRows: Int, val refusal: String? = null)
+
+/**
+ * Why [parsed], a picked file read as CSV with its header ([Csv.parse], [Csv.parseBytes]), cannot be loaded into this
+ * grid, or null when it can: what the codec found -- not UTF-8, a quote out of place, a ragged row, a cell too long --
+ * or what the header leaves out or names wrongly, by the rule a save reads a table by ([tableHeaderProblems]). The same
+ * words an upload of the file would be refused with.
+ */
+fun GridState.fileProblem(parsed: CsvParsed): String? {
+    val problems = parsed.problems.map { it.message }.ifEmpty { tableHeaderProblems(columns, parsed.header) }
+    return problems.takeIf { it.isNotEmpty() }?.let { "Nothing was loaded. ${it.joinToString(" ")}" }
+}
+
+/**
+ * [parsed], a picked CSV file (issue #1955), loaded into the grid: its rows matched to the columns by its header, in any
+ * order, as a save reads a table -- a column it leaves out empty -- and each cell stored as a typed one is
+ * ([canonicalText]: a choice by its label read as its value). With [GridLoadMode.replace] they take the place of the
+ * grid's rows; with [GridLoadMode.append] they follow them. Rows past the most the field holds are left out and counted
+ * ([GridFileLoad.droppedRows]); a row whose cells do not fit their columns is loaded anyway, its problems marked, to be
+ * fixed in place -- the grid's checks stop a save. An open edit is committed first; the cursor and selection then cover
+ * what was loaded, and the header's sort arrow goes, the rows no longer in its order. Like any change, it is saved with
+ * the form, and undo takes it back. A file the grid cannot read ([fileProblem]) loads nothing and says why.
+ */
+fun GridState.loadFile(parsed: CsvParsed, mode: GridLoadMode): GridFileLoad {
+    fileProblem(parsed)?.let { return GridFileLoad(this, 0, it) }
+    val g = committed()
+    val at = parsed.header.map { name -> columns.indexOfFirst { it.name == name } }
+    val kept = if (mode == GridLoadMode.append) g.rows else emptyList()
+    val taken = parsed.rows.take((maxRows - kept.size).coerceAtLeast(0))
+    val dropped = parsed.rows.size - taken.size
+    // Nothing loaded and nothing taken away: an empty file appended, or loaded into an empty grid.
+    if (taken.isEmpty() && kept.size == g.rows.size) return GridFileLoad(g, dropped)
+    val added = taken.mapIndexed { i, cells ->
+        val ordered = MutableList(columns.size) { "" }
+        cells.forEachIndexed { j, cell ->
+            val c = at.getOrNull(j)?.takeIf { it >= 0 } ?: return@forEachIndexed
+            ordered[c] = canonicalText(cell, columns[c])
+        }
+        gridRow(g.nextId + i, ordered, rowType, columns)
+    }
+    val first = kept.size
+    val anchor = if (added.isEmpty() || columns.isEmpty()) null else GridCell(first, 0)
+    val active = anchor?.let { GridCell(first + added.size - 1, columns.size - 1) }
+    val loaded = g.copy(
+        rows = kept + added, active = active, anchor = anchor, editing = null, dirty = true, nextId = g.nextId + added.size,
+        sort = null,
+    )
+    return GridFileLoad(loaded, dropped)
+}
+
+/**
+ * Why a picked file of [size] bytes is not read into a grid (issue #1955), or null: larger than a table's file may be
+ * ([FileKinds.csv]), which a save's upload would refuse too.
+ */
+fun csvFileSizeProblem(size: Long): String? = FileKinds.csv.maxSize.takeIf { size > it }?.let {
+    "Nothing was loaded. This file is ${byteSizeText(size)}; a table's file may be at most ${byteSizeText(it)}."
+}
+
+/** What a load says it did (issue #1955): how many of the file [name]'s rows it put in the grid, and any left out. */
+fun loadDoneText(name: String, loaded: Int, dropped: Int, maxRows: Int): String =
+    listOfNotNull("Loaded ${tableRowCountText(loaded)} from $name.", loadDroppedText(dropped, maxRows)).joinToString(" ")
+
+/** What a load that did not fit says: how many of the file's rows were left out, and why. */
+fun loadDroppedText(dropped: Int, maxRows: Int): String? = when (dropped) {
+    0 -> null
+    1 -> "1 row of the file did not fit: this field holds at most $maxRows rows."
+    else -> "$dropped rows of the file did not fit: this field holds at most $maxRows rows."
 }
 
 /**

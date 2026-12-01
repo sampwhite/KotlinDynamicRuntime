@@ -18,6 +18,8 @@ external interface FilePickButtonProps : Props {
     var disabled: Boolean
     /** Drawn as the primary action of its row; a plain button otherwise. */
     var primary: Boolean?
+    /** Drawn small, beside a row of small buttons -- a data grid's bar. */
+    var small: Boolean?
     /** A file was chosen: the browser's `File`, and its size in bytes. */
     var onPicked: (file: Any, size: Long) -> Unit
 }
@@ -47,6 +49,7 @@ val FilePickButton = FC<FilePickButtonProps> { props ->
     }
     Button {
         if (props.primary != false) type = "primary"
+        if (props.small == true) size = "small"
         loading = props.busy
         disabled = props.disabled && !props.busy
         onClick = { picker.current?.click() }

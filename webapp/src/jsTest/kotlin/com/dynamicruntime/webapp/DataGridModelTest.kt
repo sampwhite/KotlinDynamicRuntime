@@ -617,4 +617,91 @@ class DataGridModelTest {
         // A save keeps it.
         assertEquals(GridSort(2, false), sorted.state.savedAs("gd.df.c.9").sort)
     }
+
+    /** [text] read as a picked file is: its bytes, decoded strictly, then parsed with its header. */
+    private fun file(text: String) = Csv.parseBytes(text.encodeToByteArray())
+
+    @Test
+    fun aFileReplacesTheGridsRowsMatchedByItsHeader() {
+        // Columns in another order, one left out, and a choice given by its label: matched by name, stored as typed.
+        val load = grid().loadFile(file("amount,category,day\r\n7,Taxi,2026-11-09\r\n8,meal,2026-11-10\r\n"), GridLoadMode.replace)
+        assertNull(load.refusal)
+        assertEquals(0, load.droppedRows)
+        val g = load.state
+        assertEquals(listOf(listOf("2026-11-09", "taxi", "7", ""), listOf("2026-11-10", "meal", "8", "")), g.cells())
+        assertTrue(g.dirty)
+        assertEquals("gd.df.c.1", g.baseFileId)
+        // The cursor and selection cover what was loaded; new rows get new ids.
+        assertEquals(GridBlock(0, 0, 1, 3), g.selection)
+        assertEquals(listOf(2, 3), g.rows.map { it.id })
+        // A sort's arrow goes: the rows are the file's order now.
+        assertNull(grid().sortByHeader(2).loadFile(file("day,amount\r\n2026-11-09,1\r\n"), GridLoadMode.replace).state.sort)
+    }
+
+    @Test
+    fun aFileAppendedFollowsTheRowsUpToTheFieldsLimit() {
+        val text = "day,amount\r\n2026-11-04,1\r\n2026-11-05,2\r\n2026-11-06,3\r\n2026-11-07,4\r\n"
+        val load = grid().loadFile(file(text), GridLoadMode.append)
+        // Two rows already, five at most: three of the file's four fit.
+        assertEquals(5, load.state.rows.size)
+        assertEquals(1, load.droppedRows)
+        assertEquals(listOf("2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"), load.state.rows.map { it.cells[0] })
+        assertEquals(GridBlock(2, 0, 4, 3), load.state.selection)
+        assertEquals(
+            "Loaded 3 rows from lines.csv. 1 row of the file did not fit: this field holds at most 5 rows.",
+            loadDoneText("lines.csv", 3, 1, 5),
+        )
+        // A full grid takes none, and says so.
+        val full = grid(maxRows = 2).loadFile(file(text), GridLoadMode.append)
+        assertEquals(2, full.state.rows.size)
+        assertEquals(4, full.droppedRows)
+        assertFalse(full.state.dirty)
+        // Replace holds to the limit too.
+        assertEquals(2, grid(maxRows = 2).loadFile(file(text), GridLoadMode.replace).droppedRows)
+    }
+
+    @Test
+    fun aFilesRowsThatDoNotFitTheirColumnsAreLoadedMarked() {
+        val g = grid().loadFile(file("day,amount,receipt\r\nsoon,-1,maybe\r\n"), GridLoadMode.replace).state
+        assertEquals(listOf("soon", "", "-1", "maybe"), g.rows.single().cells)
+        assertEquals(setOf(0, 3), g.rows.single().problems.keys)
+        assertTrue(g.problems().isNotEmpty())
+    }
+
+    @Test
+    fun aFileTheGridCannotReadLoadsNothingAndSaysWhy() {
+        val g = grid()
+        fun refusal(parsed: com.dynamicruntime.common.table.CsvParsed) = g.loadFile(parsed, GridLoadMode.replace).also {
+            assertTrue(it.state === g)
+        }.refusal.orEmpty()
+        // A column the table does not have, and a required one left out: the words a save would refuse it with.
+        assertTrue("'note'" in refusal(file("day,amount,note\r\n2026-11-09,1,x\r\n")))
+        assertTrue("has no 'amount'" in refusal(file("day\r\n2026-11-09\r\n")))
+        // Not UTF-8: an upload's message.
+        val latin1 = byteArrayOf(0x64, 0x61, 0x79, 0x0d, 0x0a, 0xe9.toByte(), 0x0d, 0x0a)
+        assertEquals("Nothing was loaded. ${Csv.notUtf8Message}", refusal(Csv.parseBytes(latin1)))
+        // Not a table the codec reads: a ragged row.
+        assertTrue(refusal(file("day,amount\r\n2026-11-09\r\n")).startsWith("Nothing was loaded. "))
+        // Too large to be a table's file.
+        assertNull(csvFileSizeProblem(1024))
+        assertTrue(csvFileSizeProblem(5L * 1024 * 1024)!!.contains("at most 4 MB"))
+    }
+
+    @Test
+    fun aLoadIsAChangeUndoTakesBack() {
+        val start = Recorded(grid())
+        val loaded = start.then { it.loadFile(file("day,amount\r\n2026-11-09,1\r\n"), GridLoadMode.replace).state }
+        assertEquals(1, loaded.state.rows.size)
+        val back = loaded.undo()!!
+        assertEquals(grid().cells(), back.state.cells())
+        assertFalse(back.state.dirty)
+        // An empty file loaded into an empty grid changes nothing.
+        val empty = grid(null)
+        assertTrue(empty.loadFile(file("day,amount\r\n"), GridLoadMode.replace).state === empty)
+        // Replacing rows with an empty file empties the grid.
+        val emptied = grid().loadFile(file("day,amount\r\n"), GridLoadMode.replace).state
+        assertEquals(0, emptied.rows.size)
+        assertNull(emptied.active)
+        assertTrue(emptied.dirty)
+    }
 }

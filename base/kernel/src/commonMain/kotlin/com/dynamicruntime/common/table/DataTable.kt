@@ -301,6 +301,28 @@ class TableRead(
 }
 
 /**
+ * What keeps [header], a CSV table's, from naming [columns], each a sentence, or none when it names them: a name that is
+ * no column, and a required column it leaves out (an optional one left out is empty in every row). What a save's
+ * [readTable] refuses, and the grid's load of a file (issue #1955) too.
+ *
+ * Theme: #DTABL.
+ */
+fun tableHeaderProblems(columns: List<TableColumn>, header: List<String>): List<String> {
+    val names = columns.map { it.name }.toSet()
+    val unknown = header.filter { it !in names }
+    val missing = columns.filter { it.required && it.name !in header }
+    return listOfNotNull(
+        unknown.takeIf { it.isNotEmpty() }?.let {
+            "The header names ${it.joinToString(", ") { name -> "'$name'" }}, which ${if (it.size == 1) "is" else "are"} " +
+                "not a column of this table. Its columns are: ${columns.joinToString(", ") { c -> c.name }}."
+        },
+        missing.takeIf { it.isNotEmpty() }?.let {
+            "The header has no ${it.joinToString(", ") { c -> "'${c.name}'" }}, which every row must have."
+        },
+    )
+}
+
+/**
  * [text], a CSV table, read against [rowType] (issue #1882) -- what a save checks a table field's file against, and
  * what its summaries are computed from.
  *
@@ -329,25 +351,7 @@ fun readTable(rowType: SchType, parsed: CsvParsed, maxRows: Int = DTAB.defaultMa
         return problems.size < DTAB.maxProblems
     }
     val byName = columns.associateBy { it.name }
-    val unknown = parsed.header.filter { it !in byName }
-    if (unknown.isNotEmpty()) {
-        add(
-            TableProblem(
-                null, null,
-                "The header names ${unknown.joinToString(", ") { "'$it'" }}, which ${if (unknown.size == 1) "is" else "are"} " +
-                    "not a column of this table. Its columns are: ${columns.joinToString(", ") { it.name }}.",
-            ),
-        )
-    }
-    val missing = columns.filter { it.required && it.name !in parsed.header }
-    if (missing.isNotEmpty()) {
-        add(
-            TableProblem(
-                null, null,
-                "The header has no ${missing.joinToString(", ") { "'${it.name}'" }}, which every row must have.",
-            ),
-        )
-    }
+    for (problem in tableHeaderProblems(columns, parsed.header)) add(TableProblem(null, null, problem))
     if (parsed.rows.size > maxRows) {
         add(TableProblem(null, null, "The table has ${parsed.rows.size} rows; this field holds at most $maxRows."))
     }
