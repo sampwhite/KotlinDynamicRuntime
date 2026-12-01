@@ -613,7 +613,10 @@ for both.
   (`GridEdit.typed`), which stays a text box, since a picker's box cannot start with the key typed; a typed value is
   checked as any cell is, and a bad cell is tinted red (`.data-grid-invalid`). A
   click on another cell commits the open edit first (`clickCell`, `openCell`): React draws the click's update before
-  the browser moves focus, so the editor is gone before its blur could commit it.
+  the browser moves focus, so the editor is gone before its blur could commit it. A press outside the grid -- on the
+  form's Save or Reset -- commits the edit by the editor's blur as the press begins, and the problem list under the grid
+  is held as it was until the press ends (`pressing`, `heldProblems`): grown or shrunk by that commit, it would move the button
+  before the release, and the click would miss it.
 - **Computed columns** (issue #1952, `g-computed`): a column worked out from the row's other cells. `gridRow` works its
   cells out (the kernel's `computeRow`) after the typed ones, puts their text in the row's cells -- whatever a file or
   a paste said there -- and keeps what an empty one waits on (`GridRow.waiting`). `setCells` skips them, so an edit, a

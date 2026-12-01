@@ -12,6 +12,8 @@ import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
+import kotlinx.browser.document
+import kotlinx.browser.window
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -233,6 +235,35 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val loadedFor = useRef<String>(null)
     // The changes undo can take back and redo make again (issue #1954), started afresh by each load and save.
     val history = useRef(GridHistory())
+    // Whether a press -- a mouse button, a finger -- is under way anywhere on the page, and the problem list held while
+    // one is. A press outside an open editor blurs it, and the blur commits the edit as the press begins: a list grown or
+    // shrunk by that commit moved what is below the grid -- the form's Save or Reset -- before the press ended, so its
+    // click missed (a Reset after a required cell was emptied took two clicks). The list is held as it was until the
+    // press ends, and follows the grid again once its click is made.
+    val pressing = useRef(false)
+    val shownProblems = useRef<List<GridProblem>>(null)
+    val heldState = useState<List<GridProblem>?>(null)
+    val heldProblems = heldState.component1()
+    val setHeldProblems: StateSetter<List<GridProblem>?> = heldState.component2()
+    useEffect(gridId) {
+        val onDown: (dynamic) -> Unit = { pressing.current = true }
+        val onUp: (dynamic) -> Unit = {
+            pressing.current = false
+            // After the click this release makes: a change now would move its target before it lands.
+            window.setTimeout({ setHeldProblems(null) }, 0)
+        }
+        val options = js("({ capture: true })")
+        document.asDynamic().addEventListener("pointerdown", onDown, options)
+        document.asDynamic().addEventListener("pointerup", onUp, options)
+        document.asDynamic().addEventListener("pointercancel", onUp, options)
+        try {
+            awaitCancellation()
+        } finally {
+            document.asDynamic().removeEventListener("pointerdown", onDown, options)
+            document.asDynamic().removeEventListener("pointerup", onUp, options)
+            document.asDynamic().removeEventListener("pointercancel", onUp, options)
+        }
+    }
 
     fun focusBox() {
         box.current?.focus()
@@ -394,6 +425,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
     }
 
     val handlers = useMemo(setGrid) {
+        // An editor's blur during a press holds the problem list where it is until the press ends (see [pressing]).
+        val holdWhilePressed = { if (pressing.current == true) setHeldProblems(shownProblems.current ?: emptyList()) }
         GridHandlers(
             // A click elsewhere commits the open edit, as a spreadsheet's does, rather than dropping it.
             down = { cell, shift ->
@@ -411,9 +444,15 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 if (handled) change { it?.onEditorKey(key, shift) ?: it }
                 handled
             },
-            commit = { change { it?.commitEdit() } },
+            commit = {
+                holdWhilePressed()
+                change { it?.commitEdit() }
+            },
             choose = { value -> change { it?.editText(value)?.commitEdit() } },
-            commitText = { text -> change { it?.takeIf { g -> g.editing != null }?.editText(text)?.commitEdit() ?: it } },
+            commitText = { text ->
+                holdWhilePressed()
+                change { it?.takeIf { g -> g.editing != null }?.editText(text)?.commitEdit() ?: it }
+            },
             keyWithText = { key, shift, text ->
                 val handled = latest.current?.editText(text)?.onEditorKey(key, shift) != null
                 if (handled) change { it?.editText(text)?.onEditorKey(key, shift) ?: it }
@@ -585,8 +624,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
             asDynamic()["aria-live"] = "polite"
             +(refused?.message ?: "")
         }
-        // A list's are also what the form's validator found that the grid does not already mark (issue #1953).
-        val problems = g.problems() + if (listMode) g.placedFailures(props.path, props.failures.orEmpty()) else emptyList()
+        // A list's are also what the form's validator found that the grid does not already mark (issue #1953). Held as
+        // they were while a press that committed an edit is under way, so what is below the grid stays put under it.
+        val problems = heldProblems ?: (g.problems() + if (listMode) g.placedFailures(props.path, props.failures.orEmpty()) else emptyList())
+        shownProblems.current = problems
         if (problems.isNotEmpty()) {
             ul {
                 className = ClassName("data-grid-problems")
