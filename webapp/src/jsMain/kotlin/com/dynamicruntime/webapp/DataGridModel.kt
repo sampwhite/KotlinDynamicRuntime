@@ -944,10 +944,12 @@ fun GridState.toggleBoolean(): GridState {
  *   browser, which would otherwise bookmark the page or reload it. Ctrl+Shift+R (a hard reload) stays the browser's;
  *   Ctrl+Shift+D duplicates the selected rows (issue #1961), which the grid takes before this, for the note a duplicate
  *   that did not fit gives ([isDuplicateRowsKey], [duplicateRows]);
- * - Alt+↑ and Alt+↓ (⌥↑ and ⌥↓ on a Mac) move the selected rows a place up or down ([moveRows], issue #1962).
+ * - Alt+↑ and Alt+↓ (⌥↑ and ⌥↓ on a Mac) move the selected rows a place up or down ([moveRows], issue #1962), and
+ *   Alt+← and Alt+→ are left to the browser, whose Back and Forward they are on Windows and Linux.
  *
  * [ctrl] is a chord's Ctrl or Command ([gridChordCtrl]), never AltGr, whose characters are typed; [alt] is Alt (a Mac's
- * Option) held, which moves rows with an arrow up or down and is ignored with any other key.
+ * Option) held alone -- the caller leaves it false with Ctrl or ⌘ -- which moves rows with an arrow up or down, leaves
+ * an arrow left or right to the browser, and is ignored with any other key.
  */
 fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean, alt: Boolean = false): GridState? {
     val at = active ?: return null
@@ -956,8 +958,8 @@ fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean, alt: Boolean
     return when (key) {
         "ArrowUp" -> if (movesRows) moveRows(-1) else if (shift) extend(-1, 0) else move(-1, 0)
         "ArrowDown" -> if (movesRows) moveRows(1) else if (shift) extend(1, 0) else move(1, 0)
-        "ArrowLeft" -> if (shift) extend(0, -1) else move(0, -1)
-        "ArrowRight" -> if (shift) extend(0, 1) else move(0, 1)
+        "ArrowLeft" -> if (movesRows) null else if (shift) extend(0, -1) else move(0, -1)
+        "ArrowRight" -> if (movesRows) null else if (shift) extend(0, 1) else move(0, 1)
         "Home" -> go(if (ctrl) GridCell(0, 0) else GridCell(at.row, 0))
         "End" -> go(if (ctrl) GridCell(rows.size - 1, columns.size - 1) else GridCell(at.row, columns.size - 1))
         "PageUp" -> go(GridCell(at.row - GRIDK.pageRows, at.col))

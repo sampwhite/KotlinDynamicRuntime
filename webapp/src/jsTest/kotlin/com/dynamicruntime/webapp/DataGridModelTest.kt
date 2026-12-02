@@ -1051,7 +1051,8 @@ class DataGridModelTest {
     @Test
     fun movingRowsShiftsTheSelectedBlockAPlaceTheSelectionWithIt() {
         // Issue #1962: lines put in the order a person wants, without a sort.
-        val g = grid("day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,hotel,3\r\n2026-11-05,fuel,4\r\n", maxRows = 10)
+        val text = "day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,hotel,3\r\n2026-11-05,fuel,4\r\n"
+        val g = grid(text, maxRows = 10)
         // Rows 2 and 3 up a place: the row they pass closes up behind them, and the selection goes with them.
         val up = g.moveTo(GridCell(1, 1)).extendTo(GridCell(2, 2)).moveRows(-1)
         assertEquals(listOf("2026-11-03", "2026-11-04", "2026-11-02", "2026-11-05"), up.column(0))
@@ -1084,13 +1085,18 @@ class DataGridModelTest {
         assertNull(sorted.moveTo(GridCell(1, 0)).moveRows(1).sort)
         // A move past the end keeps it: the order is still the sort's.
         assertEquals(GridSort(0, false), sorted.moveTo(GridCell(2, 0)).moveRows(1).sort)
-        // Alt+↑ and Alt+↓ move rows; Alt with Ctrl or ⌘ is not the move, and Alt with another key is ignored.
+        // Alt+↑ and Alt+↓ move rows; Alt with Ctrl or ⌘ is not the move.
         val at = g.moveTo(GridCell(1, 0))
-        assertEquals(listOf("2026-11-03", "2026-11-02", "2026-11-04"), at.onGridKey("ArrowUp", shift = false, ctrl = false, alt = true)!!.column(0))
-        assertEquals(listOf("2026-11-02", "2026-11-04", "2026-11-03"), at.onGridKey("ArrowDown", shift = false, ctrl = false, alt = true)!!.column(0))
-        assertEquals(GridCell(0, 0), at.onGridKey("ArrowUp", shift = false, ctrl = true, alt = true)!!.active)
-        assertTrue(at.onGridKey("ArrowUp", shift = false, ctrl = true, alt = true)!!.rows === g.rows)
-        assertEquals(GridCell(1, 1), at.onGridKey("ArrowRight", shift = false, ctrl = false, alt = true)!!.active)
+        fun altKey(key: String, ctrl: Boolean = false) = at.onGridKey(key, shift = false, ctrl = ctrl, alt = true)
+        assertEquals(listOf("2026-11-03", "2026-11-02", "2026-11-04"), altKey("ArrowUp")!!.column(0))
+        assertEquals(listOf("2026-11-02", "2026-11-04", "2026-11-03"), altKey("ArrowDown")!!.column(0))
+        assertEquals(GridCell(0, 0), altKey("ArrowUp", ctrl = true)!!.active)
+        assertTrue(altKey("ArrowUp", ctrl = true)!!.rows === g.rows)
+        // Alt+← and Alt+→ are the browser's Back and Forward on Windows and Linux: left to it.
+        assertNull(altKey("ArrowLeft"))
+        assertNull(altKey("ArrowRight"))
+        // Alt with another key is ignored.
+        assertEquals(GridCell(1, g.columns.size - 1), altKey("End")!!.active)
         // Without Alt, the arrows move the cursor, as before.
         assertEquals(GridCell(0, 0), at.onGridKey("ArrowUp", shift = false, ctrl = false)!!.active)
     }

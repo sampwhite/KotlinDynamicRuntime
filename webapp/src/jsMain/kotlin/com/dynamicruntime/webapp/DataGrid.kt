@@ -649,7 +649,9 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         setRefused(refusal)
                     } else {
                         if (refused != null) setRefused(null)
-                        val next = latest.current?.onGridKey(e.key, e.shiftKey, ctrl, alt = e.altKey)
+                        // Alt (Option) alone: Ctrl with Alt is AltGr to gridChordCtrl, and is no row move either.
+                        val alt = e.altKey && !e.ctrlKey && !e.metaKey
+                        val next = latest.current?.onGridKey(e.key, e.shiftKey, ctrl, alt)
                         if (next != null) {
                             e.preventDefault()
                             change { next }
@@ -869,7 +871,8 @@ private fun ChildrenBuilder.moveRowsButton(delta: Int, enabled: Boolean, apple: 
         size = "small"
         disabled = !enabled
         asDynamic()["aria-label"] = if (up) "Move rows up" else "Move rows down"
-        asDynamic()["title"] = (if (up) "Move up" else "Move down") + " (" + (if (apple) "⌥" else "Alt+") + (if (up) "↑" else "↓") + ")"
+        val key = (if (apple) "⌥" else "Alt+") + (if (up) "↑" else "↓")
+        asDynamic()["title"] = (if (up) "Move up" else "Move down") + " ($key)"
         onClick = { onMove(delta) }
         +(if (up) "↑" else "↓")
     }

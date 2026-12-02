@@ -638,7 +638,9 @@ for both.
   (`GridDuplicate.droppedRows`, `duplicateDroppedText`). A primary key is repeated in the copies, which the problem list
   marks until the person changes it. A header's sort arrow is cleared when several rows are copied, since the copies
   leave that order; one row's copy keeps it. One change undo takes back.
-- **Move rows** (issue #1962, `moveRows`): Alt+↑ and Alt+↓ (⌥↑ and ⌥↓; `onGridKey`'s `alt`, not with Ctrl or ⌘), or
+- **Move rows** (issue #1962, `moveRows`): Alt+↑ and Alt+↓ (⌥↑ and ⌥↓; `onGridKey`'s `alt`, Alt alone: the box
+  passes it false with Ctrl or ⌘, since Ctrl+Alt is AltGr to `gridChordCtrl`; Alt+← and Alt+→, a browser's Back and
+  Forward on Windows and Linux, are left to it), or
   the bar's **↑** and **↓** buttons (`moveRowsButton`, titled with the key for the platform), move every row the
   selection touches a place up or down, the rows passed closing up behind them, the cursor and selection going with
   them. Past either end nothing changes, and the buttons are off there. The header's sort arrow is cleared, since the
