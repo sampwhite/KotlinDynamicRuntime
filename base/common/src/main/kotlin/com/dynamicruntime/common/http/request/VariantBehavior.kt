@@ -3,6 +3,7 @@ package com.dynamicruntime.common.http.request
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.util.isVariableName
 
@@ -127,7 +128,7 @@ object VariantBehavior {
             val capped = ms.coerceIn(0, VBH.maxDelayMs)
             if (capped > 0) {
                 LogRequest.debug(cxt, "variant '$name': delaying ${capped}ms for ${handler.target}")
-                Thread.sleep(capped.toLong())
+                cxt.pause(capped.toLong(), "variant.delay")
             }
         }
         rule.failStatus?.let { status ->

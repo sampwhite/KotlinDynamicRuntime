@@ -239,11 +239,11 @@ user's roles or organization be edited. A user who would act with nothing is pas
 ## Editing from inside the sandbox
 
 **An edit to configuration made in the sandbox acts on the parent, as a draft** (#930, `SandboxEdits`). The edit is
-made in the parent's name, by the parent's administrator the sandbox user acts as, and is refused if there is none. The
-parent is then reloaded, and so the sandbox shows the change. This covers the `/clientAdmin/config/…` endpoints
-(bundles, write, patch, publish, revert, impact, traits, reload, and the tier), and the edits a page makes for the
-client: copy, menu, the definition's presentation, named images (configuration file refs), and Design View's shared
-edits.
+made in the parent's name, by the parent's administrator the sandbox user acts as, and is refused if there is none.
+The parent is then reloaded, once, whether or not the edit asked for a reload itself (#2002), and so the sandbox shows
+the change. This covers the `/clientAdmin/config/…` endpoints (bundles, write, patch, publish, revert, impact, traits,
+reload, and the tier), and the edits a page makes for the client: copy, menu, the definition's presentation, named
+images (configuration file refs), and Design View's shared edits.
 
 **For a client with a sandbox, every such edit is made from the sandbox** (#1824, `SandboxEdits.requireChangedInSandbox`).
 One made from the client itself is refused, the published-only setting excepted: it would be a draft its own page does

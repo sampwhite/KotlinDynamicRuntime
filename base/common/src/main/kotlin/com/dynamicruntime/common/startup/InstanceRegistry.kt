@@ -19,6 +19,8 @@ import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.webasset.WRES
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.context.SPAN
+import com.dynamicruntime.common.context.TestTiming
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.flavor.DeployFlavors
 import com.dynamicruntime.common.gedra.isSandboxClient
@@ -70,6 +72,9 @@ object InstanceRegistry {
      * services a [BootStage.collected] boot runs, and is ignored at any other stage. A cached instance asked for at
      * another stage is refused in every environment: an instance booted part-way handed to code that expects a whole
      * one would fail far from the cause, or quietly do less.
+     *
+     * Asked for inside a timed test, it is the span `boot` [instanceName] of the test (issue #2002): what booting an
+     * instance of its own cost it, and next to nothing for one already booted.
      */
     fun getOrCreateInstanceConfig(
         instanceName: String,
@@ -77,6 +82,14 @@ object InstanceRegistry {
         overlay: Map<String, Any?> = emptyMap(),
         stage: BootStage = BootStage.ready,
         services: Set<String> = emptySet(),
+    ): KdrInstanceConfig = TestTiming.timed(SPAN.boot, instanceName) { getOrCreate(instanceName, components, overlay, stage, services) }
+
+    private fun getOrCreate(
+        instanceName: String,
+        components: List<ComponentDefinition>,
+        overlay: Map<String, Any?>,
+        stage: BootStage,
+        services: Set<String>,
     ): KdrInstanceConfig {
         synchronized(instanceConfigs) {
             instanceConfigs[instanceName]?.let { existing ->

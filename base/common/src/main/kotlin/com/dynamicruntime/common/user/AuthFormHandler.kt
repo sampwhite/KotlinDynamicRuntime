@@ -3,6 +3,8 @@ package com.dynamicruntime.common.user
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.SPAN
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.exception.KdrMsg
@@ -325,7 +327,7 @@ class AuthFormHandler(
             }
         }
         val identity = userService.identityOfUser(cxt, row)
-        updateUsernameAndPassword(row, identity, username, password)
+        updateUsernameAndPassword(cxt, row, identity, username, password)
         // Each is only touched when the caller says so, so a registration that omits them leaves the defaults.
         // They are independent: `name` is a person's full name just as readily as a business's, so it is not
         // conditioned on the flag. Neither is required nor checked for uniqueness -- the name is display copy,
@@ -385,7 +387,7 @@ class AuthFormHandler(
             deviceGuid == null -> "no device cookie"
             !userService.isDeviceTrusted(cxt, identity.identityId, deviceGuid) -> "unverified device"
             stored == null -> "no password set"
-            !password.checkPassword(stored) -> "incorrect password"
+            !cxt.timed(SPAN.passwordHash) { password.checkPassword(stored) } -> "incorrect password"
             else -> null
         }
         if (failReason != null) {
@@ -528,7 +530,7 @@ class AuthFormHandler(
             ?: refuseUnknownLogin(cxt, loginId, formAuthToken, verifyCode)
         verifyCodeOrThrow(cxt, row.primaryId, formAuthToken, verifyCode, attemptKey = loginId)
         val identity = userService.identityOfUser(cxt, row)
-        setPassword(identity, row, password)
+        setPassword(cxt, identity, row, password)
         userService.updateIdentity(cxt, identity)
         return completeLogin(cxt, row, byCode = true)
     }

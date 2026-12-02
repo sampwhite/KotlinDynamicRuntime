@@ -8,6 +8,7 @@ import com.dynamicruntime.common.context.KdrRequest
 import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.context.UserProfile
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.logging.RLOG
 import com.dynamicruntime.common.logging.RequestLogCapture
@@ -717,7 +718,7 @@ class RequestService : ServiceInitializer {
     private fun padToFloor(cxt: KdrCxt, endpoint: KdrEndpoint) {
         if (!padAuthTiming || !endpoint.timingFloor) return
         val waitMs = AuthTiming.remainingMs(cxt.durationMs(), authFloorMs, authJitterMs)
-        if (waitMs > 0) Thread.sleep(waitMs)
+        cxt.pause(waitMs, "auth.floor")
     }
 
     /**

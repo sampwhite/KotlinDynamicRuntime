@@ -94,6 +94,15 @@ class KdrTimer(
         span.nanos += nanos
     }
 
+    /**
+     * Adds [other]'s spans under the span open now, as though they had run there (issue #2002): a request timed on a
+     * timer of its own, folded into the timer of the test that sent it.
+     */
+    fun absorb(other: KdrTimer) {
+        val parent = open.lastOrNull() ?: root
+        for ((name, span) in other.root.children) parent.child(name).merge(span)
+    }
+
     /** The milliseconds since the timer started, and any before it ([priorNanos]). */
     fun elapsedMs(): Double = ms(priorNanos + started.elapsedNow().inWholeNanoseconds)
 

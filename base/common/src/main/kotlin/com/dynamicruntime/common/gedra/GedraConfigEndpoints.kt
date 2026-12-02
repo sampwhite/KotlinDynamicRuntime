@@ -1113,6 +1113,8 @@ private fun cfgReloadBody(c: KdrCxt): Map<String, Any?> {
  */
 private fun reloadAndAnnounce(c: KdrCxt): Map<String, Any?> {
     val result = GedraConfigReload.reloadClient(c, c.client)
+    // So a call redirected from a sandbox does not reload the parent a second time ([inConfigScope], issue #2002).
+    c.session[reloadedKey] = true
     // Announce to peers that this node reloaded newer configuration (issue #618), so a node behind catches up.
     ClientSyncService.get(c).announceReload(c, result)
     return linkedMapOf(
@@ -1180,7 +1182,8 @@ private fun cfgPublishedOnlyBody(c: KdrCxt, request: Map<String, Any?>): Map<Str
  * Runs a `/clientAdmin/config` [body] where its configuration lives (issue #930): in the caller's own client, or --
  * called in a Shadow Sandbox, which holds none -- in the sandbox's parent, acting as the caller's user there
  * ([SandboxEdits.parentCxt]). A [mutating] call redirected so then reloads the parent, and with it the sandbox, so
- * the sandbox shows the change on its next request; a published-only parent still runs its published revision.
+ * the sandbox shows the change on its next request -- unless it asked for the reload itself, which did that already;
+ * a published-only parent still runs its published revision.
  *
  * A [mutating] call that changes the configuration -- not the published-only setting, which is the client's own --
  * is refused for a client with a sandbox when made from the client itself (issue #1824): it is written, previewed,
@@ -1192,9 +1195,14 @@ private fun <T> inConfigScope(c: KdrCxt, mutating: Boolean = false, changesConfi
         return body(c)
     }
     val out = body(parent)
-    if (mutating) SandboxEdits.reloadParent(c, parent.client)
+    // Not when the body reloaded the parent already, as a write asking for a reload does: the same two reloads again,
+    // the parent's and its sandbox's (issue #2002).
+    if (mutating && parent.session[reloadedKey] != true) SandboxEdits.reloadParent(c, parent.client)
     return out
 }
+
+/** Set on the context whose client [reloadAndAnnounce] reloaded, which [inConfigScope] reads (issue #2002). */
+private const val reloadedKey = "configScopeReloaded"
 
 /** The revision-class id of the named config in the caller's own client -- never another client's. */
 private fun configId(cxt: KdrCxt, name: String): GedraId = GedraId.of(GedraConfigType.configDoc, cxt.client, name)

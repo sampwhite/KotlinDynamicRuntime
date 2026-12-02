@@ -80,6 +80,20 @@ class KdrTimerTest {
     }
 
     @Test
+    fun absorbAddsAnotherTimersSpansUnderTheOpenSpan() {
+        val request = KdrTimer().also { it.open("handler"); it.record("sql q", 1_000); it.close() }
+        val test = KdrTimer()
+        test.open("request GET /x")
+        test.absorb(request)
+        test.close()
+        test.absorb(request)
+        val sent = test.root.children.getValue("request GET /x")
+        assertEquals(1_000, sent.children.getValue("handler").children.getValue("sql q").nanos)
+        // With nothing open, at the top.
+        assertEquals(1, test.root.children.getValue("handler").count)
+    }
+
+    @Test
     fun theWireFormGivesSelfTimeAndChildrenOnlyToASpanWithChildren() {
         val timer = KdrTimer()
         timer.open("handler"); timer.record("leaf", 1_000); timer.close()

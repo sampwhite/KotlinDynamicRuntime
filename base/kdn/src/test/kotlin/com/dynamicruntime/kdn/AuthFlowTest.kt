@@ -5,6 +5,8 @@ import com.dynamicruntime.common.user.SessionLifetime
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.SPAN
+import com.dynamicruntime.common.context.TestTiming
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.endpoint.EP
@@ -19,9 +21,11 @@ import com.dynamicruntime.common.user.AUTHC
 import com.dynamicruntime.common.user.RL
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.util.evalTemplate
+import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.sanitizeForDisplay
 import com.dynamicruntime.common.util.toJsonMap
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldMatch
@@ -445,9 +449,12 @@ class AuthFlowTest : StringSpec({
         client.sendGetRequest("/logout")
 
         repeat(RL.pwPerUserMax - 1) { pwLogin(client, "robert", "wrong-pw").rptStatusCode shouldBe EXC.authNeeded }
-        results(
-            client.sendJsonPostRequest("/auth/login/byPassword", mapOf("loginId" to "robert", "password" to "sekret-pw-123")),
-        )["publicName"] shouldBe "robert"
+        // Timed: checking the password is a span of its own (issue #2002), since it is slow on purpose.
+        client.timing = true
+        val loggedIn = pwLogin(client, "robert", "sekret-pw-123")
+        client.timing = false
+        results(loggedIn.rptResponseData?.jsonMap().orEmpty())["publicName"] shouldBe "robert"
+        TestTiming.nanosNamed(loggedIn.timer.shouldNotBeNull().root, SPAN.passwordHash) shouldBeGreaterThan 0L
 
         // Reset proven the same way as the verify-code counter: a full further run of failures never trips.
         client.sendGetRequest("/logout")

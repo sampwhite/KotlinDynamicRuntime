@@ -8,6 +8,8 @@ import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.ENVGRP
 import com.dynamicruntime.common.context.EnvVarDef
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.pause
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.ACT
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -503,7 +505,7 @@ class FileStoreService : ServiceInitializer {
             var read = storeGet(cxt, bucket, key) ?: return null
             for (pauseMs in rereadPausesMs) {
                 if (read.bytes.sha256Hex() == read.meta.hash) return read
-                Thread.sleep(pauseMs)
+                cxt.pause(pauseMs, "fileStore.reread")
                 read = storeGet(cxt, bucket, key) ?: return null
             }
             if (read.bytes.sha256Hex() == read.meta.hash) return read
@@ -585,11 +587,20 @@ class FileStoreService : ServiceInitializer {
             }
 
         /**
-         * Runs [call], a call to the store, and logs it with its [outcome] and duration when the request asked for
+         * Runs [call], a call to the store, as the span `fileStore` [operation] when the request is timed (issue #2002):
+         * on S3, the time another server took. Logs it with its [outcome] and duration when the request asked for
          * [FSDBG.logFileStore] and the fence admits it; a call that throws is logged as failed, and the throw goes on.
-         * Anything else runs [call] alone.
          */
         private inline fun <T> logged(
+            cxt: KdrCxt,
+            operation: String,
+            bucket: String,
+            key: String,
+            outcome: (T) -> String,
+            call: () -> T,
+        ): T = cxt.timed("fileStore", operation) { loggedCall(cxt, operation, bucket, key, outcome, call) }
+
+        private inline fun <T> loggedCall(
             cxt: KdrCxt,
             operation: String,
             bucket: String,

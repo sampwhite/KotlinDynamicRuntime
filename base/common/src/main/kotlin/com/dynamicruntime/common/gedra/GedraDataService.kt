@@ -753,7 +753,16 @@ class GedraDataService : ServiceInitializer {
         val derived = mutableListOf<Map<String, Any?>>()
         SchemaService.get(cxt).stateDerivers()
             .filter { row.kind in it.appliesTo && featureEnabled(cxt, it.featureName) }
-            .forEach { derived.addAll(it.derive(cxt, GedraStateContext(row, existingState, derived.toList()))) }
+            .forEach { deriver ->
+                val context = GedraStateContext(row, existingState, derived.toList())
+                // Each deriver its own span when timed (issue #2002), named by its class, which is looked up only then.
+                val out = if (cxt.timer == null) {
+                    deriver.derive(cxt, context)
+                } else {
+                    cxt.timed("derive", deriver::class.simpleName) { deriver.derive(cxt, context) }
+                }
+                derived.addAll(out)
+            }
         return mergeCfactContributions(derived)
     }
 

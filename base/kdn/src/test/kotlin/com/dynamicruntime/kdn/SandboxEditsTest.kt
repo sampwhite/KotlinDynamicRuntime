@@ -3,8 +3,11 @@ package com.dynamicruntime.kdn
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.KdrTimer
+import com.dynamicruntime.common.context.SPAN
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.CFEP
@@ -45,7 +48,9 @@ import com.dynamicruntime.common.gedra.workflow.WFT
 import com.dynamicruntime.common.gedra.workflow.WfTaskSlot
 import com.dynamicruntime.common.gedra.workflow.WfTemplateSlots
 import com.dynamicruntime.common.gedra.workflow.WfTraitRef
+import com.dynamicruntime.common.http.request.RequestHandler
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 
@@ -336,6 +341,39 @@ class SandboxEditsTest : StringSpec({
         GedraConfigReload.reloadClient(cxt, parent)
         present(parent).name shouldBe "Renamed"
         present(parent).includedTraits shouldBe listOf(GT.name)
+    }
+
+    // A write made from the sandbox runs in the parent, and reloads the parent and with it the sandbox, so the sandbox
+    // shows it. One asking for the reload itself reloaded them once more after that (issue #2002), which the request's
+    // spans show: the reload is a span, `reload <client>`, holding one per client it reloaded.
+    "a write from the sandbox reloads the parent and its sandbox once, whether or not it asks for the reload" {
+        val parent = "sbxonce"
+        defineParent(parent)
+        val admin = TestUser.create(cxt, "chief@$parent.test", level = ROLE.admin, userClient = parent)
+        admin.postData(AEP.openSandbox, emptyMap())
+        admin.client.timing = true
+        fun write(name: String, reload: Boolean): RequestHandler {
+            val data = mapOf(
+                CFEP.name to name, CFEP.namespaceField to clientNamespace(parent), CFEP.reloadField to reload,
+                CFEP.slots to mapOf(
+                    CCT.cfactDef to listOf(
+                        mapOf(CCT.name to "${name}Ready", CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false),
+                    ),
+                ),
+            )
+            return admin.client.sendEditRequest(CFEP.bundleWrite, null, data, HttpMethod.POST).also { it.rptStatusCode shouldBe EXC.ok }
+        }
+        fun reloads(handler: RequestHandler): List<KdrTimer.Span> = handler.timer.shouldNotBeNull().root.children
+            .getValue("handler").children.values.filter { it.name.startsWith("${SPAN.reload} ") }
+
+        for (reload in listOf(true, false)) {
+            val span = reloads(write(if (reload) "asked" else "unasked", reload)).single()
+            span.name shouldBe "${SPAN.reload} $parent"
+            span.count shouldBe 1
+            span.children.values.filter { it.name.startsWith("reload.client ") }.associate { it.name to it.count } shouldBe
+                mapOf("reload.client $parent" to 1, "reload.client ${sandboxOf(parent)}" to 1)
+            span.children.getValue("reload.client $parent").children.keys shouldContain "reload.schema"
+        }
     }
 })
 

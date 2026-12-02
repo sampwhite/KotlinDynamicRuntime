@@ -6,6 +6,7 @@
 // like in a normal build script -- which is why this is preferred over the
 // older `apply(from = ...)` script approach.
 
+import com.dynamicruntime.buildlogic.TestTimingReport
 import com.dynamicruntime.buildlogic.Versions
 import org.gradle.api.tasks.testing.Test
 
@@ -55,6 +56,25 @@ val concurrentSpecsProperty = "kdr.concurrentSpecs"
 /** The test JVM's system property naming where it records the specs it runs, in order (issue #1581). */
 val specOrderDirProperty = "kdr.specOrderDir"
 
+/** The Gradle property that times each test (issue #2002), and the test JVM's system property naming where (`TestTiming`). */
+val testTimingProperty = "kdr.testTiming"
+val testTimingDirProperty = "kdr.testTimingDir"
+
+val testTimingAsked: Boolean = providers.gradleProperty(testTimingProperty).orNull?.let { value ->
+    require(value == "true" || value == "false") { "-P$testTimingProperty is '$value'; it has to be true or false." }
+    value == "true"
+} ?: false
+
+// The report of a timed run (issue #2002), from the lines each test JVM wrote: written after the tests, passed or not.
+val testTimingReport = tasks.register("testTimingReport") {
+    description = "Ranks the tests a run timed (-P$testTimingProperty=true) by their own time."
+    val dir = layout.buildDirectory.dir("test-timing/test")
+    val title = project.path
+    doLast {
+        TestTimingReport.write(dir.get().asFile, title)?.let { logger.lifecycle("Test timing: ${it.toURI()}") }
+    }
+}
+
 // Kotest runs on the JUnit Platform.
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
@@ -83,6 +103,15 @@ tasks.withType<Test>().configureEach {
     val specOrderDir = layout.buildDirectory.dir("spec-order/$name")
     systemProperty(specOrderDirProperty, specOrderDir.get().asFile.path)
     doFirst { specOrderDir.get().asFile.deleteRecursively() }
+    // Each test timed, when asked (issue #2002): the Kotest `ProjectConfig` times each test and `TestTiming` writes its line
+    // to a file per JVM here. Declared as the test's system property, so asking reruns the tests. Cleared as every run
+    // starts, asked or not, so a report there is always the last run's.
+    val timingDir = layout.buildDirectory.dir("test-timing/$name")
+    doFirst { timingDir.get().asFile.deleteRecursively() }
+    if (testTimingAsked && name == "test") {
+        systemProperty(testTimingDirProperty, timingDir.get().asFile.path)
+        finalizedBy(testTimingReport)
+    }
 }
 
 

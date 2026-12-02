@@ -1,12 +1,20 @@
 package io.kotest.provided
 
+import com.dynamicruntime.common.context.KdrTimer
+import com.dynamicruntime.common.context.TestTiming
 import io.kotest.core.config.AbstractProjectConfig
 import io.kotest.core.extensions.Extension
+import io.kotest.core.extensions.TestCaseExtension
 import io.kotest.core.listeners.PrepareSpecListener
 import io.kotest.core.spec.Spec
+import io.kotest.core.test.TestCase
+import io.kotest.core.test.TestType
 import io.kotest.engine.concurrency.SpecExecutionMode
 import io.kotest.engine.coroutines.CoroutineDispatcherFactory
 import io.kotest.engine.coroutines.ThreadPerSpecCoroutineContextFactory
+import io.kotest.engine.test.TestResult
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.reflect.KClass
 
@@ -20,7 +28,8 @@ import kotlin.reflect.KClass
  * worker thread, and these specs block. Kotest finds a project config only at this name, in each module's own test
  * sources, so `base:common`, `base:kdn`, and `sample` each hold this same file; keep the copies identical.
  *
- * And records the specs this JVM runs, in order ([SpecOrder], issue #1581).
+ * And records the specs this JVM runs, in order ([SpecOrder], issue #1581), and times each test when the build asks
+ * ([TimeEachTest], issue #2002).
  */
 object ProjectConfig : AbstractProjectConfig() {
     // Validated where the Gradle property is passed on (`kdr.kotlin-conventions`), since a failure here is not reported.
@@ -28,7 +37,7 @@ object ProjectConfig : AbstractProjectConfig() {
 
     override val specExecutionMode: SpecExecutionMode? = specs?.let { SpecExecutionMode.LimitedConcurrency(it) }
     override val coroutineDispatcherFactory: CoroutineDispatcherFactory? = specs?.let { ThreadPerSpecCoroutineContextFactory }
-    override val extensions: List<Extension> = listOf(SpecOrder)
+    override val extensions: List<Extension> = listOfNotNull(SpecOrder, TimeEachTest.takeIf { TestTiming.isOn })
 }
 
 /**
@@ -56,5 +65,22 @@ private object SpecOrder : PrepareSpecListener {
         val out = file ?: return
         // Concurrent specs (`kdr.concurrentSpecs`) prepare on several threads at once.
         synchronized(this) { out.appendText("${++position}\t${kclass.qualifiedName}\n") }
+    }
+}
+
+/**
+ * Times each test, when the build asks with `-Pkdr.testTiming=true` (issue #2002): a timer of the test's own, which every
+ * context with none of its own answers ([TestTiming]), written as the test's line when it ends. Set as a coroutine
+ * context element, so it is the thread's wherever the test's coroutine resumes. A container is not timed itself; its
+ * tests are.
+ */
+private object TimeEachTest : TestCaseExtension {
+    override suspend fun intercept(testCase: TestCase, execute: suspend (TestCase) -> TestResult): TestResult {
+        if (testCase.type == TestType.Container) return execute(testCase)
+        val timer = KdrTimer()
+        val result = withContext(TestTiming.threadTimer.asContextElement(timer)) { execute(testCase) }
+        val path = generateSequence(testCase) { it.parent }.toList().asReversed().joinToString(" > ") { it.name.name }
+        TestTiming.record(testCase.spec::class.simpleName ?: "?", path, timer)
+        return result
     }
 }

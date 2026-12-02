@@ -111,6 +111,6 @@ private fun outboundHttpServiceTests() = stringSpec {
     // request -- so this stays hermetic.
     "a non-unit local instance is handed a client rather than refused" {
         val localCxt = KdrCxt("outLocal", KdrInstanceConfig("outLocal", ENV.local, ENV.liveSource))
-        shouldNotThrowAny { OutboundHttpService().fast(localCxt).close() }
+        shouldNotThrowAny { OutboundHttpService().fast(localCxt).client.close() }
     }
 }

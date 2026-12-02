@@ -214,7 +214,7 @@ private fun timingTests() = stringSpec {
 
     fun spansOf(spans: Any?): List<Map<String, Any?>> = spans.toJsonListOfMaps()
 
-    "a timed request returns its spans, nested, under _meta.timing, and adds them to its log line" {
+    "a timed request returns its spans, nested, under _meta.timing, and adds them to its log line, at info" {
         val handler = admin.withTestAccess { rename(target.userId) }
         val wire = handler.rptResponseData?.jsonMap().orEmpty()[EP.meta].toJsonMapOrEmpty()[TIMING.timing].toJsonMapOrEmpty()
         wire[TIMING.totalMs].shouldNotBeNull()
@@ -225,8 +225,10 @@ private fun timingTests() = stringSpec {
         fun names(span: Map<String, Any?>): List<String> =
             spansOf(span[TIMING.spans]).flatMap { listOf(it[TIMING.name].toString()) + names(it) }
         names(handlerSpan).filter { it.startsWith("sql ") }.shouldNotBeEmpty()
-        handler.logCapture.shouldNotBeNull().lines().map { it[RLOG.message].toString() }
-            .single { it.startsWith("200 ") } shouldContain " timing: beforeTiming "
+        val line = handler.logCapture.shouldNotBeNull().lines().single { it[RLOG.message].toString().startsWith("200 ") }
+        line[RLOG.message].toString() shouldContain " timing: beforeTiming "
+        // At info, which an untimed request's line is not, so a node logging at info keeps it (issue #2002).
+        line[RLOG.level] shouldBe "info"
     }
 
     "an error returns its spans too" {

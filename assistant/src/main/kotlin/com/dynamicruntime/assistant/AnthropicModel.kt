@@ -9,6 +9,8 @@ import com.anthropic.models.messages.Message
 import com.anthropic.models.messages.MessageCreateParams
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.SPAN
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.exception.SRC
@@ -61,7 +63,8 @@ class AnthropicModel(private val apiKey: String, private val betas: List<String>
             if (betas.isNotEmpty()) putAdditionalHeader(betaHeader, betas.joinToString(","))
         }.build()
         val message = try {
-            client().messages().create(params)
+            // The SDK makes its own call, past the outbound clients that time theirs (issue #2002).
+            cxt.timed(SPAN.http, "anthropic messages") { client().messages().create(params) }
         } catch (e: AnthropicServiceException) {
             // A 429 or a 5xx may pass; anything else (a 400 for a request this code built wrong, a 401 for a bad key)
             // will not, and says so by its code.

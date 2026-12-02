@@ -35,11 +35,11 @@ class OutboundHttpService : ServiceInitializer {
     @Volatile
     private var slowClient: KdrHttpClient? = null
 
-    /** The short-timeout client. The default; nearly every call should use this. */
-    fun fast(cxt: KdrCxt): KdrHttpClient = client(cxt, fast = true)
+    /** The short-timeout client, its calls timed on [cxt] ([OutboundClient]). The default; nearly every call should use this. */
+    fun fast(cxt: KdrCxt): OutboundClient = OutboundClient(client(cxt, fast = true), cxt)
 
-    /** The long-timeout client, for a service known to take minutes. */
-    fun slow(cxt: KdrCxt): KdrHttpClient = client(cxt, fast = false)
+    /** The long-timeout client, its calls timed on [cxt] ([OutboundClient]), for a service known to take minutes. */
+    fun slow(cxt: KdrCxt): OutboundClient = OutboundClient(client(cxt, fast = false), cxt)
 
     private fun client(cxt: KdrCxt, fast: Boolean): KdrHttpClient {
         // The unit test suite must never make a real outbound call -- a test that reaches this path should have

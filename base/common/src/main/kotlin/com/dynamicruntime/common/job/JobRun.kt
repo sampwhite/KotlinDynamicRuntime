@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.job
 
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.exception.JobHandling
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.logging.KdrLogger
@@ -419,7 +420,7 @@ internal class JobRun(
                         tracer.record(
                             JobTraceEvent.taskRetry, runCxt.client, key, e.message, linkedMapOf(JOBT.attempt to retries),
                         )
-                        Thread.sleep((profile.retryBackoff * retries).inWholeMilliseconds)
+                        runCxt.cxt.pause((profile.retryBackoff * retries).inWholeMilliseconds, "job.retryBackoff")
                     }
                     // Unclassified is treated as a skip: one unexpected record should not stop the whole job.
                     JobHandling.skipTask, null -> return TaskOutcome(key, TaskKind.failed, e)

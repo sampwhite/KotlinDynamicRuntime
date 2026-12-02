@@ -2,6 +2,8 @@ package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.SPAN
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.counter.CounterService
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.fileref.FileRefService
@@ -76,6 +78,11 @@ class ConfigReloadResult(
  * and is then rebuilt from its parent as it stands. When the parent no longer asks for a sandbox, the sandbox's
  * reload withdraws everything it held, and the client checks drop it.
  *
+ * ### Timed
+ *
+ * A timed reload (issue #2002) is the span `reload <client>`, holding one `reload.client <client>` for the client and
+ * one for its sandbox, each holding a `reload.<step>` span for each step. Rebuilding the client's schema is most of it.
+ *
  * Theme: #RELSY.
  */
 object GedraConfigReload {
@@ -87,14 +94,16 @@ object GedraConfigReload {
      */
     fun <T> underReloadLock(block: () -> T): T = synchronized(lock) { block() }
 
-    fun reloadClient(cxt: KdrCxt, client: String): ConfigReloadResult {
+    fun reloadClient(cxt: KdrCxt, client: String): ConfigReloadResult = cxt.timed(SPAN.reload, client) {
         val uniqueBefore = UniqueClaims.kindsFor(cxt, client)
         val sandboxUniqueBefore = if (isSandboxClient(client)) emptySet() else UniqueClaims.kindsFor(cxt, sandboxOf(client))
         val result = synchronized(lock) { reloadWithSandbox(cxt, client) }
         // Outside the reload lock: a field just made unique (issue #1851) has the values forms already hold claimed.
-        UniqueClaims.fillNewlyUnique(cxt, client, uniqueBefore)
-        result.sandbox?.let { UniqueClaims.fillNewlyUnique(cxt, it.client, sandboxUniqueBefore) }
-        return result
+        cxt.timed("reload.fillUnique") {
+            UniqueClaims.fillNewlyUnique(cxt, client, uniqueBefore)
+            result.sandbox?.let { UniqueClaims.fillNewlyUnique(cxt, it.client, sandboxUniqueBefore) }
+        }
+        result
     }
 
     private fun reloadWithSandbox(cxt: KdrCxt, client: String): ConfigReloadResult {
@@ -115,7 +124,7 @@ object GedraConfigReload {
         val issueRegistry = ClientConfigIssues.get(cxt)
         val priorIssues = issueRegistry.replace(client, emptyList())
         return try {
-            reloadLocked(cxt, client)
+            cxt.timed("reload.client", client) { reloadLocked(cxt, client) }
         } catch (e: Exception) {
             issueRegistry.replace(client, priorIssues)
             throw e
@@ -129,14 +138,16 @@ object GedraConfigReload {
 
         val reloadIssues = mutableListOf<GedraConfigIssue>()
         val sandboxParent = sandboxParentOf(client)
-        val (fresh, marker) = if (sandboxParent != null) {
-            sandboxConfigs(cxt, collector, loader, configService, sandboxParent, reloadIssues)
-        } else {
-            clientConfigs(cxt, collector, loader, configService, client, reloadIssues)
+        val (fresh, marker) = cxt.timed("reload.configs") {
+            if (sandboxParent != null) {
+                sandboxConfigs(cxt, collector, loader, configService, sandboxParent, reloadIssues)
+            } else {
+                clientConfigs(cxt, collector, loader, configService, client, reloadIssues)
+            }
         }
         // What the fresh revisions' marked entries stand over of the client's own code (issue #1634), judged before phase
         // one as every check here is. A sandbox's code is all copies, cut as they were made.
-        val judged = if (sandboxParent != null) CodeOverrides.Judged(fresh, ConfigKeys.none) else {
+        val judged = if (sandboxParent != null) CodeOverrides.Judged(fresh, ConfigKeys.none) else cxt.timed("reload.judge") {
             val def = fresh.firstNotNullOfOrNull { c -> c.client?.takeIf { it.clientId == client } }
                 ?: loader.sourceClientsOf(collector)[client]
             CodeOverrides.judge(cxt, fresh, loader.codeLayerOf(collector, client, def), reloadIssues)
@@ -149,24 +160,26 @@ object GedraConfigReload {
         val previousCuts = loader.sourceCutsFor(client)
         var cuts = previousCuts
         val taken = mutableListOf<GedraConfig>()
-        collector.batch {
-            try {
-                previous.forEach { collector.removeGedraConfig(it) }
-                // The client's own code put back as declared, then cut by what the fresh revisions stand over (#1634).
-                cuts = loader.cutSource(collector, client, judged.over, previousCuts)
-                for (config in judged.stored) {
-                    if (collector.addGedraConfig(cxt, config)) taken.add(config)
+        cxt.timed("reload.swap") {
+            collector.batch {
+                try {
+                    previous.forEach { collector.removeGedraConfig(it) }
+                    // The client's own code put back as declared, then cut by what the fresh revisions stand over (#1634).
+                    cuts = loader.cutSource(collector, client, judged.over, previousCuts)
+                    for (config in judged.stored) {
+                        if (collector.addGedraConfig(cxt, config)) taken.add(config)
+                    }
+                    // The client's copy of its template (issue #945), made against what it now holds, so a revision that
+                    // starts or stops redefining a template trait changes the copy with it. Its overlays reach the
+                    // services through `taken`, below, like the client's own.
+                    taken.addAll(loader.addTemplateClones(cxt, collector, client, boot = false))
+                } catch (e: Exception) {
+                    taken.forEach { collector.removeGedraConfig(it) }
+                    // Back as it was, and recorded, so the next reload finds the cuts the collector holds.
+                    loader.recordSourceCuts(client, loader.cutSource(collector, client, previousCuts.over, cuts))
+                    previous.forEach { collector.addGedraConfig(cxt, it) }
+                    throw e
                 }
-                // The client's copy of its template (issue #945), made against what it now holds, so a revision that
-                // starts or stops redefining a template trait changes the copy with it. Its overlays reach the
-                // services through `taken`, below, like the client's own.
-                taken.addAll(loader.addTemplateClones(cxt, collector, client, boot = false))
-            } catch (e: Exception) {
-                taken.forEach { collector.removeGedraConfig(it) }
-                // Back as it was, and recorded, so the next reload finds the cuts the collector holds.
-                loader.recordSourceCuts(client, loader.cutSource(collector, client, previousCuts.over, cuts))
-                previous.forEach { collector.addGedraConfig(cxt, it) }
-                throw e
             }
         }
         // Recorded now, so a failure below is repaired by running the reload again over the right prior set.
@@ -179,33 +192,37 @@ object GedraConfigReload {
         // variant. Committed only once the schema is in place, so a schema check refusing the reload leaves the
         // client set as it was, beside the schema it restored.
         val clientService = ClientService.get(cxt)
-        val rechecked = clientService.recheck(cxt, client)
+        val rechecked = cxt.timed("reload.recheck") { clientService.recheck(cxt, client) }
         // The schema swap and the eviction of its path-keyed types go together, back to back: a request between
         // them would resolve against the new store but find a type parsed against the old one. The two cannot be
         // made one atomic step without versioning the cache, so the window is kept to the unavoidable minimum.
-        val typeKeys = SchemaService.get(cxt).reloadClient(cxt, client, clientService.presentIn(rechecked, client))
+        val typeKeys = cxt.timed("reload.schema") {
+            SchemaService.get(cxt).reloadClient(cxt, client, clientService.presentIn(rechecked, client))
+        }
         clientService.commit(client, rechecked)
         RequestService.get(cxt).evictTypes(typeKeys)
         // Overlays before workflows, as at boot: admitting a workflow validates its labels against the
         // fragments, so the fragments a revision adds must be in place before its workflows are judged.
-        MarkdownFragmentService.get(cxt).reloadClient(
-            cxt, client, previous.flatMap { it.fragments }, taken.flatMap { it.fragments },
-        )
-        UiBlockService.get(cxt).reloadClient(cxt, client, previous.flatMap { it.uiBlocks }, taken.flatMap { it.uiBlocks })
+        cxt.timed("reload.fragments") {
+            MarkdownFragmentService.get(cxt).reloadClient(cxt, client, previous.flatMap { it.fragments }, taken.flatMap { it.fragments })
+        }
+        cxt.timed("reload.uiBlocks") {
+            UiBlockService.get(cxt).reloadClient(cxt, client, previous.flatMap { it.uiBlocks }, taken.flatMap { it.uiBlocks })
+        }
         // Its ftypes (issue #1902), which name the traits its schema was just rebuilt with -- before the workflows, which
         // collect those traits (issue #1903).
-        FTypeService.getOrNull(cxt)?.reloadClient(cxt, client)
-        WorkflowService.get(cxt).reloadClient(cxt, client)
+        cxt.timed("reload.ftypes") { FTypeService.getOrNull(cxt)?.reloadClient(cxt, client) }
+        cxt.timed("reload.workflows") { WorkflowService.get(cxt).reloadClient(cxt, client) }
         // Reports after workflows (issue #980): a report's workflow paths bind to the workflows the reload kept.
         // Its typed endpoints are regenerated with it (issue #1088), and theirs are types too: a redefined report
         // keeps its paths, so what was cached for the old definition is dropped, or it would refuse the new rows.
-        val reportKeys = ReportService.get(cxt).reloadClient(cxt, client)
+        val reportKeys = cxt.timed("reload.reports") { ReportService.get(cxt).reloadClient(cxt, client) }
         RequestService.get(cxt).evictTypes(reportKeys)
         // The client's file refs (issue #1153), from the configurations it now holds. Absent on a node that keeps
         // no files.
-        FileRefService.getOrNull(cxt)?.reloadClient(cxt, client)
+        cxt.timed("reload.fileRefs") { FileRefService.getOrNull(cxt)?.reloadClient(cxt, client) }
         // And its counters (issue #1849).
-        CounterService.getOrNull(cxt)?.reloadClient(cxt, client)
+        cxt.timed("reload.counters") { CounterService.getOrNull(cxt)?.reloadClient(cxt, client) }
         val evicted = (typeKeys + reportKeys).size
 
         val inherited = taken.count { it.inheritedFrom != null }

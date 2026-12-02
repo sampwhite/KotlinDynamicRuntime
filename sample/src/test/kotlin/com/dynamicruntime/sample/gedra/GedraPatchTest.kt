@@ -4,6 +4,7 @@ import com.dynamicruntime.sample.SampleTestInstances
 import io.kotest.matchers.string.shouldContain
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
@@ -72,7 +73,7 @@ class GedraPatchTest : StringSpec({
 
     /** Long enough that a stamp made after it differs from one made before, stamps being in milliseconds. A real wait, since
      *  the instance is shared and its clock may not be moved. */
-    fun letTimePass() = Thread.sleep(5)
+    fun letTimePass() = cxt.pause(5, "stamp.differs")
 
     fun nameEntry(name: String) = mapOf(GE.traitId to GT.name, GE.data to mapOf(GT.nameField to name))
 

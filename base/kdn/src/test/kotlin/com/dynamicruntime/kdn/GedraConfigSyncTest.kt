@@ -2,6 +2,7 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.CFEP
 import com.dynamicruntime.common.gedra.ClientAudience
@@ -85,7 +86,7 @@ private fun gedraConfigSyncTests() = stringSpec {
 
         // A second revision propagates the same way, once the throttle window passes.
         writeAndAnnounceOn(nodeA, "syncAlpha", "syncBeta")
-        Thread.sleep(ClientSyncService.checkThrottleMs + 50)
+        nodeB.pause(ClientSyncService.checkThrottleMs + 50, "clientSync.throttle")
         ClientSyncService.get(nodeB).checkSync(nodeB)
         traitsOn(nodeB) shouldContain "syncBeta"
     }
@@ -93,7 +94,7 @@ private fun gedraConfigSyncTests() = stringSpec {
     "a node does not reload a client it is already current with" {
         // nodeB is current after the first test. Advance the throttle and check again: nothing new to pull, and
         // the client stays exactly as it was (no spurious reload storm from re-reading its own marker).
-        Thread.sleep(ClientSyncService.checkThrottleMs + 50)
+        nodeB.pause(ClientSyncService.checkThrottleMs + 50, "clientSync.throttle")
         val before = traitsOn(nodeB)
         ClientSyncService.get(nodeB).checkSync(nodeB)
         traitsOn(nodeB) shouldContainAll before
@@ -130,7 +131,7 @@ private fun gedraConfigSyncTests() = stringSpec {
         reloadAnnounce(nodeA)
         tcTraits(nodeA) shouldContain "tierQ"
 
-        Thread.sleep(ClientSyncService.checkThrottleMs + 50)
+        nodeB.pause(ClientSyncService.checkThrottleMs + 50, "clientSync.throttle")
         ClientSyncService.get(nodeB).checkSync(nodeB)
         tcTraits(nodeB) shouldContain "tierQ"          // B has caught up to the latest
 
@@ -140,7 +141,7 @@ private fun gedraConfigSyncTests() = stringSpec {
         reloadAnnounce(nodeA)
         tcTraits(nodeA) shouldNotContain "tierQ"
 
-        Thread.sleep(ClientSyncService.checkThrottleMs + 50)
+        nodeB.pause(ClientSyncService.checkThrottleMs + 50, "clientSync.throttle")
         ClientSyncService.get(nodeB).checkSync(nodeB)
         tcTraits(nodeB) shouldNotContain "tierQ"       // B followed the toggle, not just content dates
     }
@@ -181,7 +182,7 @@ private fun gedraConfigSyncTests() = stringSpec {
         nodeA.getGlobalSchema().endpoints[ncKey]?.needsClientConfig shouldBe true   // A minted the copy on its reload
         nodeB.getGlobalSchema().endpoints[ncKey] shouldBe null                      // B has never seen this client
 
-        Thread.sleep(ClientSyncService.checkThrottleMs + 50)
+        nodeB.pause(ClientSyncService.checkThrottleMs + 50, "clientSync.throttle")
         ClientSyncService.get(nodeB).checkSync(nodeB)
         nodeB.getGlobalSchema().endpoints[ncKey]?.needsClientConfig shouldBe true   // now present after the sync
     }
