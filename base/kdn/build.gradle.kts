@@ -76,4 +76,9 @@ tasks.named<Test>("test") {
             "-Pkdr.testForks is '$it'; it has to be a whole number of JVMs, 1 or more."
         }
     } ?: 3
+    // Enough for every spec in one JVM (issue #1983), as under IntelliJ's debugger, which runs a test task in one JVM
+    // whatever `maxParallelForks` says, or with `-Pkdr.testForks=1`. Each instance a spec boots stays for the life of the
+    // JVM (`InstanceRegistry`), so the 1536m every test task gets, ample for a third of the specs, ran out at about two
+    // thirds of them. Three JVMs grow toward it only as far as their thirds need.
+    maxHeapSize = "3g"
 }

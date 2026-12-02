@@ -1672,3 +1672,14 @@ its editor's state, so leaving anyway loses it.
   kept draft is stale -- the configuration it was made against has changed since, by this person or another -- and
   whether it is offered, merged, or dropped then; and how long one is kept. Trigger: a person who loses work to a crash
   or a forced reload, which the prompt cannot stop.
+
+## When a test suite outgrows its heap again
+
+Each instance a test boots stays in `InstanceRegistry` for the life of the test JVM, so a suite's heap only grows with
+the specs it runs. `:base:kdn:test` was given 3g so that every spec fits in one JVM, as under IntelliJ's debugger (issue
+#1983).
+
+- **Releasing a spec's private instance when the spec ends** *(#1983, deferred here 2026-12-01).* A spec that boots its
+  own instance (`mkTestBootCxt`) would remove it from the registry and stop it once its tests are done, which bounds the
+  heap by the largest spec rather than by their sum. The shared ones (`TestInstances`) stay for the JVM. Trigger: a test
+  task that runs out of the heap it has again.

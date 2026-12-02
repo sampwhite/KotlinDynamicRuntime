@@ -336,15 +336,14 @@ fun SchType.failure(
 fun errorMessageProblems(
     where: String,
     type: SchType,
-    seen: MutableList<SchType> = ArrayList(),
+    seen: MutableSet<SchType> = HashSet(),
     backendPrefix: Char? = null,
 ): List<String> {
     val problems = mutableListOf<String>()
     fun walk(w: String, t: SchType) {
-        if (seen.any { it === t }) {
-            return
-        }
-        seen.add(t)
+        // A set, by identity (a type is equal only to itself): a list scanned at each type made a boot's check
+        // quadratic in its types.
+        if (!seen.add(t)) return
         for ((codeKey, message) in t.errorMessages) {
             // A valid key is a SchFailCode name or `default` (code == null), which may match any failure.
             val code = SchFailCode.entries.firstOrNull { it.name == codeKey }
