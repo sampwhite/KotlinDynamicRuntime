@@ -1,10 +1,13 @@
 package com.dynamicruntime.appui
 
+import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.content.ContentResources
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.TestHttpClient
+import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.kdn.Startup
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -12,6 +15,9 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotBeBlank
 import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
+import java.security.MessageDigest
+import java.util.Base64
 
 /**
  * End-to-end coverage for the webapp host's content-serving path through the in-process [TestHttpClient]. The
@@ -58,6 +64,21 @@ class AppUiHttpTest : StringSpec({
         // the literal deliberately: this is what actually goes on the wire, and `no-cache` must not silently
         // become `no-store` -- the flattening issue #504 called out as an inviting mistake.
         resp.rptResponseHeaders["cache-control"]?.firstOrNull() shouldBe "no-cache"
+    }
+
+    "embed.js is served beside the bundle, and its endpoint says where it is and its integrity hash (issue #1977)" {
+        val c = client("appEmbed")
+        val info = c.sendGetRequest(EMBED.scriptInfoPath).rptResponseData!!.jsonMap()!![EP.results].toJsonMapOrEmpty()
+        val src = info[EMBED.src].shouldNotBeNull() as String
+        src shouldStartWith "/wa/${EMBED.scriptFile}:"
+        // The integrity is the SHA-384 of the very bytes served, so a page naming it loads only this script.
+        val bytes = resourceBytes(AUI.embedResource)
+        info[EMBED.integrity] shouldBe "sha384-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-384").digest(bytes))
+        val served = c.sendGetRequestRaw(src)
+        served.rptStatusCode shouldBe 200
+        served.rptResponseMimeType shouldBe "application/javascript; charset=utf-8"
+        served.rptResponseHeaders["cache-control"]?.firstOrNull() shouldBe ContentResources.cacheControl
+        served.rptResponseData shouldBe bytes.toString(Charsets.UTF_8)
     }
 
     "an asset is cached immutably only at a URL whose hash matches its bytes (issues #137, #529)" {

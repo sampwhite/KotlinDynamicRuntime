@@ -56,6 +56,11 @@ val webappAuthoredAssets = listOf(
     "app.css", "favicon.svg", "brand-mark.svg", "favicon.ico", "favicon-32.png", "apple-touch-icon.png", "share-image.png",
 )
 
+// `embed.js` (issue #1977), the kernel as a script for sites built on their own stack, which AppUiService serves beside
+// the web app's bundle. Guarded, as `launch` guards its optional modules: a workspace whose settings leave the module out
+// still configures, and its node answers that it serves no script.
+val embedProject = findProject(":embed")
+
 val embedWebapp = tasks.register<Sync>("embedWebapp") {
     description = "Embed the web application" + if (useDevWebapp) " (readable development build)" else ""
     dependsOn(webappDistTask)
@@ -65,6 +70,13 @@ val embedWebapp = tasks.register<Sync>("embedWebapp") {
         // `Copy` for exactly that reason: switching builds must *remove* the previous one's leftovers, or
         // a stale production sourcemap would sit beside a development bundle claiming to describe it.
         include(listOf("webapp.js", "webapp.js.map") + webappAuthoredAssets)
+    }
+    // Always the production script: a site's page loads it, so it is the one a site would get, whichever web app is built.
+    embedProject?.let { embed ->
+        dependsOn("${embed.path}:jsBrowserDistribution")
+        from(embed.layout.buildDirectory.dir("dist/js/productionExecutable")) {
+            include("embed.js", "embed.js.map")
+        }
     }
     into(layout.buildDirectory.dir("webappResources/webapp"))
 }

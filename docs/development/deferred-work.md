@@ -273,6 +273,20 @@ users concurrently, so a restored or long-open listing is stale often enough to 
   page and the date moves, show a bar at the top, like the one offered when the web app itself changes, asking
   whether to reload the page's content. An explicit navigation reloads without asking, as it does now.
 
+## When a site cannot serve KDR under its own host name
+
+`embed.js` (issue #1977) assumes the site using it passes KDR's context roots through under its own host name, so the
+page and KDR share an origin and the session is an ordinary first-party cookie (`docs/embed-guide.md`). A customer in
+this position is encouraged to host the backend themselves, which makes the proxy theirs to configure. When a site
+cannot:
+
+- **Sign-in on KDR's own pages, with a redirect back to the site**, styled with the client's web assets, as hosted
+  sign-in pages elsewhere work. The session stays first-party to KDR's host, and credentials never touch the site's
+  page.
+- **CORS with an allow list of origins per client**, for the API calls the script makes from the site's origin.
+- **A token the script holds**, only if a site can use neither: a script injected into the site could read it, so it
+  needs a security review of its own.
+
 ## When an edge fronts a backend that allows anonymous access
 
 Today an edge challenges **every** proxied request (#419), which is right while it fronts internal

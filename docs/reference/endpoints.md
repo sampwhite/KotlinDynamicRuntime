@@ -62,6 +62,7 @@ Anyone may call these, signed in or not.
 
 | Method | Path | Notes | What it does |
 |---|---|---|---|
+| GET | `/app/embed/script` |  | Where embed.js is, and its integrity hash, for a site's page to load it (issue #1977). |
 | POST | `/app/envAuth` |  | Set this session's env-auth state: off (suppress), on (restore), or debug (issue #517). |
 | GET | `/app/ui/config` |  | Returns deployment-wide app config visible to the entire frontend. |
 
