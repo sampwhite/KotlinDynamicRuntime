@@ -5,10 +5,12 @@ import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.webapp.AuthApi
 import com.dynamicruntime.webapp.Http
+import com.dynamicruntime.webapp.queryString
 
 /**
  * What `window.kdr` does (issue #1977), in Kotlin: registering and signing in a site's visitor by an emailed code, who is
@@ -80,6 +82,15 @@ object EmbedApi {
     /** Signs the visitor out. */
     suspend fun signOut() {
         AuthApi.logout()
+    }
+
+    /**
+     * [client]'s workflow [workflow], as a page that draws its own form needs it ([EmbedView]): what each task collects
+     * and how it saves. Null when the visitor has no such workflow; one they may not see is refused (a 404).
+     */
+    suspend fun formView(client: String, workflow: String): EmbedView? {
+        val path = clientPath(GEP.workflowView, client) + queryString(mapOf(WFD.workflowId to workflow))
+        return embedViewOf(Http.getApi(path)[EP.results].toJsonMapOrEmpty())
     }
 
     /**

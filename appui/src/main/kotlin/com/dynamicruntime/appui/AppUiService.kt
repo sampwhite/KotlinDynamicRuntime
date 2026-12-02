@@ -67,6 +67,15 @@ object AUI {
     /** Classpath location of the script's sourcemap. */
     const val embedMapResource = "/webapp/${EMBED.scriptFile}.map"
 
+    /**
+     * Application path of the embed's test page (issue #1977): a plain page, as a site would write one, that registers a
+     * visitor by code and submits a form from its own markup through `embed.js`. Served only by a test instance.
+     */
+    const val embedTestPath = "/embed-test.html"
+
+    /** Classpath location of the test page, whose script tag's `{{src}}` and `{{integrity}}` the node fills in. */
+    const val embedTestResource = "/webapp/embed-test.html"
+
     /** Application path of the webapp's stylesheet, e.g., reached at `/wa/app.css`; declared by [AppUiPage].
      *  It is the *same* sheet the dev server serves — the webapp authors exactly one. */
     const val stylesheetPath = "/app.css"
@@ -289,6 +298,7 @@ class AppUiService : ServiceInitializer, ContentServer {
             AUI.bundleMapPath -> serveTextResource(cxt, handler, AUI.bundleMapResource, AUI.jsonMimeType, suppliedHash)
             AUI.embedPath -> serveTextResource(cxt, handler, AUI.embedResource, AUI.jsMimeType, suppliedHash)
             AUI.embedMapPath -> serveTextResource(cxt, handler, AUI.embedMapResource, AUI.jsonMimeType, suppliedHash)
+            AUI.embedTestPath -> serveEmbedTestPage(cxt, handler)
             AUI.stylesheetPath -> serveTextResource(cxt, handler, AUI.stylesheetResource, AUI.cssMimeType, suppliedHash)
             else -> serveBranding(cxt, handler, bareAppPath, suppliedHash)
         }
@@ -340,6 +350,20 @@ class AppUiService : ServiceInitializer, ContentServer {
         val integrity = embedIntegrity ?: return null
         val root = (cxt.instanceConfig.get(ACFG.appContextRoot) as? String) ?: ContextRoot.wa
         return mapOf(EMBED.src to "/$root/${versionedName(cxt, EMBED.scriptFile)}", EMBED.integrity to integrity)
+    }
+
+    /**
+     * Serves the embed's test page ([AUI.embedTestPath]) with its script tag naming this node's `embed.js` and its
+     * integrity hash, on a test instance; elsewhere, and on a node without the script, passes on, to the 404.
+     */
+    private fun serveEmbedTestPage(cxt: KdrCxt, handler: RequestHandler): Boolean {
+        if (!cxt.instanceConfig.isTestInstance) return false
+        val script = embedScript(cxt) ?: return false
+        val page = readResource(cxt, handler, AUI.embedTestResource)?.toString(Charsets.UTF_8) ?: return false
+        handler.setResponseHeader("Cache-Control", ContentResources.noStore)
+        val html = page.replace("{{src}}", script.getValue(EMBED.src)).replace("{{integrity}}", script.getValue(EMBED.integrity))
+        handler.sendStringResponse(html, EXC.ok, AUI.htmlMimeType)
+        return true
     }
 
     /** The script's integrity hash, `sha384-` and the base64 of its SHA-384 digest; read once, since a build fixes it. */

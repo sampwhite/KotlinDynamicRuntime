@@ -1,0 +1,133 @@
+<!doctype html>
+<!--
+  The embed's test page (issue #1977): a plain page, as a site built on its own stack would write one, that loads
+  embed.js, registers or signs a visitor in by an emailed code, and submits a form from its own markup. Served only by a
+  test instance, at /wa/embed-test.html, with the script tag filled in by the node.
+
+  The form is the sample's acme creation workflow (`createForm`: an expense report, required, and a questionnaire).
+  A node without the sample answers it with the server's refusal, which the page shows as any failure. A visitor
+  registers into the deployment's registration client, which on a test node is usually `public`, whose visitors see
+  nothing of acme's, so "Become a user in acme" signs the address in there through the test fixture instead.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>embed.js test page</title>
+  <style>
+    body {
+      font: 15px/1.5 system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif;
+      max-width: 40rem; margin: 2rem auto; padding: 0 1rem;
+    }
+    label { display: block; margin: .75rem 0 .25rem; }
+    input, textarea, select { font: inherit; padding: .3rem; width: 100%; box-sizing: border-box; }
+    input[type=checkbox] { width: auto; }
+    button { font: inherit; margin: .5rem .5rem 0 0; }
+    [aria-invalid=true] { border: 2px solid #c62828; }
+    .error { color: #c62828; font-size: 13px; min-height: 1em; margin: .2rem 0; }
+    form[data-kdr-state=saved] { outline: 3px solid #2e7d32; }
+    form[aria-busy=true] { opacity: .6; }
+    #log { background: #f4f4f4; padding: .5rem; white-space: pre-wrap; font-size: 13px; }
+  </style>
+  <script defer src="{{src}}" integrity="{{integrity}}" crossorigin="anonymous"></script>
+</head>
+<body>
+<h1>embed.js test page</h1>
+
+<section>
+  <h2>1. Register or sign in</h2>
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="off">
+  <button id="sendCode" type="button">Send a registration code</button>
+  <button id="sendSignInCode" type="button">Send a sign-in code</button>
+  <label for="code">Code</label>
+  <input id="code" autocomplete="off">
+  <button id="readCode" type="button">Read the code from the test mail</button>
+  <button id="register" type="button">Register</button>
+  <button id="signIn" type="button">Sign in</button>
+  <button id="signOut" type="button">Sign out</button>
+  <button id="becomeAcme" type="button">Become a user in acme</button>
+  <p>Signed in: <span id="who">(not yet asked)</span></p>
+</section>
+
+<section>
+  <h2>2. Submit a form</h2>
+  <form id="expenses" data-kdr-form="createForm" data-kdr-client="acme" data-kdr-dev>
+    <label for="year">Reporting year</label>
+    <input id="year" name="sample:expenseReport.year" inputmode="numeric">
+    <p class="error" data-kdr-error-for="sample:expenseReport.year"></p>
+
+    <label for="perItem">Amount per item</label>
+    <input id="perItem" name="sample:expenseReport.perItemAmount" inputmode="decimal">
+    <p class="error" data-kdr-error-for="sample:expenseReport.perItemAmount"></p>
+
+    <label for="count">How many items</label>
+    <input id="count" name="sample:expenseReport.itemCount" type="number">
+    <p class="error" data-kdr-error-for="sample:expenseReport.itemCount"></p>
+
+    <label for="topic">Topic</label>
+    <input id="topic" name="sample:questionnaire.topic">
+    <p class="error" data-kdr-error-for="sample:questionnaire.topic"></p>
+
+    <label><input name="sample:questionnaire.hasIssue" type="checkbox"> I hit a problem</label>
+    <label for="explanation">What went wrong</label>
+    <textarea id="explanation" name="sample:questionnaire.explanation"></textarea>
+    <p class="error" data-kdr-error-for="sample:questionnaire.explanation"></p>
+
+    <p class="error" data-kdr-error></p>
+    <button type="submit">Create</button>
+  </form>
+</section>
+
+<h2>What happened</h2>
+<pre id="log"></pre>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const log = text => { $("log").textContent = new Date().toLocaleTimeString() + "  " + text + "\n" + $("log").textContent; };
+  const email = () => $("email").value.trim();
+  async function run(label, call) {
+    try {
+      const result = await call();
+      log(label + ": " + JSON.stringify(result === undefined ? "done" : result));
+      return result;
+    } catch (e) {
+      log(label + " failed: " + e.message + (e.status ? " (" + e.status + ", " + e.errorCode + ", trace " + e.traceId + ")" : ""));
+    }
+  }
+  async function showWho() {
+    const me = await run("me", () => kdr.me());
+    if (me) $("who").textContent = me.userId ? me.client + " / user " + me.userId : "nobody";
+  }
+  $("sendCode").onclick = () => run("sendCode", () => kdr.sendCode(email()));
+  $("sendSignInCode").onclick = () => run("sendSignInCode", () => kdr.sendSignInCode(email()));
+  $("register").onclick = async () => { await run("register", () => kdr.register(email(), $("code").value)); showWho(); };
+  $("signIn").onclick = async () => { await run("signIn", () => kdr.signIn(email(), $("code").value)); showWho(); };
+  $("signOut").onclick = async () => { await run("signOut", () => kdr.signOut()); showWho(); };
+  // The test fixture keeps the mail a test instance would have sent, newest first. It answers only a caller with env access.
+  $("readCode").onclick = () => run("readCode", async () => {
+    const answer = await (await fetch("/kda/fixture/simulatedEmails")).json();
+    if (!answer.results) throw new Error(answer.errorMessage || "The test mail could not be read.");
+    const mail = (answer.results.emails || []).find(m => m.to === email());
+    const code = mail && /verification code[^\n]*? is:\s*([0-9A-Za-z]+)/.exec(mail.text);
+    if (!code) throw new Error("No code in the mail to " + email());
+    $("code").value = code[1];
+  });
+  $("becomeAcme").onclick = async () => {
+    await run("becomeUser", async () => {
+      const body = JSON.stringify({ email: email(), client: "acme" });
+      const init = { method: "POST", headers: { "Content-Type": "application/json" }, body };
+      const answer = await (await fetch("/kda/fixture/becomeUser", init)).json();
+      if (!answer.results) throw new Error(answer.errorMessage || "Could not become the user.");
+    });
+    showWho();
+  };
+  const form = $("expenses");
+  form.addEventListener("kdr:saved", e => log("kdr:saved " + JSON.stringify(e.detail.item.gedraId)));
+  form.addEventListener("kdr:invalid", e => log("kdr:invalid " + JSON.stringify(e.detail.problems)));
+  form.addEventListener("kdr:unsaved", e => log("kdr:unsaved " + JSON.stringify(e.detail.unmetTraits)));
+  form.addEventListener("kdr:failed", e => log("kdr:failed " + e.detail.error.message));
+  window.addEventListener("load", showWho);
+</script>
+</body>
+</html>

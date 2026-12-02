@@ -740,7 +740,7 @@ for both.
 
 The front end's code that needs **no React and draws no page** is a module of its own, `webapp:core` (`webapp/core/`),
 which `webapp` builds from, and which `embed` (`embed.js`, the kernel as a script for sites built on their own stack)
-will build from too (issue #1977):
+builds from too (issue #1977):
 
 - the HTTP layer (`Http.kt`: `Http`, `fetchCompleted`, `applyRequestHeaders`, the request's debug tags and the Design View
   session flag), its errors (`ApiError.kt`: `ApiError`, `userFacingError`, `errorLogPrefix`), and `ApiResult.kt`;

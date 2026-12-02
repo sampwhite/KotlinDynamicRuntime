@@ -4,8 +4,8 @@
 create a form from the site's own page, in the site's own look. It is KDR's kernel compiled to JavaScript, so it talks
 to the backend exactly as KDR's own web app does.
 
-This page says how to serve KDR beside your site, how to load the script, and the calls your page's code makes.
-Picking up a form from your page's own markup, without writing those calls, is coming next (issue #1977).
+This page says how to serve KDR beside your site, how to load the script, how to mark up a form for the script to
+pick up, and the calls your page's code makes.
 
 ## Serve KDR under your site's host name
 
@@ -62,6 +62,102 @@ a visitor to your site has no env access. The calls below use these:
 | `me` | `GET /auth/self/info` |
 | `signOut` | `GET /logout` |
 | `createForm` | `POST /gedra/<client>/workflow/save` |
+| A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info` when the form names no client |
+
+## A form from your page's own markup
+
+Your page can keep its own form, in its own markup and look, and let the script check it and send it. The script picks
+up every `form` with a `data-kdr-form` attribute, which names the client's workflow that creates the form:
+
+```html
+<form data-kdr-form="create" data-kdr-ftype="interest">
+  <label for="name">Your organization</label>
+  <input id="name" name="kdr:name.name">
+
+  <label for="useCase">What would you use it for?</label>
+  <textarea id="useCase" name="inquiry.useCase"></textarea>
+  <p class="error" data-kdr-error-for="inquiry.useCase"></p>
+
+  <p class="error" data-kdr-error></p>
+  <button type="submit">Send</button>
+</form>
+```
+
+When the visitor submits it, the script reads the controls, checks what they hold by the rules the server runs on a
+save, shows any problem on the field it is about, and, when there is none, creates the form as the signed-in visitor.
+The page is the form's layout, so it shows the fields you choose, in your order and your words.
+
+| Attribute | On | What it does |
+|---|---|---|
+| `data-kdr-form` | the form | The id of the workflow that creates the form. Required. |
+| `data-kdr-client` | the form | The client whose workflow it is. Left out, the signed-in visitor's own client. |
+| `data-kdr-task` | the form | The task that creates the form. Left out, the workflow's first task with a save that creates. |
+| `data-kdr-save` | the form | That save, by id. Left out, the task's first save that creates. |
+| `data-kdr-ftype` | the form | The form type your page fixes. It is sent as the form's type, even if a control on your page names another. |
+| `data-kdr-dev` | the form | Reports on the browser's console what your markup lacks or names wrong (below). |
+| `data-kdr-error-for` | any element in the form | Shows the problem with the field it names, such as `inquiry.useCase`. |
+| `data-kdr-error` | any element in the form | Shows what is wrong with the form as a whole, or with a field your page has no control for. |
+
+**A control's `name` is the trait's id, a dot, and the field's path** in that trait's data: `inquiry.useCase`, or
+`kdr:name.name` for the form's name. A path reaches into an object with a dot and into a list with an index:
+`contact.city`, `items[0].qty`. A control whose name has no dot, such as a newsletter box of your own, is not sent.
+
+**A form type can also be chosen on the page.** When the workflow collects different traits for each form type and the
+form has no `data-kdr-ftype`, a control named `kdr:ftype.ftype` (a select or a radio group, say) picks the type. The form
+is then checked and sent with the traits of the type the visitor chose, as the web app does.
+
+**What each control holds:**
+
+| Control | What it holds |
+|---|---|
+| A text box, text area, number, date, or single select | Its text, which the field's type then reads: `"12"` in a number field is 12, and empty text is no value. |
+| One checkbox under a name | Yes or no. For a field that holds a list, a list of its value when checked, and nothing when not. |
+| Several checkboxes under one name | A list of the checked ones' values. |
+| A radio group | The checked one's value. |
+| A multi-select | A list of what is selected. |
+
+Buttons and file inputs are not read, and neither are a named fieldset or output.
+
+**A trait whose controls are all left blank is not sent.** Empty text and an unchecked lone checkbox hold no answer, so
+a trait the task does not require is left out when the visitor fills in none of it, and its own required fields are not
+asked for. Fill in any of it, and the whole trait is checked. A trait the task requires is always sent, so an
+unchecked box there means no.
+
+**Problems are shown the browser's way**, so your CSS styles them. A control with a problem gets `aria-invalid="true"`
+and the message as its custom validity, which the `:invalid` selector matches, and your `data-kdr-error-for` element
+for it shows the message. A problem with a field your page has no control for goes to your `data-kdr-error` element,
+under the field's name. Editing a control clears what was shown for it. A save the server refuses over a particular
+field, such as a value another form already holds, is shown the same way. While a control has a problem, the browser
+also stops the form's submit until the visitor changes any control, since a fix may be elsewhere, such as unticking the
+box that made a field required. The submit then checks the whole form again.
+
+**The form says how it went**, for your page's code and CSS. It sets `data-kdr-state` to `submitting`, then `saved`,
+`invalid`, `unsaved`, or `failed`, and `aria-busy` while it is sending. It also dispatches one of these events, each
+with a `detail` in plain JavaScript:
+
+| Event | When | `detail` |
+|---|---|---|
+| `kdr:saved` | The form was created. | `item`, the form; its id is `item.gedraId`. |
+| `kdr:invalid` | Something entered is wrong, and is now shown. | `problems`, each a `name` and a `message`. |
+| `kdr:unsaved` | The workflow still needs a trait your page sent nothing for. | `unmetTraits`, their ids. |
+| `kdr:failed` | It failed for another reason, such as nobody being signed in. | `error`, as a call's rejection is. |
+
+```js
+document.querySelector("form[data-kdr-form]").addEventListener("kdr:saved", e => {
+    location.href = "/thanks?form=" + encodeURIComponent(e.detail.item.gedraId);
+});
+```
+
+**The visitor signs in first.** The form is created as the signed-in visitor, so your page registers or signs them in
+with the calls below before they submit it. Submitted with nobody signed in, it fails with a message saying so.
+
+**Check your markup while you build the page.** With `data-kdr-dev` on the form, the first check (a submit, or
+`kdr.checkForm`) reports on the console the required fields your page has no control for, and the controls whose names
+the workflow does not know. `kdr.checkForm(form)` resolves with the same report at any time once someone is signed in,
+and shows the form's problems on the page as a submit would.
+
+**A form your page adds later** is picked up when your code calls `kdr.attachForms()`. The script picks up the forms
+already on the page by itself.
 
 ## The calls
 
@@ -79,6 +175,8 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.me()` | Who is signed in: `authId` (`anonymous` when nobody is), and the `client` and `userId` of whoever is. |
 | `kdr.signOut()` | Signs the visitor out. |
 | `kdr.createForm({ client, workflow, task, save, traits })` | Creates a form through a client's creation workflow: its id, the task and save that create, and the data of each trait the save collects, by trait id. Resolves with the save's answer: `saved` says whether the form was created, `item` is the form when it was (its id is `item.gedraId`), and, when it was not, `unmetTraits` lists the traits it still needs. |
+| `kdr.checkForm(form)` | Checks a form your markup gives (above) without sending it, and shows its problems on the page. Resolves with `valid`, `problems` (each a `name` and a `message`), and the development report's `missing` and `unknown`. |
+| `kdr.attachForms()` | Picks up the forms with `data-kdr-form` your page added since the script loaded. |
 
 A visitor's whole journey, from a new address to a form:
 
@@ -100,3 +198,10 @@ else console.log("Still needed:", result.unmetTraits);
 
 A workflow's ids, and the fields of each trait, are in the client's configuration: its bundle editor shows them, and the
 [client configuration reference](reference/client-configuration.md) says what each part holds.
+
+## Try it on a test node
+
+A test node serves a page that does all of this, `/wa/embed-test.html`: it registers or signs in a visitor by code,
+reading the code back from the node's test mail, and submits a form from plain markup to the sample client acme's
+creation workflow. Since a visitor registers into a client of the deployment's choosing, it also offers to sign the
+address in as a user of acme. Its source is a page like yours, in `appui/src/main/resources/webapp/embed-test.html`.
