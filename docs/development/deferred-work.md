@@ -287,6 +287,42 @@ cannot:
 - **A token the script holds**, only if a site can use neither: a script injected into the site could read it, so it
   needs a security review of its own.
 
+## When a customer wants to use `embed.js` inside their own front-end application
+
+`embed.js` (issue #1977) is a script a page loads from the node, pinned by its integrity hash, so the rules a page
+checks with are always the node's own. A customer building their own application (React, say, with npm and a bundler
+such as Vite) would rather treat it as a library. Options, not a design; a component that builds and delivers the
+application is only one of them:
+
+- **A thin npm package**: TypeScript types for `window.kdr`, a loader that asks the node for its script and integrity
+  hash (`GET /app/embed/script`) and adds the tag, and perhaps React hooks over the calls. The Kotlin code stays served
+  by the node rather than bundled into the application, so the two cannot drift apart. The types could later be
+  generated from the facade (`@JsExport`).
+- **Development against a local node** through the dev server's proxy for KDR's context roots, so the application and
+  the API share an origin and the session cookie works as it does in production.
+- **Delivering the built application**, from least to most KDR involvement: the customer's own proxy serves it beside
+  KDR's context roots; the node serves a directory of built files under `/cp`, falling back to `index.html` for the
+  application's own routes; or a component packages the build on its classpath, with a Gradle task running the npm
+  build.
+
+## When one node must serve more than one member site
+
+A member site (issue #2006) is declared apart from where its pages are served, and a node serves one of them under
+`/cp`, the one a setting chooses. That is for local development and small deployments; a large one puts each member
+app behind its edge. When one node must serve several sites' pages at once:
+
+- **Sites under `/cp` by name** (`/cp/<site>/`), with the chosen one still at `/cp`. One content root, not a root per
+  site: the dispatcher, the env gate, and the deploy docs each know the roots, and an edge already maps host names to
+  paths.
+
+## When a client wants its members kept out of the full application
+
+A member who finds `/wa` gets the full application's view of their own forms, with an ordinary user's access. A member
+site (issue #2006) is a simpler face, not a fence. When a client wants its member site to be the only way in:
+
+- **A client setting that sends its plain users from `/wa` to its site**, leaving administrators and reviewers the full
+  application.
+
 ## When an edge fronts a backend that allows anonymous access
 
 Today an edge challenges **every** proxied request (#419), which is right while it fronts internal
@@ -294,7 +330,8 @@ deployments: everything behind it is for operators, and a caller who is not sign
 That stops being right the moment a public-facing application sits behind one — a visitor who is *supposed* to
 be anonymous is redirected to a Google sign-in they cannot complete and will not want.
 
-The trigger is observable: the first route added for a backend whose application serves the public.
+The trigger is observable: the first route added for a backend whose application serves the public. A client's
+member site behind an edge (issue #2006, whose pages and calls are public by their declaration) is exactly that.
 
 - **Per-route anonymous access.** `EdgeProxyHandler` decides to challenge from the context root alone, so the
   answer is the same for every backend. The route entry of `kdr-deployment/thoughts-edge-server.md` §7 already
