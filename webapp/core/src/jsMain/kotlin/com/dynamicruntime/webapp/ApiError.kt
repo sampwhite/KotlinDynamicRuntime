@@ -112,3 +112,6 @@ private fun logToConsole(e: Throwable, api: ApiError?) {
             (api?.traceId?.let { " [trace=$it]" } ?: ""),
     )
 }
+
+/** The prefix every frontend error report carries, so it is greppable in a console log and assertable in a test. */
+const val errorLogPrefix = "[kdr]"

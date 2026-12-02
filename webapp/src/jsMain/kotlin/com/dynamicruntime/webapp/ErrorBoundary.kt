@@ -190,9 +190,6 @@ val ShellErrorFallback = FC<ErrorFallbackProps> { props ->
     }
 }
 
-/** The prefix every frontend error report carries, so it is greppable in a console log and assertable in a test. */
-const val errorLogPrefix = "[kdr]"
-
 /**
  * Reports a caught render failure to the console, which is where a diagnosis actually starts.
  *

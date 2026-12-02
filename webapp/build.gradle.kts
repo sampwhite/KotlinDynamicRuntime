@@ -103,6 +103,10 @@ kotlin {
                 // hand-rolled schema/constant duplicates with these.
                 implementation(project(":base:kernel"))
 
+                // The front end's code that needs no React and draws no page (issue #1976): the HTTP layer, its errors,
+                // the auth calls, a widget group's copy, and trace ids. Shared with `embed`.
+                implementation(project(":webapp:core"))
+
                 // The BOM governs the versions of every kotlin-wrappers artifact
                 // below, so they are declared without explicit versions.
                 implementation(project.dependencies.platform("org.jetbrains.kotlin-wrappers:kotlin-wrappers-bom:$kotlinWrappersBom"))

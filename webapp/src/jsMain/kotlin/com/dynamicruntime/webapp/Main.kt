@@ -1,5 +1,6 @@
 package com.dynamicruntime.webapp
 
+import com.dynamicruntime.common.endpoint.EP
 import react.create
 import react.dom.client.createRoot
 import web.dom.ElementId
@@ -15,6 +16,9 @@ fun main() {
     // Before the tree is mounted, so a failure during that first render is reported rather than lost. Covers
     // what an error boundary structurally cannot -- handlers, effects, rejected promises (issue #223).
     installGlobalErrorHandlers()
+    // Before any call: every endpoint envelope has the deployed bundle's hash, which tells this tab when a newer web app
+    // has been deployed than the one running (issue #136). A no-op for a response that is not an envelope, and in dev.
+    Http.onEnvelope = { observeWebAppHash(it[EP.webAppHash] as? String) }
     val container = document.getElementById(ElementId("root"))
         ?: error("Couldn't find the #root container in index.html")
     val root = createRoot(container)

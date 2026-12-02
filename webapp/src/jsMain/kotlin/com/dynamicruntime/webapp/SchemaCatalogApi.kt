@@ -210,27 +210,6 @@ private fun toEndpointInfo(m: Map<String, Any?>): EndpointInfo = EndpointInfo(
     rawBody = m[EI.rawBody] as? Boolean ?: false,
 )
 
-/**
- * Whether [v] is a browser `File` — what the schema form's file picker emits for a binary field, as opposed to
- * the strings and numbers every other widget produces.
- *
- * Duck-typed rather than an `instanceof File`, because the value crosses from a `dynamic` DOM event into a
- * Kotlin `Map<String, Any?>` and the wrapper type it lands as is not worth pinning: a thing with a name, a
- * size and a `slice` is a `Blob`/`File` for the purpose at hand, which is deciding whether `FormData.append`
- * should treat it as a part or as text.
- */
-fun isBrowserFile(v: Any?): Boolean {
-    // Null first, and not as part of the chain below: `typeof null` is "object", so a null clears the type
-    // test and then throws on the very next term. The parameter is `Any?` and every caller reads it out of a
-    // `Map<String, Any?>`, so null is an ordinary value here -- a key the form does not hold, or one whose
-    // value is JSON null -- rather than a case that should never arise (issue #260).
-    if (v == null) {
-        return false
-    }
-    val d = v.asDynamic()
-    return jsTypeOf(d) == "object" && d.name != undefined && d.size != undefined && jsTypeOf(d.slice) == "function"
-}
-
 /** A picked file's name and size, for showing what was chosen where the file itself cannot go. ASCII only:
  *  this lands in a JSON preview, and the formatter escapes anything else into `\uXXXX` noise.
  *

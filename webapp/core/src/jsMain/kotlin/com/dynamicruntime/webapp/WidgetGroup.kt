@@ -36,7 +36,7 @@ class UiConfig(
     val state: Map<String, Any?>,
     /**
      * Every file the config names, [fragment] first. Only the shell's names more (issue #1337): the files of the pages
-     * with no UI-config of their own, which they read through it ([HomeConfig.pageFragments]).
+     * with no UI-config of their own, which they read through it (`HomeConfig.pageFragments`).
      */
     val fragments: List<FragmentRef> = listOf(fragment),
 )
@@ -151,7 +151,7 @@ internal class BoundedMap<K, V>(private val capacity: Int) {
  *
  * Lives here, in the shared helper, rather than in `AppBar` and `Home` separately -- they handled failure two
  * different ways, which is how one bug became two (see the issue). A non-stale failure, or a stale one whose
- * retry also fails, propagates for the caller to render as [ShellBrand.Failed] / its error boundary.
+ * retry also fails, propagates for the caller to render as `ShellBrand.Failed` / its error boundary.
  */
 suspend fun fetchCopyWithRetry(ref: FragmentRef, freshRef: suspend () -> FragmentRef?): Copy =
     try {
@@ -167,3 +167,11 @@ suspend fun fetchCopyWithRetry(ref: FragmentRef, freshRef: suspend () -> Fragmen
             throw e
         }
     }
+
+/**
+ * Whether a failed fragment fetch is a **stale build id** rather than a genuine outage (issue #469): a rolling
+ * deploy leaves every open browser holding a ref no node recognizes, which 404s -- the ordinary case, not an
+ * edge one. Distinguishable by the status alone, which is what lets the recovery ([fetchCopyWithRetry]) be
+ * automatic. Pure, covered under `jsNodeTest`.
+ */
+fun isStaleFragment(status: Int?): Boolean = status == 404
