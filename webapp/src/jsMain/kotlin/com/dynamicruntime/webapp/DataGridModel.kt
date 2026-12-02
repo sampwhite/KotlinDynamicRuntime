@@ -545,8 +545,9 @@ class GridDuplicate(val state: GridState, val droppedRows: Int)
  * then selected over the columns the selection had, the cursor on the first, so the next step -- a new day typed, a
  * column filled down -- reaches all of them. Held to the field's row limit: the copies that do not fit are left out and
  * counted ([GridDuplicate.droppedRows]), and when none fits nothing changes. A table with a primary key repeats it in the
- * copies, which the problem list then marks, as a typed repeat: the person changes the day or the key. An open edit is
- * committed first.
+ * copies, which the problem list then marks, as a typed repeat: the person changes the day or the key. A header's sort
+ * arrow ([GridState.sort]) is cleared when several rows are copied, since a block after a block leaves that order; one
+ * row's copy sits beside its equal, so the order holds and the arrow stays. An open edit is committed first.
  */
 fun GridState.duplicateRows(): GridDuplicate {
     val g = committed()
@@ -565,6 +566,7 @@ fun GridState.duplicateRows(): GridDuplicate {
         editing = null,
         dirty = true,
         nextId = g.nextId + copies.size,
+        sort = if (copies.size > 1) null else g.sort,
     )
     return GridDuplicate(state, dropped)
 }

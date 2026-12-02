@@ -1009,6 +1009,11 @@ class DataGridModelTest {
         val one = g.clickRowNumber(2, shift = false).duplicateRows().state
         assertEquals(listOf("2026-11-04", "2026-11-04"), one.column(0).takeLast(2))
         assertEquals(GridCell(3, 0), one.active)
+        // A sorted grid: one row's copy sits beside its equal, so the arrow stays; a block's copies leave the order, so
+        // the arrow goes.
+        val sorted = g.sortBy(0, descending = false)
+        assertEquals(GridSort(0, false), sorted.clickRowNumber(1, shift = false).duplicateRows().state.sort)
+        assertNull(sorted.clickRowNumber(0, shift = false).clickRowNumber(1, shift = true).duplicateRows().state.sort)
     }
 
     @Test

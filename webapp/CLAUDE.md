@@ -636,13 +636,14 @@ for both.
   them -- rows 2 and 3 become 2, 3, 2, 3 -- each a new row checked as any is, the copies then selected over the
   selection's columns with the cursor on the first. Held to the field's limit: copies that do not fit are counted
   (`GridDuplicate.droppedRows`, `duplicateDroppedText`). A primary key is repeated in the copies, which the problem list
-  marks until the person changes it. One change undo takes back.
+  marks until the person changes it. A header's sort arrow is cleared when several rows are copied, since the copies
+  leave that order; one row's copy keeps it. One change undo takes back.
 - **A row's number selects the row** (issue #1989, `clickRowNumber`): a press on the `#` cell selects every column of
   it, the cursor on its first cell, and Shift+press every row from the selection's anchor to it, whole -- so a row to
   fill from the one above, copy, or remove is one click. The cell is a `rowheader` titled "Select row 3", with a
   pointer.
 - **Keyboard and shortcuts** (issue #1989, `GridGuide.kt`): a link in the bar, beside the row count, opens a guide under
-  the grid to what the keys and buttons do, with worked examples (duplicating a row, copying rows to the end). Its words
+  the grid to what the keys and buttons do, with worked examples (repeating a line for another day, and several lines, by Duplicate row). Its words
   are the `grid` page file's `guide` namespace (`PFRAG.grid`; its keys the kernel's `GRIDG`), read with `usePageCopy`
   and evaluated with the key names for the platform (`GridKeyNames`, `browserIsApple`; their names the kernel's
   `GKEYS`): `${keys.ctrl}D` is "Ctrl+D", or "⌘D" on a Mac, `${keys.enter}` is "Enter" or "Return", and `${keys.home}`
