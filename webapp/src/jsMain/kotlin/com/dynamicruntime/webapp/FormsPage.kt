@@ -307,7 +307,7 @@ val FormsPage = FC<FormsPageProps> { props ->
         formsScope.launch {
             try {
                 val page = fetchListPage(ep, limit, search, sortCol, sortDesc, seesOthersForms, withSummary)
-                rows = page.rows
+                rows = page.rows.also { listed -> listed.forEach { UserNameCache.rememberAll(it[GDF.users]) } }
                 numAvailable = page.numAvailable
                 scopeAnswer = ScopeAnswer(search[EI.user] as? String, page.scopeUser)
                 page.workflowSummary?.let { listingWorkflows = it }
@@ -411,7 +411,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                     shown = limit
                 }
                 if (page != null) {
-                    rows = page.rows
+                    rows = page.rows.also { listed -> listed.forEach { UserNameCache.rememberAll(it[GDF.users]) } }
                     numAvailable = page.numAvailable
                     scopeAnswer = ScopeAnswer(applied[EI.user], page.scopeUser)
                     page.workflowSummary?.let { listingWorkflows = it }
@@ -571,6 +571,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                 val item = SchemaCatalogApi.invoke(ge, mapOf(GDF.gedraId to id))[EP.item].toJsonMapOrEmpty()
                 // The files its fields name, so each shows without a request of its own (issue #1840).
                 DataFileCache.rememberAll(item[GDF.files])
+                UserNameCache.rememberAll(item[GDF.users])
                 if (item.isEmpty()) viewMissing = true else viewRow = item
             } catch (e: Throwable) {
                 // A client (4xx) failure -- absent, or out of the caller's scope -- is the same "not yours to

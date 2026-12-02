@@ -609,6 +609,16 @@ open class SchTypeBuilder(
     }
 
     /**
+     * Marks this schema as **a user of the form's client** (issue #1937): a string holding the user's id, naming only a
+     * user who holds every one of [labels] when any are given. See [SFMT.user].
+     */
+    fun user(vararg labels: String) {
+        type = SCT.string
+        format = SFMT.user
+        if (labels.isNotEmpty()) data[SCH.userLabels] = labels.toList()
+    }
+
+    /**
      * Marks this schema as a **table field** (issue #1882): a [dataFile] holding a CSV table, each row of which is a
      * [rowType] -- a named type, referenced, qualified with this builder's namespace when bare -- whose properties are the
      * table's columns. At most [maxRows] rows when given (else 1,000), and at most [maxSize] bytes (else the CSV kind's

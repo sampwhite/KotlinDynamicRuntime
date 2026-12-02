@@ -461,6 +461,7 @@ fun parseNode(
     val variants = parseVariants(name, map, state, depth)
     val (fileKinds, fileMaxSize) = parseDataFile(where, map, jsonType, format)
     val tableRows = parseDataTable(where, map, fileKinds, state, depth)
+    val userLabels = parseUserField(where, map, jsonType, format)
     val (minBound, minExclusive) = parseBound(where, map, jsonType, lower = true)
     val (maxBound, maxExclusive) = parseBound(where, map, jsonType, lower = false)
     val schType = SchType(
@@ -476,6 +477,7 @@ fun parseNode(
         longText = parseLongText(map[SCH.longText], name, jsonType, format, hasOptions = map[SCH.options] != null),
         fileKinds = fileKinds,
         fileMaxSize = fileMaxSize,
+        userLabels = userLabels,
         fileRowType = tableRows.inline,
         fileMaxRows = tableRows.maxRows,
         computed = parseComputed(where, map, jsonType, format),
@@ -917,12 +919,16 @@ fun isBinaryFormat(format: String?): Boolean = format == SFMT.binary
 /** Whether [format] marks a file in a form's data ([SFMT.dataFile]): a string naming a data file record (issue #1834). */
 fun isDataFileFormat(format: String?): Boolean = format == SFMT.dataFile
 
+/** Whether [format] marks a user of the form's client ([SFMT.user]): a string holding the user's id (issue #1937). */
+fun isUserFormat(format: String?): Boolean = format == SFMT.user
+
 /**
  * Whether [format] makes a string something other than free text: a date, which is parsed; file content, which is not
- * text at all; or a data file's id, which names a record (issue #1834). The keywords that shape free text -- a pattern,
- * choices, a `const`, edge whitespace, `g-visibleOnly`, `g-longText` -- are refused on such a string.
+ * text at all; or a data file's or a user's id, which names a record (issues #1834, #1937). The keywords that shape free
+ * text -- a pattern, choices, a `const`, edge whitespace, `g-visibleOnly`, `g-longText` -- are refused on such a string.
  */
-fun isNonTextFormat(format: String?): Boolean = isDateFormat(format) || isBinaryFormat(format) || isDataFileFormat(format)
+fun isNonTextFormat(format: String?): Boolean =
+    isDateFormat(format) || isBinaryFormat(format) || isDataFileFormat(format) || isUserFormat(format)
 
 /** A table field's rows as [parseDataTable] reads them: an [inline] row type, or a [refName] to bind; its [maxRows]. */
 @KdrPrivate
@@ -1108,6 +1114,47 @@ private fun computedColumnsProblem(rows: SchType, inRows: String): String? {
         pending = pending - ready.toSet()
     }
     return null
+}
+
+/**
+ * Reads a [SFMT.user] field's `g-userLabels` (issue #1937), or nothing when the type is no such field. Refuses, naming
+ * [where]: the keyword on any other type, where it would constrain nothing; the format on a type that is not a string,
+ * since a user is named by an id held as text; and labels that are not a list of words, or that name one label twice.
+ * A label is matched as written, case and all, as a user's labels are.
+ */
+@KdrPrivate
+fun parseUserField(where: String, map: Map<String, Any?>, jsonType: String?, format: String?): List<String> {
+    val raw = map[SCH.userLabels]
+    val isField = jsonType == SCT.string && isUserFormat(format)
+    if (!isField) {
+        if (raw != null) {
+            throw schemaFault(
+                SchemaError.notApplicable,
+                "$where has '${SCH.userLabels}', which applies to a string of format '${SFMT.user}'. It would constrain " +
+                    "nothing here.",
+            )
+        }
+        if (isUserFormat(format)) {
+            throw schemaFault(
+                SchemaError.notApplicable,
+                "$where has format '${SFMT.user}', which names a user by their id and so is a string; this type is " +
+                    "'${jsonType ?: "untyped"}'.",
+            )
+        }
+        return emptyList()
+    }
+    if (raw == null) return emptyList()
+    val labels = (raw as? List<*>)?.map { it.toOptStr()?.trim() }
+    if (labels == null || labels.any { it.isNullOrEmpty() }) {
+        throw schemaFault(
+            SchemaError.badValue,
+            "$where sets '${SCH.userLabels}' to ${describeSchemaValue(raw)}; it must be a list of labels, each a word or more.",
+        )
+    }
+    labels.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.let {
+        throw schemaFault(SchemaError.badValue, "$where names '${it.key}' twice in '${SCH.userLabels}'.")
+    }
+    return labels.map { it!! }
 }
 
 /**

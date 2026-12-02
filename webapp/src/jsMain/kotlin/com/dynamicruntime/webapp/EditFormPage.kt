@@ -206,6 +206,7 @@ val EditFormPage = FC<Props> {
                     val item = SchemaCatalogApi.invoke(getEp, mapOf(GDF.gedraId to id))[EP.item].toJsonMapOrEmpty()
                     // The files its fields name, so each shows without a request of its own (issue #1840).
                     DataFileCache.rememberAll(item[GDF.files])
+                    UserNameCache.rememberAll(item[GDF.users])
                     if (item.isEmpty()) {
                         notFound = true
                     } else {
@@ -336,35 +337,39 @@ val EditFormPage = FC<Props> {
                     }
                 }
 
-                TableDraftsContext.Provider {
-                    value = drafts
-                    SchemaForm {
-                        type = targetType
-                        this.values = values
-                        // Nothing to change on a form kept from this caller (issue #1433); with no change, Save stays off.
-                        editable = !keptToOwner
-                        friendly = true
-                        // Promote a keyed trait's primary key out of `data`, up beside the trait choice (issue #642).
-                        promoteKeys = true
-                        // The caller's delivered cfacts (issue #564), so a g-visibleWhen field this caller should
-                        // not see is hidden here. The backend enforces the condition regardless of what is drawn.
-                        cfacts = cat.cfacts
-                        // The per-type layouts (issue #586), joined by type name inside the form -- the same copy the
-                        // create form shows, since both render the same trait data types.
-                        fieldLayouts = cat.fieldLayouts
-                        // The gedra id is the form being edited, not something to retype; it is seeded and hidden.
-                        omit = listOf(GDF.gedraId)
-                        // A locked section says so on itself (issue #857), where the person editing it is looking.
-                        elementNote = { _, element -> lockNoteFor(shownLocks, element[GE.traitId].toOptStr()) }
-                        // Let the trait be typed, not only chosen, when this is the cross-client admin surface (#667).
-                        this.openTraitEntry = openTraitEntry
-                        this.failures = withTaken(failures, uniqueChecks.failures)
-                        onChange = { values = it; saved = false; editedSinceSave.current = true }
-                        onFieldCommit = { path -> uniqueChecks.left(path) }
-                        onFieldEdit = { path ->
-                            failures?.let { current ->
-                                failures = current.clearedAt(path).ifEmpty { null }
-                                revalidate = true
+                // Whose users a user field lists (issue #1937): the form's client, which may not be the caller's own.
+                UserFieldClientContext.Provider {
+                    value = formClientOf(gedraId)
+                    TableDraftsContext.Provider {
+                        value = drafts
+                        SchemaForm {
+                            type = targetType
+                            this.values = values
+                            // Nothing to change on a form kept from this caller (issue #1433); with no change, Save stays off.
+                            editable = !keptToOwner
+                            friendly = true
+                            // Promote a keyed trait's primary key out of `data`, up beside the trait choice (issue #642).
+                            promoteKeys = true
+                            // The caller's delivered cfacts (issue #564), so a g-visibleWhen field this caller should
+                            // not see is hidden here. The backend enforces the condition regardless of what is drawn.
+                            cfacts = cat.cfacts
+                            // The per-type layouts (issue #586), joined by type name inside the form -- the same copy the
+                            // create form shows, since both render the same trait data types.
+                            fieldLayouts = cat.fieldLayouts
+                            // The gedra id is the form being edited, not something to retype; it is seeded and hidden.
+                            omit = listOf(GDF.gedraId)
+                            // A locked section says so on itself (issue #857), where the person editing it is looking.
+                            elementNote = { _, element -> lockNoteFor(shownLocks, element[GE.traitId].toOptStr()) }
+                            // Let the trait be typed, not only chosen, when this is the cross-client admin surface (#667).
+                            this.openTraitEntry = openTraitEntry
+                            this.failures = withTaken(failures, uniqueChecks.failures)
+                            onChange = { values = it; saved = false; editedSinceSave.current = true }
+                            onFieldCommit = { path -> uniqueChecks.left(path) }
+                            onFieldEdit = { path ->
+                                failures?.let { current ->
+                                    failures = current.clearedAt(path).ifEmpty { null }
+                                    revalidate = true
+                                }
                             }
                         }
                     }

@@ -1730,3 +1730,12 @@ Run the harness again first, since a stressed node calls for a whole new look ra
   range, which the default locale collation cannot. It needs a guard too: on a column that does not sort by bytes, the
   range silently skips rows, so the boot or the drift check would confirm the collation. The uniqueness check that first
   wanted it took an equality key instead (issue #1998).
+
+## When a client wants to add a user field without writing its definition
+
+A trait field may name a user of the client (`gedra-user`, issue #1937): written in a trait's definition, or by the DSL's
+`user(...)`. The trait designer (`TraitDesign.kt`) offers no such kind, as it offers no file field.
+
+- **A user field in the trait designer** *(#1937, deferred here 2026-11-30).* A kind beside text, number, and choice,
+  with the labels whoever is named must hold picked from the client's suggested labels. Trigger: a client administrator
+  who wants one and does not write definitions.

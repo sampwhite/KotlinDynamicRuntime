@@ -1,7 +1,5 @@
 package com.dynamicruntime.common.gedra.workflow
 
-import com.dynamicruntime.common.util.toJsonListOfMaps
-import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.counter.CTR
@@ -12,8 +10,10 @@ import com.dynamicruntime.common.gedra.DesignView
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.FTypeDef
 import com.dynamicruntime.common.gedra.FTypeService
+import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraTrait
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.schema.SCH
@@ -24,7 +24,10 @@ import com.dynamicruntime.common.schema.resolveOptionsSources
 import com.dynamicruntime.common.schema.toWireMap
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.uiblock.filterByCFacts
+import com.dynamicruntime.common.user.UserFieldUsers
 import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 
@@ -155,8 +158,10 @@ fun resolveWorkflowView(
     // label, and -- once approved -- when, and by whom as another person sees the reviewer called (`shownName`, issue
     // #1430): the name on their profile, else their public name, which is their email while they have chosen no
     // username. Not their internal user id: this view reaches the form's owner, who could not read the reviewer's user
-    // row. The workflow's own text decides what to show (`contains(approvedByName, "@")` finds an email), and the
-    // page's default line leaves out a name that is one.
+    // row. An address is shown only to a reader who may see addresses in the client (issue #1937,
+    // `UserFieldUsers.seesAddresses`): a member of a client that hides them gets no name for a reviewer who has only an
+    // address. The workflow's own text may still decide (`contains(approvedByName, "@")` finds an email), and the page's
+    // default line leaves out a name that is one.
     //
     // And the tasks whose traits it shows above its prompt (issue #1695), resolved: those it names, else the nearest
     // earlier task that collects traits -- so the page draws what is approved without knowing the rule. Or the traits it
@@ -170,9 +175,12 @@ fun resolveWorkflowView(
     // engagement and not given again says who reversed it, when, why, and -- reversed along with an earlier approval --
     // which, named as the page names an approval: its task's label, and its step's.
     val approverNames = mutableMapOf<Long, String?>()
+    val seesAddresses by lazy { UserFieldUsers.seesAddresses(cxt, client) }
     fun nameOf(userId: Long?): String? = userId?.let {
         // Memo, not getOrPut: a person who cannot be read (null) is asked once, not once per step.
-        approverNames.memo(it) { UserService.getOrNull(cxt)?.queryByUserId(cxt, it)?.shownName() }
+        approverNames.memo(it) {
+            UserService.getOrNull(cxt)?.queryByUserId(cxt, it)?.let { u -> UserFieldUsers.shownName(u, seesAddresses) }
+        }
     }
     fun approverName(record: Map<String, Any?>): String? = nameOf(record[WFS.approvedBy].toOptLong())
     fun approvalLabel(key: String): String? = declared.def.tasks.firstNotNullOfOrNull { t ->
@@ -362,6 +370,8 @@ fun resolveWorkflowView(
     view[SCH.dDefs] = resolveOptionsSources(cxt, defs, sources)
     if (lockedTraits.isNotEmpty()) view[WVF.lockedTraits] = lockedTraits
     fixedTraitsOf(cxt, formEntries).takeIf { it.isNotEmpty() }?.let { view[WVF.fixedTraits] = it }
+    // The users the form's user fields name (issue #1937), as the caller may be shown them, as a form's read is told.
+    UserFieldUsers.namesIn(cxt, client, GedraDataType.formDoc, formEntries).takeIf { it.isNotEmpty() }?.let { view[GDF.users] = it }
     if (keptToOwner) view[WVF.keptToOwner] = true
     if (declared.def.entry == WfEntry.normal) view[WVF.phase] = WorkflowPhases.of(cxt, client, declared.def).name
     formFacts?.let { f ->

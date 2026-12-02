@@ -172,6 +172,7 @@ An entry is [WrittenClientInfo](#writtenclientinfo).
 | `sessionHours` | The making client's value | Its administrator, on the Clients page's **Definition** panel |
 | `refreshIntervalSeconds` | The making client's value | The platform only |
 | `manualFormStates` | Nothing, or off | Its administrator, on the Clients page's **Definition** panel |
+| `membersSeeEmails` | Nothing, or off | Its administrator, on the Clients page's **Definition** panel |
 
 ### kdr:customerDef
 
@@ -388,6 +389,7 @@ Each is a type the server declares, named as the endpoint catalog names it. A fi
 | `sessionHours` | integer |  | How long a sign-in lasts, in hours; absent for the deployment's default, and never past its limit. |
 | `refreshIntervalSeconds` | integer |  | How often, in seconds, an idle open tab re-reads what it shows; absent for the deployment's. |
 | `manualFormStates` | boolean |  | Whether a change to the client's configuration reaches its forms only by the nightly recalculation or by hand; absent or false recalculates a client with few enough forms as each change is saved. |
+| `membersSeeEmails` | boolean |  | Whether the client's members see other people's email addresses; absent or false shows them names alone. |
 
 ### WfDef
 

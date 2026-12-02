@@ -106,6 +106,14 @@ object GEP {
     /** The trait locks holding for the caller on one form (issue #857): what the raw editor draws read-only. */
     const val formDocLocks = "/gedra/formDoc/locks"
 
+    /**
+     * The users a user field may name (issue #1937): the active users of the caller's client who hold the labels the field
+     * requires, by id and name only, matching a typed `q`. For an editor or an administrator, who may set such a field;
+     * refused for anyone else, so a member is never handed the client's user list.
+     */
+    const val formDocUserCandidates = "/gedra/formDoc/userCandidates"
+    const val formDocUserCandidatesType = "FormDocUserCandidate"
+
     /** Response type of [formDocLocks]. */
     const val formDocLocksType = "FormDocLocks"
 
@@ -301,6 +309,22 @@ object GDF {
      * read when the form names a file, never sent nor stored.
      */
     const val files = "files"
+
+    /**
+     * A read form's **users** (issue #1937): by user id, the name and whether the user is still active, of each user its
+     * user fields name ([com.dynamicruntime.common.schema.SFMT.user]), as the reader may see them -- a member of a client
+     * that hides addresses is never sent one. Derived: attached to a single read when the form names a user.
+     */
+    const val users = "users"
+
+    /** In [users] (issue #1937): whether the named user is still active, false once disabled or removed. */
+    const val active = "active"
+
+    /** In [users] and a candidate (issue #1937): the name shown for a user, null when the reader may be shown none. */
+    const val shownName = "shownName"
+
+    /** The labels a user field requires (issue #1937), its `g-userLabels`, as the candidates endpoint is asked them. */
+    const val labels = "labels"
 
     /**
      * In a forms listing's `summary` (issue #1323): **the listing's columns**, one `{traitId, label, kind,

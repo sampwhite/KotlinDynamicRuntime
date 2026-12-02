@@ -196,6 +196,9 @@ object ClientFieldPolicies {
         CLD.refreshIntervalSeconds to p(ClientFieldAtCreate.parent, ClientFieldEdit.platform),
         // Whether a change reaches its forms only by hand (issue #1741): the client's own choice, made afresh by each client.
         CLD.manualFormStates to p(ClientFieldAtCreate.cleared, ClientFieldEdit.definitionEditor),
+        // Whether its members see other people's addresses (issue #1937): the client's own choice, and a made client
+        // starts hiding them, the safer side.
+        CLD.membersSeeEmails to p(ClientFieldAtCreate.cleared, ClientFieldEdit.definitionEditor),
     )
 
     /** [field]'s policy; a field with none is a fault, since every field the schema declares has one. */
@@ -273,7 +276,8 @@ object ClientFieldPolicies {
     private fun comparable(field: String, value: Any?): Any? = when (field) {
         CLD.enabledEnvironments, CLD.testFeatures, CLD.includedTraits, CLD.userLabels -> value.toJsonListOfStrings().toSet()
         CLD.userLabelNotes -> value.toJsonMapOrEmpty()
-        CLD.preload, CLD.staticConfig, CLD.sandbox, CLD.retired, CLD.publicTemplate, CLD.manualFormStates -> value == true
+        CLD.preload, CLD.staticConfig, CLD.sandbox, CLD.retired, CLD.publicTemplate, CLD.manualFormStates,
+        CLD.membersSeeEmails -> value == true
         else -> value.toOptStr()
     }
 }
@@ -338,8 +342,8 @@ object ClientPresentationFields {
     /** The [Section] [name] is drawn in. */
     fun section(name: String): Section = when (name) {
         CLD.name, CLD.description -> Section.about
-        CLD.timeZone, CLD.userLabels, CLD.userLabelNotes, CLD.sessionHours, CLD.refreshIntervalSeconds, CLD.manualFormStates ->
-            Section.behavior
+        CLD.timeZone, CLD.userLabels, CLD.userLabelNotes, CLD.sessionHours, CLD.refreshIntervalSeconds, CLD.manualFormStates,
+        CLD.membersSeeEmails -> Section.behavior
         else -> Section.platform
     }
 
@@ -363,6 +367,9 @@ object ClientPresentationFields {
         CLD.manualFormStates to "Whether the client's forms are brought up to date with a change to its configuration only by " +
             "the nightly recalculation or Recalculate. Off, a client with few enough forms has them recalculated as each " +
             "change is saved.",
+        CLD.membersSeeEmails to "Whether the client's members see other people's email addresses: on for a client whose " +
+            "people all know each other, such as one company's staff. Off, a member sees a person's name, never their " +
+            "address. Its editors and administrators, who manage its users, always see them.",
         CLD.usageType to "What the client is for. Set by the platform.",
         CLD.audience to "Whose client this is: ours, or somebody else's. Set by the platform.",
         CLD.enabledEnvironments to "The environments the client is enabled in; naming any past unit and local needs " +
@@ -397,7 +404,7 @@ object ClientPresentationFields {
         CLD.userLabelNotes -> Kind.labelNotes
         CLD.usageType, CLD.audience -> Kind.choice
         CLD.enabledEnvironments -> Kind.choices
-        CLD.preload, CLD.manualFormStates -> Kind.flag
+        CLD.preload, CLD.manualFormStates, CLD.membersSeeEmails -> Kind.flag
         CLD.timeZone -> Kind.timeZone
         CLD.sessionHours, CLD.refreshIntervalSeconds -> Kind.number
         else -> Kind.text
@@ -501,6 +508,9 @@ object CLD {
      * [ClientDef.manualFormStates].
      */
     const val manualFormStates = "manualFormStates"
+
+    /** Whether the client's members see other people's email addresses (issue #1937); see [ClientDef.membersSeeEmails]. */
+    const val membersSeeEmails = "membersSeeEmails"
 
     /** The most often a client's idle tabs may re-read, in seconds. */
     const val minRefreshIntervalSeconds = 5
@@ -1054,6 +1064,14 @@ data class ClientDef(
      * administrator; a client made by another starts without it.
      */
     val manualFormStates: Boolean = false,
+    /**
+     * Whether the client's members see other people's email addresses (issue #1937): where a form, a workflow step, or
+     * a user field names a person to a member, a name is shown, and an address only when this is on. False, the
+     * default: a client whose members are the public, as the demos' are, shows them names alone; a client whose people
+     * all work together, as one company's staff do, turns it on. Its editors and administrators, who manage its users,
+     * always see addresses. Set by the client's own administrator; a client made by another starts without it.
+     */
+    val membersSeeEmails: Boolean = false,
 ) {
     init {
         // Held to the one label rule ([normalizeUserLabels]) that a label on a *user* is held to, and refused here,
@@ -1117,6 +1135,7 @@ data class ClientDef(
         if (sessionHours != null) put(CLD.sessionHours, sessionHours)
         if (refreshIntervalSeconds != null) put(CLD.refreshIntervalSeconds, refreshIntervalSeconds)
         if (manualFormStates) put(CLD.manualFormStates, true)
+        if (membersSeeEmails) put(CLD.membersSeeEmails, true)
     }
 
     companion object {
@@ -1189,6 +1208,7 @@ data class ClientDef(
             sessionHours = m[CLD.sessionHours].toOptLongOrNull()?.toInt(),
             refreshIntervalSeconds = m[CLD.refreshIntervalSeconds].toOptLongOrNull()?.toInt(),
             manualFormStates = m[CLD.manualFormStates] as? Boolean ?: false,
+            membersSeeEmails = m[CLD.membersSeeEmails] as? Boolean ?: false,
         )
 
         private fun <E : Enum<E>> enumOf(values: List<E>, name: String?, field: String): E =
@@ -1386,6 +1406,10 @@ data class ClientDef(
                 CLD.manualFormStates,
                 "Whether a change to the client's configuration reaches its forms only by the nightly recalculation or by " +
                     "hand; absent or false recalculates a client with few enough forms as each change is saved.",
+            ) { type = SCT.boolean }
+            prop(
+                CLD.membersSeeEmails,
+                "Whether the client's members see other people's email addresses; absent or false shows them names alone.",
             ) { type = SCT.boolean }
         }
     }

@@ -299,6 +299,9 @@ val AppBar = FC<AppBarProps> { props ->
             // first, through the leave guard. Nothing here renews a session: it acts only once the caller is gone.
             val seen = SessionSeen(cfg.user.isLoggedIn, cfg.user.userId)
             val previous = seenRef.current
+            // The names a user field showed are the last caller's (issue #1937): a change made in another tab, or a
+            // session that ended, reaches this tab only here.
+            UserNameCache.heldFor(seen)
             seenRef.current = seen
             if (callerLeft(previous, seen, changedHere = takeSessionChangedHere())) {
                 navigate(emptyList())

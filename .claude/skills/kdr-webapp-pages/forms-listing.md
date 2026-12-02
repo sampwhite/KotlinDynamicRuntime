@@ -506,3 +506,27 @@ its kind and size, and an image or a `<video preload="metadata">` in place (`.da
   dispatching `change`, since the OS picker cannot be driven; a playable WebM comes from a canvas through
   `MediaRecorder`, where no ffmpeg is at hand. A network failure is simulated by wrapping `window.fetch`, which every
   request goes through (`fetchCompleted`).
+
+## A user field names a person by their id, and shows their name (issue #1937)
+
+A trait field of format `gedra-user` (`user(...)` in the DSL) draws `UserField` wherever a form is filled in, picked by
+`controlKind` (`ControlKind.User`). It holds the user's id, never their name or address.
+
+- **Only an editor or an administrator may set one** (`ShellFacts.reach`: `managesUsers` or `editsClient`), as the save
+  check holds them to. They get a searchable antd `Select` over `/gedra/formDoc/userCandidates`, asked once the list is
+  opened, and again as typed, the field's `g-userLabels`, what is typed, and the form's client (`userCandidatesArgs`):
+  the client's active users holding the labels, by id and name. The form's client is `UserFieldClientContext`, which the
+  edit page and the workflow form provide, so an administrator of every client is offered the users of the form's client
+  rather than their own. Anyone else sees the name of whoever it names, since choosing among the client's people needs a
+  view of them a member is not given. Until the shell has told the page what the caller may do, the field is drawn as
+  the picker. A list of users is the usual growing column of the same control, drawn without its add and remove for
+  a caller who may not set one (`maySetUsers`, `listChangeable`): every such change is one the save refuses.
+- **A name comes from the form's read**, never a lookup per field: a form's `users`, a listing row's, and a workflow
+  view's (`GDF.users`) fill `UserNameCache` (the edit and forms pages, and `WorkflowApi`'s `viewOf`), and a pick adds the
+  one picked. The listing's rows carry them because the forms page shows a form from its row when the row is on the page,
+  making no single read; the page's users are read once for all its rows. What the cache holds is one caller's, so a
+  session change empties it: one made here (`afterSessionChange`), and one the app bar notices (`UserNameCache.heldFor`).
+  `userNameText` shows a name, "(name not shown)" for a user whose address is all there is and the reader may not see
+  it -- a member of a client whose definition leaves `membersSeeEmails` off -- "(no longer active)" beside one since
+  disabled, and "Unknown user · id" for one the page was told nothing of.
+- **Read-only** the field draws `UserValue`, the same name; a list of users, their names on one line.

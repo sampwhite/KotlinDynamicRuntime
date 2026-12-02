@@ -213,7 +213,8 @@ class ApprovalStepsTest : StringSpec({
             val given = it[WVF.steps].toJsonListOfMaps().first()
             given[WVF.approved] shouldBe true
             given[WFD.label] shouldBe "Review"
-            given[WVF.approvedByName].toOptStr() shouldBe "reviewer@$client.test"
+            // The reviewer has no name, and the client hides addresses from its members (issue #1937).
+            given[WVF.approvedByName].toOptStr() shouldBe null
         }
 
         admin.postData(GEP.workflowApprove, approve(gid, "admin"))
@@ -223,7 +224,8 @@ class ApprovalStepsTest : StringSpec({
             it[WFS.cfacts].toJsonListOfStrings() shouldContain "signedOff"
             it[WFS.singletonCfacts].toJsonListOfStrings() shouldContain WSC.finished
         }
-        task(owner, gid)[WVF.approval].toJsonMapOrEmpty().let {
+        // Read as the administrator, who is sent addresses: the owner, a member, is not (issue #1937).
+        task(admin, gid)[WVF.approval].toJsonMapOrEmpty().let {
             it[WVF.approved] shouldBe true
             it[WVF.currentStep] shouldBe null
             // The task's approver is the last step's.

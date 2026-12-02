@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.filekind
 
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.schema.FieldValues
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.isDataFile
 import com.dynamicruntime.common.util.toOptStr
@@ -27,26 +28,14 @@ class DataFileUse(val path: String, val fileId: String, val field: SchType) {
 @Suppress("ConstPropertyName")
 object DataFileFields {
     /** How deep [collect] goes before it refuses: the depth limit the codebase holds a walk of data to. */
-    const val maxDepth = 30
+    const val maxDepth = FieldValues.maxDepth
 
     /** The files [value], a value of [type], names, in the order they are met. Empty when it names none. */
-    fun collect(type: SchType, value: Any?, depth: Int = 0): List<DataFileUse> {
-        val out = mutableListOf<DataFileUse>()
-        walk(type, value, "", out, depth)
-        return out
-    }
+    fun collect(type: SchType, value: Any?, depth: Int = 0): List<DataFileUse> =
+        FieldValues.collect(type, value, { it.isDataFile() }, "files", depth).map { (path, id, field) -> DataFileUse(path, id, field) }
 
     /** Whether [type] holds a file field anywhere: a type that holds none need not be walked at all. */
-    fun holdsFiles(type: SchType, depth: Int = 0, seen: MutableSet<SchType> = mutableSetOf()): Boolean {
-        if (depth > maxDepth) throw tooDeep()
-        if (type.isDataFile()) return true
-        // A type may refer to itself through a `$ref`, so one already being looked at says nothing new.
-        if (!seen.add(type)) return false
-        return type.properties.values.any { holdsFiles(it.valueType, depth + 1, seen) } ||
-            type.itemType?.let { holdsFiles(it, depth + 1, seen) } == true ||
-            type.additionalValueType?.let { holdsFiles(it, depth + 1, seen) } == true ||
-            type.variants?.branches?.any { holdsFiles(it, depth + 1, seen) } == true
-    }
+    fun holdsFiles(type: SchType, depth: Int = 0): Boolean = FieldValues.holds(type, { it.isDataFile() }, "files", depth)
 
     /**
      * [value], a value of [type], with every file field it holds taken out (issue #1838): an object's or a map's file
@@ -74,38 +63,11 @@ object DataFileFields {
             }
             is List<*> -> {
                 val itemType = type.itemType ?: return value
-                if (itemType.isDataFile()) emptyList<Any?>() else value.map { strip(itemType, it, depth + 1) }
+                if (itemType.isDataFile()) emptyList() else value.map { strip(itemType, it, depth + 1) }
             }
             else -> value
         }
     }
 
-    private fun walk(type: SchType, value: Any?, path: String, out: MutableList<DataFileUse>, depth: Int) {
-        if (depth > maxDepth) throw tooDeep()
-        if (value == null) return
-        if (type.isDataFile()) {
-            // Only a string names a file: a number or a flag here is a value validation refuses, never an id.
-            (value as? String)?.takeIf { it.isNotBlank() }?.let { out += DataFileUse(path, it, type) }
-            return
-        }
-        when (value) {
-            is Map<*, *> -> {
-                // A union's value is described by the branch it selects, as the validator reads it.
-                val variants = type.variants
-                val shape = variants?.select(value[variants.discriminator].toOptStr()) ?: type
-                for ((key, entry) in value) {
-                    val name = key.toOptStr() ?: continue
-                    val fieldType = shape.properties[name]?.valueType ?: shape.additionalValueType ?: continue
-                    walk(fieldType, entry, if (path.isEmpty()) name else "$path.$name", out, depth + 1)
-                }
-            }
-            is List<*> -> {
-                val itemType = type.itemType ?: return
-                value.forEachIndexed { i, item -> walk(itemType, item, "$path[$i]", out, depth + 1) }
-            }
-        }
-    }
-
-    private fun tooDeep(): KdrException =
-        KdrException.mkConv("A value nests deeper than $maxDepth levels; its files cannot be found.")
+    private fun tooDeep(): KdrException = FieldValues.tooDeep("files")
 }

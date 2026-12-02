@@ -442,8 +442,9 @@ object WVF {
      * backend-passed [WFD.prompt] and [WFD.button] copy, the tasks whose traits it shows ([WFD.showTasks], resolved by
      * `WfDef.approvalShows`, issue #1695), whether it is [approved], and when so `approvedAt` and the
      * approver's [approvedByName] -- the name another person sees them called (issue #1430): their profile's name, else
-     * their public name, which is their email while they have chosen no username. Not their user id: the view reaches
-     * the form's owner, who could not read the reviewer's user row.
+     * their public name, which is their email while they have chosen no username, and which a member of a client that
+     * hides addresses is not sent (issue #1937). Not their user id: the view reaches the form's owner, who could not
+     * read the reviewer's user row.
      */
     const val approval = "approval"
 
@@ -464,8 +465,9 @@ object WVF {
     const val currentStep = "currentStep"
 
     /**
-     * Under [approval]: the approver's name, for "approved by ..." -- their profile's name, else their email. A task's
-     * display text decides whether to show an email (`contains(approvedByName, "@")`).
+     * Under [approval]: the approver's name, for "approved by ..." -- their profile's name, else their email, which only a
+     * reader who may see addresses in the client is sent (issue #1937); absent for anyone else when that is all there
+     * is. A task's display text may still decide whether to show an email (`contains(approvedByName, "@")`).
      */
     const val approvedByName = "approvedByName"
 }

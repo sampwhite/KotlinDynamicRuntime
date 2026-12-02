@@ -45,6 +45,9 @@ import com.dynamicruntime.common.util.toOptStr
  * table field's rows (issue #1882) narrow as an array's items do: an inline row type by these same rules, a `$ref` one
  * not at all, and [SCH.fileMaxRows] only downward.
  *
+ * A user field's labels ([SCH.userLabels], issue #1937) narrow by growing: whoever it names must hold more of them, and
+ * every label the type requires stays.
+ *
  * Anything else that affects validation is refused, naming the alternative.
  *
  * ### The one case that looks like narrowing and is not
@@ -142,6 +145,9 @@ enum class NarrowingError : ProblemCode {
 
     /** A field the type holds unique made not to be, or unique in another scope (issue #1851). */
     dropsUnique,
+
+    /** A user field made to name users without a label the type's requires (issue #1937). */
+    dropsUserLabel,
 }
 
 private fun narrowed(code: NarrowingError, at: String, message: String) =
@@ -189,6 +195,7 @@ private val presentationKeys = setOf(
  */
 private val narrowingKeys = setOf(
     SCH.properties, SCH.options, SCH.required, SCH.openOptions, SCH.fileKinds, SCH.fileMaxSize, SCH.fileMaxRows, SCH.unique,
+    SCH.userLabels,
 )
 
 /**
@@ -224,6 +231,7 @@ private fun compare(
     checkFileField(path, at, base, variant, out)
     checkFileMaxRows(path, at, base, variant, out)
     checkUnique(path, at, base, variant, out)
+    checkUserLabels(path, at, base, variant, out)
     // An array's elements are judged by the same rules (issue #1119): elements accepting less make an array that
     // accepts less, so a list of several choices may be narrowed as a single choice is.
     val baseItems = (base[SCH.items] as? Map<*, *>)?.toJsonMap()
@@ -341,6 +349,24 @@ private fun checkProperties(
         val declaredBody = (body as? Map<*, *>)?.toJsonMap() ?: continue
         compare("$path.$name", "$at.${SCH.properties}.$name", baseBody, declaredBody, out)
     }
+}
+
+/**
+ * A user field narrows by requiring more labels of whoever it names (issue #1937), and widens by requiring fewer: every
+ * label the base requires must stay. Labels are compared as written, as a user's are.
+ *
+ * Theme: #NARRW.
+ */
+private fun checkUserLabels(path: String, at: String, base: Map<String, Any?>, variant: Map<String, Any?>, out: MutableList<Problem>) {
+    val baseLabels = (base[SCH.userLabels] as? List<*>)?.mapNotNull { it.toOptStr() } ?: return
+    val labels = (variant[SCH.userLabels] as? List<*>)?.mapNotNull { it.toOptStr() }.orEmpty()
+    val dropped = baseLabels.filterNot { it in labels }
+    if (dropped.isEmpty()) return
+    out += narrowed(
+        NarrowingError.dropsUserLabel, "$at.${SCH.userLabels}",
+        "'$path' no longer requires ${dropped.joinToString(", ") { "'$it'" }} of the users it names, which widens who " +
+            "may be named. A client may require more labels, never fewer.",
+    )
 }
 
 /**

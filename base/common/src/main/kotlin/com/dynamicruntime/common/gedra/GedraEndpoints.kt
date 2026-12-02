@@ -3,13 +3,13 @@ package com.dynamicruntime.common.gedra
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.KdrCxt
-import com.dynamicruntime.common.datafile.DataFileLinks
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.counter.CTR
 import com.dynamicruntime.common.counter.CounterService
 import com.dynamicruntime.common.counter.CounterTokens
 import com.dynamicruntime.common.counter.counterTokensShape
+import com.dynamicruntime.common.datafile.DataFileLinks
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
@@ -19,53 +19,53 @@ import com.dynamicruntime.common.endpoint.defaultListLimit
 import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
-import com.dynamicruntime.common.gedra.workflow.collectsFtype
+import com.dynamicruntime.common.gedra.workflow.CTAK
+import com.dynamicruntime.common.gedra.workflow.CTKF
+import com.dynamicruntime.common.gedra.workflow.CTKQ
 import com.dynamicruntime.common.gedra.workflow.DrawnFTypes
 import com.dynamicruntime.common.gedra.workflow.FSV
+import com.dynamicruntime.common.gedra.workflow.FormWorkflowSummary
+import com.dynamicruntime.common.gedra.workflow.OwnerOnly
+import com.dynamicruntime.common.gedra.workflow.PFO
+import com.dynamicruntime.common.gedra.workflow.RCF
+import com.dynamicruntime.common.gedra.workflow.RowCfacts
+import com.dynamicruntime.common.gedra.workflow.SWF
+import com.dynamicruntime.common.gedra.workflow.SingletonWorkflows
+import com.dynamicruntime.common.gedra.workflow.TraitLocks
+import com.dynamicruntime.common.gedra.workflow.WAGG
+import com.dynamicruntime.common.gedra.workflow.WCOL
+import com.dynamicruntime.common.gedra.workflow.WFC
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFS
+import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WaitingSteps
-import com.dynamicruntime.common.gedra.workflow.formStatusOf
-import com.dynamicruntime.common.gedra.workflow.PFO
-import com.dynamicruntime.common.gedra.workflow.WFS
+import com.dynamicruntime.common.gedra.workflow.WfColumnCategory
 import com.dynamicruntime.common.gedra.workflow.WfDeclared
-import com.dynamicruntime.common.gedra.workflow.CTKF
-import com.dynamicruntime.common.gedra.workflow.CTKQ
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfEventType
+import com.dynamicruntime.common.gedra.workflow.WfPhase
+import com.dynamicruntime.common.gedra.workflow.WfTask
+import com.dynamicruntime.common.gedra.workflow.WorkflowAggregate
+import com.dynamicruntime.common.gedra.workflow.WorkflowApprovals
+import com.dynamicruntime.common.gedra.workflow.WorkflowAudience
+import com.dynamicruntime.common.gedra.workflow.WorkflowEngagement
+import com.dynamicruntime.common.gedra.workflow.WorkflowFormFacts
+import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
+import com.dynamicruntime.common.gedra.workflow.WorkflowService
+import com.dynamicruntime.common.gedra.workflow.WorkflowTaskJudge
+import com.dynamicruntime.common.gedra.workflow.collectsFtype
 import com.dynamicruntime.common.gedra.workflow.ctaKeywordWords
-import com.dynamicruntime.common.gedra.workflow.CTAK
+import com.dynamicruntime.common.gedra.workflow.engagedWorkflowIds
+import com.dynamicruntime.common.gedra.workflow.formStatusOf
+import com.dynamicruntime.common.gedra.workflow.formWorkflowsOf
 import com.dynamicruntime.common.gedra.workflow.matchesKeywordSearch
 import com.dynamicruntime.common.gedra.workflow.matchesWorkflowKeyword
-import com.dynamicruntime.common.gedra.workflow.WfTask
-import com.dynamicruntime.common.gedra.workflow.WfEntry
-import com.dynamicruntime.common.gedra.workflow.WFD
-import com.dynamicruntime.common.gedra.workflow.WSC
-import com.dynamicruntime.common.gedra.workflow.SingletonWorkflows
-import com.dynamicruntime.common.gedra.workflow.SWF
-import com.dynamicruntime.common.gedra.workflow.WorkflowApprovals
-import com.dynamicruntime.common.gedra.workflow.WFC
-import com.dynamicruntime.common.gedra.workflow.RCF
-import com.dynamicruntime.common.gedra.workflow.RowCfacts
-import com.dynamicruntime.common.gedra.workflow.WorkflowEngagement
-import com.dynamicruntime.common.gedra.workflow.WfEventType
-import com.dynamicruntime.common.gedra.workflow.WorkflowService
-import com.dynamicruntime.common.gedra.workflow.OwnerOnly
-import com.dynamicruntime.common.gedra.workflow.TraitLocks
-import com.dynamicruntime.common.gedra.workflow.WorkflowTaskJudge
-import com.dynamicruntime.common.gedra.workflow.taskEntriesOf
-import com.dynamicruntime.common.gedra.workflow.engagedWorkflowIds
-import com.dynamicruntime.common.gedra.workflow.WAGG
-import com.dynamicruntime.common.gedra.workflow.WfColumnCategory
-import com.dynamicruntime.common.gedra.workflow.WorkflowAggregate
-import com.dynamicruntime.common.gedra.workflow.formWorkflowsOf
-import com.dynamicruntime.common.gedra.workflow.FormWorkflowSummary
-import com.dynamicruntime.common.gedra.workflow.WCOL
-import com.dynamicruntime.common.gedra.workflow.WfPhase
-import com.dynamicruntime.common.gedra.workflow.WorkflowAudience
-import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
-import com.dynamicruntime.common.gedra.workflow.WorkflowFormFacts
 import com.dynamicruntime.common.gedra.workflow.noWorkflowView
 import com.dynamicruntime.common.gedra.workflow.resolveWorkflowView
 import com.dynamicruntime.common.gedra.workflow.saveWorkflow
+import com.dynamicruntime.common.gedra.workflow.taskEntriesOf
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
@@ -74,6 +74,7 @@ import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.AuthUserRow
 import com.dynamicruntime.common.user.ReadScopeRules
+import com.dynamicruntime.common.user.UserFieldUsers
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.user.refreshActingRoles
 import com.dynamicruntime.common.util.fmt
@@ -133,9 +134,11 @@ private fun withDisplayValues(cxt: KdrCxt, row: GedraDataRow): Map<String, Any?>
             cxt, row, SchemaService.get(cxt).listingColumnsFor(cxt, cxt.client), cxt.client,
         )) +
         (GDF.traitNames to rowTraitNames(row, traitNamesByClient(cxt, listOf(row))))
-    // The files its fields name (issue #1838), when it names any.
+    // The files its fields name (issue #1838), and the users (issue #1937), when it names any.
     val files = DataFileLinks.filesOf(cxt, row)
-    return if (files.isEmpty()) out else out + (GDF.files to files)
+    val users = UserFieldUsers.namesOf(cxt, row)
+    return out + (if (files.isEmpty()) emptyMap() else mapOf(GDF.files to files)) +
+        (if (users.isEmpty()) emptyMap() else mapOf(GDF.users to users))
 }
 
 /**
@@ -549,8 +552,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val owners = if (includeUsers && AdminRules.seesOthersRows(c)) ownersOf(c, page.rows, callerScope) else emptyMap()
         // Each row's traits named as its own client names them (issue #1543), worked out once per client on the page.
         val traitNames = traitNamesByClient(c, page.rows)
+        // The users the rows' user fields name (issue #1937), read once for the page.
+        val userNames = UserFieldUsers.namesOfRows(c, page.rows)
         ListPage(
-            page.rows.map { row ->
+            page.rows.mapIndexed { i, row ->
                 val display = computeDisplayValues(c, row, columns, c.client)
                 val states = statesByGedra[row.gedraId.fullId].orEmpty()
                 // What waits on the caller in each form (issues #1637, #1597): with `needsMe`, what the filter found, which
@@ -565,7 +570,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                     } else {
                         emptyMap()
                     }) +
-                    (waitingSteps?.let { mapOf(GDF.waitingSteps to it) } ?: emptyMap())
+                    (waitingSteps?.let { mapOf(GDF.waitingSteps to it) } ?: emptyMap()) +
+                    // The users its user fields name (issue #1937), as a single read is told them: the page shows a form
+                    // from its row when the row is on the page.
+                    userNames[i].let { if (it.isEmpty()) emptyMap() else mapOf(GDF.users to it) }
             },
             page.numAvailable,
             hasMore = offset + page.rows.size < page.numAvailable,
@@ -611,6 +619,44 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         type = SCT.kObject
         description = "One distinct value a text column takes across the caller's documents (issue #581)."
         property(UF.value, "The distinct display value.", required = true)
+    }
+
+    type(GEP.formDocUserCandidatesType) {
+        type = SCT.kObject
+        description = "A user a user field may name: their id and the name the caller is shown, never more."
+        property(GDF.userId, "The user's id: what the field stores.", required = true)
+        property(GDF.shownName, "The user's name, as the caller may be shown it.", required = true)
+    }
+
+    // Who a user field may name (issue #1937): for an editor or an administrator, who may set one, and by id and name
+    // only, so the picker hands nobody the client's user list.
+    listEndpoint(
+        GEP.formDocUserCandidates,
+        "Lists the users a user field of a form of the caller's client may name -- its active users holding every label " +
+            "the field requires -- by id and name, matching a typed fragment. For an editor or an administrator, who may " +
+            "set such a field and sees the client's users anyway; an administrator of every client may name the form's.",
+        outputRef = GEP.formDocUserCandidatesType,
+        hasNumAvailable = true,
+        hasMore = true,
+        inputFields = {
+            field(GDF.labels, "The labels the field requires (its `g-userLabels`), separated by commas; absent for none.") {
+                emptyIsAbsent = true
+            }
+            field(EI.q, "Only users whose name contains this fragment (ignoring case). Absent lists the first.") {
+                emptyIsAbsent = true
+            }
+            field(EI.client, "The form's client, when it is not the caller's own: for an administrator of every client.") {
+                emptyIsAbsent = true
+            }
+        },
+        publicApi = true,
+        needsClientConfig = true,
+    ) { c, request ->
+        val limit = ((request[EP.limit] as? Number)?.toInt() ?: defaultListLimit).coerceAtLeast(0)
+        val labels = request[GDF.labels].toOptStr().orEmpty().split(',').mapNotNull { it.trim().ifEmpty { null } }
+        val client = request[EI.client].toOptStr() ?: c.client
+        val (items, available) = UserFieldUsers.candidates(c, client, labels, request[EI.q].toOptStr(), limit)
+        ListPage(items, numAvailable = available, hasMore = available > limit)
     }
 
     listEndpoint(

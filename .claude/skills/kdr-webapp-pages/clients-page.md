@@ -106,7 +106,9 @@ The page has a header, and then panels: each a keyed `section` (the shared `pane
     in view however far the page scrolls, marking the section and panel the reader is in. It replaces the links at the
     top there (CSS hides them); otherwise they stay.
 - **The panels**, in order:
-  1. **Definition**: the editor first, then the read-only rows. The rows are grouped as the editor's sections are (`clientSummaryGroups`: About, How it behaves, Platform), plus *Where it runs*. The groups sit side by side where there is room.
+  1. **Definition**: the editor first, then the read-only rows. The rows are grouped as the editor's sections are (`clientSummaryGroups`: About, How it behaves, Platform), plus *Where it runs*. The groups sit side by side where there is room. How it behaves includes **Email addresses**
+     (`membersSeeEmails`, issue #1937): whether the client's members see other people's addresses where a form or a
+     workflow names a person, a flag its administrator sets and off by default.
   2. **Forms and data**: Traits, then Listing columns, then Workflows, then Form states.
   3. **Copy**.
   4. **Images**: Web assets, then what a link to the site shows (for a caller who sees every client, issue #1783;

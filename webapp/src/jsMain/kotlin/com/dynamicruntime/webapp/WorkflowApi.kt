@@ -24,7 +24,7 @@ object WorkflowApi {
      * Design View asks for it to be drawn for (issue #1903).
      */
     suspend fun fetchCreationView(drawnFtype: String? = null): WorkflowView? =
-        parseWorkflowView(Http.getApi(GEP.workflowView + queryString(drawnFor(drawnFtype)))[EP.results].toJsonMapOrEmpty())
+        viewOf(Http.getApi(GEP.workflowView + queryString(drawnFor(drawnFtype)))[EP.results].toJsonMapOrEmpty())
 
     /** The ftype Design View asks a page to be drawn for (issue #1903), as the query; nothing while it is off. */
     private fun drawnFor(drawnFtype: String?): Map<String, Any?> =
@@ -37,7 +37,7 @@ object WorkflowApi {
      * form's client when its copy of the path exists (issue #714), else null for the caller's own.
      */
     suspend fun fetchCoreDetailsView(gedraId: String, client: String? = null, drawnFtype: String? = null): WorkflowView? =
-        parseWorkflowView(
+        viewOf(
             Http.getApi(
                 pathFor(GEP.workflowView, client) + queryString(mapOf<String, Any?>(GDF.gedraId to gedraId) + drawnFor(drawnFtype)),
             )[EP.results].toJsonMapOrEmpty(),
@@ -50,7 +50,7 @@ object WorkflowApi {
      * [fetchCoreDetailsView].
      */
     suspend fun fetchWorkflowView(workflowId: String, gedraId: String, client: String? = null): WorkflowView? =
-        parseWorkflowView(
+        viewOf(
             Http.getApi(pathFor(GEP.workflowView, client) + queryString(mapOf(WFD.workflowId to workflowId, GDF.gedraId to gedraId)))[EP.results]
                 .toJsonMapOrEmpty(),
         )
@@ -132,4 +132,13 @@ object WorkflowApi {
     /** The client's copy of a bare workflow path when a [client] is given, else the shared path. */
     private fun pathFor(barePath: String, client: String?): String =
         if (client == null) barePath else clientPath(barePath, client)
+}
+
+/**
+ * A fetched view, parsed, with the names of the users its form names remembered first (issue #1937) for the user fields
+ * it draws.
+ */
+private fun viewOf(results: Map<String, Any?>): WorkflowView? {
+    UserNameCache.rememberAll(results[GDF.users])
+    return parseWorkflowView(results)
 }
