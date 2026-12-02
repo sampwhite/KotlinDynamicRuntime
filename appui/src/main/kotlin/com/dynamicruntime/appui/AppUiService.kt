@@ -1,11 +1,14 @@
 package com.dynamicruntime.appui
 
+import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.content.ContentResources
+import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.http.request.ContentServer
 import com.dynamicruntime.common.http.request.ContextFocus
+import com.dynamicruntime.common.http.request.ContextRoot
 import com.dynamicruntime.common.http.request.LogRequest
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.RequestService
@@ -19,6 +22,8 @@ import com.dynamicruntime.common.filestore.StoredFile
 import com.dynamicruntime.common.webasset.WAS
 import com.dynamicruntime.common.webasset.SiteLinkPreview
 import com.dynamicruntime.common.webasset.WRES
+import java.security.MessageDigest
+import java.util.Base64
 
 /**
  * Webapp host paths, resource locations, and MIME types. Kept short and referenced qualified, per the code
@@ -46,6 +51,21 @@ object AUI {
 
     /** Classpath location of the embedded sourcemap. */
     const val bundleMapResource = "/webapp/webapp.js.map"
+
+    /**
+     * Application path of `embed.js` (issue #1977), the kernel as a script for a site built on its own stack, e.g.,
+     * reached at `/wa/embed.js`. Served beside the bundle, and as it is; the env gate passes it to whoever asks.
+     */
+    const val embedPath = "/${EMBED.scriptFile}"
+
+    /** Application path of the script's sourcemap. */
+    const val embedMapPath = "/${EMBED.scriptFile}.map"
+
+    /** Classpath location the build embeds the script at, when the workspace builds the `embed` module. */
+    const val embedResource = "/webapp/${EMBED.scriptFile}"
+
+    /** Classpath location of the script's sourcemap. */
+    const val embedMapResource = "/webapp/${EMBED.scriptFile}.map"
 
     /** Application path of the webapp's stylesheet, e.g., reached at `/wa/app.css`; declared by [AppUiPage].
      *  It is the *same* sheet the dev server serves — the webapp authors exactly one. */
@@ -267,6 +287,8 @@ class AppUiService : ServiceInitializer, ContentServer {
         return when (bareAppPath) {
             AUI.bundlePath -> serveTextResource(cxt, handler, AUI.bundleResource, AUI.jsMimeType, suppliedHash)
             AUI.bundleMapPath -> serveTextResource(cxt, handler, AUI.bundleMapResource, AUI.jsonMimeType, suppliedHash)
+            AUI.embedPath -> serveTextResource(cxt, handler, AUI.embedResource, AUI.jsMimeType, suppliedHash)
+            AUI.embedMapPath -> serveTextResource(cxt, handler, AUI.embedMapResource, AUI.jsonMimeType, suppliedHash)
             AUI.stylesheetPath -> serveTextResource(cxt, handler, AUI.stylesheetResource, AUI.cssMimeType, suppliedHash)
             else -> serveBranding(cxt, handler, bareAppPath, suppliedHash)
         }
@@ -303,8 +325,28 @@ class AppUiService : ServiceInitializer, ContentServer {
     /** The classpath resource behind a linked shell asset (by filename), or null when it is not one we serve. */
     private fun resourceForAsset(file: String): String? = when (file) {
         AUI.bundlePath.removePrefix("/") -> AUI.bundleResource
+        AUI.embedPath.removePrefix("/") -> AUI.embedResource
         AUI.stylesheetPath.removePrefix("/") -> AUI.stylesheetResource
         else -> AUI.brandingByFile[file]?.let { builtInBranding(it.file) } // the built-in icons and mark
+    }
+
+    /**
+     * Where `embed.js` is and its integrity hash (issue #1977), for a site's page: its address under the web app's root
+     * with its content hash ([EMBED.src]), and the Subresource Integrity hash of its bytes ([EMBED.integrity]), so a
+     * browser runs only the script the page was written for. Null when this node's build left the script out (a
+     * workspace without the `embed` module).
+     */
+    fun embedScript(cxt: KdrCxt): Map<String, String>? {
+        val integrity = embedIntegrity ?: return null
+        val root = (cxt.instanceConfig.get(ACFG.appContextRoot) as? String) ?: ContextRoot.wa
+        return mapOf(EMBED.src to "/$root/${versionedName(cxt, EMBED.scriptFile)}", EMBED.integrity to integrity)
+    }
+
+    /** The script's integrity hash, `sha384-` and the base64 of its SHA-384 digest; read once, since a build fixes it. */
+    private val embedIntegrity: String? by lazy {
+        this::class.java.getResourceAsStream(AUI.embedResource)?.use { it.readBytes() }?.let { bytes ->
+            "sha384-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-384").digest(bytes))
+        }
     }
 
     /** A memoized CRC32-hex hash of an embedded resource's bytes (issue #137), or null when it is absent.

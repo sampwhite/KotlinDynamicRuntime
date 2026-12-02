@@ -355,6 +355,17 @@ class EnvGateTest : StringSpec({
         EnvGate.allowList(cxt.instanceConfig) shouldBe setOf("GET /auth/ui/config", "GET /gedra/acme/formDoc")
     }
 
+    "embed.js passes the gate without env access, and nothing else under the web app's root does" {
+        // Issue #1977: a site's visitor loads the script without ever signing in to KDR, and it is public code. This
+        // instance serves no web app, so what passes is answered by no one (a 404) -- the gate let it through.
+        val visitor = TestHttpClient(gated("gateEmbed").instanceConfig)
+        visitor.sendGetRequestRaw("/wa/embed.js").rptStatusCode shouldBe EXC.notFound
+        visitor.sendGetRequestRaw("/wa/embed.js:1a2b3c").rptStatusCode shouldBe EXC.notFound
+        // A page beside it still goes to Google.
+        visitor.sendGetRequestRaw("/wa/embed.jsx").rptStatusCode shouldBe 303
+        visitor.sendGetRequestRaw("/wa/forms").rptStatusCode shouldBe 303
+    }
+
     "the anonymous surface is the gate's paths, health, and the allow list, and a test can hold a node to it" {
         val cxt = Startup.mkTestBootCxt(
             "gateSurface", "envGateSurface",
@@ -362,11 +373,13 @@ class EnvGateTest : StringSpec({
         )
         val expected = listOf(
             "GET /kda/auth/envGate/callback", "GET /kda/auth/envGate/start", "POST /kda/auth/newContact/sendVerify",
-            "GET /kda/auth/ui/config", "GET /kda/health",
+            "GET /kda/auth/ui/config", "GET /kda/health", "GET /wa/embed.js",
         )
         val surface = EnvGate.anonymousSurface(cxt)
         surface.map { it.toString() } shouldBe expected
         surface.first { it.path == "/kda/health" }.source shouldBe EGATE.sourceHealth
+        // The one resource outside the API the gate passes (issue #1977), its own like its two endpoints.
+        surface.first { it.path == "/wa/embed.js" }.source shouldBe EGATE.sourceGate
         surface.first { it.path == "/kda/auth/ui/config" }.source shouldBe EGATE.sourceAllowList
         EnvGate.requireAnonymousSurface(cxt, expected)
         shouldThrow<IllegalStateException> { EnvGate.requireAnonymousSurface(cxt, expected - "GET /kda/auth/ui/config") }

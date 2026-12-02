@@ -1,0 +1,97 @@
+package com.dynamicruntime.embed
+
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.user.AEP
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.webapp.AuthApi
+import com.dynamicruntime.webapp.Http
+
+/**
+ * What `window.kdr` does (issue #1977), in Kotlin: registering and signing in a site's visitor by an emailed code, who is
+ * signed in, signing out, and creating a form through a client's creation workflow. Every call goes through the web app's
+ * own HTTP layer and auth calls (`webapp:core`), so the embed and the web app talk to the backend one way, and a call's
+ * failure is the web app's: the server's message, with its status.
+ *
+ * **The site reaches KDR on its own host name**, by proxying KDR's context roots, so the session is an ordinary
+ * first-party cookie and nothing here is cross-origin. Sign-in on KDR's own pages, and CORS, wait for a site that cannot
+ * do that (`deferred-work.md`).
+ */
+object EmbedApi {
+    /**
+     * The form token each address's last code was sent under, which the code is then used with: the backend ties a code
+     * to the token it was sent with, so registering or signing in needs the one [sendCode] or [sendSignInCode] made.
+     */
+    private val tokens = HashMap<String, String>()
+
+    private fun keyOf(address: String): String = address.trim().lowercase()
+
+    private fun tokenFor(address: String, sentBy: String): String =
+        tokens[keyOf(address)] ?: error("No code has been sent to $address yet: call $sentBy first.")
+
+    /** Emails a code to [email], an address that is new here, for [register]. */
+    suspend fun sendCode(email: String) {
+        val token = AuthApi.createToken()
+        AuthApi.sendVerifyNewContact(email.trim(), token)
+        tokens[keyOf(email)] = token
+    }
+
+    /**
+     * Registers [email] with the [code] [sendCode] mailed, which also signs the visitor in, with [name] as theirs when
+     * given; returns who is now signed in ([me]). The deployment decides which client a new user belongs to.
+     *
+     * **A failed call may be retried with the same code**, which repeats both steps: the token is kept until the call
+     * succeeds, a second `createInitial` re-provisions the unfinished user the first one left, and a code is not spent by
+     * its first use. `AuthFlowTest` holds the backend to that, so a visitor whose connection dropped between the two steps
+     * can still finish.
+     */
+    suspend fun register(email: String, code: String, name: String?): Map<String, Any?> {
+        val token = tokenFor(email, "sendCode")
+        val userId = AuthApi.createInitial(email.trim(), token, code.trim())
+        AuthApi.finishRegistration(userId, token, code.trim(), name = name?.trim()?.ifEmpty { null })
+        tokens.remove(keyOf(email))
+        return me()
+    }
+
+    /** Emails a sign-in code to [loginId], an address already registered here, for [signIn]. */
+    suspend fun sendSignInCode(loginId: String) {
+        val token = AuthApi.createToken()
+        AuthApi.sendVerifyUser(loginId.trim(), token)
+        tokens[keyOf(loginId)] = token
+    }
+
+    /** Signs in [loginId] with the [code] [sendSignInCode] mailed; returns who is now signed in ([me]). */
+    suspend fun signIn(loginId: String, code: String): Map<String, Any?> {
+        val token = tokenFor(loginId, "sendSignInCode")
+        AuthApi.loginByCode(loginId.trim(), token, code.trim())
+        tokens.remove(keyOf(loginId))
+        return me()
+    }
+
+    /**
+     * Who is signed in: the backend's own answer for the session (`AEP.selfInfo`), with its `authId` `anonymous` when
+     * nobody is, and the `client` and `userId` of whoever is.
+     */
+    suspend fun me(): Map<String, Any?> = Http.getApi(AEP.selfInfo)[EP.results].toJsonMapOrEmpty()
+
+    /** Signs the visitor out. */
+    suspend fun signOut() {
+        AuthApi.logout()
+    }
+
+    /**
+     * Creates a form through [client]'s creation [workflow]: its [task] and [save], and the [traits] the save collects,
+     * each trait's id to its data. Returns the save's answer: `saved` says whether the form was created, `item` is the form
+     * when it was, and, when it was not, `unmetTraits` says what it still needs.
+     */
+    suspend fun createForm(
+        client: String, workflow: String, task: String, save: String, traits: Map<String, Any?>,
+    ): Map<String, Any?> {
+        val entries = traits.map { (traitId, data) -> mapOf(GE.traitId to traitId, GE.data to data) }
+        val body = mapOf(GDF.workflowId to workflow, GDF.taskId to task, GDF.saveId to save, GDF.entries to entries)
+        return Http.sendApi("POST", clientPath(GEP.workflowSave, client), body)[EP.results].toJsonMapOrEmpty()
+    }
+}

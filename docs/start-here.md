@@ -79,7 +79,9 @@ For a developer who runs the runtime, extends it, or contributes to it.
    approval limits by role.
 7. **[The schema dialect](reference/schema-dialect.md),** for the JSON Schema keywords the runtime reads, and its own.
 8. **[Deploying a lightweight node](deploy/lightweight-node.md),** to run a site of your own on one small server.
-9. **[Contributing](../CONTRIBUTING.md)** and **[the code guide](development/code-guide.md),** before you change the
+9. **[Using KDR from your own site](embed-guide.md),** for `embed.js`: registering a visitor and creating a form from a
+   site built on its own stack.
+10. **[Contributing](../CONTRIBUTING.md)** and **[the code guide](development/code-guide.md),** before you change the
    code. The README lists [the design documents](../README.md#design-documents) behind each part.
 
 ## Have an AI configure it

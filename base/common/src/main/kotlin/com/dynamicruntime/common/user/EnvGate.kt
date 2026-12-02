@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.user
 
+import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.ENV
@@ -418,7 +419,9 @@ object EnvGate {
      * has: [EGATE.startPath] and [EGATE.callbackPath].
      *
      * A page visit (a GET or HEAD under the web app's or the portal's root) goes to Google; any other request is refused
-     * with the 401 the web app follows. Static resources are among the second: a page asks for them once it is let in.
+     * with the 401 the web app follows. Static resources are among the second: a page asks for them once it is let in. The
+     * one exception is `embed.js` (`isEmbedScript`, issue #1977): a site's visitor loads it without ever signing in to
+     * KDR, and it is public code, so the gate passes it to whoever asks.
      *
      * Env access *available* is enough, not *effective*: a person who has turned their env access off to preview the
      * ordinary view is still the person Google vouched for, and challenging them would loop.
@@ -443,6 +446,7 @@ object EnvGate {
             }
         }
         if (cxt.envAuthEmail != null) return false
+        if (focus == ContextFocus.app && isEmbedScript(handler)) return false
         if (focus == ContextFocus.api && handler.section == EGATE.openSection) return false
         if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in allowList(config)) return false
         // A page -- the web app's or the portal's, the documents among them -- is a visit a browser makes, so it goes to
@@ -459,6 +463,17 @@ object EnvGate {
                 EP.envAuthLoginUrl to "/${ContextRoot.apiOf(config)}${EGATE.startPath}",
             ),
         )
+    }
+
+    /**
+     * Whether [handler] asks for `embed.js` (issue #1977) with a GET or HEAD: under the web app's root, by its bare name
+     * or with its content hash after a colon. Nothing else under that root passes.
+     */
+    private fun isEmbedScript(handler: RequestHandler): Boolean {
+        val method = handler.method.uppercase()
+        if (method != "GET" && method != "HEAD") return false
+        val path = handler.appPath
+        return path == "/${EMBED.scriptFile}" || path.startsWith("/${EMBED.scriptFile}:")
     }
 
     /** The path and query [handler]'s request asked for: where a sign-in started by it returns. */
@@ -780,10 +795,11 @@ object EnvGate {
     }
 
     /**
-     * Every path this node answers without env access, when its env gate is on (issue #1866): the gate's own two
-     * paths, the `health` section's endpoints, and the allow list. Empty with the gate off, where the sections decide
-     * instead. Made from what the node actually loaded, so an endpoint a component outside this repository adds shows
-     * here, where the generated endpoint reference never sees it. Sorted by path, then method.
+     * Every path this node answers without env access, when its env gate is on (issue #1866): the gate's own paths -- its
+     * two endpoints, and `embed.js` (issue #1977) -- the `health` section's endpoints, and the allow list. Empty with the
+     * gate off, where the sections decide instead. Made from what the node actually loaded, so an endpoint a component
+     * outside this repository adds shows here, where the generated endpoint reference never sees it. Sorted by path, then
+     * method.
      *
      * Theme: #ENVAT.
      */
@@ -791,7 +807,9 @@ object EnvGate {
         val config = cxt.instanceConfig
         if (!isOn(config)) return emptyList()
         val api = "/" + ContextRoot.apiOf(config)
-        val gatePaths = listOf(EGATE.startPath, EGATE.callbackPath).map { AnonymousPath(HttpMethod.GET.name, api + it, EGATE.sourceGate) }
+        val gatePaths = listOf(EGATE.startPath, EGATE.callbackPath).map { AnonymousPath(HttpMethod.GET.name, api + it, EGATE.sourceGate) } +
+            // The one resource outside the API it passes (issue #1977), with or without its content hash.
+            AnonymousPath(HttpMethod.GET.name, "${appRoot(config)}/${EMBED.scriptFile}", EGATE.sourceGate)
         val health = cxt.getGlobalSchema().endpoints.values
             .filter { it.client == null && sectionOf(it.path) == EGATE.openSection }
             .map { AnonymousPath(it.method.name, api + it.path, EGATE.sourceHealth) }

@@ -26,10 +26,10 @@ kotlin {
     sourceSets {
         getByName("jsMain") {
             dependencies {
-                implementation(project(":base:kernel"))
-                // The webapp's HTTP layer, which the embed will share, is suspend-based. The version is the one `webapp`
-                // resolves through its kotlin-wrappers BOM, so the two scripts run the same release.
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+                // The web front end's code with no React and no page (issue #1976): the HTTP layer and its errors, and the
+                // auth calls. It brings the kernel and coroutines with it, so the embed and the web app talk to the
+                // backend one way.
+                implementation(project(":webapp:core"))
             }
         }
         getByName("jsTest") {

@@ -1,35 +1,64 @@
 package com.dynamicruntime.embed
 
-import com.dynamicruntime.common.schema.SchOpts
-import com.dynamicruntime.common.schema.coerceAndValidate
-import com.dynamicruntime.common.schema.parseSchemaTypes
-import com.dynamicruntime.common.util.jsonMap
-import kotlinx.browser.document
+import com.dynamicruntime.common.app.EMBED
+import kotlinx.browser.window
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.await
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.promise
 import kotlin.js.Promise
 
-/** The attribute that marks a form the embed attaches to (issue #1975). Its value names the schema to fetch. */
-private const val formAttribute = "data-kdr-form"
+/** The scope every call runs in: the page's, for as long as it is open. */
+private val scope = MainScope()
 
-@JsName("fetch")
-private external fun browserFetch(input: String): Promise<dynamic>
+/** Runs [block] as a Promise a site's code awaits: its value as plain JavaScript, or a rejection with an `Error`. */
+private fun call(block: suspend () -> Any?): Promise<dynamic> = Promise { resolve, reject ->
+    scope.promise { block() }.then(
+        { resolve(EmbedJs.toPlain(it)) },
+        { reject(EmbedJs.errorOf(it).unsafeCast<Throwable>()) },
+    )
+}
 
 /**
- * The embed's entry point (issue #1975). For now it reaches only what its first features will use, so that the
- * script's measured size is theirs: finding a marked form, fetching its schema with a suspending call (as the
- * webapp's HTTP layer, which the embed will share, does), parsing the schema, and validating the form's values with
- * `coerceAndValidate(..., forInput = true)`. The features themselves are issue #1977.
+ * `window.kdr` (issue #1977): the embed's only entry point, the calls a site's code makes. Each returns a Promise.
+ *
+ * ```js
+ * await kdr.sendCode("pat@example.com");
+ * const me = await kdr.register("pat@example.com", codeTheyTyped, { name: "Pat Lee" });
+ * await kdr.createForm({ client: "acme", workflow: "create", task: "start", save: "create",
+ *     traits: { "kdr:name": { name: "Our grant program" }, inquiry: { useCase: "..." } } });
+ * ```
  */
-fun main() {
-    val form = document.querySelector("form[$formAttribute]") ?: return
-    val schemaUrl = form.getAttribute(formAttribute) ?: return
-    MainScope().launch {
-        val response = browserFetch(schemaUrl).await()
-        val defs = (response.text() as Promise<String>).await().jsonMap() ?: return@launch
-        val type = parseSchemaTypes(defs).values.firstOrNull() ?: return@launch
-        val result = coerceAndValidate(type, emptyMap<String, Any?>(), SchOpts(forInput = true))
-        console.log("kdr embed: ${result.failures.size} problem(s) in an empty form")
+private fun facade(): dynamic {
+    val kdr: dynamic = js("({})")
+    kdr.sendCode = { email: String -> call { EmbedApi.sendCode(email) } }
+    kdr.register = { email: String, code: String, options: dynamic ->
+        call {
+            val name = EmbedJs.optionsOf(options)["name"]
+            if (name != null && name !is String) error("register's 'name' is text, the visitor's name; it was given $name.")
+            EmbedApi.register(email, code, name as String?)
+        }
     }
+    kdr.sendSignInCode = { loginId: String -> call { EmbedApi.sendSignInCode(loginId) } }
+    kdr.signIn = { loginId: String, code: String -> call { EmbedApi.signIn(loginId, code) } }
+    kdr.me = { call { EmbedApi.me() } }
+    kdr.signOut = { call { EmbedApi.signOut() } }
+    kdr.createForm = { request: dynamic ->
+        call {
+            val r = EmbedJs.optionsOf(request)
+            fun named(key: String): String = r[key] as? String ?: error("createForm needs '$key'.")
+            // The named parts first, in the order a reader of the call sees them.
+            val client = named("client")
+            val workflow = named("workflow")
+            val task = named("task")
+            val save = named("save")
+            @Suppress("UNCHECKED_CAST")
+            val traits = r["traits"] as? Map<String, Any?> ?: error("createForm needs 'traits': each trait's id to its data.")
+            EmbedApi.createForm(client, workflow, task, save, traits)
+        }
+    }
+    return kdr
+}
+
+/** The embed's entry point (issue #1977): defines `window.kdr` for a site's code. */
+fun main() {
+    window.asDynamic()[EMBED.globalName] = facade()
 }

@@ -196,6 +196,31 @@ class AuthFlowTest : StringSpec({
         results(client.sendJsonGetRequest("/auth/self/info"))["userId"] shouldBe userId
     }
 
+    "a registration interrupted after createInitial is finished by repeating both steps with the same code" {
+        // Issue #1977: embed.js's register retries the whole registration with the token and code it already holds, when
+        // the step after createInitial failed -- a dropped connection, say. The first createInitial left a placeholder
+        // user, which a second re-provisions in place; and the code is not spent by its first use. Were codes made
+        // single-use, this retry would strand the visitor, and this test says so first.
+        val client = mkClient("10.19.77.1")
+        val contact = "interrupted1977@example.com"
+        val token = tokenOf(client)
+        client.sendJsonPostRequest(
+            "/auth/newContact/sendVerify",
+            mapOf("contactAddress" to contact, "contactType" to "email", "formAuthToken" to token),
+        )
+        val code = codeFor(token, contact)
+        val create = mapOf("contactAddress" to contact, "contactType" to "email", "formAuthToken" to token, "verifyCode" to code)
+        val first = results(client.sendJsonPutRequest("/auth/user/createInitial", create))["userId"] as Long
+        // The step that would have finished it never arrives; the retry repeats both.
+        results(client.sendJsonPutRequest("/auth/user/createInitial", create))["userId"] shouldBe first
+        val finished = client.sendJsonPutRequest(
+            "/auth/user/setLoginData",
+            mapOf("userId" to first, "name" to "Interrupted Visitor", "formAuthToken" to token, "verifyCode" to code),
+        )
+        results(finished)["userId"] shouldBe first
+        results(client.sendJsonGetRequest("/auth/self/info"))["userId"] shouldBe first
+    }
+
     "registering a business account carries the entity flag and name onto the profile" {
         val client = mkClient("10.12.12.12")
         val entityEmail = "contact@acme.example"
