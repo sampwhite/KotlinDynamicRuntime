@@ -571,6 +571,24 @@ fun GridState.duplicateRows(): GridDuplicate {
     return GridDuplicate(state, dropped)
 }
 
+/**
+ * The selected rows moved [delta] places (issue #1962, Alt+↑ and Alt+↓): every row the selection touches, as a block,
+ * the rows it passes closing up behind it -- so lines are put in the order a person wants without sorting by a column.
+ * The cursor and the selection go with the rows. A move past either end changes nothing (an open edit is still
+ * committed). The header's sort arrow ([GridState.sort]) is cleared, since the order is no longer that sort's; undo
+ * brings both back.
+ */
+fun GridState.moveRows(delta: Int): GridState {
+    val g = committed()
+    val block = g.selection ?: return g
+    if (delta == 0 || block.top + delta < 0 || block.bottom + delta >= g.rows.size) return g
+    val moving = g.rows.subList(block.top, block.bottom + 1)
+    val next = g.rows.filterIndexed { r, _ -> r !in block.top..block.bottom }.toMutableList()
+    next.addAll(block.top + delta, moving)
+    fun moved(cell: GridCell?) = cell?.let { GridCell(it.row + delta, it.col) }
+    return g.copy(rows = next, active = moved(g.active), anchor = moved(g.anchor ?: g.active), editing = null, dirty = true, sort = null)
+}
+
 /** What a duplicate that did not fit says: how many copies were left out, and why. */
 fun duplicateDroppedText(dropped: Int, maxRows: Int): String? = when (dropped) {
     0 -> null
@@ -925,16 +943,19 @@ fun GridState.toggleBoolean(): GridState {
  * - Ctrl+D (⌘D) fills down and Ctrl+R (⌘R) fills right ([fillDown], [fillRight], issue #1960) -- taken from the
  *   browser, which would otherwise bookmark the page or reload it. Ctrl+Shift+R (a hard reload) stays the browser's;
  *   Ctrl+Shift+D duplicates the selected rows (issue #1961), which the grid takes before this, for the note a duplicate
- *   that did not fit gives ([isDuplicateRowsKey], [duplicateRows]).
+ *   that did not fit gives ([isDuplicateRowsKey], [duplicateRows]);
+ * - Alt+↑ and Alt+↓ (⌥↑ and ⌥↓ on a Mac) move the selected rows a place up or down ([moveRows], issue #1962).
  *
- * [ctrl] is a chord's Ctrl or Command ([gridChordCtrl]), never AltGr, whose characters are typed.
+ * [ctrl] is a chord's Ctrl or Command ([gridChordCtrl]), never AltGr, whose characters are typed; [alt] is Alt (a Mac's
+ * Option) held, which moves rows with an arrow up or down and is ignored with any other key.
  */
-fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? {
+fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean, alt: Boolean = false): GridState? {
     val at = active ?: return null
     fun go(cell: GridCell) = if (shift) extendTo(cell) else moveTo(cell)
+    val movesRows = alt && !ctrl
     return when (key) {
-        "ArrowUp" -> if (shift) extend(-1, 0) else move(-1, 0)
-        "ArrowDown" -> if (shift) extend(1, 0) else move(1, 0)
+        "ArrowUp" -> if (movesRows) moveRows(-1) else if (shift) extend(-1, 0) else move(-1, 0)
+        "ArrowDown" -> if (movesRows) moveRows(1) else if (shift) extend(1, 0) else move(1, 0)
         "ArrowLeft" -> if (shift) extend(0, -1) else move(0, -1)
         "ArrowRight" -> if (shift) extend(0, 1) else move(0, 1)
         "Home" -> go(if (ctrl) GridCell(0, 0) else GridCell(at.row, 0))

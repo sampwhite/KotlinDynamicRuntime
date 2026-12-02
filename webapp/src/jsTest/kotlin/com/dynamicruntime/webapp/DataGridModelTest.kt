@@ -1047,4 +1047,51 @@ class DataGridModelTest {
         assertNull(g.onGridKey("D", shift = true, ctrl = true))
         assertNull(g.onGridKey("R", shift = true, ctrl = true))
     }
+
+    @Test
+    fun movingRowsShiftsTheSelectedBlockAPlaceTheSelectionWithIt() {
+        // Issue #1962: lines put in the order a person wants, without a sort.
+        val g = grid("day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,hotel,3\r\n2026-11-05,fuel,4\r\n", maxRows = 10)
+        // Rows 2 and 3 up a place: the row they pass closes up behind them, and the selection goes with them.
+        val up = g.moveTo(GridCell(1, 1)).extendTo(GridCell(2, 2)).moveRows(-1)
+        assertEquals(listOf("2026-11-03", "2026-11-04", "2026-11-02", "2026-11-05"), up.column(0))
+        assertEquals(GridBlock(0, 1, 1, 2), up.selection)
+        assertEquals(GridCell(1, 2), up.active)
+        assertTrue(up.dirty)
+        // And down: the rows are the same objects, moved, not new ones.
+        val down = g.clickRowNumber(0, shift = false).moveRows(1)
+        assertEquals(listOf("2026-11-03", "2026-11-02", "2026-11-04", "2026-11-05"), down.column(0))
+        assertEquals(GridBlock(1, 0, 1, g.columns.size - 1), down.selection)
+        assertTrue(down.rows[1] === g.rows[0])
+        // Past either end nothing changes.
+        assertTrue(g.clickRowNumber(0, shift = false).moveRows(-1).rows === g.rows)
+        assertTrue(g.moveTo(GridCell(2, 0)).extendTo(GridCell(3, 0)).moveRows(1).rows === g.rows)
+        // An open edit is committed first.
+        val edited = g.moveTo(GridCell(1, 1)).startEdit("lunch").moveRows(-1)
+        assertEquals("lunch", edited.text(GridCell(0, 1)))
+        assertNull(edited.editing)
+        // One change, which undo takes back.
+        val recorded = Recorded(g.moveTo(GridCell(1, 0))).then { it.moveRows(1) }
+        assertEquals(1, recorded.history.past.size)
+        assertEquals(g.cells(), recorded.undo()!!.state.cells())
+    }
+
+    @Test
+    fun movingRowsClearsTheSortArrowAndTheKeysAreAltWithAnArrow() {
+        val g = grid("day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,hotel,3\r\n", maxRows = 10)
+        val sorted = g.sortBy(0, descending = false)
+        assertEquals(GridSort(0, false), sorted.sort)
+        assertNull(sorted.moveTo(GridCell(1, 0)).moveRows(1).sort)
+        // A move past the end keeps it: the order is still the sort's.
+        assertEquals(GridSort(0, false), sorted.moveTo(GridCell(2, 0)).moveRows(1).sort)
+        // Alt+↑ and Alt+↓ move rows; Alt with Ctrl or ⌘ is not the move, and Alt with another key is ignored.
+        val at = g.moveTo(GridCell(1, 0))
+        assertEquals(listOf("2026-11-03", "2026-11-02", "2026-11-04"), at.onGridKey("ArrowUp", shift = false, ctrl = false, alt = true)!!.column(0))
+        assertEquals(listOf("2026-11-02", "2026-11-04", "2026-11-03"), at.onGridKey("ArrowDown", shift = false, ctrl = false, alt = true)!!.column(0))
+        assertEquals(GridCell(0, 0), at.onGridKey("ArrowUp", shift = false, ctrl = true, alt = true)!!.active)
+        assertTrue(at.onGridKey("ArrowUp", shift = false, ctrl = true, alt = true)!!.rows === g.rows)
+        assertEquals(GridCell(1, 1), at.onGridKey("ArrowRight", shift = false, ctrl = false, alt = true)!!.active)
+        // Without Alt, the arrows move the cursor, as before.
+        assertEquals(GridCell(0, 0), at.onGridKey("ArrowUp", shift = false, ctrl = false)!!.active)
+    }
 }

@@ -72,6 +72,8 @@ import kotlin.js.Promise
  *   or following them -- asked when the grid has rows -- and saved with the form, as any change is.
  * - **Duplicate rows** (issue #1961, [GridState.duplicateRows]): Ctrl+Shift+D or the bar's button copies the selected
  *   rows as a block after them, the copies selected; what did not fit is said.
+ * - **Move rows** (issue #1962, [GridState.moveRows]): Alt+↑ and Alt+↓ (⌥↑, ⌥↓), or the bar's arrows, move the selected
+ *   rows a place, the selection with them.
  * - **A row's number selects the row** (issue #1989, [GridState.clickRowNumber]), and Shift+click the rows between; and
  *   **Keyboard and shortcuts** in the bar opens a guide to the keys under the grid (`GridGuide.kt`), its words the
  *   `grid` page file's.
@@ -647,7 +649,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         setRefused(refusal)
                     } else {
                         if (refused != null) setRefused(null)
-                        val next = latest.current?.onGridKey(e.key, e.shiftKey, ctrl)
+                        val next = latest.current?.onGridKey(e.key, e.shiftKey, ctrl, alt = e.altKey)
                         if (next != null) {
                             e.preventDefault()
                             change { next }
@@ -737,6 +739,15 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     focusBox()
                 }
                 +(if (selectedRows > 1) "Duplicate $selectedRows rows" else "Duplicate row")
+            }
+            // The selected rows a place up or down (issue #1962), as Alt+↑ and Alt+↓ do; off at either end.
+            moveRowsButton(-1, selection != null && selection.top > 0, apple) { delta ->
+                change { it?.moveRows(delta) }
+                focusBox()
+            }
+            moveRowsButton(1, selection != null && selection.bottom < g.rows.size - 1, apple) { delta ->
+                change { it?.moveRows(delta) }
+                focusBox()
             }
             FilePickButton {
                 label = "Load from file…"
@@ -845,6 +856,22 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 }
             }
         }
+    }
+}
+
+/**
+ * A button that moves the selected rows a place ([delta] -1 up, 1 down; issue #1962): an arrow, named for a screen
+ * reader and titled with its key -- ⌥↑ on a Mac ([apple]), Alt+↑ elsewhere.
+ */
+private fun ChildrenBuilder.moveRowsButton(delta: Int, enabled: Boolean, apple: Boolean, onMove: (Int) -> Unit) {
+    val up = delta < 0
+    Button {
+        size = "small"
+        disabled = !enabled
+        asDynamic()["aria-label"] = if (up) "Move rows up" else "Move rows down"
+        asDynamic()["title"] = (if (up) "Move up" else "Move down") + " (" + (if (apple) "⌥" else "Alt+") + (if (up) "↑" else "↓") + ")"
+        onClick = { onMove(delta) }
+        +(if (up) "↑" else "↓")
     }
 }
 

@@ -33,6 +33,10 @@ class GridGuideTest {
         val move = copy(GRIDG.move to "${'$'}{keys.ctrl}${'$'}{keys.home}, ${'$'}{keys.end}, ${'$'}{keys.pageUp}, ${'$'}{keys.pageDown}")
         assertEquals("Ctrl+Home, End, Page Up, Page Down", gridGuideSections(move, mac = false).first())
         assertEquals("⌘Fn+←, Fn+→, Fn+↑, Fn+↓", gridGuideSections(move, mac = true).first())
+        // Alt before an arrow that moves rows (issue #1962): a Mac's Option.
+        val rows = copy(GRIDG.rows to "${'$'}{keys.alt}↑ moves up.")
+        assertEquals("Alt+↑ moves up.", gridGuideSections(rows, mac = false).first())
+        assertEquals("⌥↑ moves up.", gridGuideSections(rows, mac = true).first())
         // Every name the kernel lists is supplied, on both, so the backend's check of the shipped copy holds for the browser.
         for (names in listOf(GridKeyNames.mac, GridKeyNames.other)) {
             @Suppress("UNCHECKED_CAST")
@@ -66,7 +70,7 @@ class GridGuideTest {
 
     @Test
     fun aGroupWhoseTemplateCannotBeEvaluatedIsLeftOutRatherThanFailingTheGrid() {
-        val guide = copy(GRIDG.move to "Press ${'$'}{keys.alt}D.", GRIDG.edit to "Edit.")
+        val guide = copy(GRIDG.move to "Press ${'$'}{keys.meta}D.", GRIDG.edit to "Edit.")
         assertEquals(listOf("Edit."), gridGuideSections(guide, mac = false))
     }
 }
