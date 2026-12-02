@@ -914,11 +914,18 @@ class DataGridModelTest {
         val recorded = Recorded(g.moveTo(GridCell(0, 0)).extend(2, 1)).then { it.fillDown() }
         assertEquals(1, recorded.history.past.size)
         assertEquals(g.cells(), recorded.undo()!!.state.cells())
-        // A selection of one row fills nothing.
-        assertTrue(g.moveTo(GridCell(1, 0)).extend(0, 2).fillDown().rows === g.rows)
+        // A selection of one row takes each cell from the row above, as a spreadsheet does: the cursor's cell alone,
+        // or a row of cells. On the first row there is none, and nothing is filled.
+        assertEquals("meal", g.moveTo(GridCell(1, 1)).fillDown().text(GridCell(1, 1)))
+        val rowAbove = g.moveTo(GridCell(2, 0)).extend(0, 1).fillDown()
+        assertEquals(listOf("2026-11-03", ""), rowAbove.rows[2].cells.take(2))
+        assertEquals("3", rowAbove.text(GridCell(2, 2)))
+        assertTrue(g.moveTo(GridCell(0, 0)).extend(0, 2).fillDown().rows === g.rows)
         // Fill right: the leftmost cell of each selected row across it.
         val across = grid("day,amount\r\n2026-11-02,5\r\n", maxRows = 10).moveTo(GridCell(0, 2)).extend(0, 1).fillRight()
         assertEquals(listOf("2026-11-02", "", "5", "5"), across.rows[0].cells)
+        // A selection of one column takes each cell from the column to its left; in the first column there is none.
+        assertEquals("2026-11-02", g.moveTo(GridCell(0, 1)).fillRight().text(GridCell(0, 1)))
         assertTrue(g.moveTo(GridCell(0, 0)).extend(2, 0).fillRight().rows === g.rows)
         // The keys, Ctrl or Command; a bare d or r is typed into the cell.
         val keyed = g.moveTo(GridCell(0, 0)).extend(1, 0).onGridKey("d", shift = false, ctrl = true)!!

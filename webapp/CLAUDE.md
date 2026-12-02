@@ -607,7 +607,8 @@ for both.
   (`aria-activedescendant`); Tab leaves it. Arrows move, Shift+arrows select a block, Home/End and Ctrl+Home/End jump,
   Page Up/Down move 20 rows, Enter or F2 edits, a typed character replaces the cell, Delete clears, Space turns a yes or
   no, and Ctrl+D (⌘D) fills down and Ctrl+R (⌘R) fills right (issue #1960: `fillDown`, `fillRight`, the top or leftmost
-  cell of the selection copied across it as it is held, a computed column skipped, one change undo takes back whole --
+  cell of the selection copied across it as it is held -- or, for a selection one row high or one column wide, the cell
+  above or to the left, as Excel and Google Sheets do -- a computed column skipped, one change undo takes back whole --
   keys taken from the browser, which would bookmark or reload the page) (`onGridKey`). In a cell's editor, Enter commits
   and moves down (adding a row on the last), Tab and Shift+Tab move across, Escape drops the edit (`onEditorKey`). A
   choice column edits with an antd `Select` (`virtual = false`,

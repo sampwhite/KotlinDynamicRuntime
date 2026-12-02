@@ -314,33 +314,40 @@ fun GridState.clear(): GridState {
 /**
  * **Fill down** (issue #1960, Ctrl+D): the top cell of each selected column copied into the cells below it in the
  * selection, as a spreadsheet does -- a category or a day set down a run of lines in one change, which undo takes back
- * whole. Each changed row is checked again. A selection of one row fills nothing, and a computed column (issue #1952)
- * is skipped, as every edit skips one. The text copied is the grid's own, so it is set as it is: a number is never read
- * again in the locale's marks (issue #1959), nor a moment in the zone. An open edit is committed first; the selection
- * stays where it is.
+ * whole. **A selection of one row** -- the cursor's cell alone, or a row of cells -- takes each cell from the row above
+ * instead, as Excel and Google Sheets do, so the line above's receipt or category is one key away; on the first row there
+ * is none, and nothing is filled. Each changed row is checked again, and a computed column (issue #1952) is skipped, as
+ * every edit skips one. The text copied is the grid's own, so it is set as it is: a number is never read again in the
+ * locale's marks (issue #1959), nor a moment in the zone. An open edit is committed first; the selection stays where it
+ * is.
  */
 fun GridState.fillDown(): GridState {
     val g = committed()
     val block = g.selection ?: return g
-    if (block.top == block.bottom) return g
+    // One row: from the row above, when there is one.
+    val from = if (block.top == block.bottom) block.top - 1 else block.top
+    if (from < 0) return g
     val cells = (block.left..block.right).flatMap { c ->
-        val top = g.text(GridCell(block.top, c))
-        (block.top + 1..block.bottom).map { r -> GridCell(r, c) to top }
+        val top = g.text(GridCell(from, c))
+        (from + 1..block.bottom).map { r -> GridCell(r, c) to top }
     }.toMap()
     return g.setCells(cells, localeNumbers = false)
 }
 
 /**
  * **Fill right** (issue #1960, Ctrl+R): the leftmost cell of each selected row copied into the cells to its right in the
- * selection -- [fillDown] across. A selection of one column fills nothing; a computed column is skipped.
+ * selection -- [fillDown] across. **A selection of one column** takes each cell from the column to its left, as a
+ * spreadsheet does; in the first column there is none. A computed column is skipped.
  */
 fun GridState.fillRight(): GridState {
     val g = committed()
     val block = g.selection ?: return g
-    if (block.left == block.right) return g
+    // One column: from the column to the left, when there is one.
+    val from = if (block.left == block.right) block.left - 1 else block.left
+    if (from < 0) return g
     val cells = (block.top..block.bottom).flatMap { r ->
-        val first = g.text(GridCell(r, block.left))
-        (block.left + 1..block.right).map { c -> GridCell(r, c) to first }
+        val first = g.text(GridCell(r, from))
+        (from + 1..block.right).map { c -> GridCell(r, c) to first }
     }.toMap()
     return g.setCells(cells, localeNumbers = false)
 }
