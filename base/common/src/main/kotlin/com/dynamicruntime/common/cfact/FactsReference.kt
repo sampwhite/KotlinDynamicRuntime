@@ -5,6 +5,7 @@ package com.dynamicruntime.common.cfact
 import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.FTYPE
+import com.dynamicruntime.common.gedra.workflow.CFU
 import com.dynamicruntime.common.gedra.workflow.CFV
 import com.dynamicruntime.common.gedra.workflow.RCF
 import com.dynamicruntime.common.gedra.workflow.ULH
@@ -155,11 +156,12 @@ private fun placesTable(): String {
             same,
         ),
         Triple(
-            "A filter a task's `${CFV.fn}` function gives",
+            "A filter a task's `${CFV.fn}` or `${CFU.fn}` function gives",
             "Whom the task waits on while it is the workflow's next step. It narrows `${WFD.saveWhen}` and " +
                 "`${WFD.approveWhen}`, and never widens them. Its answer for the person looking is `${WFC.passesCtaFilter}`.",
             "The request's, those the task's functions give the person looking, and `${RCF.isOwner}`: none of the " +
-                "task's or the form's, so a list of forms can test it without reading them.",
+                "task's or the form's, so a list of forms can test it without reading them. A `${CFU.fn}` filter may also " +
+                "name the client's fact that holds only for the user the form assigns the task to.",
         ),
         Triple(
             "A `${UIB.cfactExpression}` in a task's `${WFD.display}`",

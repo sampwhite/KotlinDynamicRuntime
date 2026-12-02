@@ -74,6 +74,7 @@ import com.dynamicruntime.common.gedra.uniqueClaimsJob
 import com.dynamicruntime.common.gedra.valueClaimTables
 import com.dynamicruntime.common.gedra.workflow.ComputeCFactsFromDataCreation
 import com.dynamicruntime.common.gedra.workflow.CoreDetailsStateDeriver
+import com.dynamicruntime.common.gedra.workflow.CtaFilterByUserCreation
 import com.dynamicruntime.common.gedra.workflow.CtaFilterByValueCreation
 import com.dynamicruntime.common.gedra.workflow.OwnerOnlyGuard
 import com.dynamicruntime.common.gedra.workflow.PrefillFromOwnerCreation
@@ -215,6 +216,7 @@ class CommonComponent : ComponentDefinition {
         // The first ctaFilter function (issue #1594): who may act on a task as its workflow's CTA, chosen by a value
         // in the form's data.
         collector.addWorkflowFunction(CtaFilterByValueCreation)
+        collector.addWorkflowFunction(CtaFilterByUserCreation)
         // The first schema function (issue #1501): a type's `g-onWrite` usages compute a derived property from the
         // object's own data each time it is written.
         collector.addSchemaFunction(ComputeValueCreation)

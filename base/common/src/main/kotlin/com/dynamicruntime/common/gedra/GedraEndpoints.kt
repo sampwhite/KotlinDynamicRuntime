@@ -55,6 +55,7 @@ import com.dynamicruntime.common.gedra.workflow.WorkflowFormFacts
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.gedra.workflow.WorkflowTaskJudge
+import com.dynamicruntime.common.gedra.workflow.assignsCta
 import com.dynamicruntime.common.gedra.workflow.collectsFtype
 import com.dynamicruntime.common.gedra.workflow.ctaKeywordWords
 import com.dynamicruntime.common.gedra.workflow.engagedWorkflowIds
@@ -466,6 +467,11 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             "How many forms of the listing's scope have a step waiting on the caller, whatever the search (issue #1599). " +
                 "Present when the workflows are.",
         ) { type = SCT.integer }
+        property(
+            GDF.assignsSteps,
+            "True when a workflow of a client on the listing assigns its steps to a person, whom each row's states name " +
+                "(issue #1937). Absent otherwise.",
+        ) { type = SCT.boolean }
     }
 
     listEndpoint(
@@ -600,6 +606,14 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 }
                 // How the client draws each row's workflows (issue #1599): its listing setting, which the page reads.
                 put(GDF.workflowLayout, SchemaService.get(c).listingDefFor(c.client).workflowLayout.name)
+                // Whether a client on the listing assigns steps to people (issue #1937), for the Assigned to column.
+                val workflows = WorkflowService.get(c)
+                if ((page.rows.map { it.client } + c.client).distinct().any { client ->
+                        workflows.forClient(client).workflows.values.any { assignsCta(it.def) }
+                    }
+                ) {
+                    put(GDF.assignsSteps, true)
+                }
                 if (withStates && request.getOptBool(GDF.withWorkflowSummary) == true) {
                     putAll(FormWorkflowSummary.of(c, svc.statesInScope(c, formDoc, callerScope)))
                     // And how many of the listing's forms are the caller's turn (issue #1599), whatever the search: what
@@ -1629,8 +1643,9 @@ private fun needsMeFilter(needsMe: Boolean, waiting: WaitingSteps): GedraStateFi
     return object : GedraStateFilter {
         override fun prepare(rows: List<GedraStateRow>) = waiting.readOwners(rows.map { it.ownerUserId })
 
+        // The rows whose every step is assigned to someone else (issue #1937) are settled by comparing ids, before any rule.
         override fun keeps(row: GedraStateRow, states: List<Map<String, Any?>>): Boolean =
-            waiting.of(row.gedraId, row.ownerUserId, states).isNotEmpty()
+            !waiting.settled(row.assignees) && waiting.of(row.gedraId, row.ownerUserId, states).isNotEmpty()
     }
 }
 
@@ -1651,6 +1666,8 @@ private fun keywordFilter(request: Map<String, Any?>, waiting: WaitingSteps): Ge
         override fun prepare(rows: List<GedraStateRow>) = waiting.readOwners(rows.map { it.ownerUserId })
 
         override fun keeps(row: GedraStateRow, states: List<Map<String, Any?>>): Boolean {
+            // Asking only `mine`, a row whose steps are all assigned to others (issue #1937) is settled, as `needsMe` settles it.
+            if (asked.all { it.second == CTKQ.mine } && waiting.settled(row.assignees)) return false
             val weights = waiting.weights(row.gedraId, row.ownerUserId, states)
             return asked.all { (keyword, question) -> matchesKeywordSearch(weights, keyword, question) }
         }

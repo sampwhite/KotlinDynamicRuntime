@@ -3,6 +3,9 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
@@ -50,6 +53,20 @@ class UserFieldTest {
         assertEquals("(name not shown)", userNameText("43", UserNameView(null, active = true)))
         assertEquals("Gil Gone (no longer active)", userNameText("44", UserNameView("Gil Gone", active = false)))
         assertEquals("Unknown user · 45", userNameText("45", null))
+    }
+
+    @Test
+    fun theAssignedToColumnNamesEachEngagedWorkflowsAssigneeOnce() {
+        fun engaged(id: String) = mapOf(GE.traitId to WFS.workflowEngagement, GE.data to mapOf(WFD.workflowId to id, WFS.engaged to true))
+        fun state(id: String, assignee: Long?) = mapOf(
+            GE.traitId to WFS.workflowState,
+            GE.data to buildMap { put(WFD.workflowId, id); assignee?.let { put(WFS.ctaAssignee, it) } },
+        )
+        val names = mapOf("42" to UserNameView("Ada Adjuster", true), "44" to UserNameView("Gil Gone", false))
+        val states = listOf(engaged("a"), engaged("b"), engaged("c"), state("a", 42), state("b", 44), state("c", 42), state("d", 99))
+        // Workflow d is not engaged, so its stale assignee is no one's to show.
+        assertEquals("Ada Adjuster, Gil Gone (no longer active)", assigneeNamesText(states, names::get))
+        assertEquals("—", assigneeNamesText(listOf(engaged("a"), state("a", null)), names::get))
     }
 
     @Test

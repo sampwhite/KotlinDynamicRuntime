@@ -114,6 +114,26 @@ object WFS {
     const val ctaFilterLabel = "ctaFilterLabel"
 
     /**
+     * The user the [ctaTask] waits on (issue #1937), by id: whom a `ctaFilterByUser` function found named in the form's
+     * data, active when the state was computed. While that user stays active the step waits on them alone, and the
+     * [ctaFilterRule] holds [ctaAssigneeFact] for them; once they are disabled it waits on whoever [ctaFallbackRule]
+     * admits, with no write to the form needed. Absent when the step is assigned to nobody.
+     */
+    const val ctaAssignee = "ctaAssignee"
+
+    /** The client's fact holding for the [ctaAssignee] alone (issue #1937), which the [ctaFilterRule] may name. */
+    const val ctaAssigneeFact = "ctaAssigneeFact"
+
+    /**
+     * Who may act on the [ctaTask] once its [ctaAssignee] is disabled (issue #1937): the rule its function would have
+     * set with nobody assigned, joined with an approval step's as the [ctaFilterRule] is. Absent with no assignee.
+     */
+    const val ctaFallbackRule = "ctaFallbackRule"
+
+    /** The [ctaFallbackRule]'s label (issue #1937): who the CTA waits on once its assignee is disabled. */
+    const val ctaFallbackLabel = "ctaFallbackLabel"
+
+    /**
      * Every task is complete and valid, so there is no [ctaTask] (issue #785). Explicit rather than read from an
      * absent [ctaTask], which would be ambiguous with "not computed" -- the CTA is computed for engaged workflows
      * only, so a non-engaged entry carries neither.

@@ -180,7 +180,10 @@ private fun ResolutionScope.grantsReviewer(task: WfTask, resolved: List<WfFuncti
  */
 private fun ResolutionScope.checkCtaFilters(def: WfDef, task: WfTask, resolved: List<WfFunction>): List<WfFunction> {
     if (resolved.none { it.event == WfEventType.ctaFilter }) return resolved
-    val personFacts = personFacts(resolved)
+    // And the facts the task's ctaFilter functions hold for whom they assign the step to (issue #1937), which only a
+    // CTA filter may name: an approval step's rule is judged where nobody's assignment is known.
+    val personFacts = personFacts(resolved) +
+        resolved.filter { it.event == WfEventType.ctaFilter }.flatMap { CtaFilterFn.of(it).assigneeFacts }
     return resolved.filter { fn ->
         if (fn.event != WfEventType.ctaFilter) return@filter true
         val ctaFn = CtaFilterFn.of(fn)

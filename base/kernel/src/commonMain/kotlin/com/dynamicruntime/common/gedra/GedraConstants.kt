@@ -432,6 +432,14 @@ object GDF {
     const val workflowLayout = "workflowLayout"
 
     /**
+     * In a listing's `summary` (issue #1937): true when a workflow of a client on the listing assigns its steps to a person
+     * (a `ctaFilterByUser` function), so the page draws an Assigned to column, read from each row's states
+     * (`WFS.ctaAssignee`). Absent otherwise. Over the clients' configuration, not the page, so the column does not come and
+     * go as a search narrows.
+     */
+    const val assignsSteps = "assignsSteps"
+
+    /**
      * In a listing's `summary`, with [withWorkflowSummary] (issue #1599): how many forms of the listing's scope have a
      * step waiting on the caller -- what [needsMe] would list, whatever the search -- the count the Your turn column's
      * header gives ("To review (4)").

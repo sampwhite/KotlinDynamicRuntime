@@ -70,7 +70,7 @@ object SingletonWorkflows {
                     // The CTA's filter rule (issue #1595) as the state stores it, evaluated for this caller: this listing
                     // reads state alone, so it shows who the step is for as of the last recompute. Permission (the approve
                     // endpoint, the judge) works the rule out again from the form's data.
-                    val passes = passesCtaFilterRule(cfacts, data[WFS.ctaFilterRule].toOptStr(), callerFacts + viewerFacts)
+                    val passes = passesCta(cxt, cfacts, CtaAssignment.ofState(data), callerFacts + viewerFacts)
                     // The CTA's task facts, from state: available, the CTA, complete as stored, never approved.
                     val taskFacts = stateCtaTaskFacts(data, passes, task)
                     out[WFS.ctaTask] = task.id

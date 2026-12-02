@@ -2,6 +2,7 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.workflow.ctaAssigneeIds
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.schema.SchType
@@ -70,6 +71,15 @@ fun userNameText(userId: String, view: UserNameView?): String {
     val name = view.shownName ?: "(name not shown)"
     return if (view.active) name else "$name (no longer active)"
 }
+
+/**
+ * Whom the steps of a form with state [states] are assigned to (issue #1937), in words: each assignee's name as
+ * [userNameText] gives it, from what the page has been told ([names], the cache by default), or a dash for nobody.
+ */
+fun assigneeNamesText(
+    states: List<Map<String, Any?>>,
+    names: (String) -> UserNameView? = UserNameCache::get,
+): String = ctaAssigneeIds(states).map { it.toString() }.map { userNameText(it, names(it)) }.ifEmpty { listOf("—") }.joinToString(", ")
 
 /** The users a user field may name, as the candidates endpoint answers: each one's id and shown name. */
 data class UserCandidate(val userId: String, val shownName: String)

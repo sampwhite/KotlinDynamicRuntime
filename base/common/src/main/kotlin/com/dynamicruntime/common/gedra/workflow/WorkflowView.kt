@@ -486,7 +486,7 @@ class WorkflowFormFacts(val engaged: Boolean, val eligible: Boolean, val reasons
  * can never carry one row's `kdr:isOwner` to the next.
  */
 class WorkflowTaskJudge(
-    cxt: KdrCxt,
+    private val cxt: KdrCxt,
     client: String,
     val declared: WfDeclared,
     /** The form's entries each task collects ([taskEntriesOf]): what a task's completeness is judged on. */
@@ -535,7 +535,7 @@ class WorkflowTaskJudge(
      * a CTA carrying no rule.
      */
     private fun passesFilter(task: WfTask): Boolean =
-        task.id != ctaTaskId || passesCtaFilterRule(cfacts, cta?.filterRule, callerFacts + viewer.forTask(task))
+        task.id != ctaTaskId || passesCta(cxt, cfacts, cta, callerFacts + viewer.forTask(task))
 
     /**
      * The workflow's fact for its CTA's search keyword (issue #1596): `kdr:ctaReview` while the CTA carries `review`, on

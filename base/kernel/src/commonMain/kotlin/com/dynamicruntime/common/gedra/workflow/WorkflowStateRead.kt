@@ -4,6 +4,7 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptInstant
+import com.dynamicruntime.common.util.toOptLongOrNull
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.time.Instant
 
@@ -141,4 +142,19 @@ fun taskReversal(
 ): Map<String, Any?>? {
     val reversals = currentReversals(entries, workflowId, given)
     return keys.mapNotNull { reversals[it] }.maxByOrNull { it[WFS.at].toOptInstant() ?: Instant.DISTANT_PAST }
+}
+
+/**
+ * The users the steps of a form with state [entries] are assigned to (issue #1937): each engaged workflow's
+ * [WFS.ctaAssignee], in the order the state has them, once each. What the forms listing's Assigned to column names.
+ */
+fun ctaAssigneeIds(entries: List<Map<String, Any?>>): List<Long> {
+    val engaged = engagedWorkflowIds(entries).toSet()
+    return entries.asSequence()
+        .filter { it[GE.traitId].toOptStr() == WFS.workflowState }
+        .map { it[GE.data].toJsonMapOrEmpty() }
+        .filter { it[WFD.workflowId].toOptStr() in engaged }
+        .mapNotNull { it[WFS.ctaAssignee].toOptLongOrNull() }
+        .distinct()
+        .toList()
 }

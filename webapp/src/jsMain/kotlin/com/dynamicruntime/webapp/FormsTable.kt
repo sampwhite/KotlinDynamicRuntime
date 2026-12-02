@@ -116,6 +116,9 @@ external interface FormsTableProps : Props {
     /** The Your turn column's header (issue #1599), "To review (4)", worked out by `yourTurnHeader`. */
     var yourTurnHeaderText: String?
 
+    /** Whether to draw the Assigned to column (issue #1937): a client on the listing assigns steps to people. */
+    var showAssignees: Boolean?
+
     /**
      * The `href` that opens normal workflow `workflowId` against form `gedraId` (issue #791), on `task` when given
      * (the current task of an engaged workflow, the last of a finished one).
@@ -251,6 +254,8 @@ val FormsTable = FC<FormsTableProps> { props ->
             // The global status column (issue #694): a fixed, non-sortable column (its sort/filter is
             // deferred to #695), rendering a status chip and a CTA on the unfinished rows.
             if (anyFormStatus) add(statusColumn(props))
+            // Whom each row's steps are assigned to (issue #1937), beside what they ask: drawn for a client that assigns.
+            if (props.showAssignees == true) add(column("Assigned to", "assignedTo", 160))
             if (displayCols.isNotEmpty()) add(contains)
             if (props.showOwner) add(ownerColumn(props.sortColumn, props.sortDescending))
             // The Client ID column (issue #668), for a cross-client (`allClients`) caller, reading each row's own
@@ -289,6 +294,8 @@ val FormsTable = FC<FormsTableProps> { props ->
                 presentedCellTip(it, shown)?.let { tip -> row[timeTipKey(key)] = tip }
             }
             row.contains = summary.traitLabels.joinToString(", ")
+            // The people its steps are assigned to (issue #1937), by the names the row's read told the page.
+            row.assignedTo = assigneeNamesText(summary.states)
             summary.updatedAt?.let {
                 row.updated = formatRelativeTime(it, now)
                 row[timeTipKey(GSORT.updated)] = formatTimestamp(it)
