@@ -114,6 +114,11 @@ class GridState(
      * marked.
      */
     val zone: String = "",
+    /**
+     * The marks numbers are written with where the person is (issue #1959): the browser's locale's, which a number pasted
+     * from a spreadsheet set to it, or typed, is read by ([localeNumberText]). Null reads plain numbers only.
+     */
+    val numberMarks: NumberMarks? = null,
 ) {
     fun copy(
         rows: List<GridRow> = this.rows,
@@ -123,7 +128,7 @@ class GridState(
         dirty: Boolean = this.dirty,
         nextId: Int = this.nextId,
         sort: GridSort? = this.sort,
-    ): GridState = GridState(rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId, sort, zone)
+    ): GridState = GridState(rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId, sort, zone, numberMarks)
 
     /** The selected block: from [anchor] to [active], or just [active]; null while there is no cell. */
     val selection: GridBlock?
@@ -183,7 +188,14 @@ fun gridRow(id: Int, cells: List<String>, rowType: SchType, columns: List<TableC
  * does not name is empty in every row; a name that is no column is dropped, which a save would refuse. [baseFileId] is
  * the file it came from.
  */
-fun loadGrid(rowType: SchType, maxRows: Int, parsed: CsvParsed?, baseFileId: String?, zone: String = ""): GridState {
+fun loadGrid(
+    rowType: SchType,
+    maxRows: Int,
+    parsed: CsvParsed?,
+    baseFileId: String?,
+    zone: String = "",
+    numberMarks: NumberMarks? = null,
+): GridState {
     val columns = tableColumns(rowType)
     val at = parsed?.header?.map { name -> columns.indexOfFirst { it.name == name } }.orEmpty()
     val rows = parsed?.rows.orEmpty().mapIndexed { id, cells ->
@@ -192,21 +204,23 @@ fun loadGrid(rowType: SchType, maxRows: Int, parsed: CsvParsed?, baseFileId: Str
         gridRow(id, ordered, rowType, columns)
     }
     val first = if (rows.isEmpty() || columns.isEmpty()) null else GridCell(0, 0)
-    return GridState(rowType, columns, rows, first, first, null, false, baseFileId, maxRows, rows.size, zone = zone)
+    return GridState(
+        rowType, columns, rows, first, first, null, false, baseFileId, maxRows, rows.size, zone = zone, numberMarks = numberMarks,
+    )
 }
 
 /**
  * A grid over [items], a list of objects edited as a grid (issue #1953), whose rows are the form's own data: each item a
  * row, each of its fields the text of its column's cell ([cellTextOf]). Nothing is unsaved: the form holds the list.
  */
-fun loadGridFromList(rowType: SchType, maxRows: Int, items: List<Any?>, zone: String = ""): GridState {
+fun loadGridFromList(rowType: SchType, maxRows: Int, items: List<Any?>, zone: String = "", numberMarks: NumberMarks? = null): GridState {
     val columns = tableColumns(rowType)
     val rows = items.mapIndexed { id, item ->
         val fields = item.toJsonMapOrEmpty()
         gridRow(id, columns.map { cellTextOf(fields[it.name], it) }, rowType, columns)
     }
     val first = if (rows.isEmpty() || columns.isEmpty()) null else GridCell(0, 0)
-    return GridState(rowType, columns, rows, first, first, null, false, null, maxRows, rows.size, zone = zone)
+    return GridState(rowType, columns, rows, first, first, null, false, null, maxRows, rows.size, zone = zone, numberMarks = numberMarks)
 }
 
 /**
@@ -280,7 +294,9 @@ fun GridState.cancelEdit(): GridState = copy(editing = null)
  */
 fun GridState.commitEdit(dRow: Int = 0, dCol: Int = 0, addRowAtEnd: Boolean = false): GridState {
     val edit = editing ?: return this
-    val changed = setCells(mapOf(edit.at to edit.text)).copy(editing = null)
+    // A number in the locale's spelling (issue #1959) only from an edit begun by typing a key: one opened on the cell's
+    // text edits the plain spelling the grid shows, so a German `1.234` changed to `1.235` stays one point two three five.
+    val changed = setCells(mapOf(edit.at to edit.text), localeNumbers = edit.typed).copy(editing = null)
     val pastEnd = dRow > 0 && edit.at.row == changed.rows.size - 1
     if (addRowAtEnd && pastEnd && changed.canAddRow) {
         return changed.addRow(after = edit.at.row).moveTo(GridCell(edit.at.row + 1, edit.at.col))
@@ -305,8 +321,22 @@ fun GridState.clear(): GridState {
  * not move it. A wall clock given only to the minute -- the picker's box shows no seconds -- is compared to the minute,
  * so `…15:00:30Z` is kept when the box says `07:00`. A moment written with its zone is read as it says. With no [zone],
  * a bare date and time stays as typed, marked.
+ *
+ * A **number** written with the marks of the person's locale ([marks], issue #1959) -- `1.234,56` in German, `1 234,56`
+ * in French, `1,234.56` in English -- is stored in the plain spelling ([localeNumberText]); with none, only the plain
+ * spelling reads. And the cell's own text again is the cell as it is, whatever its column.
  */
-fun gridCellText(text: String, column: TableColumn, zone: String, current: String = ""): String {
+fun gridCellText(
+    text: String,
+    column: TableColumn,
+    zone: String,
+    current: String = "",
+    marks: NumberMarks? = null,
+): String {
+    // The cell's own text again -- an editor closed without a change -- is the cell as it is.
+    if (current.isNotEmpty() && text == current) return current
+    // A number in the person's locale's spelling (issue #1959), stored in the plain one.
+    if (column.numeric && marks != null) localeNumberText(text, marks)?.let { return canonicalText(it, column) }
     if (!column.moment || zone.isEmpty()) return canonicalText(text, column)
     val wall = localWallOrNull(text) ?: return canonicalText(text, column)
     val reads = current.takeIf { it.isNotBlank() }?.let { pickerWallOf(it, zone) }?.let { localWallOrNull(it) }
@@ -318,6 +348,94 @@ fun gridCellText(text: String, column: TableColumn, zone: String, current: Strin
     return instantOfWallClock(wall, zone)?.let { momentCellText(it) } ?: text
 }
 
+
+/**
+ * The marks a locale writes a number with (issue #1959): its [decimal] mark and its [group] mark between thousands, or
+ * null when it writes none -- `,` and `.` in German, `.` and `,` in English, `,` and a narrow space in French.
+ */
+data class NumberMarks(val decimal: Char, val group: Char?)
+
+/**
+ * [text], a number written with [marks], in the plain spelling a cell stores (`1234.56`) -- or null when it is not one
+ * written in the locale's own way, which the plain reading then judges:
+ *
+ * - **The locale's own marks only.** The text must use the locale's decimal mark where it is not `.`, or group its whole
+ *   part with the group mark, three digits a group after the first: `1.234,56` and `1.234` in German, `1,234` in
+ *   English, `1 234,56` in French (any space, a no-break space, or a narrow one, for a locale grouping with one). Text
+ *   the plain reading would read the same is left to it, so `12.5` in English is plain; and a German `1.5`, not grouped
+ *   in threes, is plain too.
+ * - **Grouped text is the locale's**, though a plain reading would take it too: a German spreadsheet's `1.234` is one
+ *   thousand two hundred thirty-four, which a German reader means, never one point two three four.
+ * - **A sign** in front, `-`, `+`, or the minus sign `Intl` writes (`−`). No exponent, currency, or percent.
+ */
+fun localeNumberText(text: String, marks: NumberMarks): String? {
+    val t = text.trim()
+    if (t.isEmpty()) return null
+    var i = 0
+    val sign = when (t[0]) {
+        '-', '\u2212' -> { i++; "-" }
+        '+' -> { i++; "" }
+        else -> ""
+    }
+    val spaceGroup = marks.group?.let { it.isWhitespace() || it == '\u00A0' || it == '\u202F' } == true
+    fun isGroup(c: Char) = if (spaceGroup) c == ' ' || c == '\u00A0' || c == '\u202F' else c == marks.group
+    val whole = StringBuilder()
+    var groups = 0
+    var run = 0
+    while (i < t.length && (t[i] in '0'..'9' || isGroup(t[i]))) {
+        if (isGroup(t[i])) {
+            // A group follows one to three digits at first, and exactly three after.
+            if (run == 0 || (groups > 0 && run != 3) || run > 3) return null
+            groups++
+            run = 0
+        } else {
+            whole.append(t[i])
+            run++
+        }
+        i++
+    }
+    if (whole.isEmpty() || (groups > 0 && run != 3)) return null
+    var fraction = ""
+    var localDecimal = false
+    if (i < t.length && t[i] == marks.decimal) {
+        i++
+        val start = i
+        while (i < t.length && t[i] in '0'..'9') i++
+        if (i == start) return null
+        fraction = t.substring(start, i)
+        localDecimal = marks.decimal != '.'
+    }
+    if (i != t.length) return null
+    // Nothing of the locale's own: the plain reading's to judge.
+    if (groups == 0 && !localDecimal) return null
+    return sign + whole + if (fraction.isEmpty()) "" else ".$fraction"
+}
+
+/**
+ * The marks [locale] writes a number with (issue #1959), as `Intl.NumberFormat` writes one -- or null for a locale it
+ * does not know, or one that writes no decimal mark. Pure over its argument (it reads `Intl`), and covered under
+ * `jsNodeTest`.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun numberMarksOf(locale: String): NumberMarks? {
+    val parts = try {
+        // Made first, then used: `js()` reads `new X(...).method(...)` as a constructor of `X(...).method`.
+        val format: dynamic = js("new Intl.NumberFormat(locale)")
+        format.formatToParts(1234567.5).unsafeCast<Array<dynamic>>()
+    } catch (_: Throwable) {
+        return null
+    }
+    fun mark(type: String): Char? {
+        val part: dynamic = parts.firstOrNull { it.type == type } ?: return null
+        return (part.value as String).firstOrNull()
+    }
+    val decimal = mark("decimal") ?: return null
+    return NumberMarks(decimal, mark("group"))
+}
+
+/** The browser's locale's number marks ([numberMarksOf] of `navigator.language`), or null without one. */
+fun browserNumberMarks(): NumberMarks? =
+    (js("(typeof navigator !== 'undefined' && navigator.language) || ''") as String).takeIf { it.isNotEmpty() }?.let { numberMarksOf(it) }
 
 /**
  * [text] as a bare date and time (issue #1958) -- `yyyy-MM-dd HH:mm`, a `T` for the space, seconds or not, no zone --
@@ -335,7 +453,7 @@ private val localWallPattern = Regex("""^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\
  * past the grid, and a computed column's (issue #1952) -- an edit, a clear, a paste, a toggle -- are ignored. Dirty when
  * any cell changed.
  */
-fun GridState.setCells(changes: Map<GridCell, String>): GridState {
+fun GridState.setCells(changes: Map<GridCell, String>, localeNumbers: Boolean = true): GridState {
     if (changes.isEmpty()) return this
     val byRow = changes.entries.groupBy { it.key.row }
     var changed = false
@@ -344,7 +462,7 @@ fun GridState.setCells(changes: Map<GridCell, String>): GridState {
         val cells = row.cells.toMutableList()
         for ((cell, text) in edits) {
             val column = columns.getOrNull(cell.col)?.takeIf { !it.isComputed } ?: continue
-            val stored = gridCellText(text, column, zone, cells[cell.col])
+            val stored = gridCellText(text, column, zone, cells[cell.col], numberMarks?.takeIf { localeNumbers })
             if (cells[cell.col] != stored) {
                 cells[cell.col] = stored
                 changed = true
@@ -398,7 +516,7 @@ fun isHeaderRow(cells: List<String>, columns: List<TableColumn>, fromCol: Int): 
  * character, a cell too long), why nothing was pasted ([GridPaste.refusal]), rather than letting in what a save's
  * upload would then refuse.
  */
-fun GridState.paste(text: String): GridPaste {
+fun GridState.paste(text: String, plainNumbers: Boolean = false): GridPaste {
     if (columns.isEmpty()) return GridPaste(this, 0)
     val parsed = Csv.parse(text, CSVT.tab, header = false, lenientQuotes = true)
     if (!parsed.ok) return GridPaste(this, 0, "Nothing was pasted. ${parsed.problems.first().message}")
@@ -419,7 +537,7 @@ fun GridState.paste(text: String): GridPaste {
             if (c < columns.size) changes[GridCell(r, c)] = cell
         }
     }
-    val pasted = state.setCells(changes).copy(editing = null)
+    val pasted = state.setCells(changes, localeNumbers = !plainNumbers).copy(editing = null)
     // A computed column a pasted value fell in: left as it is, and said (issue #1952).
     val skipped = lines.flatMap { cells ->
         cells.withIndex().mapNotNull { (j, cell) -> columns.getOrNull(start.col + j)?.takeIf { it.isComputed && cell.isNotBlank() } }
@@ -495,6 +613,8 @@ fun GridState.loadFile(parsed: CsvParsed, mode: GridLoadMode): GridFileLoad {
         val ordered = MutableList(columns.size) { "" }
         cells.forEachIndexed { j, cell ->
             val c = at.getOrNull(j)?.takeIf { it >= 0 } ?: return@forEachIndexed
+            // A file's numbers are plain, as a table's file holds them -- a download of this grid's among them -- so
+            // the locale's marks (issue #1959) are not read here: a German browser would make a plain 1.234 a thousand.
             ordered[c] = gridCellText(cell, columns[c], zone)
         }
         gridRow(g.nextId + i, ordered, rowType, columns)
@@ -680,7 +800,7 @@ object GRIDK {
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */
 fun GridState.savedAs(fileId: String): GridState =
-    GridState(rowType, columns, rows, active, anchor, null, false, fileId, maxRows, nextId, sort, zone)
+    GridState(rowType, columns, rows, active, anchor, null, false, fileId, maxRows, nextId, sort, zone, numberMarks)
 
 /**
  * This grid on a new base file, [fileId], holding [uploaded] -- the rows the save sent -- its unsaved rows kept: rows
@@ -688,7 +808,7 @@ fun GridState.savedAs(fileId: String): GridState =
  * upload (issue #1954) can return to rows as loaded, which were not unsaved against the old base and are against the new.
  */
 fun GridState.rebasedOn(fileId: String, uploaded: List<GridRow>): GridState =
-    GridState(rowType, columns, rows, active, anchor, editing, dirty || rows !== uploaded, fileId, maxRows, nextId, sort, zone)
+    GridState(rowType, columns, rows, active, anchor, editing, dirty || rows !== uploaded, fileId, maxRows, nextId, sort, zone, numberMarks)
 
 /** The active cell's yes or no turned the other way, when its column is a yes or no; an empty one becomes yes. */
 fun GridState.toggleBoolean(): GridState {

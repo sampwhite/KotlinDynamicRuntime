@@ -1602,12 +1602,16 @@ table field's grid has.
 ## When people bring their tables in from elsewhere
 
 The grid takes a spreadsheet's paste (tab-separated, a header row skipped), a typed cell, and a CSV file loaded into it
-(issue #1955); a table field outside a form surface takes an uploaded CSV whole (issues #1885 and #1886).
+(issue #1955); a table field outside a form surface takes an uploaded CSV whole (issues #1885 and #1886). A number pasted
+or typed in the browser's locale's spelling is read as the number it is (issue #1959).
 
-- **Numbers in a locale's spelling on paste** *(#1886, deferred here 2026-11-24).* `1.234,56` or `1,234.56` from a
-  spreadsheet set to another locale is read as text today and refused as not a number. Reading the client's locale (or
-  the browser's) when a paste's cells are typed, and storing the plain spelling, would accept it. Trigger: a client
-  whose people work in a locale that writes numbers otherwise.
+- **A client's own locale** *(#1959, deferred here 2026-12-01).* Numbers are read in the browser's locale
+  (`navigator.language`), since a client has no locale of its own. A `locale` on the client definition, which the
+  grid's number marks would prefer, would let a client set one for its people whatever their browsers say. Trigger: a
+  client whose people's browsers are set otherwise than the spreadsheets they paste from.
+- **A locale's grouping other than in threes** *(#1959, deferred here 2026-12-01).* `localeNumberText` takes a whole
+  part grouped in threes; an Indian `12,34,567` (lakh grouping) is refused as not a number. Trigger: a client whose
+  people paste numbers grouped otherwise.
 
 ## When people edit long tables in the grid
 
