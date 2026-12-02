@@ -94,8 +94,9 @@ home page, …")`, carried to the fragment check and the copy editor's keys list
 without one is *not shown by this application* and the editor says so. Declare it for every new file a page reads.
 
 **A page with no UI-config of its own reads a file the shell's names** (issue #1337). The Clients page, Reports,
-Design View, Users, and the endpoint catalog have no widget-group, so the home config's `fragments` list names their
-files after its own (`PFRAG.files`: `clients`, `reports`, `design`, `users`, `catalog`), and such a page reads its copy
+Design View, Users, the endpoint catalog, and the data grid have no widget-group, so the home config's `fragments` list
+names their files after its own (`PFRAG.files`: `clients`, `reports`, `design`, `users`, `catalog`, and `grid`, whose
+`guide` is the grid's keyboard guide on any form, issue #1989), and such a page reads its copy
 with `usePageCopy(PFRAG.clients)` (`PageCopy.kt`; empty until it arrives, and if it cannot be read). Those files hold, for now, the pages' **"What is
 this?" explanations**: each at the `whatIsThis` key (`HFRAG.explanation`) of the namespace of the copy it explains,
 read with `copy.explanation(ns)` and drawn by `WhatIsThis` (`headingLevel` and `headingId` for a section heading that
@@ -629,6 +630,18 @@ for both.
   form's Save or Reset -- commits the edit by the editor's blur as the press begins, and the problem list under the grid
   is held as it was until the press ends (`pressing`, `heldProblems`): grown or shrunk by that commit, it would move the button
   before the release, and the click would miss it.
+- **A row's number selects the row** (issue #1989, `clickRowNumber`): a press on the `#` cell selects every column of
+  it, the cursor on its first cell, and Shift+press every row from the selection's anchor to it, whole -- so a row to
+  fill from the one above, copy, or remove is one click. The cell is a `rowheader` titled "Select row 3", with a
+  pointer.
+- **Keyboard and shortcuts** (issue #1989, `GridGuide.kt`): a link in the bar, beside the row count, opens a guide under
+  the grid to what the keys and buttons do, with worked examples (duplicating a row, copying rows to the end). Its words
+  are the `grid` page file's `guide` namespace (`PFRAG.grid`, `PFRAG.gridGuideNs`, keys `GRIDG`), read with
+  `usePageCopy` and evaluated with the key names for the platform (`GridKeyNames`, `browserIsApple`): `${keys.ctrl}D` is
+  "Ctrl+D", or "⌘D" on a Mac, and `${keys.enter}` is "Enter" or "Return"; on a Mac only, the `macOption` note says
+  Option types characters. A group a client's copy empties is left out, as is one whose template fails
+  (`gridGuideSections`); with none left, no link is drawn. `HomeUiConfigEndpointTest` evaluates the shipped groups with
+  the same key names.
 - **Computed columns** (issue #1952, `g-computed`): a column worked out from the row's other cells. `gridRow` works its
   cells out (the kernel's `computeRow`) after the typed ones, puts their text in the row's cells -- whatever a file or
   a paste said there -- and keeps what an empty one waits on (`GridRow.waiting`). `setCells` skips them, so an edit, a

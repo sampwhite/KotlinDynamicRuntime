@@ -926,6 +926,20 @@ fun GridState.committed(): GridState = if (editing != null) commitEdit() else th
 fun GridState.clickCell(cell: GridCell, shift: Boolean): GridState =
     committed().let { if (shift) it.extendTo(cell) else it.moveTo(cell) }
 
+/**
+ * A click on row [row]'s number (issue #1989), with Shift held or not: an open edit committed, then the whole row
+ * selected -- every column, the cursor on its first cell -- as a spreadsheet's row header selects one. With Shift, every
+ * row from the selection's anchor to [row] is selected, whole, the cursor on [row]'s first cell. So a row to fill (Ctrl+D
+ * from the row above), copy, or remove is one click, not Home then Shift+End.
+ */
+fun GridState.clickRowNumber(row: Int, shift: Boolean): GridState {
+    val g = committed()
+    if (g.columns.isEmpty() || row !in g.rows.indices) return g
+    val last = g.columns.size - 1
+    val from = if (shift) (g.anchor ?: g.active)?.row ?: row else row
+    return g.copy(active = GridCell(row, 0), anchor = GridCell(from, last), editing = null)
+}
+
 /** A double click on [cell]: an open edit committed, then [cell] edited. */
 fun GridState.openCell(cell: GridCell): GridState = committed().moveTo(cell).startEdit()
 

@@ -21,6 +21,7 @@ import com.dynamicruntime.common.home.PFRAG
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.util.componentImageNames
+import com.dynamicruntime.common.util.evalTemplate
 import com.dynamicruntime.common.util.imageRefIds
 import com.dynamicruntime.common.util.renderMarkdown
 import com.dynamicruntime.common.util.toJsonMap
@@ -66,8 +67,8 @@ class HomeUiConfigEndpointTest : StringSpec({
     }
 
     "home ui config names the pages' copy files after its own, each carrying its explanations (issue #1337)" {
-        // The Clients page, Reports, Design View, Users, and the endpoint catalog have no UI-config of their own, so the
-        // shell's names their files.
+        // The Clients page, Reports, Design View, Users, the endpoint catalog, and the data grid have no UI-config of their
+        // own, so the shell's names their files.
         val cxt = TestInstances.default("uiHome")
         val cfg = results(TestHttpClient(cxt.instanceConfig).sendJsonGetRequest(HEP.homeUiConfig))
         cfg.list(UIC.fragments).map { it!!.toJsonMap()[UIC.fileId] } shouldContainExactly listOf(HFRAG.home) + PFRAG.files
@@ -87,6 +88,15 @@ class HomeUiConfigEndpointTest : StringSpec({
                 content[ns]?.get(HFRAG.explanation).orEmpty().isNotBlank() shouldBe true
             }
         }
+        // The data grid's keyboard guide (issue #1989): its link and groups say something, and each evaluates with the key
+        // names the webapp gives it (`GridKeyNames.data`), so a placeholder it does not supply fails here, not in a form.
+        val guide = fragments.effectiveFragments(cxt, PFRAG.grid).shouldNotBeNull().content.getValue(PFRAG.gridGuideNs)
+        guide.keys.toList() shouldContainExactly listOf("link", "hide", "move", "edit", "rows", "copy", "undo", "example", "macOption")
+        val keyNames = mapOf("keys" to mapOf("ctrl" to "Ctrl+", "ctrlShift" to "Ctrl+Shift+", "enter" to "Enter"))
+        for ((key, text) in guide) {
+            withClue(key) { text.evalTemplate(keyNames).isNotBlank() shouldBe true }
+        }
+        guide.getValue("copy").evalTemplate(keyNames) shouldContain "Ctrl+D fills down"
         // Each page links the references about its subject (issue #1633), each by the source path of a document this node
         // serves, so a reference renamed or withdrawn fails here rather than leaving a link to nothing. Theme: #DOCDR.
         val served = cfg.obj(UIC.state).list(HFLD.links).map { it!!.toJsonMap()[HFLD.sourcePath] }.toSet()

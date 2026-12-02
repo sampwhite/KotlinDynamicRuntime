@@ -1,0 +1,49 @@
+/- Copy for the data grid (issue #1989), the spreadsheet-like table a form draws for a table field or a list: for now,
+   its keyboard and shortcuts guide, opened by a link in the bar under the grid. Named by the shell's UI-config after the
+   home file, since a grid has no UI-config of its own.
+
+   Each group is Markdown, drawn in order; an empty group is left out, and with every group empty the link is not
+   offered. A key is named for the platform the person is on through the template data `keys`: `${keys.ctrl}D` reads
+   "Ctrl+D", or "⌘D" on a Mac; `${keys.ctrlShift}Z` reads "Ctrl+Shift+Z", or "⌘⇧Z"; and `${keys.enter}` reads "Enter",
+   or "Return". -/
+
+/-where none: the data grid's keyboard guide, the platform's own account of its keys and buttons, the same for
+   every client. A client may still reword a group, or empty it to leave it out. -/
+# @guide
+# +link Keyboard and shortcuts
+
+# +hide Hide shortcuts
+
+# +move
+**Move and select.** The arrow keys move the cursor, and with Shift they stretch the selection. Click a cell, then
+Shift+click another to select the block between. Click a row's number to select the whole row, and Shift+click another
+row's number to select every row between. Home and End go to a row's first and last cell, and ${keys.ctrl}Home and
+${keys.ctrl}End to the table's. Page Up and Page Down move 20 rows.
+
+# +edit
+**Edit.** Type to replace the cell, or press ${keys.enter} or F2 to edit what it holds; double-clicking does the same.
+In a cell's editor, ${keys.enter} keeps the edit and moves down, adding a row on the last one; Tab and Shift+Tab move
+across; and Escape drops the edit. Delete clears the selected cells, and Space switches a yes or no. A column marked
+**ƒx** is worked out from the others and cannot be typed into.
+
+# +rows
+**Rows.** **Add row** adds an empty row below the cursor. **Remove row** removes every row the selection touches.
+
+# +copy
+**Copy, paste, and fill.** ${keys.ctrl}C copies the selected cells, and ${keys.ctrl}V pastes from the cursor, adding
+rows as needed; rows copied from a spreadsheet paste the same way, a header row skipped. ${keys.ctrl}D fills down: the
+top cell of each selected column is copied into the cells below it. With one row selected, it copies the row above
+instead. ${keys.ctrl}R fills right the same way, across. **Load from file…** reads the rows of a CSV file.
+
+# +undo
+**Undo.** ${keys.ctrl}Z takes back the last change to the rows, and ${keys.ctrlShift}Z or ${keys.ctrl}Y makes it
+again.
+
+# +example
+**To duplicate a row,** click a cell in it, choose **Add row**, click the new row's number, and press ${keys.ctrl}D.
+**To copy several rows to the end,** select them by their numbers and press ${keys.ctrl}C; then click the last row's
+number, choose **Add row**, and press ${keys.ctrl}V.
+
+# +macOption
+On a Mac, the shortcuts take ⌘. Option types a character into the cell instead (Option+D types ∂), so it is never a
+shortcut here.

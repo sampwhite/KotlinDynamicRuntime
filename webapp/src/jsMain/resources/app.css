@@ -665,6 +665,13 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 .data-grid-problems { margin: 0; padding-left: 18px; color: #f87171; }
 .data-grid-problems .ant-btn { padding: 0; height: auto; color: #fca5a5 !important; white-space: normal; text-align: left; }
 .data-grid-empty { padding: 8px 12px; }
+/* A row's number selects the row (issue #1989): a pointer, and the number brightened under it. */
+.op-table.data-grid td.data-grid-rownum-select { cursor: pointer; }
+.op-table.data-grid td.data-grid-rownum-select:hover { color: var(--accent-bright); }
+/* The keyboard guide (issue #1989), under the grid: an explanation's box, its groups a little apart. */
+.data-grid-guide { margin-top: 6px; }
+.data-grid-guide .markdown + .markdown { margin-top: 6px; }
+.data-grid-guide .markdown p { margin: 0; }
 .files-uses { margin: 4px 0; padding-left: 20px; }
 /* An image or a video, at most a modest box: a form shows the file, it is not a viewer. */
 .data-file-preview {

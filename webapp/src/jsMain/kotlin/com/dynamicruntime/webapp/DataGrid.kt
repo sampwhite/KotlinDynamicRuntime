@@ -3,6 +3,7 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportKind
+import com.dynamicruntime.common.home.PFRAG
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
@@ -69,6 +70,9 @@ import kotlin.js.Promise
  *   Ctrl+Shift+Z (or Ctrl+Y) walk; a load, a Reset, and a save start it afresh.
  * - **Load from file** (issue #1955): a picked CSV read in the page ([GridState.loadFile]), its rows replacing the grid's
  *   or following them -- asked when the grid has rows -- and saved with the form, as any change is.
+ * - **A row's number selects the row** (issue #1989, [GridState.clickRowNumber]), and Shift+click the rows between; and
+ *   **Keyboard and shortcuts** in the bar opens a guide to the keys under the grid (`GridGuide.kt`), its words the
+ *   `grid` page file's.
  *
  * Theme: #DTABL.
  */
@@ -222,6 +226,8 @@ private class GridPendingLoad(val name: String, val parsed: CsvParsed)
 /** What a row's cells do, the same object across renders, so the memoized rows are not redrawn for a new callback. */
 private class GridHandlers(
     val down: (GridCell, Boolean) -> Unit,
+    /** A press on a row's number (issue #1989), with Shift or not: the whole row selected, or the rows between. */
+    val rowDown: (Int, Boolean) -> Unit,
     val open: (GridCell) -> Unit,
     val editText: (String) -> Unit,
     val editorKey: (String, Boolean) -> Boolean,
@@ -249,6 +255,11 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val refused = refusedState.component1()
     val setRefused: StateSetter<GridRefusal?> = refusedState.component2()
     var combines by useState(emptyMap<String, ReportCombine>())
+    // The keyboard guide (issue #1989): its words the grid file's, its keys named for the platform, open or not.
+    val gridCopy = usePageCopy(PFRAG.grid)
+    val apple = useMemo(*emptyArray<Any>()) { browserIsApple() }
+    val guide = useMemo(gridCopy, apple) { gridGuideSections(gridCopy, apple) }
+    var guideOpen by useState(false)
     // A picked file (issue #1955) while it is read, and once read, while the grid asks what to do with its rows.
     var readingFile by useState(false)
     var pendingLoad by useState<GridPendingLoad?>(null)
@@ -487,6 +498,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
             down = { cell, shift ->
                 setRefused(null)
                 change { it?.clickCell(cell, shift) }
+            },
+            rowDown = { row, shift ->
+                setRefused(null)
+                change { it?.clickRowNumber(row, shift) }
             },
             // A computed cell opens no editor: a double-click there says why instead (issue #1952).
             open = { cell ->
@@ -730,7 +745,10 @@ private val GridEditor = FC<GridEditorProps> { props ->
             }
             span { className = ClassName("type-hint"); +gridRowCountText(g.rows.size, g.maxRows) }
             if (g.unsaved && !listMode) span { className = ClassName("type-hint"); +" · Unsaved: saved with the form" }
+            // What the keys do (issue #1989), offered while the copy says anything.
+            if (guide.isNotEmpty()) gridGuideLink(gridCopy, gridId, guideOpen) { guideOpen = !guideOpen }
         }
+        if (guideOpen && guide.isNotEmpty()) gridGuidePanel(gridId, guide)
         // What to do with a file's rows when the grid has its own (issue #1955): in their place, or after them. Focused
         // when it appears, its words the group's label, so a keyboard or a screen reader is told the grid is waiting.
         pendingLoad?.let { pending ->
@@ -870,7 +888,14 @@ private val GridRowView = memo(
     FC<GridRowProps> { props ->
         val row = props.row
         tr {
-            td { className = ClassName("data-grid-rownum"); +"${props.index + 1}" }
+            // The row's number selects the row (issue #1989), and with Shift the rows between, as a spreadsheet's does.
+            td {
+                className = ClassName("data-grid-rownum data-grid-rownum-select")
+                asDynamic()["role"] = "rowheader"
+                title = "Select row ${props.index + 1}"
+                onMouseDown = { e -> props.handlers.rowDown(props.index, e.shiftKey) }
+                +"${props.index + 1}"
+            }
             props.columns.forEachIndexed { col, column ->
                 val cell = GridCell(props.index, col)
                 val problem = row.problems[col]

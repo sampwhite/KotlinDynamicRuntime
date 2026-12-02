@@ -286,7 +286,8 @@ columns, the rows as cell text (a cell's stored spelling, `canonicalText`), the 
 edited, and whether anything changed. A row's typed values and problems are worked out when the row changes and kept
 on it -- each cell read as its column's type, then the row checked whole by the validator -- so an edit re-checks one
 row, and the footer and the problem list read what is kept. Its
-operations: move and stretch the selection, edit and commit (Enter on the last row adding one), clear, paste a
+operations: move and stretch the selection (a whole row, or the rows between, by a click on a row's number, issue #1989),
+edit and commit (Enter on the last row adding one), clear, paste a
 spreadsheet's tab-separated cells (a header row skipped, rows added up to the field's limit and how many did not fit
 said, columns past the grid dropped; a number written in the browser's locale's spelling, `1.234,56`, stored plainly,
 issue #1959), fill down and fill right (Ctrl+D and Ctrl+R, issue #1960), add and remove rows, copy a block as
@@ -306,5 +307,7 @@ the grid's last change, one at a time, up to its last 50, and **Ctrl+Shift+Z** o
 a save starts the history afresh, since its rows are then a new file. **Load from file…** beside Add row reads a picked
 CSV into the grid (issue #1955), its header matched to the columns as a save reads a table, its rows replacing the
 grid's or added after them; a file a save would refuse -- not UTF-8, a column the table lacks -- loads nothing, and rows
-whose cells do not fit are loaded marked, to fix before the save. Outside a page that can save a form, a table field is
+whose cells do not fit are loaded marked, to fix before the save. **Keyboard and shortcuts**, beside the row count, opens a guide to
+the grid's keys and buttons under it (issue #1989), with how to duplicate a row; its words are copy, the `grid` page
+file's, its keys named for the platform (⌘ and Return on a Mac). Outside a page that can save a form, a table field is
 a file field, a CSV uploaded whole.

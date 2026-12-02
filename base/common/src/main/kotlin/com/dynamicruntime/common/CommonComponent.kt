@@ -412,6 +412,7 @@ class CommonComponent : ComponentDefinition {
             addAll(fragmentFiles(PFRAG.design, shownOn = "Design View's inspector"))
             addAll(fragmentFiles(PFRAG.users, shownOn = "the Users page"))
             addAll(fragmentFiles(PFRAG.catalog, shownOn = "the endpoint catalog page"))
+            addAll(fragmentFiles(PFRAG.grid, shownOn = "the data grid on a form, for a table or a list: its keyboard and shortcuts guide"))
             addAll(fragmentFiles(FRAG.errors, shownOn = "error messages"))
             addAll(fragmentFiles(FRAG.sample))
             // The auth mails (issue #773): private copy, read by `MailCopy` rather than delivered.
