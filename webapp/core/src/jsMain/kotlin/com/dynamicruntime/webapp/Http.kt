@@ -69,7 +69,7 @@ fun setDebugRequestTags(value: String) = sessionStorageSet(debugTagsStorageKey, 
 // tags, Design View's switch -- must never be the thing that breaks a page, so a failure is caught and recovered
 // from -- but it is *reported*, not swallowed (webapp/CLAUDE.md): a quietly missing store is exactly the kind of
 // thing a `[kdr]` console line exists to make visible. The raw `js(...)` accessors let the JS exception reach a Kotlin `try`.
-internal fun sessionStorageGet(key: String): String? =
+fun sessionStorageGet(key: String): String? =
     try {
         js("window.sessionStorage.getItem(key)") as? String
     } catch (e: Throwable) {
@@ -77,7 +77,7 @@ internal fun sessionStorageGet(key: String): String? =
         null
     }
 
-internal fun sessionStorageSet(key: String, value: String) {
+fun sessionStorageSet(key: String, value: String) {
     try {
         js("window.sessionStorage.setItem(key, value)")
     } catch (e: Throwable) {
@@ -120,7 +120,7 @@ val apiContextRoot: String get() = apiRoot
  * appends as a file part, anything else as its text value, and a null not at all. Shared by every upload -- the
  * endpoint catalog's own and [Http.uploadApi] -- so there is one answer to what a part is.
  */
-internal fun formDataOf(body: Map<String, Any?>): dynamic {
+fun formDataOf(body: Map<String, Any?>): dynamic {
     val fd: dynamic = js("new FormData()")
     for ((k, v) in body) {
         when {
@@ -136,7 +136,7 @@ internal fun formDataOf(body: Map<String, Any?>): dynamic {
 private external fun browserFetch(input: String, init: dynamic = definedExternally): Promise<dynamic>
 
 /** A request the browser completed: its [response] (any status) and the body read as [text]. */
-internal class Fetched(val response: dynamic, val text: String)
+class Fetched(val response: dynamic, val text: String)
 
 /**
  * Runs the browser's `fetch` of [url] with [init] and reads the body (issue #967) -- the **one** transport
@@ -146,7 +146,7 @@ internal class Fetched(val response: dynamic, val text: String)
  * non-2xx means is the caller's to read. A coroutine's cancellation is not a failure of the request and is never
  * caught.
  */
-internal suspend fun fetchCompleted(method: String, url: String, init: dynamic): ApiResult<Fetched> =
+suspend fun fetchCompleted(method: String, url: String, init: dynamic): ApiResult<Fetched> =
     try {
         val response = browserFetch(url, init).await()
         ApiResult.Ok(Fetched(response, (response.text() as Promise<String>).await()))
@@ -161,7 +161,7 @@ internal suspend fun fetchCompleted(method: String, url: String, init: dynamic):
  * server or something in front of it sent the wrong thing -- no usable answer, [ApiResult.Failed], with the
  * parser's own account of where.
  */
-internal fun jsonBody(method: String, url: String, text: String): ApiResult<Map<String, Any?>> =
+fun jsonBody(method: String, url: String, text: String): ApiResult<Map<String, Any?>> =
     when (val parsed = text.jsonMapResult()) {
         is Parsed.Ok -> ApiResult.Ok(parsed.value ?: emptyMap())
         is Parsed.Failed -> ApiResult.Failed(
@@ -190,7 +190,7 @@ private fun assignLocation(url: String) {
 /**
  * A full-window navigation to [url], leaving this single-page app entirely (issue #486).
  *
- * A [navigate] re-routes *within* the app; this replaces the page. Env logout needs it: the destination is
+ * A `navigate` re-routes *within* the app; this replaces the page. Env logout needs it: the destination is
  * served by the edge rather than being a route within this app, so there is nothing to route to. The public
  * seam over the file-local [assignLocation], which the 401 redirect already uses.
  *
@@ -210,6 +210,13 @@ object Http {
         val locale = navigatorLanguage().substringBefore('-').lowercase()
         if (locale.isEmpty()) "kdr" else "kdr.$locale"
     }
+
+    /**
+     * Called with each endpoint envelope an API call reads (issue #1976). The web app sets it, as it starts, to notice
+     * a newer bundle deployed than the one running (issue #136): every envelope has the deployed bundle's hash. A page
+     * KDR does not draw, such as one using `embed.js`, has no bundle of KDR's to replace, and leaves it doing nothing.
+     */
+    var onEnvelope: (Map<String, Any?>) -> Unit = {}
 
     /**
      * GET a runtime API endpoint (under the `kda` root) and return its parsed JSON envelope. Throws the server's
@@ -309,9 +316,7 @@ object Http {
             is ApiResult.Ok -> parsed.value
             else -> return parsed
         }
-        // Notice when a newer web app has been deployed than the one running (issue #136): every endpoint
-        // envelope carries the deployed bundle hash. A no-op for non-envelope responses (fragment/doc) and dev.
-        observeWebAppHash(map[EP.webAppHash] as? String)
+        onEnvelope(map)
         return ApiResult.Ok(map)
     }
 
@@ -411,3 +416,35 @@ object Http {
         return ApiResult.Ok(text)
     }
 }
+
+/**
+ * Whether [v] is a browser `File` — what the schema form's file picker emits for a binary field, as opposed to
+ * the strings and numbers every other widget produces.
+ *
+ * Duck-typed rather than an `instanceof File`, because the value crosses from a `dynamic` DOM event into a
+ * Kotlin `Map<String, Any?>` and the wrapper type it lands as is not worth pinning: a thing with a name, a
+ * size and a `slice` is a `Blob`/`File` for the purpose at hand, which is deciding whether `FormData.append`
+ * should treat it as a part or as text.
+ */
+fun isBrowserFile(v: Any?): Boolean {
+    // Null first, and not as part of the chain below: `typeof null` is "object", so a null clears the type
+    // test and then throws on the very next term. The parameter is `Any?` and every caller reads it out of a
+    // `Map<String, Any?>`, so null is an ordinary value here -- a key the form does not hold, or one whose
+    // value is JSON null -- rather than a case that should never arise (issue #260).
+    if (v == null) {
+        return false
+    }
+    val d = v.asDynamic()
+    return jsTypeOf(d) == "object" && d.name != undefined && d.size != undefined && jsTypeOf(d.slice) == "function"
+}
+
+/**
+ * Whether this browser session has Design View on. Kept in `sessionStorage` like the debug tags (see [Http]): a
+ * mode for a working session, surviving a reload but not the browser. Read on every request, which then carries
+ * the view header; the backend honors it only for a client administrator, so it is safe to send from anyone.
+ */
+private const val designViewStorageKey = "kdrDesignView"
+
+fun designViewRequested(): Boolean = sessionStorageGet(designViewStorageKey) == DSV.design
+
+fun setDesignViewRequested(on: Boolean) = sessionStorageSet(designViewStorageKey, if (on) DSV.design else "")

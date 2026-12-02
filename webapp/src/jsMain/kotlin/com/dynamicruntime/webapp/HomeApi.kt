@@ -240,13 +240,6 @@ fun homeConfigFrom(config: UiConfig): HomeConfig {
 }
 
 /**
- * The `UserChoice`s in a `users` list as the backend serves it (issue #749), read by the kernel's own
- * `UserChoice.fromInfo` so the two sides cannot disagree about the shape; an entry without an id is dropped.
- * Pure, covered by `jsNodeTest`.
- */
-fun userChoicesFrom(raw: Any?): List<UserChoice> = raw.toJsonListOfMaps().mapNotNull { UserChoice.fromInfo(it) }
-
-/**
  * The repo source path -> in-app link id map (issue #492): how a document's interior link to a repo file is
  * recognized as naming another document the app serves. Built from every home link that declares a source path.
  * Pure, covered by `jsNodeTest`.

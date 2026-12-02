@@ -86,6 +86,7 @@ config           # configuration builders; re-exports the base modules (com.dyna
 launch           # application entry points; source root is launch/apps (package roots there)
 sample           # demo app (file upload/download endpoints) the launcher loads in developer environments
 webapp           # Kotlin/JS + React (antd) front end (the browser bundle)
+webapp/core      # the front end's code with no React and no page: HTTP, its errors, auth calls, copy (for webapp and embed)
 embed            # embed.js: the kernel as a script for websites built on their own stack, held to a size budget
 appui            # JVM host that serves the webapp bundle under the /wa context root
 edge             # the KdrEdge component: the front door a node booted in the edge role serves (StartEdge)
@@ -102,11 +103,11 @@ gradle           # the canonical Gradle wrapper, which kdr-install copies into t
 
 Module dependencies: `base/common` → `base/kernel` (JVM variant); `base/kdn` → `base/common`;
 `config` → `base/common` + `base/kdn`; `sample`, `appui`, `edge`, `assistant`, and `devHarness` → `config`; `launch` →
-`config` + `appui`, with `sample`, `edge`, `assistant`, and `devHarness` on its runtime classpath only; `webapp` and
-`embed` → `base/kernel` (JS variant). Nothing may compile-depend on `edge` or `assistant`, except `devHarness`'s own test
-of the trials, which runs a trial in-process against the assistant. `launch` picks up `edge`, `assistant`, and
-`devHarness` only when the workspace's `settings.gradle.kts` includes them, and leaves `devHarness` out of the
-distribution it builds. What belongs in `devHarness`, and what does not, is in the header of its build file.
+`config` + `appui`, with `sample`, `edge`, `assistant`, and `devHarness` on its runtime classpath only; `webapp` →
+`webapp/core` → `base/kernel` (JS variant), and `embed` → `base/kernel`. Nothing may compile-depend on `edge` or
+`assistant`, except `devHarness`'s own test of the trials, which runs a trial in-process against the assistant.
+`launch` picks up `edge`, `assistant`, and `devHarness` only when the workspace's `settings.gradle.kts` includes them,
+and leaves `devHarness` out of the distribution it builds. What belongs in `devHarness`, and what does not, is in the header of its build file.
 
 **`base/kernel` is the one worth knowing about.** Its `commonMain` holds pure, transpile-safe Kotlin — no
 `java.*`, no reflection — including the universal exception, the JSON/date/string utilities, the template

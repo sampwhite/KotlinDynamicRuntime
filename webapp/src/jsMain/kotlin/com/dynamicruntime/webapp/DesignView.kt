@@ -46,16 +46,7 @@ import web.cssom.ClassName
 
 // --- the switch -------------------------------------------------------------------------------------------------
 
-/**
- * Whether this browser session has Design View on. Kept in `sessionStorage` like the debug tags (see [Http]): a
- * mode for a working session, surviving a reload but not the browser. Read on every request, which then carries
- * the view header; the backend honors it only for a client administrator, so it is safe to send from anyone.
- */
-private const val designViewStorageKey = "kdrDesignView"
-
-fun designViewRequested(): Boolean = sessionStorageGet(designViewStorageKey) == DSV.design
-
-fun setDesignViewRequested(on: Boolean) = sessionStorageSet(designViewStorageKey, if (on) DSV.design else "")
+// The session's switch itself, `designViewRequested`, is in `webapp:core` (`Http.kt`), since every request reads it.
 
 /**
  * Whether the workflow form offers Design View's switch (issue #1577): only to a caller the backend answers --

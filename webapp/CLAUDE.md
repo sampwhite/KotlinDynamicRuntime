@@ -709,6 +709,23 @@ for both.
   never with `requestAnimationFrame`, which a background pane throttles to a second. Measured: a commit at 1,000 rows by
   4 columns in 4 to 11 ms, a 1,000-row paste in about 90 ms.
 
+## The front end's core: `webapp:core` (issue #1976)
+
+The front end's code that needs **no React and draws no page** is a module of its own, `webapp:core` (`webapp/core/`),
+which `webapp` builds from, and which `embed` (`embed.js`, the kernel as a script for sites built on their own stack)
+will build from too (issue #1977):
+
+- the HTTP layer (`Http.kt`: `Http`, `fetchCompleted`, `applyRequestHeaders`, the request's debug tags and the Design View
+  session flag), its errors (`ApiError.kt`: `ApiError`, `userFacingError`, `errorLogPrefix`), and `ApiResult.kt`;
+- the auth calls (`AuthApi.kt`), the app config (`AppApi.kt`, with `DebugTags.kt`), a widget group's copy
+  (`WidgetGroup.kt`: `UiConfig`, `Copy`, `fetchCopyWithRetry`), trace ids (`TraceId.kt`), and `UrlEncoding.kt`.
+
+Its package is still `com.dynamicruntime.webapp`, so code using it needs no import. **The boundary is "no React, no
+antd, and no page"**: anything added there must run in a page KDR does not draw. What is the web app's alone stays in
+`webapp`, reached through a hook when the core must call it: the core calls `Http.onEnvelope` with each endpoint
+envelope, which `Main.kt` sets to notice a newer bundle (issue #136). A declaration `webapp` uses is public there, since
+`internal` stops at the module.
+
 ## Errors: never a blank page (issue #223)
 <!-- Theme: #ENVAT -->
 
@@ -756,7 +773,7 @@ instance and the console is where you read it.
 
 ### An HTTP caller must throw `ApiError` on a non-2xx, or a real 4xx loses its status
 
-`userFacingError` (`ApiError.kt`) is how a caught failure becomes what the user sees, and it branches on the
+`userFacingError` (`ApiError.kt`, in `webapp:core`) is how a caught failure becomes what the user sees, and it branches on the
 throwable's type: an `ApiError` with a 4xx status shows its message ("No user matching '2' is within your
 access"); an `ApiFailure` — no usable answer, which `fetchCompleted` makes of a dropped connection — shows *"The
 server could not be reached. Please try again."*; and **anything else** — a bare `error(...)`, a
@@ -786,7 +803,7 @@ already left. `Http.getApiResult` / `sendApiResult` return the result directly.
 
 A **display** site that shows any failure keeps its `catch (e: Throwable) { … userFacingError(e) }`: it is a UI
 boundary, and `userFacingError` rethrows a `CancellationException` for it. The browser's `fetch` is called in
-one place, `fetchCompleted` (`Http.kt`), which is where a dropped connection becomes an `ApiFailure`; a call
+one place, `fetchCompleted` (`webapp:core`'s `Http.kt`), which is where a dropped connection becomes an `ApiFailure`; a call
 that needs its own request (an upload) goes through it too.
 
 ## Iterating on the frontend without a rebuild each time
@@ -940,7 +957,7 @@ Two behaviors worth knowing before you touch it, both learned the hard way:
 **pure-logic** tests — plain `Map`/`String` in, typed value out, no React, no `fetch`, no DOM. Run them with:
 
 ```bash
-./gradlew :webapp:jsNodeTest    # runs under Node; no browser needed
+./gradlew :webapp:jsNodeTest :webapp:core:jsNodeTest    # run under Node; no browser needed
 ```
 
 The JS target declares `nodejs()` alongside `browser {}` purely so this task exists; `jsBrowserTest` is
@@ -952,5 +969,5 @@ at `docs/development/deferred-work.md#when-a-frontend-change-breaks-a-page-its-a
 **Keep the mapping testable.** A UI-config fetcher's `UiConfig` → typed-config transform lives as a pure
 top-level function next to its `*Api` object (`appConfigFrom`, `homeConfigFrom`, `authConfigFrom`,
 `profileConfigFrom`); the `suspend` fetcher is just fetch + delegate. Add new config mapping the same way — as
-a pure function — so it can be covered without a server. `TraceId` and `Copy` (in `WidgetGroup.kt`) are
+a pure function — so it can be covered without a server. `TraceId` and `Copy` (in `WidgetGroup.kt`), with their tests in `webapp:core`, are
 likewise pure and covered.

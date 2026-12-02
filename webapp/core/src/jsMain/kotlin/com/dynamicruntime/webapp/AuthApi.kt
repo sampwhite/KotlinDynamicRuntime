@@ -296,3 +296,10 @@ object AuthApi {
     private fun userFrom(response: Map<String, Any?>): UserProfile =
         UserProfile.fromUserInfo(response[EP.results].toJsonMapOrEmpty())
 }
+
+/**
+ * The `UserChoice`s in a `users` list as the backend serves it (issue #749), read by the kernel's own
+ * `UserChoice.fromInfo` so the two sides cannot disagree about the shape; an entry without an id is dropped.
+ * Pure, covered by `jsNodeTest`.
+ */
+fun userChoicesFrom(raw: Any?): List<UserChoice> = raw.toJsonListOfMaps().mapNotNull { UserChoice.fromInfo(it) }

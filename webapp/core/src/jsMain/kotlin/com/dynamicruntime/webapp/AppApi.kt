@@ -63,7 +63,7 @@ class AppConfig(
     val dataId: String? = null,
     /**
      * Whether this is a **public test deployment** (issue #1150): reachable by the public, for testing and development
-     * only. The shell draws [TestDeploymentBand] on every page while it is true, for every caller.
+     * only. The shell draws `TestDeploymentBand` on every page while it is true, for every caller.
      */
     val publicTestDeployment: Boolean = false,
     /**

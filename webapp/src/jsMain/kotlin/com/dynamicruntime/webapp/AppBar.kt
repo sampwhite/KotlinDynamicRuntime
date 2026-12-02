@@ -177,14 +177,6 @@ fun brandAfterLoad(loaded: Boolean, brand: String?, everLoaded: Boolean): ShellB
 }
 
 /**
- * Whether a failed fragment fetch is a **stale build id** rather than a genuine outage (issue #469): a rolling
- * deploy leaves every open browser holding a ref no node recognizes, which 404s -- the ordinary case, not an
- * edge one. Distinguishable by the status alone, which is what lets the recovery ([fetchCopyWithRetry]) be
- * automatic. Pure, covered under `jsNodeTest`.
- */
-fun isStaleFragment(status: Int?): Boolean = status == 404
-
-/**
  * The two env-auth facts the bar draws (issue #360): whether the control should exist at all, and what it
  * currently says.
  *
