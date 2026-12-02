@@ -630,6 +630,13 @@ for both.
   form's Save or Reset -- commits the edit by the editor's blur as the press begins, and the problem list under the grid
   is held as it was until the press ends (`pressing`, `heldProblems`): grown or shrunk by that commit, it would move the button
   before the release, and the click would miss it.
+- **Duplicate rows** (issue #1961, `duplicateRows`): **Duplicate row** beside Add row, or Ctrl+Shift+D (⌘⇧D, taken
+  from the browser, which would bookmark every tab, while the grid has focus: `isDuplicateRowsKey`, handled before
+  `onGridKey` so the note can say what did not fit), copies every row the selection touches as a block after the last of
+  them -- rows 2 and 3 become 2, 3, 2, 3 -- each a new row checked as any is, the copies then selected over the
+  selection's columns with the cursor on the first. Held to the field's limit: copies that do not fit are counted
+  (`GridDuplicate.droppedRows`, `duplicateDroppedText`). A primary key is repeated in the copies, which the problem list
+  marks until the person changes it. One change undo takes back.
 - **A row's number selects the row** (issue #1989, `clickRowNumber`): a press on the `#` cell selects every column of
   it, the cursor on its first cell, and Shift+press every row from the selection's anchor to it, whole -- so a row to
   fill from the one above, copy, or remove is one click. The cell is a `rowheader` titled "Select row 3", with a

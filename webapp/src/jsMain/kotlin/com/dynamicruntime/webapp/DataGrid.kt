@@ -70,6 +70,8 @@ import kotlin.js.Promise
  *   Ctrl+Shift+Z (or Ctrl+Y) walk; a load, a Reset, and a save start it afresh.
  * - **Load from file** (issue #1955): a picked CSV read in the page ([GridState.loadFile]), its rows replacing the grid's
  *   or following them -- asked when the grid has rows -- and saved with the form, as any change is.
+ * - **Duplicate rows** (issue #1961, [GridState.duplicateRows]): Ctrl+Shift+D or the bar's button copies the selected
+ *   rows as a block after them, the copies selected; what did not fit is said.
  * - **A row's number selects the row** (issue #1989, [GridState.clickRowNumber]), and Shift+click the rows between; and
  *   **Keyboard and shortcuts** in the bar opens a guide to the keys under the grid (`GridGuide.kt`), its words the
  *   `grid` page file's.
@@ -542,6 +544,14 @@ private val GridEditor = FC<GridEditorProps> { props ->
         if (ended && (focused == null || focused == web.dom.document.body || box.current?.contains(focused) == true)) focusBox()
     }
 
+    // The selected rows duplicated (issue #1961), by the key or the button: a change undo takes back, and the copies that
+    // did not fit said on the note line.
+    fun duplicate() {
+        val made = latest.current?.duplicateRows() ?: return
+        change { made.state }
+        note = duplicateDroppedText(made.droppedRows, maxRows)
+    }
+
     // A file's rows put in the grid (issue #1955), in place of its rows or after them: a change like any other, which
     // undo takes back and the form's Save keeps.
     fun applyLoad(pending: GridPendingLoad, mode: GridLoadMode) {
@@ -627,6 +637,11 @@ private val GridEditor = FC<GridEditorProps> { props ->
                             note = null
                             if (refused != null) setRefused(null)
                         }
+                    } else if (isDuplicateRowsKey(e.key, e.shiftKey, ctrl)) {
+                        // Taken from the browser, which would bookmark every tab (issue #1961).
+                        e.preventDefault()
+                        if (refused != null) setRefused(null)
+                        duplicate()
                     } else if (refusal != null) {
                         e.preventDefault()
                         setRefused(refusal)
@@ -703,6 +718,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
         }
         div {
             className = ClassName("data-grid-bar")
+            // How many rows the selection touches: what Duplicate and Remove act on.
+            val selectedRows = selection?.let { it.bottom - it.top + 1 } ?: 0
             Button {
                 size = "small"
                 disabled = !g.canAddRow
@@ -711,6 +728,15 @@ private val GridEditor = FC<GridEditorProps> { props ->
                     focusBox()
                 }
                 +"Add row"
+            }
+            Button {
+                size = "small"
+                disabled = selectedRows == 0 || !g.canAddRow
+                onClick = {
+                    duplicate()
+                    focusBox()
+                }
+                +(if (selectedRows > 1) "Duplicate $selectedRows rows" else "Duplicate row")
             }
             FilePickButton {
                 label = "Load from file…"
@@ -721,15 +747,14 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 small = true
                 onPicked = { file, size -> pickFile(file.asDynamic(), size) }
             }
-            val removable = selection?.let { it.bottom - it.top + 1 } ?: 0
             Button {
                 size = "small"
-                disabled = removable == 0
+                disabled = selectedRows == 0
                 onClick = {
                     change { it?.removeRows() }
                     focusBox()
                 }
-                +(if (removable > 1) "Remove $removable rows" else "Remove row")
+                +(if (selectedRows > 1) "Remove $selectedRows rows" else "Remove row")
             }
             // Back to the field's saved table -- its file, or none -- this grid's unsaved changes dropped; the form's other
             // fields keep theirs. A list has none: its rows are the form's, which the form's own Reset takes back.

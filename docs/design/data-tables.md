@@ -290,7 +290,8 @@ operations: move and stretch the selection (a whole row, or the rows between, by
 edit and commit (Enter on the last row adding one), clear, paste a
 spreadsheet's tab-separated cells (a header row skipped, rows added up to the field's limit and how many did not fit
 said, columns past the grid dropped; a number written in the browser's locale's spelling, `1.234,56`, stored plainly,
-issue #1959), fill down and fill right (Ctrl+D and Ctrl+R, issue #1960), add and remove rows, copy a block as
+issue #1959), fill down and fill right (Ctrl+D and Ctrl+R, issue #1960), add, duplicate (Ctrl+Shift+D, issue #1961),
+and remove rows, copy a block as
 tab-separated text, sum up each column, list the problems (a repeated key among them), and write the CSV a save
 stores.
 
