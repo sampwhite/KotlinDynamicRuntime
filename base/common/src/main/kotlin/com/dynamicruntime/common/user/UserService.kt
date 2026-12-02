@@ -828,7 +828,7 @@ class UserService : ServiceInitializer {
         }
     }
 
-      /** The active users of [client], read cache first: who a user field of one of its forms may name (issue #1937). */
+    /** The active users of [client], read cache first: who a user field of one of its forms may name (issue #1937). */
     fun activeUsersOfClient(cxt: KdrCxt, client: String): List<AuthUserRow> = visibleEnabledUsers(cxt, ReadScope.ofClient(client))
 
     /**
