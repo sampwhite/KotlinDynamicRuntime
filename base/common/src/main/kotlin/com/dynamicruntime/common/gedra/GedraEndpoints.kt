@@ -5,6 +5,7 @@ import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.datafile.DataFileLinks
 import com.dynamicruntime.common.context.ReadScope
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.counter.CTR
 import com.dynamicruntime.common.counter.CounterService
 import com.dynamicruntime.common.counter.CounterTokens
@@ -1508,7 +1509,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         CounterTokens.bind(c, request[CTR.counterTokens])
         val workflowId = request[GDF.workflowId].toOptStr()
             ?: throw KdrException.mkInput("A ${GDF.workflowId} is required.")
-        val declared = WorkflowPhases.liveFor(c, WorkflowService.get(c).forClient(c.client), workflowId)
+        val declared = c.timed("workflow.lookup") { WorkflowPhases.liveFor(c, WorkflowService.get(c).forClient(c.client), workflowId) }
             ?: throw KdrException("No workflow '$workflowId' for this caller.", code = EXC.notFound)
         // A normal workflow saves only while it is calculated (issue #790): frozen past its relevancy, its state
         // would no longer follow the data a save changes.

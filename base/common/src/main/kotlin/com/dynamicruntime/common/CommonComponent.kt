@@ -426,6 +426,7 @@ class CommonComponent : ComponentDefinition {
      */
     override fun debugTags(cxt: KdrCxt): List<DebugTagDef> = listOf(
         RLOG.captureLogs,
+        RequestHandler.timing,
         SQLDBG.logSql,
         FSDBG.logFileStore,
         RequestHandler.explainError,

@@ -9,6 +9,8 @@ import com.dynamicruntime.common.context.ENVGRP
 import com.dynamicruntime.common.context.EnvVarDef
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.context.KdrTimer
+import com.dynamicruntime.common.context.TIMING
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.RID
 import com.dynamicruntime.common.exception.EXC
@@ -163,6 +165,19 @@ class RequestHandler : WebRequest {
 
     /** The request's log capture, once the dispatcher has started one ([KdrCxt.logCapture]); null when there is none. */
     var logCapture: RequestLogCapture? = null
+
+    /**
+     * Set by the in-process test client, or a harness, to have the request timed (issue #1990) whoever the caller is.
+     * Never set from the wire. Read the result from [timer]; it stays out of the response unless the request also asked
+     * with `_debug=timing`.
+     */
+    var testTiming: Boolean = false
+
+    /** The request's timer, once the dispatcher has started one ([KdrCxt.timer]); null when there is none. */
+    var timer: KdrTimer? = null
+
+    /** Whether [timer]'s spans go out with the response, under `_meta.timing`: only when the caller asked for them. */
+    var timingInResponse: Boolean = false
     private val testHeaders: Map<String, List<String>>
     private var cookies: MutableMap<String, String>?
 
@@ -510,7 +525,16 @@ class RequestHandler : WebRequest {
     }
 
     fun logSuccess(cxt: KdrCxt, code: Int) {
-        LogRequest.debug(cxt) { "$code ${logRequestSummary()} (${cxt.durationMs()} ms)" }
+        LogRequest.debug(cxt) { "$code ${logRequestSummary()} (${cxt.durationMs()} ms)${timingSuffix()}" }
+    }
+
+    /** The request's timed spans for its log line (issue #1990), or nothing when it was not timed. */
+    private fun timingSuffix(): String = timer?.let { " timing: ${it.summary()}" }.orEmpty()
+
+    /** What goes under `_meta` beside the response (issues #1173, #1990): the captured log lines and the timing asked for. */
+    fun responseMeta(): Map<String, Any?> = buildMap {
+        logCapture?.takeIf { it.inResponse }?.let { putAll(it.meta()) }
+        timer?.takeIf { timingInResponse }?.let { put(TIMING.timing, it.toWire()) }
     }
 
     private fun handleException(cxt: KdrCxt?, t: Throwable) {
@@ -518,14 +542,14 @@ class RequestHandler : WebRequest {
         val code = kdrE?.code ?: EXC.internalError
         // The log always gets the real exception (its message is the raw text, or a KdrMsg's key path) plus the
         // stack; only the *wire* message is fragment-rendered.
-        LogRequest.error(cxt, "Error for request ${logRequestSummary()}.", t)
+        LogRequest.error(cxt, "Error for request ${logRequestSummary()}.${timingSuffix()}", t)
         val rendered = clientMessage(cxt, t, kdrE)
         val extraData = errorExtraData(cxt, kdrE)
         try {
             if (!sentResponse) {
                 // The lines that led to the error, when the caller asked for them (issue #1173). This is where
-                // capture earns most, and the error itself has been logged into it just above.
-                val meta = logCapture?.takeIf { it.inResponse }?.meta()
+                // capture earns most, and the error itself has been logged into it just above. And the timing, likewise.
+                val meta = responseMeta()
                 sendJsonResponse(
                     errorEnvelope(code, rendered.text, rendered.fromFragment, logRequestUri, extraData, meta), code,
                 )
@@ -950,6 +974,13 @@ class RequestHandler : WebRequest {
 
         /** The content type of a raw body ([readRawBody]): bytes, and nothing a browser's form can send. */
         const val octetStream = "application/octet-stream"
+
+        /** The `_debug` word that times the request (issue #1990): `_meta.timing`, and its log line. */
+        val timing = DebugTagDef(
+            "timing",
+            "Returns how long the request's parts took -- its phases, the SQL it ran, its waits -- under _meta.timing, and " +
+                "adds them to its log line.",
+        )
 
         val explainError = DebugTagDef(
             "explainError",

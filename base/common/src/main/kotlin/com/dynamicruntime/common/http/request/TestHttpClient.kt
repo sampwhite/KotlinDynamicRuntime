@@ -36,6 +36,12 @@ class TestHttpClient(val instanceConfig: KdrInstanceConfig) {
      */
     var captureLogs: Boolean = true
 
+    /**
+     * Whether each request is timed (issue #1990), whoever the caller is: read the spans from the returned handler's
+     * `timer`. They reach the response only when the request also sends `_debug=timing` and may have it.
+     */
+    var timing: Boolean = false
+
     /** The context root prepended to endpoint paths: the configured API root, or [ContextRoot.kda]. */
     val contextRoot: String = ContextRoot.apiOf(instanceConfig)
 
@@ -193,6 +199,7 @@ class TestHttpClient(val instanceConfig: KdrInstanceConfig) {
     private fun execute(handler: RequestHandler) {
         handler.peerAddress = peerAddress
         handler.testCaptureLogs = captureLogs
+        handler.testTiming = timing
         handler.handleRequest()
         extractCookies(handler)
     }

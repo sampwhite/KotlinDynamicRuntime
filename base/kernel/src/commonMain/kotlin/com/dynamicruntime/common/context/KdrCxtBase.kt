@@ -35,4 +35,10 @@ interface KdrCxtBase {
      * they are not. The backend's request context carries one when the request asked to capture its log lines.
      */
     val logCapture: LogCapture? get() = null
+
+    /**
+     * What this context's work is timed with (issue #1990), or null -- the default -- when it is not. The backend's
+     * request context has one when the request asked with `_debug=timing`. Spans are opened with [timed].
+     */
+    val timer: KdrTimer? get() = null
 }

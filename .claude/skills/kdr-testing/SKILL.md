@@ -378,6 +378,21 @@ On S3 a call is a network round trip, so this is how to see where a slow request
 memo never reaches the store and logs nothing. Pair it with `captureLogs` too, and with `logSql` to see both kinds of
 I/O at once.
 
+**Where did the time go?** `_debug=timing` (issue #1990) returns the request's spans under `_meta.timing`, and adds
+them on one line to its log line: its phases (`input`, `handler`, `send`, ...), each SQL statement by name
+(`sql iGedraData`), each transaction (`tran createGedra`) with its lock and commit, waits for a pooled connection
+(`db.connectionWait`), and, for a create, its steps and write hooks. A name run twice under one parent is one span with
+a count, and each span with children gives its own time apart from theirs. Fenced like the other diagnostic tags,
+since the spans name what a request runs. In a test, `client.timing = true` times every request the client sends,
+whoever the caller is, without putting the spans in the response: read them from the returned handler's `timer`. Code
+adds a span with `cxt.timed("name") { ... }`, which costs a null check when nothing is timing. The create harness
+(`./gradlew :devHarness:perfCreate`) is built on it.
+
+```bash
+curl -s -b "$JAR" -X POST 'http://localhost:7071/kda/admin/user/setName?_debug=timing' \
+  -H 'Content-Type: application/json' -d '{"userId": 5, "name": "x"}' | jq '._meta.timing'
+```
+
 ## Probing a running instance (`kdr-probe`)
 
 `bin/kdr-probe` drives a **running** server as a chosen caller (issue #215). Its callers sign in through `becomeUser`

@@ -4,6 +4,7 @@ import com.dynamicruntime.common.app.DBGK
 import com.dynamicruntime.common.context.DebugTagDef
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.counter.CounterService
 import com.dynamicruntime.common.counter.CounterTokens
 import com.dynamicruntime.common.counter.counterFieldsOf
@@ -524,30 +525,35 @@ class GedraDataService : ServiceInitializer {
         creationWorkflowId: com.dynamicruntime.common.gedra.workflow.WfRef? = null,
     ): GedraDataRow {
         requireEntryKind(kind)
+        // Its steps are timed (issue #1990), under a request's timer when it has one.
         // At most one entry per trait -- or per primary-key value, for a keyed trait (issue #487) -- refused
         // before anything is minted (issue #337). This was not checked when create was written, so a caller
         // could store two entries nothing could address, which is how the patch, and the form, address them. An entry
         // keyed by a field a counter is to fill (issue #1852) has no key yet; it is judged with the rest once it has.
-        checkEntryKeys(entries - keyedByEmptyCounter(cxt, kind, entries), pkFieldsOf(cxt, kind))
-        checkTraitsSupported(cxt, kind, entries.mapNotNull { it[GE.traitId].toOptStr() }, allowAdditionalTraits)
+        cxt.timed("create.checkEntries") {
+            checkEntryKeys(entries - keyedByEmptyCounter(cxt, kind, entries), pkFieldsOf(cxt, kind))
+            checkTraitsSupported(cxt, kind, entries.mapNotNull { it[GE.traitId].toOptStr() }, allowAdditionalTraits)
+        }
         // Trait save-time functions (issue #728): calculate or validate each entry's data before anything is
         // minted or locked. A validation throws a 400 from here; a calculation's output is what gets stamped and
         // stored below. `cxt` is bound to the gedra's owner (the create binds it), so its client is the gedra's.
         // Then the caller's `g-visibleWhen` gates (issue #830), on the prepared data as every write path judges it: a
         // new entry has no stored value to keep, so any value in a field whose gate they fail is refused, before
         // anything is minted.
-        val gate = gatedWrite(cxt, kind)
+        val gate = cxt.timed("create.gate") { gatedWrite(cxt, kind) }
         // Then the trait's `g-onWrite` functions (issue #1501), on the data as it will be stored, as on every write.
-        val onWrite = writeFunctionsOf(cxt, kind)
-        val prepared = entries.map { entry ->
-            val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
-            val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
-            entry + (GE.data to onWrite(traitId, gate.write(traitId, null, data)))
+        val onWrite = cxt.timed("create.writeFunctions") { writeFunctionsOf(cxt, kind) }
+        val prepared = cxt.timed("create.prepare") {
+            entries.map { entry ->
+                val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
+                val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
+                entry + (GE.data to onWrite(traitId, gate.write(traitId, null, data)))
+            }
         }
         // Interned as it is minted, so every later reader of this gedra shares one instance. The cache does
         // not yet hold every extant id, so this buys identity and cheap keys and not existence -- see
         // GedraService.gedraIds.
-        gedraService.intern(cxt.mkGedraId(kind, cxt.client, GedraIdContext.ui))
+        cxt.timed("create.intern") { gedraService.intern(cxt.mkGedraId(kind, cxt.client, GedraIdContext.ui)) }
         val now = cxt.instanceNow()
         val stored = prepared.map {
             it.asStoredEntry(
@@ -578,20 +584,22 @@ class GedraDataService : ServiceInitializer {
         // data that now holds them (a value computed from an id), and the whole check on what will be stored. The
         // write's claim hook takes the tokens as it takes a page's. A save-time function has run by then, so it sees an
         // id only when the caller sent it.
-        val slots = leftOutCounterSlots(cxt, kind, stored, gate)
+        val slots = cxt.timed("create.counterSlots") { leftOutCounterSlots(cxt, kind, stored, gate) }
         if (slots.isEmpty()) {
-            checkStoredEntries(cxt, kind, stored)
-            return insertStoredGedra(cxt, kind, stored, creationWorkflowId)
+            cxt.timed("create.check") { checkStoredEntries(cxt, kind, stored) }
+            return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, stored, creationWorkflowId) }
         }
-        checkStoredEntries(cxt, kind, stored, excused = slots.map { it.entryIndex to childPath(GE.data, it.field) }.toSet())
-        if (kind == GedraDataType.formDoc) PlanLimits.requireRoomForForm(cxt, cxt.client)
+        cxt.timed("create.check") {
+            checkStoredEntries(cxt, kind, stored, excused = slots.map { it.entryIndex to childPath(GE.data, it.field) }.toSet())
+        }
+        if (kind == GedraDataType.formDoc) cxt.timed("create.planLimit") { PlanLimits.requireRoomForForm(cxt, cxt.client) }
         val given = slots.map { it.entryIndex }.toSet()
-        val filled = fillCounterIds(cxt, stored, slots).mapIndexed { i, entry ->
+        val filled = cxt.timed("create.counterIds") { fillCounterIds(cxt, stored, slots) }.mapIndexed { i, entry ->
             if (i !in given) return@mapIndexed entry
             entry + (GE.data to onWrite(entry[GE.traitId].toOptStr().orEmpty(), entry[GE.data].toJsonMapOrEmpty()))
         }
-        checkStoredEntries(cxt, kind, filled)
-        return insertStoredGedra(cxt, kind, filled, creationWorkflowId)
+        cxt.timed("create.check") { checkStoredEntries(cxt, kind, filled) }
+        return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, filled, creationWorkflowId) }
     }
 
     /** A counter's field an entry of a create leaves out (issue #1852): which entry, which field, and which counter. */
@@ -684,7 +692,7 @@ class GedraDataService : ServiceInitializer {
         creationWorkflowId: com.dynamicruntime.common.gedra.workflow.WfRef?,
     ): GedraDataRow {
         // What the client's plan allows (issue #1109): every create of a form passes here, an import's too.
-        if (kind == GedraDataType.formDoc) PlanLimits.requireRoomForForm(cxt, cxt.client)
+        if (kind == GedraDataType.formDoc) cxt.timed("create.planLimit") { PlanLimits.requireRoomForForm(cxt, cxt.client) }
         val gedraId = gedraService.intern(cxt.mkGedraId(kind, cxt.client, GedraIdContext.ui))
         // Run the whole write on a transaction-scoped context created before the transaction (issue #687), so it
         // owns the transaction's session and a post-write hook that rebinds the owner and writes state reuses
@@ -752,7 +760,10 @@ class GedraDataService : ServiceInitializer {
     /** Fires the registered post-write hooks (issue #675) after a data write, inside its transaction. */
     private fun fireWriteHooks(cxt: KdrCxt, sqlCxt: SqlCxt, row: GedraDataRow, priorEntries: List<Map<String, Any?>>) {
         val write = GedraWriteContext(sqlCxt, row, priorEntries)
-        SchemaService.get(cxt).writeHooks().forEach { it.afterWrite(cxt, write) }
+        for (hook in SchemaService.get(cxt).writeHooks()) {
+            // Each hook its own span when timed (issue #1990), named by its class, which is looked up only then.
+            if (cxt.timer == null) hook.afterWrite(cxt, write) else cxt.timed("hook", hook::class.simpleName) { hook.afterWrite(cxt, write) }
+        }
     }
 
     /**

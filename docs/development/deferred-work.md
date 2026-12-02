@@ -1687,3 +1687,32 @@ the specs it runs. `:base:kdn:test` was given 3g so that every spec fits in one 
   own instance (`mkTestBootCxt`) would remove it from the registry and stop it once its tests are done, which bounds the
   heap by the largest spec rather than by their sum. The shared ones (`TestInstances`) stay for the JVM. Trigger: a test
   task that runs out of the heap it has again.
+
+## When a node sustains hundreds of writes a second
+
+What the create harness (`./gradlew :devHarness:perfCreate`, issue #1990) found in a create, left alone because each fix
+either costs complexity or narrows the tolerance for nodes whose clocks disagree. On Postgres a create with a unique name
+and a counter makes about 23 round trips: 4 for the counter, 14 for the write, and 5 for the table caches' bookkeeping.
+Run the harness again first, since a stressed node calls for a whole new look rather than these items alone.
+
+- **A table cache re-reads half a second of rows on each refresh** *(#1990, deferred here 2026-12-02).* Every row
+  stamped within `TCH.expectedMaxDriftMs` is read whole and then skipped, so a write's cost grows with the write rate.
+  The window is the drift budget, the multi-node tolerance.
+- **A reload reaches back two minutes** *(#1990, deferred here 2026-12-02).* The shared row's `@since` keeps the earliest
+  stamp of the last two minutes (issue #1256), and a reload reaches back to it every `stateReadThrottleMs`, its own node's
+  stamps included: about 1% of requests took 100 to 140 ms re-reading 20,000 rows. Skipping stamps a cache has already
+  covered would need it to know which they are.
+- **Each change rebuilds a cache's whole snapshot** *(#1990, deferred here 2026-12-02).* `SqlTableCache.publish` rebuilds
+  every index from every row: O(the rows cached), 1.5 ms at 20,000 forms. CPU, so more nodes absorb it.
+- **The writes that look redundant but are not, cheaply** *(#1990, deferred here 2026-12-02).* A claim's read before its
+  insert names the holder in the refusal, since on Postgres a failed insert aborts the transaction; dropping it needs an
+  `on conflict` insert the SQL layer does not have. The counter's own transaction keeps its lock row from being held for
+  the whole create. And coalescing the per-write merge into the shared cache-state row would delay other nodes.
+
+## When a query needs a prefix range on Postgres
+
+- **A byte-ordered string column** *(#1990, deferred here 2026-12-02).* A column option that `SqlTypeUtil.toDbType`
+  writes as `collate "C"` on Postgres (H2 already compares strings by code unit), so a B-tree answers "starts with" as a
+  range, which the default locale collation cannot. It needs a guard too: on a column that does not sort by bytes, the
+  range silently skips rows, so the boot or the drift check would confirm the collation. The uniqueness check that first
+  wanted it took an equality key instead (issue #1998).

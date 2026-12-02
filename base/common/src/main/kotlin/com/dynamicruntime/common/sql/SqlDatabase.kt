@@ -2,6 +2,7 @@ package com.dynamicruntime.common.sql
 
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.ACT
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -127,7 +128,7 @@ class SqlDatabase(
             assignedIt = false
         } else {
             val polled = try {
-                connections.poll(pollWaitTime.toLong(), TimeUnit.SECONDS)
+                cxt.timed("db.connectionWait") { connections.poll(pollWaitTime.toLong(), TimeUnit.SECONDS) }
             } catch (e: InterruptedException) {
                 throw KdrException(
                     "Interrupted while waiting for SQL connection in database $dbName.",
@@ -179,8 +180,8 @@ class SqlDatabase(
         // Recorded for the transaction's duration (issue #1266), after the listeners have pinned what they hold for
         // it -- read while the connection is still in auto-commit, so outside the transaction.
         val tran = SqlThreadTrans.OpenTran(this)
-        tranOpening(cxt, tran)
-        SqlThreadTrans.withOpen(tran) { runTran(session, block) }
+        cxt.timed("db.tranOpening") { tranOpening(cxt, tran) }
+        SqlThreadTrans.withOpen(tran) { runTran(cxt, session, block) }
     }
 
     /** Tells the [SqlTranListener]s a transaction on this database is about to open; a listener cannot refuse it. */
@@ -195,7 +196,7 @@ class SqlDatabase(
         }
     }
 
-    private fun runTran(session: SqlSession, block: () -> Unit) {
+    private fun runTran(cxt: KdrCxt, session: SqlSession, block: () -> Unit) {
         val conn = session.conn
             ?: throw KdrException("No connection available for transaction on database $dbName.")
         var committedIt = false
@@ -203,7 +204,7 @@ class SqlDatabase(
             conn.autoCommit = false
             session.inTran = true
             block()
-            conn.commit()
+            cxt.timed("db.commit") { conn.commit() }
             // Committed from here on, whatever restoring auto-commit does next: the writes must be announced.
             committedIt = true
             conn.autoCommit = true
@@ -215,8 +216,10 @@ class SqlDatabase(
             // they were not: a write rolled back changed nothing anyone needs to hear about.
             val pending = session.pendingWrites.values.toList()
             session.pendingWrites.clear()
-            if (committedIt) {
-                for (write in pending) announceWrite(write.cxt, listOf(write.tableName), write.changedSince)
+            if (committedIt && pending.isNotEmpty()) {
+                cxt.timed("db.announceWrites") {
+                    for (write in pending) announceWrite(write.cxt, listOf(write.tableName), write.changedSince)
+                }
             }
             if (!committedIt) {
                 // Auto-commit may be off still if the commit itself was what failed; turning it on below is safe
@@ -286,7 +289,7 @@ class SqlDatabase(
         val boundStmt = getMustExist(cxt).checkAndGetStatement(stmt)
         val pStmt = getAndBindPreparedStatement(cxt, boundStmt, data)
         try {
-            val result = pStmt.executeUpdate()
+            val result = cxt.timed("sql", stmt.name) { pStmt.executeUpdate() }
             publishWrite(cxt, stmt, result, data)
             return result
         } catch (e: SQLException) {
@@ -364,7 +367,7 @@ class SqlDatabase(
         val boundStmt = getMustExist(cxt).checkAndGetStatement(stmt)
         val pStmt = getAndBindPreparedStatement(cxt, boundStmt, data)
         try {
-            val result = pStmt.executeUpdate()
+            val result = cxt.timed("sql", stmt.name) { pStmt.executeUpdate() }
             publishWrite(cxt, stmt, result, data)
             if (result > 0 && counterValue != null) {
                 pStmt.generatedKeys.use { generatedKeys ->
@@ -385,7 +388,11 @@ class SqlDatabase(
     }
 
     /** Queries for rows, decoding each into a field-name -> value map (column order preserved). */
-    fun queryStatement(cxt: KdrCxt, stmt: SqlStatement, data: Map<String, Any?>): List<Map<String, Any?>> {
+    fun queryStatement(cxt: KdrCxt, stmt: SqlStatement, data: Map<String, Any?>): List<Map<String, Any?>> =
+        cxt.timed("sql", stmt.name) { queryUntimed(cxt, stmt, data) }
+
+    /** [queryStatement]'s work, its decoding of the rows included, so the span is the statement's whole cost. */
+    private fun queryUntimed(cxt: KdrCxt, stmt: SqlStatement, data: Map<String, Any?>): List<Map<String, Any?>> {
         val boundStmt = getMustExist(cxt).checkAndGetStatement(stmt)
         val aliases = boundStmt.aliases
         val pStmt = getAndBindPreparedStatement(cxt, boundStmt, data)

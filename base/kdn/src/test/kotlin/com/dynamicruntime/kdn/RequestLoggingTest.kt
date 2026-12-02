@@ -5,6 +5,7 @@ import com.dynamicruntime.common.app.DBGK
 import com.dynamicruntime.common.app.DBGT
 import com.dynamicruntime.common.content.UIC
 import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.TIMING
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
@@ -52,6 +53,7 @@ import io.kotest.matchers.string.shouldStartWith
 class RequestLoggingTest : StringSpec({
     include(debugTagsTests())
     include(captureLogsTests())
+    include(timingTests())
     include(polledCallLogTests())
     include(requestLogSummaryTests())
 })
@@ -193,6 +195,60 @@ private fun captureLogsTests() = stringSpec {
         val failure = shouldThrow<AssertionError> { admin.postData(ADEP.userSetName, mapOf(ADF.userId to -5, ADF.name to "x")) }
         failure.message.shouldNotBeNull() shouldContain "What the request logged:"
         failure.message.shouldNotBeNull() shouldContain "No user with id -5."
+    }
+}
+
+/**
+ * The `_debug=timing` word (issue #1990): a request's spans under `_meta.timing` and on its log line, for a caller the
+ * diagnostic fence lets have them, and the test client's own timing, which stays out of the response.
+ */
+private fun timingTests() = stringSpec {
+
+    val cxt = TestInstances.default("requestTiming")
+    val admin = TestUser.createFullAdmin(cxt, "timing-admin@timing1990.test")
+    val target = TestUser.create(cxt, "timing-target@timing1990.test", userClient = CL.hub)
+    val timing = mapOf(EP.debug to RequestHandler.timing.name)
+
+    fun rename(userId: Long): RequestHandler =
+        admin.client.sendEditRequest(ADEP.userSetName, timing, mapOf(ADF.userId to userId, ADF.name to "Timed"), HttpMethod.POST)
+
+    fun spansOf(spans: Any?): List<Map<String, Any?>> = spans.toJsonListOfMaps()
+
+    "a timed request returns its spans, nested, under _meta.timing, and adds them to its log line" {
+        val handler = admin.withTestAccess { rename(target.userId) }
+        val wire = handler.rptResponseData?.jsonMap().orEmpty()[EP.meta].toJsonMapOrEmpty()[TIMING.timing].toJsonMapOrEmpty()
+        wire[TIMING.totalMs].shouldNotBeNull()
+        val top = spansOf(wire[TIMING.spans])
+        top.map { it[TIMING.name] } shouldContainAll listOf("beforeTiming", "input", "handler")
+        // The rename writes the user's row: its statement is timed inside the handler.
+        val handlerSpan = top.single { it[TIMING.name] == "handler" }
+        fun names(span: Map<String, Any?>): List<String> =
+            spansOf(span[TIMING.spans]).flatMap { listOf(it[TIMING.name].toString()) + names(it) }
+        names(handlerSpan).filter { it.startsWith("sql ") }.shouldNotBeEmpty()
+        handler.logCapture.shouldNotBeNull().lines().map { it[RLOG.message].toString() }
+            .single { it.startsWith("200 ") } shouldContain " timing: beforeTiming "
+    }
+
+    "an error returns its spans too" {
+        val handler = admin.withTestAccess { rename(-5) }
+        val env = handler.rptResponseData?.jsonMap().orEmpty()
+        env[EP.status] shouldBe EXC.notFound
+        spansOf(env[EP.meta].toJsonMapOrEmpty()[TIMING.timing].toJsonMapOrEmpty()[TIMING.spans]).map { it[TIMING.name] } shouldContain
+            "handler"
+    }
+
+    "without the diagnostic fence the word is ignored: nothing is timed" {
+        val handler = rename(target.userId)
+        handler.rptResponseData?.jsonMap().orEmpty()[EP.meta].shouldBeNull()
+        handler.timer.shouldBeNull()
+    }
+
+    "the test client's own timing times the request and stays out of the response" {
+        val timed = TestUser.create(cxt, "timing-own@timing1990.test", userClient = CL.hub)
+        timed.client.timing = true
+        val handler = timed.client.sendGetRequest(APP.uiConfig)
+        handler.timer.shouldNotBeNull().root.children.keys shouldContain "handler"
+        handler.rptResponseData?.jsonMap().orEmpty()[EP.meta].shouldBeNull()
     }
 }
 
