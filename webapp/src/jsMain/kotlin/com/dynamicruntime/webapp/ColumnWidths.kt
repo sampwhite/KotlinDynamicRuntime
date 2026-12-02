@@ -3,14 +3,17 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.table.TableColumn
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.coroutines.awaitCancellation
 import org.w3c.dom.Element
 import react.FC
 import react.Props
 import react.dom.html.ReactHTML.div
+import react.useEffect
 import react.useMemo
 import react.useRef
 import react.useState
 import web.cssom.ClassName
+import web.html.HTMLDivElement
 
 /*
  * Resizable columns (issue #1963), in the data grid and the read-only table alike. Each header has a grip on its right
@@ -54,6 +57,9 @@ object COLW {
 
     /** What a storage report calls the remembered widths. */
     const val what = "a table's column widths"
+
+    /** The attribute naming a header's column, by which a grip finds the width each header is drawn at. */
+    const val columnAttr = "data-col"
 }
 
 /** Where the browser remembers the widths of a table of [columns]: the same for every table of those columns. */
@@ -99,16 +105,43 @@ class ColumnWidths(
     val tableWidth: Int get() = columnsWidth(columns, widths)
 }
 
-/** The widths of a table of [columns]: those the browser remembers for them, then as the person sets them. */
+/**
+ * The widths set since the page loaded, by key, and the tables drawn of each key: a change to one table's widths is
+ * told to every table of its columns on the page at once -- a claim's lines read-only in one step and as a grid in
+ * another -- not only after a reload, as the browser's copy would tell them.
+ */
+private object PageColumnWidths {
+    val set = HashMap<String, Map<String, Int>>()
+    val tables = HashMap<String, MutableSet<(Map<String, Int>) -> Unit>>()
+
+    fun put(key: String, widths: Map<String, Int>) {
+        set[key] = widths
+        tables[key]?.toList()?.forEach { it(widths) }
+    }
+}
+
+/**
+ * The widths of a table of [columns]: those set on this page for a table of its columns, else those the browser
+ * remembers for them -- and as the person sets them, here or in another table of the same columns.
+ */
 fun useColumnWidths(columns: List<TableColumn>): ColumnWidths {
     val key = columnWidthsKey(columns)
     val stored = useMemo(key) { parseColumnWidths(localStorageGet(key, COLW.what)) }
-    // What was set on this page, for the key it was set for: another table's columns start from what is stored.
-    val setState = useState<Pair<String, Map<String, Int>>?>(null)
-    val set = setState.component1()?.takeIf { it.first == key }?.second
-    val setSet = setState.component2()
-    return ColumnWidths(columns, set ?: stored) { next, remember ->
-        setSet(key to next)
+    val heardState = useState<Pair<String, Map<String, Int>>?>(null)
+    val heard = heardState.component1()?.takeIf { it.first == key }?.second
+    val setHeard = heardState.component2()
+    // Told of every change to a table of these columns while drawn, this one's included.
+    useEffect(key) {
+        val listener: (Map<String, Int>) -> Unit = { widths -> setHeard(key to widths) }
+        PageColumnWidths.tables.getOrPut(key) { mutableSetOf() }.add(listener)
+        try {
+            awaitCancellation()
+        } finally {
+            PageColumnWidths.tables[key]?.remove(listener)
+        }
+    }
+    return ColumnWidths(columns, heard ?: PageColumnWidths.set[key] ?: stored) { next, remember ->
+        PageColumnWidths.put(key, next)
         if (remember) {
             if (next.isEmpty()) localStorageRemove(key, COLW.what) else localStorageSet(key, columnWidthsText(next), COLW.what)
         }
@@ -137,7 +170,7 @@ private fun drawnWidths(th: dynamic): Map<String, Int> {
     val count = (cells.length as Number).toInt()
     return (0 until count).mapNotNull { i ->
         val cell = cells[i]
-        val name = cell.getAttribute("data-col") as? String ?: return@mapNotNull null
+        val name = cell.getAttribute(COLW.columnAttr) as? String ?: return@mapNotNull null
         name to (cell.offsetWidth as Number).toInt()
     }.toMap()
 }
@@ -151,14 +184,23 @@ private fun horizontalPadding(element: dynamic): Double {
 /** A canvas's 2D context, for measuring text in a cell's font. */
 private fun measuringContext(): dynamic = document.createElement("canvas").asDynamic().getContext("2d")
 
-/** The width [cell]'s own lines need -- of [source], its text by default -- in the cell's font, with its padding. */
-private fun textWidth(cell: dynamic, context: dynamic, source: dynamic = cell): Double {
+/** Sets [context]'s font to [cell]'s, and answers the cell's padding: what its text is measured with. */
+private fun measureLike(cell: dynamic, context: dynamic): Double {
     val style = window.getComputedStyle(cell.unsafeCast<Element>())
     context.font = "${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}"
+    return horizontalPadding(cell)
+}
+
+/** The width [source]'s lines need in [context]'s font as it is set, with [padding]. */
+private fun linesWidth(source: dynamic, context: dynamic, padding: Double): Double {
     val text = (source.innerText as? String).orEmpty()
     val widest = text.split('\n').maxOfOrNull { (context.measureText(it).width as Number).toDouble() } ?: 0.0
-    return widest + horizontalPadding(cell)
+    return widest + padding
 }
+
+/** The width [cell]'s own lines need -- of [source], its text by default -- in the cell's font, with its padding. */
+private fun textWidth(cell: dynamic, context: dynamic, source: dynamic = cell): Double =
+    linesWidth(source, context, measureLike(cell, context))
 
 /**
  * The width [th]'s column's footer needs, 0 with none: a grid's summary -- its function's picker and its value, side by
@@ -187,7 +229,9 @@ private fun columnMinWidth(th: dynamic): Int {
 
 /**
  * The width that fits [th]'s column to its widest cell: the header's label and each body cell's lines, measured in the
- * cell's own font with its padding ([textWidth]), and its footer ([columnMinWidth]); at most [COLW.maxWidth].
+ * cell's own font with its padding ([textWidth]), and its footer ([columnMinWidth]); at most [COLW.maxWidth]. A column's
+ * body cells share one font and padding, so they are read from its first cell alone: a thousand rows cost one style
+ * read, not a thousand.
  */
 private fun fittedWidth(th: dynamic): Int {
     val table = th.closest("table") ?: return COLW.defaultWidth
@@ -197,9 +241,11 @@ private fun fittedWidth(th: dynamic): Int {
     val bodies = table.tBodies
     for (b in 0 until (bodies.length as Number).toInt()) {
         val rows = bodies[b].rows
+        var padding: Double? = null
         for (r in 0 until (rows.length as Number).toInt()) {
             val cell = rows[r].cells[index] ?: continue
-            widest = maxOf(widest, textWidth(cell, context))
+            val cellPadding = padding ?: measureLike(cell, context).also { padding = it }
+            widest = maxOf(widest, linesWidth(cell, context, cellPadding))
         }
     }
     return columnWidthFor(widest.toInt() + COLW.gripRoom + 2, columnMinWidth(th))
@@ -240,13 +286,20 @@ val ColumnGrip = FC<ColumnGripProps> { props ->
         document.body?.classList?.remove(COLW.resizingClass)
     }
 
-    val width = props.widths.widths[name]
+    // The width the column is drawn at, which a focusable separator must say (aria-valuenow): read once it is drawn, set
+    // or not, and set on the grip directly, so reading it redraws nothing.
+    val grip = useRef<HTMLDivElement>(null)
+    useEffect {
+        val element = grip.current?.asDynamic() ?: return@useEffect
+        val drawn = (element.parentElement?.offsetWidth as? Number)?.toInt() ?: return@useEffect
+        element.setAttribute("aria-valuenow", drawn.toString())
+    }
     div {
+        ref = grip
         className = ClassName("column-grip")
         asDynamic()["role"] = "separator"
         asDynamic()["aria-orientation"] = "vertical"
         asDynamic()["aria-label"] = "Width of ${props.column.label}"
-        if (width != null) asDynamic()["aria-valuenow"] = width
         asDynamic()["aria-valuemin"] = COLW.minWidth
         asDynamic()["aria-valuemax"] = COLW.maxWidth
         title = "Drag to resize; double-click to fit"

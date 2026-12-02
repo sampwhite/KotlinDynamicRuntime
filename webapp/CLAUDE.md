@@ -653,7 +653,8 @@ for both.
   column goes narrower than its header's label or its footer's summary, which would otherwise spill into the next
   (`columnMinWidth`). The widths are kept in this browser (`localStorage`, `useColumnWidths`) under the table's column
   names (`columnWidthsKey`), so a table of the same columns -- the grid on the edit page, the read-only table on the
-  view -- shares them; nothing is stored on the server. A table no one has resized lays itself out as before; the first
+  view -- shares them, and on one page at once (`PageColumnWidths` tells every drawn table of those columns); nothing
+  is stored on the server. A grip says the width its column is drawn at (`aria-valuenow`, read after each draw). A table no one has resized lays itself out as before; the first
   resize takes every column's drawn width as its own (`drawnWidths`), so only the column dragged changes, and from then
   the table is laid out by them (`.columns-fixed`, `table-layout: fixed`, as wide as they add up to and the grid's row
   numbers, `COLW.rowNumberWidth`), scrolling sideways in its box, its header and body cells clipping and wrapping

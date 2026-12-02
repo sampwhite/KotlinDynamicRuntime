@@ -1182,7 +1182,7 @@ internal fun ChildrenBuilder.sortableHeader(
             ).joinToString(" "),
         )
         // The column's name, by which a grip finds the width each header is drawn at (issue #1963).
-        asDynamic()["data-col"] = column.name
+        asDynamic()[COLW.columnAttr] = column.name
         if (widths != null && widths.fixed) asDynamic()["style"] = widthStyle(widths.widths[column.name] ?: COLW.defaultWidth)
         // A computed column (issue #1952) says what it is worked out from.
         column.computed?.let { asDynamic()["title"] = "Worked out from: ${it.text}" }
