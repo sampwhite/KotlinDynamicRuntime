@@ -312,6 +312,40 @@ fun GridState.clear(): GridState {
 }
 
 /**
+ * **Fill down** (issue #1960, Ctrl+D): the top cell of each selected column copied into the cells below it in the
+ * selection, as a spreadsheet does -- a category or a day set down a run of lines in one change, which undo takes back
+ * whole. Each changed row is checked again. A selection of one row fills nothing, and a computed column (issue #1952)
+ * is skipped, as every edit skips one. The text copied is the grid's own, so it is set as it is: a number is never read
+ * again in the locale's marks (issue #1959), nor a moment in the zone. An open edit is committed first; the selection
+ * stays where it is.
+ */
+fun GridState.fillDown(): GridState {
+    val g = committed()
+    val block = g.selection ?: return g
+    if (block.top == block.bottom) return g
+    val cells = (block.left..block.right).flatMap { c ->
+        val top = g.text(GridCell(block.top, c))
+        (block.top + 1..block.bottom).map { r -> GridCell(r, c) to top }
+    }.toMap()
+    return g.setCells(cells, localeNumbers = false)
+}
+
+/**
+ * **Fill right** (issue #1960, Ctrl+R): the leftmost cell of each selected row copied into the cells to its right in the
+ * selection -- [fillDown] across. A selection of one column fills nothing; a computed column is skipped.
+ */
+fun GridState.fillRight(): GridState {
+    val g = committed()
+    val block = g.selection ?: return g
+    if (block.left == block.right) return g
+    val cells = (block.top..block.bottom).flatMap { r ->
+        val first = g.text(GridCell(r, block.left))
+        (block.left + 1..block.right).map { c -> GridCell(r, c) to first }
+    }.toMap()
+    return g.setCells(cells, localeNumbers = false)
+}
+
+/**
  * [text] -- typed, picked, pasted, or loaded into a cell of [column] -- as the cell stores it ([canonicalText]). For a
  * **moment** column (issue #1958), a bare date and time ([localWallOrNull]) is read in [zone], the client's, as a form's
  * date-time field reads its picker ([instantOfWallClock]: a time the clocks pass twice is the earlier moment), and
@@ -827,7 +861,9 @@ fun GridState.toggleBoolean(): GridState {
  * - Home and End go to the row's first and last cell, and with Ctrl (or ⌘) to the grid's; Page Up and Page Down move
  *   [GRIDK.pageRows] rows;
  * - Enter and F2 edit the cell, and a character typed starts an edit with it, replacing what was there;
- * - Delete and Backspace empty the selection; Space turns a yes or no the other way.
+ * - Delete and Backspace empty the selection; Space turns a yes or no the other way;
+ * - Ctrl+D (⌘D) fills down and Ctrl+R (⌘R) fills right ([fillDown], [fillRight], issue #1960) -- taken from the
+ *   browser, which would otherwise bookmark the page or reload it.
  */
 fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? {
     val at = active ?: return null
@@ -844,6 +880,8 @@ fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? 
         "Enter", "F2" -> startEdit()
         "Delete", "Backspace" -> clear()
         " " -> if (columns.getOrNull(at.col)?.kind == ReportKind.boolean) toggleBoolean() else startEdit(key)
+        "d", "D" -> if (ctrl) fillDown() else startEdit(key)
+        "r", "R" -> if (ctrl) fillRight() else startEdit(key)
         else -> if (key.length == 1 && !ctrl) startEdit(key) else null
     }
 }

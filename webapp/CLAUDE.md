@@ -606,8 +606,11 @@ for both.
 - **One Tab stop.** The grid box (`.data-grid-box`, `role="grid"`) takes the keys and names its active cell
   (`aria-activedescendant`); Tab leaves it. Arrows move, Shift+arrows select a block, Home/End and Ctrl+Home/End jump,
   Page Up/Down move 20 rows, Enter or F2 edits, a typed character replaces the cell, Delete clears, Space turns a yes or
-  no (`onGridKey`). In a cell's editor, Enter commits and moves down (adding a row on the last), Tab and Shift+Tab move
-  across, Escape drops the edit (`onEditorKey`). A choice column edits with an antd `Select` (`virtual = false`,
+  no, and Ctrl+D (⌘D) fills down and Ctrl+R (⌘R) fills right (issue #1960: `fillDown`, `fillRight`, the top or leftmost
+  cell of the selection copied across it as it is held, a computed column skipped, one change undo takes back whole --
+  keys taken from the browser, which would bookmark or reload the page) (`onGridKey`). In a cell's editor, Enter commits
+  and moves down (adding a row on the last), Tab and Shift+Tab move across, Escape drops the edit (`onEditorKey`). A
+  choice column edits with an antd `Select` (`virtual = false`,
   `choiceEditor`; clearable when the column is optional), a yes-or-no column with the same `Select` over Yes and No (the
   form's `friendlyBooleanOptions`, writing `true` or `false`), and a day column with an antd `DatePicker`, its calendar
   open, writing the CSV's `yyyy-MM-dd`, and a date-and-time column (issue #1958, `TableColumn.moment`) with the zoned
