@@ -309,14 +309,17 @@ private val GridTable = FC<GridTableProps> { props ->
     // A sort here orders what is shown and nothing else: the stored rows are as they are.
     var sort by useState<GridSort?>(null)
     val shownRows = useMemo(grid, sort) { sort?.let { s -> grid.sortBy(s.col, s.descending).rows } ?: grid.rows }
+    // The columns' widths (issue #1963), shared with a grid of the same columns through the browser.
+    val widths = useColumnWidths(grid.columns)
     div {
         className = ClassName("op-table-scroll data-table-scroll")
         table {
-            className = ClassName("op-table data-table")
+            className = ClassName(if (widths.fixed) "op-table data-table columns-fixed" else "op-table data-table")
+            if (widths.fixed) asDynamic()["style"] = fixedTableStyle(widths.tableWidth)
             thead {
                 tr {
                     grid.columns.forEachIndexed { col, column ->
-                        sortableHeader(column, column.label, sort?.takeIf { it.col == col }) { sort = nextSort(sort, col) }
+                        sortableHeader(column, column.label, sort?.takeIf { it.col == col }, widths) { sort = nextSort(sort, col) }
                     }
                 }
             }

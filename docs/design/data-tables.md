@@ -310,5 +310,6 @@ CSV into the grid (issue #1955), its header matched to the columns as a save rea
 grid's or added after them; a file a save would refuse -- not UTF-8, a column the table lacks -- loads nothing, and rows
 whose cells do not fit are loaded marked, to fix before the save. **Keyboard and shortcuts**, beside the row count, opens a guide to
 the grid's keys and buttons under it (issue #1989), with how to duplicate a row; its words are copy, the `grid` page
-file's, its keys named for the platform (⌘ and Return on a Mac). Outside a page that can save a form, a table field is
-a file field, a CSV uploaded whole.
+file's, its keys named for the platform (⌘ and Return on a Mac). A header's right edge is dragged to resize its column,
+or double-clicked to fit it, in the grid and the read-only table alike (issue #1963), the widths kept in the browser for
+a table of the same columns. Outside a page that can save a form, a table field is a file field, a CSV uploaded whole.

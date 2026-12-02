@@ -646,6 +646,19 @@ for both.
   them. Past either end nothing changes, and the buttons are off there. The header's sort arrow is cleared, since the
   order is no longer the sort's; undo brings both back. The guide names them through `${keys.alt}` (`GKEYS.alt`: Alt+
   or ⌥), and its Mac note now says only Option with ↑ or ↓ is a shortcut. Dragging a row is not built.
+- **Resizable columns** (issue #1963, `ColumnWidths.kt`), in the grid and the read-only table alike: a grip on each
+  header's right edge (`ColumnGrip`, given to `sortableHeader` with the table's `ColumnWidths`) widens or narrows its
+  column when dragged, fits it to its widest cell when double-clicked (measured in each cell's font through a canvas,
+  `fittedWidth`), and moves by 16 pixels with ← and → when focused (a `separator` with its width as `aria-valuenow`). No
+  column goes narrower than its header's label or its footer's summary, which would otherwise spill into the next
+  (`columnMinWidth`). The widths are kept in this browser (`localStorage`, `useColumnWidths`) under the table's column
+  names (`columnWidthsKey`), so a table of the same columns -- the grid on the edit page, the read-only table on the
+  view -- shares them; nothing is stored on the server. A table no one has resized lays itself out as before; the first
+  resize takes every column's drawn width as its own (`drawnWidths`), so only the column dragged changes, and from then
+  the table is laid out by them (`.columns-fixed`, `table-layout: fixed`, as wide as they add up to and the grid's row
+  numbers, `COLW.rowNumberWidth`), scrolling sideways in its box, its header and body cells clipping and wrapping
+  anywhere (its footer does not, so a summary picker is never cut). There is no way back to the self-laid-out table but
+  clearing the site's data.
 - **A row's number selects the row** (issue #1989, `clickRowNumber`): a press on the `#` cell selects every column of
   it, the cursor on its first cell, and Shift+press every row from the selection's anchor to it, whole -- so a row to
   fill from the one above, copy, or remove is one click. The cell is a `rowheader` titled "Select row 3", with a
