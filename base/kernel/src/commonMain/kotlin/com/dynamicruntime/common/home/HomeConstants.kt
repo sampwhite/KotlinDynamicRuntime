@@ -765,8 +765,9 @@ object HFRAG {
 
 /**
  * The fragment files of the pages whose copy is not a widget-group's own (issue #1337): the Clients page, Reports,
- * Design View, the Users page, and the endpoint catalog (issue #1633). They hold the explanations those pages offer and
- * are the place for the rest of their copy. Having no UI-config of their own, they are named by the shell's
+ * Design View, the Users page, the endpoint catalog (issue #1633), and the data grid wherever a form draws one (issue
+ * #1989). They hold the explanations those pages offer -- the grid's, its keyboard guide -- and are the place for the
+ * rest of their copy. Having no UI-config of their own, they are named by the shell's
  * ([HFRAG.home]'s config lists them after its own file), so a page reads its file with no request of its own.
  */
 @Suppress("ConstPropertyName")
@@ -777,14 +778,20 @@ object PFRAG {
     const val users = "users"
     const val catalog = "catalog"
 
+    /** The data grid's copy (issue #1989): its keyboard and shortcuts guide, on every form that draws a grid. */
+    const val grid = "grid"
+
     /** Every page file, in the order the shell's config names them. */
-    val files: List<String> = listOf(clients, reports, design, users, catalog)
+    val files: List<String> = listOf(clients, reports, design, users, catalog, grid)
 
     /** The Users page's namespace for its list of users, the page's own heading (issue #1633). */
     const val userListNs = "userList"
 
     /** The endpoint catalog's namespace for its table of endpoints, the page's own heading (issue #1633). */
     const val endpointListNs = "endpointList"
+
+    /** The grid file's namespace for its keyboard and shortcuts guide (issue #1989), whose keys [GRIDG] names. */
+    const val gridGuideNs = "guide"
 
     /** The Clients page's namespaces: its Sandbox, Stored configuration, and Files sections. */
     const val sandboxNs = "sandbox"
@@ -842,6 +849,67 @@ object PFRAG {
 
     /** Design View's namespace for a workflow's own copy against the shared definition's. */
     const val ownCopyNs = "ownCopy"
+}
+
+/**
+ * The `grid` file's keyboard guide (issue #1989): its namespace and keys. The webapp draws [groups] in order, and
+ * [macOption] after them on a Mac only; the backend's test evaluates each shipped one. Each name matches its value.
+ *
+ * Theme: #DTABL.
+ */
+@Suppress("ConstPropertyName")
+object GRIDG {
+    const val ns = PFRAG.gridGuideNs
+
+    /** The link's words, closed and open. */
+    const val link = "link"
+    const val hide = "hide"
+
+    /** The guide's groups, in the order drawn. */
+    const val move = "move"
+    const val edit = "edit"
+    const val rows = "rows"
+    const val copy = "copy"
+    const val undo = "undo"
+    const val example = "example"
+
+    /** Drawn on a Mac only: Option types characters there, so it is never a shortcut. */
+    const val macOption = "macOption"
+
+    val groups: List<String> = listOf(move, edit, rows, copy, undo, example)
+
+    /** Every key the shipped file has, in its order. */
+    val all: List<String> = listOf(link, hide) + groups + macOption
+}
+
+/**
+ * The template data the grid's keyboard guide is evaluated with (issue #1989): the key names for the platform the person
+ * is on, under [keys] -- so its copy writes `${keys.ctrl}D`, "Ctrl+D" or a Mac's "⌘D". The webapp's `GridKeyNames`
+ * supplies each of [names]. Each name matches its value.
+ *
+ * Theme: #DTABL.
+ */
+@Suppress("ConstPropertyName")
+object GKEYS {
+    /** The name the key names are under in the template data. */
+    const val keys = "keys"
+
+    /** Before a letter: `Ctrl+`, or a Mac's `⌘`. */
+    const val ctrl = "ctrl"
+
+    /** Before a letter taken with Shift too: `Ctrl+Shift+`, or a Mac's `⌘⇧`. */
+    const val ctrlShift = "ctrlShift"
+
+    /** `Enter`, or a Mac's `Return`. */
+    const val enter = "enter"
+
+    /** `Home`, `End`, `Page Up`, and `Page Down`, which a Mac laptop types with Fn and an arrow. */
+    const val home = "home"
+    const val end = "end"
+    const val pageUp = "pageUp"
+    const val pageDown = "pageDown"
+
+    val names: List<String> = listOf(ctrl, ctrlShift, enter, home, end, pageUp, pageDown)
 }
 
 /**

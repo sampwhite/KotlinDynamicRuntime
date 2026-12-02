@@ -961,4 +961,27 @@ class DataGridModelTest {
         val de = loadGrid(line, 10, Csv.parse(text), "gd.df.c.1", numberMarks = NumberMarks(',', '.'))
         assertEquals(listOf("1.234", "1.234"), de.moveTo(GridCell(0, 2)).extend(1, 0).fillDown().column(2))
     }
+
+    @Test
+    fun aRowsNumberSelectsTheWholeRowAndShiftTheRowsBetween() {
+        // Issue #1989: one click selects a row, every column of it, the cursor on its first cell.
+        val g = grid("day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,hotel,3\r\n", maxRows = 10)
+        val row = g.moveTo(GridCell(2, 2)).clickRowNumber(1, shift = false)
+        assertEquals(GridBlock(1, 0, 1, g.columns.size - 1), row.selection)
+        assertEquals(GridCell(1, 0), row.active)
+        // Shift selects every row from the anchor's to the one clicked, whole: down, and back up past it.
+        assertEquals(GridBlock(1, 0, 2, g.columns.size - 1), row.clickRowNumber(2, shift = true).selection)
+        assertEquals(GridBlock(0, 0, 1, g.columns.size - 1), row.clickRowNumber(2, shift = true).clickRowNumber(0, shift = true).selection)
+        // From a cell's selection, Shift takes its anchor's row.
+        assertEquals(GridBlock(0, 0, 2, g.columns.size - 1), g.moveTo(GridCell(0, 1)).clickRowNumber(2, shift = true).selection)
+        // So a row is filled from the one above, copied, or removed whole.
+        assertEquals(listOf("2026-11-02", "meal", "1"), g.clickRowNumber(1, shift = false).fillDown().rows[1].cells.take(3))
+        assertEquals("2026-11-03\ttaxi\t2\t\r\n", g.clickRowNumber(1, shift = false).copyText())
+        assertEquals(listOf("2026-11-04"), g.clickRowNumber(0, shift = false).clickRowNumber(1, shift = true).removeRows().column(0))
+        // An open edit is committed first; a number past the rows changes nothing.
+        val edited = g.moveTo(GridCell(0, 1)).startEdit("lunch").clickRowNumber(2, shift = false)
+        assertEquals("lunch", edited.text(GridCell(0, 1)))
+        assertNull(edited.editing)
+        assertTrue(g.clickRowNumber(9, shift = false).active == g.active)
+    }
 }
