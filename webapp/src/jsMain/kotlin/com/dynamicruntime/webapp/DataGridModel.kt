@@ -312,6 +312,47 @@ fun GridState.clear(): GridState {
 }
 
 /**
+ * **Fill down** (issue #1960, Ctrl+D): the top cell of each selected column copied into the cells below it in the
+ * selection, as a spreadsheet does -- a category or a day set down a run of lines in one change, which undo takes back
+ * whole. **A selection of one row** -- the cursor's cell alone, or a row of cells -- takes each cell from the row above
+ * instead, as Excel and Google Sheets do, so the line above's receipt or category is one key away; on the first row there
+ * is none, and nothing is filled. Each changed row is checked again, and a computed column (issue #1952) is skipped, as
+ * every edit skips one. The text copied is the grid's own, so it is set as it is: a number is never read again in the
+ * locale's marks (issue #1959), nor a moment in the zone. An open edit is committed first; the selection stays where it
+ * is.
+ */
+fun GridState.fillDown(): GridState {
+    val g = committed()
+    val block = g.selection ?: return g
+    // One row: from the row above, when there is one.
+    val from = if (block.top == block.bottom) block.top - 1 else block.top
+    if (from < 0) return g
+    val cells = (block.left..block.right).flatMap { c ->
+        val top = g.text(GridCell(from, c))
+        (from + 1..block.bottom).map { r -> GridCell(r, c) to top }
+    }.toMap()
+    return g.setCells(cells, localeNumbers = false)
+}
+
+/**
+ * **Fill right** (issue #1960, Ctrl+R): the leftmost cell of each selected row copied into the cells to its right in the
+ * selection -- [fillDown] across. **A selection of one column** takes each cell from the column to its left, as a
+ * spreadsheet does; in the first column there is none. A computed column is skipped.
+ */
+fun GridState.fillRight(): GridState {
+    val g = committed()
+    val block = g.selection ?: return g
+    // One column: from the column to the left, when there is one.
+    val from = if (block.left == block.right) block.left - 1 else block.left
+    if (from < 0) return g
+    val cells = (block.top..block.bottom).flatMap { r ->
+        val first = g.text(GridCell(r, from))
+        (from + 1..block.right).map { c -> GridCell(r, c) to first }
+    }.toMap()
+    return g.setCells(cells, localeNumbers = false)
+}
+
+/**
  * [text] -- typed, picked, pasted, or loaded into a cell of [column] -- as the cell stores it ([canonicalText]). For a
  * **moment** column (issue #1958), a bare date and time ([localWallOrNull]) is read in [zone], the client's, as a form's
  * date-time field reads its picker ([instantOfWallClock]: a time the clocks pass twice is the earlier moment), and
@@ -779,6 +820,14 @@ private val elementPathRegex = Regex("""^\[(\d+)\](?:\.([^.\[\]]+))?""")
 /** The grid as its table's CSV, as a save stores it ([writeTable]): a header of the column names, then each row's cells. */
 fun GridState.csvText(): String = writeTable(rowType, rows.map { it.cells })
 
+/**
+ * Whether a key event is a **Ctrl (or Command) chord** to the grid: Ctrl or Command held -- but not AltGr, which a
+ * Windows browser reports as Ctrl and Alt together, and with which a layout types characters (`€` is AltGr+E on a
+ * German keyboard, `@` AltGr+Q). Such a character is typed into the cell, as any other is, rather than taken for a
+ * shortcut and dropped.
+ */
+fun gridChordCtrl(ctrlKey: Boolean, metaKey: Boolean, altKey: Boolean): Boolean = metaKey || (ctrlKey && !altKey)
+
 /** The grid's keyboard numbers (issue #1885). Each name matches its value. */
 @Suppress("ConstPropertyName")
 object GRIDK {
@@ -827,7 +876,11 @@ fun GridState.toggleBoolean(): GridState {
  * - Home and End go to the row's first and last cell, and with Ctrl (or ⌘) to the grid's; Page Up and Page Down move
  *   [GRIDK.pageRows] rows;
  * - Enter and F2 edit the cell, and a character typed starts an edit with it, replacing what was there;
- * - Delete and Backspace empty the selection; Space turns a yes or no the other way.
+ * - Delete and Backspace empty the selection; Space turns a yes or no the other way;
+ * - Ctrl+D (⌘D) fills down and Ctrl+R (⌘R) fills right ([fillDown], [fillRight], issue #1960) -- taken from the
+ *   browser, which would otherwise bookmark the page or reload it; shifted, they are left to it.
+ *
+ * [ctrl] is a chord's Ctrl or Command ([gridChordCtrl]), never AltGr, whose characters are typed.
  */
 fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? {
     val at = active ?: return null
@@ -844,6 +897,9 @@ fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? 
         "Enter", "F2" -> startEdit()
         "Delete", "Backspace" -> clear()
         " " -> if (columns.getOrNull(at.col)?.kind == ReportKind.boolean) toggleBoolean() else startEdit(key)
+        // Unshifted only: Ctrl+Shift+R (a hard reload) and Ctrl+Shift+D (bookmark every tab) stay the browser's.
+        "d", "D" -> if (!ctrl) startEdit(key) else if (!shift) fillDown() else null
+        "r", "R" -> if (!ctrl) startEdit(key) else if (!shift) fillRight() else null
         else -> if (key.length == 1 && !ctrl) startEdit(key) else null
     }
 }

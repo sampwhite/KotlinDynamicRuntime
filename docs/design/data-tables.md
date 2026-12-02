@@ -289,8 +289,9 @@ row, and the footer and the problem list read what is kept. Its
 operations: move and stretch the selection, edit and commit (Enter on the last row adding one), clear, paste a
 spreadsheet's tab-separated cells (a header row skipped, rows added up to the field's limit and how many did not fit
 said, columns past the grid dropped; a number written in the browser's locale's spelling, `1.234,56`, stored plainly,
-issue #1959), add and remove rows, copy a block as tab-separated text, sum up each column, list the problems (a
-repeated key among them), and write the CSV a save stores.
+issue #1959), fill down and fill right (Ctrl+D and Ctrl+R, issue #1960), add and remove rows, copy a block as
+tab-separated text, sum up each column, list the problems (a repeated key among them), and write the CSV a save
+stores.
 
 **The grid** (`DataGrid.kt`) edits a table field in the form: typed into, keyed through as a spreadsheet is, pasted into
 from one, a choice picked from its list, a yes or no from Yes and No, and a day from a calendar, its rows sorted by a
