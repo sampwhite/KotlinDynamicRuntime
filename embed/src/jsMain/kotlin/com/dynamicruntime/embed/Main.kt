@@ -4,21 +4,23 @@ import com.dynamicruntime.common.app.EMBED
 import kotlinx.browser.window
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.promise
+import org.w3c.dom.HTMLFormElement
 import kotlin.js.Promise
 
 /** The scope every call runs in: the page's, for as long as it is open. */
-private val scope = MainScope()
+internal val embedScope = MainScope()
 
 /** Runs [block] as a Promise a site's code awaits: its value as plain JavaScript, or a rejection with an `Error`. */
 private fun call(block: suspend () -> Any?): Promise<dynamic> = Promise { resolve, reject ->
-    scope.promise { block() }.then(
+    embedScope.promise { block() }.then(
         { resolve(EmbedJs.toPlain(it)) },
         { reject(EmbedJs.errorOf(it).unsafeCast<Throwable>()) },
     )
 }
 
 /**
- * `window.kdr` (issue #1977): the embed's only entry point, the calls a site's code makes. Each returns a Promise.
+ * `window.kdr` (issue #1977): the embed's only entry point, the calls a site's code makes. Each returns a Promise but
+ * `attachForms`, which picks up the forms a page added after the script loaded (`EmbedDom`).
  *
  * ```js
  * await kdr.sendCode("pat@example.com");
@@ -55,10 +57,21 @@ private fun facade(): dynamic {
             EmbedApi.createForm(client, workflow, task, save, traits)
         }
     }
+    kdr.checkForm = { form: dynamic ->
+        call {
+            val element = form as? HTMLFormElement ?: error("checkForm needs a form element.")
+            EmbedDom.check(element)
+        }
+    }
+    kdr.attachForms = { EmbedDom.attachAll() }
     return kdr
 }
 
-/** The embed's entry point (issue #1977): defines `window.kdr` for a site's code. */
+/**
+ * The embed's entry point (issue #1977): defines `window.kdr` for a site's code, and picks up the page's forms marked
+ * `data-kdr-form` once the page has been read.
+ */
 fun main() {
     window.asDynamic()[EMBED.globalName] = facade()
+    EmbedDom.attachWhenReady()
 }

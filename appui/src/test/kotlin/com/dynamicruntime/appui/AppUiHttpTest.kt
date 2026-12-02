@@ -2,6 +2,7 @@ package com.dynamicruntime.appui
 
 import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.content.ContentResources
+import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.http.request.RequestHandler
@@ -79,6 +80,26 @@ class AppUiHttpTest : StringSpec({
         served.rptResponseMimeType shouldBe "application/javascript; charset=utf-8"
         served.rptResponseHeaders["cache-control"]?.firstOrNull() shouldBe ContentResources.cacheControl
         served.rptResponseData shouldBe bytes.toString(Charsets.UTF_8)
+    }
+
+    "the embed's test page is served by a test instance, naming this node's script and its integrity hash (issue #1977)" {
+        val c = client("appEmbedTest")
+        val info = c.sendGetRequest(EMBED.scriptInfoPath).rptResponseData!!.jsonMap()!![EP.results].toJsonMapOrEmpty()
+        val page = c.sendGetRequestRaw("/wa${AUI.embedTestPath}")
+        page.rptStatusCode shouldBe 200
+        page.rptResponseMimeType shouldBe "text/html; charset=utf-8"
+        val html = page.rptResponseData!!
+        html shouldContain "src=\"${info[EMBED.src]}\" integrity=\"${info[EMBED.integrity]}\""
+        html shouldContain "data-kdr-form="
+        html shouldNotContain "{{"
+        // Not a page a real deployment serves.
+        val real = TestHttpClient(
+            Startup.mkTestBootCxt(
+                "appEmbedTestReal", "appUiHttpTestReal", mapOf(ACFG.isTestInstance to false),
+                additionalComponents = listOf(AppUiComponent()),
+            ).instanceConfig,
+        )
+        real.sendGetRequestRaw("/wa${AUI.embedTestPath}").rptStatusCode shouldBe 404
     }
 
     "an asset is cached immutably only at a URL whose hash matches its bytes (issues #137, #529)" {

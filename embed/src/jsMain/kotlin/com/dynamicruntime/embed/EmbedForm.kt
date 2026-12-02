@@ -1,0 +1,283 @@
+package com.dynamicruntime.embed
+
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchFailCode
+import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.SchOpts
+import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.coerceAndValidate
+import com.dynamicruntime.common.schema.formRequirementFailures
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+
+/*
+ * The pure steps of picking up a form from a site's own markup (issue #1977): what the page's controls hold, as each
+ * trait's data; the problems with that data, by the same kernel rules the server runs; where on the page each problem
+ * belongs; and, for the site's developer, the fields the page lacks and the names the workflow does not know. The DOM
+ * code (`EmbedDom`) only reads the controls into [FormControl]s and writes the problems back, so everything that decides
+ * anything is here, under `jsNodeTest`.
+ *
+ * **A control's name is the trait's id, a dot, and the field's path in the trait's data**: `inquiry.useCase`,
+ * `kdr:name.name`, `address.city`, `items[0].qty`. A trait id has no dot, so the first dot ends it.
+ */
+
+/** One control of a page's form, as the DOM has it: its [name], its [kind], and what it holds. */
+class FormControl(
+    val name: String,
+    /** An input's `type` (`text`, `checkbox`, `radio`, `date`, ...), `textarea`, or a select's `select-one` or `select-multiple`. */
+    val kind: String,
+    val value: String,
+    val checked: Boolean = false,
+    /** What a `select-multiple` has selected. */
+    val selected: List<String> = emptyList(),
+)
+
+/**
+ * Control kinds that hold nothing a form's data takes: buttons, a file, which a site's form does not send yet, and the
+ * named elements a form lists beside its controls (a fieldset, an output).
+ */
+private val notRead = setOf("submit", "button", "reset", "image", "file", "fieldset", "output")
+
+/**
+ * What the [controls] hold, by name, as the page's values (issue #1977):
+ *
+ * - **a checkbox alone under its name** is yes or no, unless [isList] says its field holds a list: then a list of its
+ *   value when checked, and nothing when not;
+ * - **several checkboxes under one name** are a list of the checked ones' values, and nothing when none is checked;
+ * - **a radio group** is the checked one's value, and nothing when none is;
+ * - **a multi-select** is a list of what it has selected, and nothing when it has none;
+ * - **anything else** (text, a text area, a single select, a number, a date) is its text, which the field's schema then
+ *   coerces: a number field takes `"12"` as 12, and an empty text is no value at all. Several under one name are a list.
+ *
+ * Buttons and file inputs are not read. Names keep the page's order.
+ */
+fun valuesOf(controls: List<FormControl>, isList: (String) -> Boolean = { false }): Map<String, Any?> {
+    val out = LinkedHashMap<String, Any?>()
+    for ((name, group) in controls.filter { it.name.isNotEmpty() && it.kind !in notRead }.groupBy { it.name }) {
+        val kind = group.first().kind
+        val value: Any? = when {
+            kind == "checkbox" && group.size == 1 && !isList(name) -> group.single().checked
+            kind == "checkbox" -> group.filter { it.checked }.map { it.value }.ifEmpty { null }
+            kind == "radio" -> group.firstOrNull { it.checked }?.value
+            kind == "select-multiple" -> group.flatMap { it.selected }.ifEmpty { null }
+            group.size == 1 -> group.single().value
+            else -> group.map { it.value }.filter { it.isNotEmpty() }.ifEmpty { null }
+        }
+        if (value != null) out[name] = value
+    }
+    return out
+}
+
+/** A field's [path] in a trait's data, split: a property's name, or a list index. Null when the path is not well formed. */
+fun pathSegments(path: String): List<Any>? {
+    if (path.isEmpty()) return null
+    val out = mutableListOf<Any>()
+    for (part in path.split('.')) {
+        val name = part.substringBefore('[')
+        if (name.isEmpty()) return null
+        out.add(name)
+        var rest = part.substring(name.length)
+        while (rest.isNotEmpty()) {
+            if (!rest.startsWith('[') || ']' !in rest) return null
+            out.add(rest.substring(1, rest.indexOf(']')).toIntOrNull()?.takeIf { it >= 0 } ?: return null)
+            rest = rest.substringAfter(']')
+        }
+    }
+    return out
+}
+
+/** A control's [name] as its trait's id and the field's path, or null when it names no field (no dot, or nothing either side). */
+fun splitName(name: String): Pair<String, String>? {
+    val traitId = name.substringBefore('.', "")
+    val path = name.substringAfter('.', "")
+    return if (traitId.isEmpty() || pathSegments(path) == null) null else traitId to path
+}
+
+/** The control name of the field at [path] in trait [traitId]'s data: the trait's id alone for the data as a whole. */
+fun nameOf(traitId: String, path: String): String = if (path.isEmpty()) traitId else "$traitId.$path"
+
+/**
+ * The page's [values] as each trait's data, by trait id: `inquiry.useCase` and `inquiry.budget` become one map under
+ * `inquiry`, and `items[0].qty` a list of maps. A name that names no field is left out; [unknownNames] reports it.
+ */
+fun dataByTrait(values: Map<String, Any?>): Map<String, Map<String, Any?>> {
+    val out = LinkedHashMap<String, MutableMap<String, Any?>>()
+    for ((name, value) in values) {
+        val (traitId, path) = splitName(name) ?: continue
+        putAt(out.getOrPut(traitId) { LinkedHashMap() }, pathSegments(path)!!, value)
+    }
+    return out
+}
+
+/** Puts [value] at [segments] under [root], making the maps and lists on the way; a list grows to the index with nulls. */
+@Suppress("UNCHECKED_CAST")
+private fun putAt(root: MutableMap<String, Any?>, segments: List<Any>, value: Any?) {
+    var holder: Any = root
+    for ((i, seg) in segments.withIndex()) {
+        val last = i == segments.lastIndex
+        val next: () -> Any = { if (segments[i + 1] is Int) mutableListOf<Any?>() else LinkedHashMap<String, Any?>() }
+        holder = when (seg) {
+            is String -> {
+                val map = holder as? MutableMap<String, Any?> ?: return
+                if (last) { map[seg] = value; return }
+                map[seg]?.takeIf { it is MutableMap<*, *> || it is MutableList<*> } ?: next().also { map[seg] = it }
+            }
+            else -> {
+                val list = holder as? MutableList<Any?> ?: return
+                val index = seg as Int
+                while (list.size <= index) list.add(null)
+                if (last) { list[index] = value; return }
+                list[index]?.takeIf { it is MutableMap<*, *> || it is MutableList<*> } ?: next().also { list[index] = it }
+            }
+        }
+    }
+}
+
+/** A problem with a form's data: the control [name] it is about, and the [message] to show. */
+class FormProblem(val name: String, val message: String)
+
+/**
+ * A form's data checked (issue #1977): what each trait the form sends holds, coerced as the schema says ([entries]), and
+ * what is wrong with it ([problems]). Nothing is sent while there are problems.
+ */
+class FormCheck(val entries: Map<String, Map<String, Any?>>, val problems: List<FormProblem>)
+
+/**
+ * Checks [data] (by trait id, as [dataByTrait] gives it) against [plan]: each trait the task collects for the form's type
+ * ([EmbedPlan.traitsFor]) that the page gave a value for, or that the task requires, through the kernel's
+ * `coerceAndValidate` as a request (`forInput`) and then its form requirements under the workflow's layouts
+ * (`formRequirementFailures`). The same rules the save runs, so a page neither sends what the server would refuse nor
+ * refuses what it would take. A page fixing the form's type sends that type, whatever a control of its own says. Data
+ * for a trait the task does not collect is not sent.
+ *
+ * **An optional trait whose controls the visitor left blank is not given**: empty text and an unchecked lone checkbox
+ * hold no answer, so it is not sent, and its own required fields are not asked for. A required trait is sent as it is,
+ * so an unchecked box there is its answer, no.
+ */
+fun checkForm(plan: EmbedPlan, data: Map<String, Map<String, Any?>>): FormCheck {
+    val entries = LinkedHashMap<String, Map<String, Any?>>()
+    val problems = mutableListOf<FormProblem>()
+    for (trait in plan.traitsFor(data)) {
+        val given = when {
+            trait.traitId == GT.ftype && plan.ftype != null -> data[GT.ftype].orEmpty() + ftypeData(plan.ftype)
+            else -> data[trait.traitId]?.takeIf { trait.required || holdsAnswer(it) }
+        }
+        if (given == null && !trait.required) continue
+        val failures = failuresOf(trait.type, given.orEmpty(), plan)
+        entries[trait.traitId] = failures.first
+        failures.second.mapTo(problems) { FormProblem(nameOf(trait.traitId, it.path), it.userMessage ?: it.message) }
+    }
+    return FormCheck(entries, problems)
+}
+
+/** Whether [value] holds anything a visitor answered: a text that is not empty, a checked box, or a choice. */
+private fun holdsAnswer(value: Any?): Boolean = when (value) {
+    null, false -> false
+    is String -> value.isNotEmpty()
+    is Map<*, *> -> value.values.any { holdsAnswer(it) }
+    is List<*> -> value.any { holdsAnswer(it) }
+    else -> true
+}
+
+/** [data] coerced against [type], with the schema's failures and then the form's. */
+private fun failuresOf(type: SchType, data: Map<String, Any?>, plan: EmbedPlan): Pair<Map<String, Any?>, List<SchFailure>> {
+    val result = coerceAndValidate(type, data, SchOpts(forInput = true))
+    val coerced = result.value.toJsonMapOrEmpty()
+    return coerced to (result.failures + formRequirementFailures(type, plan.layouts, coerced))
+}
+
+/**
+ * Where on the page a problem about control [name] is shown: that name when the page has it among its [places] (the
+ * names of its controls, and of its `data-kdr-error-for` elements), else the nearest enclosing field it has (`items[0]`,
+ * then `items`, for `items[0].qty`), else null, for the form's own error element.
+ */
+fun placeOf(name: String, places: Set<String>): String? {
+    var at = name
+    while (true) {
+        if (at in places) return at
+        val cut = maxOf(at.lastIndexOf('.'), at.lastIndexOf('['))
+        if (cut <= 0) return null
+        at = at.substring(0, cut)
+    }
+}
+
+/**
+ * A development check of a page's form against its workflow (issue #1977): the required fields the page has no control
+ * for ([missing]), and the controls whose names the workflow does not know ([unknown]). Most mistakes in a site's markup
+ * show up here before anyone submits.
+ */
+class FormMismatch(val missing: List<String>, val unknown: List<String>) {
+    val isEmpty: Boolean get() = missing.isEmpty() && unknown.isEmpty()
+}
+
+/**
+ * [plan] against the control [names] a page's form has: see [FormMismatch]. The required fields are those of the form
+ * type the page's [data] holds now, of the traits the task requires and those the page has a control for; a name is
+ * known when any type's traits have its field.
+ */
+fun mismatchOf(plan: EmbedPlan, names: Collection<String>, data: Map<String, Map<String, Any?>> = emptyMap()): FormMismatch {
+    val missing = mutableListOf<String>()
+    for (trait in plan.traitsFor(data)) {
+        if (plan.ftype != null && trait.traitId == GT.ftype) continue
+        // An optional trait the page has no control for is one it does not offer; its own required fields are not missed.
+        if (!trait.required && names.none { splitName(it)?.first == trait.traitId }) continue
+        val required = failuresOf(trait.type, emptyMap(), plan).second
+            .filter { it.code == SchFailCode.missingRequired }
+            .map { nameOf(trait.traitId, it.path) }
+            .distinct()
+        val wanted = required.ifEmpty { if (trait.required) listOf(trait.traitId) else emptyList() }
+        wanted.filterTo(missing) { field -> names.none { it == field || it.startsWith("$field.") || it.startsWith("$field[") } }
+    }
+    return FormMismatch(missing, unknownNames(plan, names))
+}
+
+/** The [names] that name no field of a trait [plan] collects. */
+fun unknownNames(plan: EmbedPlan, names: Collection<String>): List<String> = names.distinct().filter { name ->
+    val (traitId, path) = splitName(name) ?: return@filter true
+    val trait = plan.traitOf(traitId) ?: return@filter true
+    typeAt(trait.type, pathSegments(path)!!) == null
+}
+
+/** Whether the control [name] is for a field of [plan] that holds a list, so a lone checkbox under it is one choice. */
+fun isListField(plan: EmbedPlan, name: String): Boolean {
+    val (traitId, path) = splitName(name) ?: return false
+    val type = typeAt(plan.traitOf(traitId)?.type ?: return false, pathSegments(path)!!) ?: return false
+    return type.variants == null && type.jsonType == SCT.array
+}
+
+/**
+ * The type of the field [segments] lead to in [type], or null when there is no such field. A type whose fields depend
+ * on a value (a union) is taken to have whatever is asked of it, since which branch applies is the data's to say: the
+ * walk stops there, with the union.
+ */
+private fun typeAt(type: SchType, segments: List<Any>): SchType? {
+    var at = type
+    for (seg in segments) {
+        if (at.variants != null) return at
+        at = when (seg) {
+            is String -> at.properties[seg]?.valueType ?: return null
+            else -> at.itemType ?: return null
+        }
+    }
+    return at
+}
+
+/** Each problem's message, by where it is shown: [placeOf] each, joined when several land on one place. */
+fun problemsByPlace(problems: List<FormProblem>, places: Set<String>): Map<String?, String> =
+    problems.groupBy { placeOf(it.name, places) }.mapValues { (place, list) ->
+        list.joinToString(" ") { if (place == it.name) it.message else "${it.name}: ${it.message}" }
+    }
+
+/**
+ * The problems a save's refusal names (its error's `failures`, each with the trait it is about and a path into the
+ * entry), as [FormProblem]s: what the server found that the page's own check could not, such as a value another form
+ * already holds.
+ */
+fun refusedProblems(failures: List<Map<String, Any?>>): List<FormProblem> = failures.mapNotNull { f ->
+    val traitId = f[GE.traitId].toOptStr() ?: return@mapNotNull null
+    val path = f[EP.failurePath].toOptStr().orEmpty().let { if (it == GE.data) "" else it.removePrefix("${GE.data}.") }
+    FormProblem(nameOf(traitId, path), f[EP.failureUserMessage].toOptStr() ?: f[EP.failureMessage].toOptStr().orEmpty())
+}
