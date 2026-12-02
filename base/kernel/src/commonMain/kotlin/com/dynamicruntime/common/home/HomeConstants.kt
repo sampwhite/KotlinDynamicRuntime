@@ -790,7 +790,7 @@ object PFRAG {
     /** The endpoint catalog's namespace for its table of endpoints, the page's own heading (issue #1633). */
     const val endpointListNs = "endpointList"
 
-    /** The grid file's namespace for its keyboard and shortcuts guide (issue #1989), whose keys the webapp's `GRIDG` names. */
+    /** The grid file's namespace for its keyboard and shortcuts guide (issue #1989), whose keys [GRIDG] names. */
     const val gridGuideNs = "guide"
 
     /** The Clients page's namespaces: its Sandbox, Stored configuration, and Files sections. */
@@ -849,6 +849,67 @@ object PFRAG {
 
     /** Design View's namespace for a workflow's own copy against the shared definition's. */
     const val ownCopyNs = "ownCopy"
+}
+
+/**
+ * The `grid` file's keyboard guide (issue #1989): its namespace and keys. The webapp draws [groups] in order, and
+ * [macOption] after them on a Mac only; the backend's test evaluates each shipped one. Each name matches its value.
+ *
+ * Theme: #DTABL.
+ */
+@Suppress("ConstPropertyName")
+object GRIDG {
+    const val ns = PFRAG.gridGuideNs
+
+    /** The link's words, closed and open. */
+    const val link = "link"
+    const val hide = "hide"
+
+    /** The guide's groups, in the order drawn. */
+    const val move = "move"
+    const val edit = "edit"
+    const val rows = "rows"
+    const val copy = "copy"
+    const val undo = "undo"
+    const val example = "example"
+
+    /** Drawn on a Mac only: Option types characters there, so it is never a shortcut. */
+    const val macOption = "macOption"
+
+    val groups: List<String> = listOf(move, edit, rows, copy, undo, example)
+
+    /** Every key the shipped file has, in its order. */
+    val all: List<String> = listOf(link, hide) + groups + macOption
+}
+
+/**
+ * The template data the grid's keyboard guide is evaluated with (issue #1989): the key names for the platform the person
+ * is on, under [keys] -- so its copy writes `${keys.ctrl}D`, "Ctrl+D" or a Mac's "⌘D". The webapp's `GridKeyNames`
+ * supplies each of [names]. Each name matches its value.
+ *
+ * Theme: #DTABL.
+ */
+@Suppress("ConstPropertyName")
+object GKEYS {
+    /** The name the key names are under in the template data. */
+    const val keys = "keys"
+
+    /** Before a letter: `Ctrl+`, or a Mac's `⌘`. */
+    const val ctrl = "ctrl"
+
+    /** Before a letter taken with Shift too: `Ctrl+Shift+`, or a Mac's `⌘⇧`. */
+    const val ctrlShift = "ctrlShift"
+
+    /** `Enter`, or a Mac's `Return`. */
+    const val enter = "enter"
+
+    /** `Home`, `End`, `Page Up`, and `Page Down`, which a Mac laptop types with Fn and an arrow. */
+    const val home = "home"
+    const val end = "end"
+    const val pageUp = "pageUp"
+    const val pageDown = "pageDown"
+
+    val names: List<String> = listOf(ctrl, ctrlShift, enter, home, end, pageUp, pageDown)
 }
 
 /**

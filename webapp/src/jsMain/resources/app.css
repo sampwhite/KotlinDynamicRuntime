@@ -668,10 +668,12 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 /* A row's number selects the row (issue #1989): a pointer, and the number brightened under it. */
 .op-table.data-grid td.data-grid-rownum-select { cursor: pointer; }
 .op-table.data-grid td.data-grid-rownum-select:hover { color: var(--accent-bright); }
-/* The keyboard guide (issue #1989), under the grid: an explanation's box, its groups a little apart. */
+/* The keyboard guide (issue #1989), under the grid: an explanation's box, its groups -- and a group's paragraphs -- a little
+   apart. */
 .data-grid-guide { margin-top: 6px; }
 .data-grid-guide .markdown + .markdown { margin-top: 6px; }
 .data-grid-guide .markdown p { margin: 0; }
+.data-grid-guide .markdown p + p { margin-top: 6px; }
 .files-uses { margin: 4px 0; padding-left: 20px; }
 /* An image or a video, at most a modest box: a form shows the file, it is not a viewer. */
 .data-file-preview {

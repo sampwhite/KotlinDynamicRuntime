@@ -17,6 +17,8 @@ import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFEAT
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.home.GKEYS
+import com.dynamicruntime.common.home.GRIDG
 import com.dynamicruntime.common.home.PFRAG
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.http.request.TestHttpClient
@@ -89,14 +91,16 @@ class HomeUiConfigEndpointTest : StringSpec({
             }
         }
         // The data grid's keyboard guide (issue #1989): its link and groups say something, and each evaluates with the key
-        // names the webapp gives it (`GridKeyNames.data`), so a placeholder it does not supply fails here, not in a form.
-        val guide = fragments.effectiveFragments(cxt, PFRAG.grid).shouldNotBeNull().content.getValue(PFRAG.gridGuideNs)
-        guide.keys.toList() shouldContainExactly listOf("link", "hide", "move", "edit", "rows", "copy", "undo", "example", "macOption")
-        val keyNames = mapOf("keys" to mapOf("ctrl" to "Ctrl+", "ctrlShift" to "Ctrl+Shift+", "enter" to "Enter"))
+        // names the webapp supplies ([GKEYS.names], as `GridKeyNames.data` does), so a placeholder it does not supply fails
+        // here, not in a form.
+        val guide = fragments.effectiveFragments(cxt, PFRAG.grid).shouldNotBeNull().content.getValue(GRIDG.ns)
+        guide.keys.toList() shouldContainExactly GRIDG.all
+        val keyNames = mapOf(GKEYS.keys to GKEYS.names.associateWith { "<$it>" })
         for ((key, text) in guide) {
             withClue(key) { text.evalTemplate(keyNames).isNotBlank() shouldBe true }
         }
-        guide.getValue("copy").evalTemplate(keyNames) shouldContain "Ctrl+D fills down"
+        guide.getValue(GRIDG.copy).evalTemplate(keyNames) shouldContain "<ctrl>D fills down"
+        guide.getValue(GRIDG.move).evalTemplate(keyNames) shouldContain "<ctrl><home> and <ctrl><end> to the table's"
         // Each page links the references about its subject (issue #1633), each by the source path of a document this node
         // serves, so a reference renamed or withdrawn fails here rather than leaving a link to nothing. Theme: #DOCDR.
         val served = cfg.obj(UIC.state).list(HFLD.links).map { it!!.toJsonMap()[HFLD.sourcePath] }.toSet()

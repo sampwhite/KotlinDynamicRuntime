@@ -4,8 +4,9 @@
 
    Each group is Markdown, drawn in order; an empty group is left out, and with every group empty the link is not
    offered. A key is named for the platform the person is on through the template data `keys`: `${keys.ctrl}D` reads
-   "Ctrl+D", or "⌘D" on a Mac; `${keys.ctrlShift}Z` reads "Ctrl+Shift+Z", or "⌘⇧Z"; and `${keys.enter}` reads "Enter",
-   or "Return". -/
+   "Ctrl+D", or "⌘D" on a Mac; `${keys.ctrlShift}Z` reads "Ctrl+Shift+Z", or "⌘⇧Z"; `${keys.enter}` reads "Enter",
+   or "Return"; and `${keys.home}`, `${keys.end}`, `${keys.pageUp}`, and `${keys.pageDown}` read "Home", "End",
+   "Page Up", and "Page Down", or a Mac laptop's "Fn+←", "Fn+→", "Fn+↑", and "Fn+↓". -/
 
 /-where none: the data grid's keyboard guide, the platform's own account of its keys and buttons, the same for
    every client. A client may still reword a group, or empty it to leave it out. -/
@@ -17,8 +18,8 @@
 # +move
 **Move and select.** The arrow keys move the cursor, and with Shift they stretch the selection. Click a cell, then
 Shift+click another to select the block between. Click a row's number to select the whole row, and Shift+click another
-row's number to select every row between. Home and End go to a row's first and last cell, and ${keys.ctrl}Home and
-${keys.ctrl}End to the table's. Page Up and Page Down move 20 rows.
+row's number to select every row between. ${keys.home} and ${keys.end} go to a row's first and last cell, and
+${keys.ctrl}${keys.home} and ${keys.ctrl}${keys.end} to the table's. ${keys.pageUp} and ${keys.pageDown} move 20 rows.
 
 # +edit
 **Edit.** Type to replace the cell, or press ${keys.enter} or F2 to edit what it holds; double-clicking does the same.

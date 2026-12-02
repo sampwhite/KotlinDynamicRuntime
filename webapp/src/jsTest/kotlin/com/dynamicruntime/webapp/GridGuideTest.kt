@@ -1,5 +1,7 @@
 package com.dynamicruntime.webapp
 
+import com.dynamicruntime.common.home.GKEYS
+import com.dynamicruntime.common.home.GRIDG
 import com.dynamicruntime.common.home.PFRAG
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +29,23 @@ class GridGuideTest {
         val text = copy(GRIDG.copy to "${'$'}{keys.ctrl}D fills down; ${'$'}{keys.ctrlShift}Z redoes; ${'$'}{keys.enter} edits.")
         assertEquals(listOf("Ctrl+D fills down; Ctrl+Shift+Z redoes; Enter edits."), gridGuideSections(text, mac = false))
         assertEquals("⌘D fills down; ⌘⇧Z redoes; Return edits.", gridGuideSections(text, mac = true).first())
+        // Home, End, and the page keys: a Mac laptop's are Fn and an arrow.
+        val move = copy(GRIDG.move to "${'$'}{keys.ctrl}${'$'}{keys.home}, ${'$'}{keys.end}, ${'$'}{keys.pageUp}, ${'$'}{keys.pageDown}")
+        assertEquals("Ctrl+Home, End, Page Up, Page Down", gridGuideSections(move, mac = false).first())
+        assertEquals("⌘Fn+←, Fn+→, Fn+↑, Fn+↓", gridGuideSections(move, mac = true).first())
+        // Every name the kernel lists is supplied, on both, so the backend's check of the shipped copy holds for the browser.
+        for (names in listOf(GridKeyNames.mac, GridKeyNames.other)) {
+            @Suppress("UNCHECKED_CAST")
+            val supplied = names.data()[GKEYS.keys] as Map<String, Any?>
+            assertEquals(GKEYS.names.toSet(), supplied.keys)
+        }
+    }
+
+    @Test
+    fun theLinksWordsAreTheAppsWhereTheCopyLeavesThemEmpty() {
+        assertEquals("Keys", gridGuideLinkWords(copy(GRIDG.link to "Keys"), GRIDG.link, "Keyboard and shortcuts"))
+        assertEquals("Keyboard and shortcuts", gridGuideLinkWords(copy(GRIDG.link to "  "), GRIDG.link, "Keyboard and shortcuts"))
+        assertEquals("Hide shortcuts", gridGuideLinkWords(Copy.empty, GRIDG.hide, "Hide shortcuts"))
     }
 
     @Test

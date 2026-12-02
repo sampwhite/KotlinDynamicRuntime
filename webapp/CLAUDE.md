@@ -636,12 +636,14 @@ for both.
   pointer.
 - **Keyboard and shortcuts** (issue #1989, `GridGuide.kt`): a link in the bar, beside the row count, opens a guide under
   the grid to what the keys and buttons do, with worked examples (duplicating a row, copying rows to the end). Its words
-  are the `grid` page file's `guide` namespace (`PFRAG.grid`, `PFRAG.gridGuideNs`, keys `GRIDG`), read with
-  `usePageCopy` and evaluated with the key names for the platform (`GridKeyNames`, `browserIsApple`): `${keys.ctrl}D` is
-  "Ctrl+D", or "⌘D" on a Mac, and `${keys.enter}` is "Enter" or "Return"; on a Mac only, the `macOption` note says
-  Option types characters. A group a client's copy empties is left out, as is one whose template fails
-  (`gridGuideSections`); with none left, no link is drawn. `HomeUiConfigEndpointTest` evaluates the shipped groups with
-  the same key names.
+  are the `grid` page file's `guide` namespace (`PFRAG.grid`; its keys the kernel's `GRIDG`), read with `usePageCopy`
+  and evaluated with the key names for the platform (`GridKeyNames`, `browserIsApple`; their names the kernel's
+  `GKEYS`): `${keys.ctrl}D` is "Ctrl+D", or "⌘D" on a Mac, `${keys.enter}` is "Enter" or "Return", and `${keys.home}`
+  is "Home" or a Mac laptop's "Fn+←" (likewise End and the page keys); on a Mac only, the `macOption` note says Option
+  types characters. A group a client's copy empties is left out, as is one whose template fails (`gridGuideSections`);
+  with none left, no link is drawn, and emptied link words fall back to the app's own (`gridGuideLinkWords`).
+  `HomeUiConfigEndpointTest` evaluates the shipped groups with every name `GKEYS` lists, and `GridGuideTest` checks the
+  browser supplies each.
 - **Computed columns** (issue #1952, `g-computed`): a column worked out from the row's other cells. `gridRow` works its
   cells out (the kernel's `computeRow`) after the typed ones, puts their text in the row's cells -- whatever a file or
   a paste said there -- and keeps what an empty one waits on (`GridRow.waiting`). `setCells` skips them, so an edit, a

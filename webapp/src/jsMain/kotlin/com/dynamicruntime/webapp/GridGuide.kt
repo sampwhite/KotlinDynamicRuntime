@@ -1,6 +1,8 @@
 package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.home.GKEYS
+import com.dynamicruntime.common.home.GRIDG
 import com.dynamicruntime.common.home.PFRAG
 import com.dynamicruntime.common.util.evalTemplate
 import kotlinx.browser.window
@@ -23,44 +25,53 @@ import web.dom.ElementId
  * Theme: #DTABL.
  */
 
-/** The `grid` file's guide namespace and its keys (issue #1989). Each name matches its value. */
-@Suppress("ConstPropertyName")
-object GRIDG {
-    const val ns = PFRAG.gridGuideNs
-
-    /** The link's words, closed and open. */
-    const val link = "link"
-    const val hide = "hide"
-
-    /** The guide's groups, in the order drawn. */
-    const val move = "move"
-    const val edit = "edit"
-    const val rows = "rows"
-    const val copy = "copy"
-    const val undo = "undo"
-    const val example = "example"
-
-    /** Drawn on a Mac only: Option types characters there, so it is never a shortcut. */
-    const val macOption = "macOption"
-
-    val groups: List<String> = listOf(move, edit, rows, copy, undo, example)
-
-    /** The template data's name for the key names ([GridKeyNames.data]). */
-    const val keys = "keys"
-}
-
 /**
- * The names of the keys the guide's copy writes through `${keys.…}` (issue #1989): [ctrl] before a letter (`Ctrl+` or a
- * Mac's `⌘`), [ctrlShift] before one taken with Shift too (`Ctrl+Shift+` or `⌘⇧`), and [enter] (`Enter`, a Mac's
- * `Return`). The grid takes Ctrl and ⌘ alike ([gridChordCtrl]); only the words differ.
+ * The names of the keys the guide's copy writes through `${keys.…}` ([GKEYS], issue #1989): [ctrl] before a letter
+ * (`Ctrl+` or a Mac's `⌘`), [ctrlShift] before one taken with Shift too (`Ctrl+Shift+` or `⌘⇧`), [enter] (`Enter`, a Mac's
+ * `Return`), and [home], [end], [pageUp], and [pageDown], which a Mac laptop types as Fn and an arrow. The grid takes Ctrl
+ * and ⌘ alike ([gridChordCtrl]), and the browser reports Fn+← as Home; only the words differ.
  */
-data class GridKeyNames(val ctrl: String, val ctrlShift: String, val enter: String) {
-    /** The template data the guide's copy is evaluated with. */
-    fun data(): Map<String, Any?> = mapOf(GRIDG.keys to mapOf("ctrl" to ctrl, "ctrlShift" to ctrlShift, "enter" to enter))
+data class GridKeyNames(
+    val ctrl: String,
+    val ctrlShift: String,
+    val enter: String,
+    val home: String,
+    val end: String,
+    val pageUp: String,
+    val pageDown: String,
+) {
+    /** The template data the guide's copy is evaluated with: each of [GKEYS.names], under [GKEYS.keys]. */
+    fun data(): Map<String, Any?> = mapOf(
+        GKEYS.keys to mapOf(
+            GKEYS.ctrl to ctrl,
+            GKEYS.ctrlShift to ctrlShift,
+            GKEYS.enter to enter,
+            GKEYS.home to home,
+            GKEYS.end to end,
+            GKEYS.pageUp to pageUp,
+            GKEYS.pageDown to pageDown,
+        ),
+    )
 
     companion object {
-        val mac = GridKeyNames(ctrl = "⌘", ctrlShift = "⌘⇧", enter = "Return")
-        val other = GridKeyNames(ctrl = "Ctrl+", ctrlShift = "Ctrl+Shift+", enter = "Enter")
+        val mac = GridKeyNames(
+            ctrl = "⌘",
+            ctrlShift = "⌘⇧",
+            enter = "Return",
+            home = "Fn+←",
+            end = "Fn+→",
+            pageUp = "Fn+↑",
+            pageDown = "Fn+↓",
+        )
+        val other = GridKeyNames(
+            ctrl = "Ctrl+",
+            ctrlShift = "Ctrl+Shift+",
+            enter = "Enter",
+            home = "Home",
+            end = "End",
+            pageUp = "Page Up",
+            pageDown = "Page Down",
+        )
 
         fun of(mac: Boolean): GridKeyNames = if (mac) this.mac else other
     }
@@ -99,7 +110,10 @@ fun gridGuideSections(copy: Copy, mac: Boolean): List<String> {
 /** The id of a grid's guide, which its link names as what it opens. */
 fun gridGuideId(gridId: String): String = "$gridId-guide"
 
-/** The guide's link, for the grid's bar: closed it says [GRIDG.link]'s words, open [GRIDG.hide]'s. */
+/**
+ * The guide's link, for the grid's bar: closed it says [GRIDG.link]'s words, open [GRIDG.hide]'s -- the app's own where
+ * the copy leaves them empty, so the link is never a button with no words.
+ */
 fun ChildrenBuilder.gridGuideLink(copy: Copy, gridId: String, open: Boolean, onToggle: () -> Unit) {
     button {
         className = ClassName("what-is-this-link data-grid-guide-link")
@@ -107,9 +121,15 @@ fun ChildrenBuilder.gridGuideLink(copy: Copy, gridId: String, open: Boolean, onT
         asDynamic()["aria-expanded"] = open
         asDynamic()["aria-controls"] = gridGuideId(gridId)
         onClick = { onToggle() }
-        +if (open) copy.t(GRIDG.ns, GRIDG.hide, "Hide shortcuts") else copy.t(GRIDG.ns, GRIDG.link, "Keyboard and shortcuts")
+        +when {
+            open -> gridGuideLinkWords(copy, GRIDG.hide, "Hide shortcuts")
+            else -> gridGuideLinkWords(copy, GRIDG.link, "Keyboard and shortcuts")
+        }
     }
 }
+
+/** The link's words at [key], or [dflt] where the copy has none or leaves them blank. */
+fun gridGuideLinkWords(copy: Copy, key: String, dflt: String): String = copy.opt(GRIDG.ns, key)?.trim()?.ifEmpty { null } ?: dflt
 
 /** The guide itself, under the grid while it is open: each section a block of Markdown. */
 fun ChildrenBuilder.gridGuidePanel(gridId: String, sections: List<String>) {
