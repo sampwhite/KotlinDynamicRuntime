@@ -14,8 +14,10 @@
 // - `trials` (issue #1859): named, repeatable runs of the configuration assistant against the real model -- a node started
 //   with the assistant on, a fresh client per trial configured through prompts alone, and a report of what the assistant
 //   did and where it varied from what was expected.
+// - `perf` (issue #1990): the create harness, timing a form's creation on an in-process node -- serially, concurrently,
+//   and as forms accumulate -- from the spans `_debug=timing` returns, into a report of where the time goes.
 //
-// Every harness's runs sit outside `check`, `test`, and `allTests`: they start processes, need Postgres, or spend money.
+// Every harness's runs sit outside `check`, `test`, and `allTests`: they start processes, need Postgres, spend money, or take minutes.
 // The module's own unit tests are in the gate as any module's are.
 plugins {
     id("kdr.kotlin-conventions")
@@ -100,4 +102,19 @@ tasks.register<JavaExec>("restartTrials") {
     dependsOn(":launch:pathingJar")
     trials("restart")
     providers.gradleProperty("run").orNull?.let { args("--run", it) }
+}
+
+// `./gradlew :devHarness:perfCreate` times creating a form on an in-process node over in-memory H2 and writes a report to
+// build/perfCreate. Options: -Pparts=serial,concurrent,growth, -Pruns=500, -Pwarmup=300, -Pthreads=1,2,4,8,16,
+// -PperThread=150, -Pgrowth=1000,5000. It takes a minute or two, and a run's numbers are only comparable on one machine.
+tasks.register<JavaExec>("perfCreate") {
+    group = "verification"
+    description = "Times creating a form, serially, concurrently, and as forms accumulate, into a report (issue #1990)."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.dynamicruntime.perf.CreateHarnessKt")
+    maxHeapSize = "3g"
+    systemProperty("kdr.perf.outDir", layout.buildDirectory.dir("perfCreate").get().asFile.path)
+    for (option in listOf("parts", "runs", "warmup", "threads", "perThread", "growth")) {
+        providers.gradleProperty(option).orNull?.let { args("--$option", it) }
+    }
 }

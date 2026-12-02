@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.sql
 
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.ACT
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -15,6 +16,12 @@ import com.dynamicruntime.common.exception.SRC
  */
 object SqlTranUtil {
     fun doTran(sqlCxt: SqlCxt, tranName: String, provider: SqlTranExecProvider) {
+        // One span for the whole transaction, its retries included; under it, each attempt's lock and the lock row's
+        // insert, so a lock taken on the second try shows as a lock that ran twice (issue #1990).
+        sqlCxt.cxt.timed("tran", tranName) { doTranUntimed(sqlCxt, tranName, provider) }
+    }
+
+    private fun doTranUntimed(sqlCxt: SqlCxt, tranName: String, provider: SqlTranExecProvider) {
         val cxt = sqlCxt.cxt
         val sqlDb = sqlCxt.sqlDb
         // One session spans the whole transaction: the out-of-transaction lock-row insert and the
@@ -31,7 +38,7 @@ object SqlTranUtil {
                 if (doInsert) {
                     try {
                         // Insert the row on which we wish to take a lock (outside the transaction).
-                        provider.insert()
+                        cxt.timed("tran.insertLockRow") { provider.insert() }
                         doInsert = false
                         didInsert = true
                         sqlCxt.didInsert = true // Advertise what we did to the code that implements *execute*.
@@ -52,7 +59,7 @@ object SqlTranUtil {
                 try {
                     // Attempt to do the transaction.
                     sqlDb.withTran(cxt) {
-                        if (provider.lock()) {
+                        if (cxt.timed("tran.lock") { provider.lock() }) {
                             provider.execute()
                             didIt[0] = true
                         }

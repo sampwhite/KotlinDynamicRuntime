@@ -130,6 +130,35 @@ class KdrCxt(
     override var logCapture: RequestLogCapture? = null
 
     /**
+     * The request's timer (issue #1990), when it is being timed: set by the dispatcher for `_debug=timing`, once the
+     * caller is known to be permitted it, or by a test or a harness ([startTimer]). Shared with sub contexts, as
+     * [logCapture] is, so the work done on the request's behalf is timed with it.
+     *
+     * Handed only to the thread that started it: a timer's spans are a stack, so another thread's would close the
+     * request's. Work handed to another thread goes untimed.
+     */
+    override val timer: KdrTimer? get() = timerOf?.takeIf { timerThread === Thread.currentThread() }
+    private var timerOf: KdrTimer? = null
+    private var timerThread: Thread? = null
+
+    /**
+     * Starts timing this context's work on this thread, with a new timer, and returns it. The time since the context was
+     * made is counted in its total, and recorded as its first span, [beforeTimingSpan].
+     */
+    fun startTimer(): KdrTimer {
+        val prior = System.nanoTime() - nanoTime
+        return KdrTimer(prior).also {
+            it.record(beforeTimingSpan, prior)
+            shareTimer(it, Thread.currentThread())
+        }
+    }
+
+    private fun shareTimer(timer: KdrTimer?, thread: Thread?) {
+        timerOf = timer
+        timerThread = thread
+    }
+
+    /**
      * The view of a page the request asks for (issue #972) -- `DSV.design` for Design View -- from the off-contract
      * `_view` request key or its `X-Kdr-View` header; null for the ordinary view. **A request, not a grant**: it is
      * honored only for a caller entitled to it, which `DesignView.isOn` decides. Carried down to sub contexts.
@@ -317,6 +346,7 @@ class KdrCxt(
         sub.apiKey = apiKey // how the caller authenticated is a fact about the request too
         sub.debug = debug // debug tags travel with the request
         sub.logCapture = logCapture // so does a capture of its log lines, which is shared, not copied
+        sub.shareTimer(timerOf, timerThread) // and its timer, likewise
         sub.view = view // so does the requested view
         sub.appId = appId // request identity travels with the request...
         sub.traceId = traceId // ...so a sub context's log lines carry the same trace id
@@ -451,7 +481,7 @@ class KdrCxt(
      * Whether the diagnostic `_debug` tag [tag] is both **requested** ([hasDebug]) and **permitted** on this
      * request: a caller with [hasTestAccess] (issue #1149), or a session in ENV DEBUG (issue #517). The single
      * fence every diagnostic tag that surfaces internal detail (`explainAccess`, `explainError`, `explainScope`,
-     * `explainInput`) asks, so they cannot drift -- `_debug` is an off-contract key any caller can send, so a
+     * `explainInput`, `timing`) asks, so they cannot drift -- `_debug` is an off-contract key any caller can send, so a
      * leak-shaped tag must not answer on an ordinary production request, nor for a caller without env auth on a
      * test instance. A plain diagnostic that only echoes the caller's own request may still use [hasDebug]
      * directly.
@@ -473,6 +503,9 @@ class KdrCxt(
     override fun now(): Instant = instanceNow() + nowTimeOffsetInSeconds.seconds
 
     companion object {
+        /** The first span of a timer [startTimer] starts: the time from the context's making to the timer's. */
+        const val beforeTimingSpan = "beforeTiming"
+
         /** Creates a simple top-level context with placeholder config and user. */
         fun mkSimpleCxt(cxtName: String): KdrCxt = KdrCxt(cxtName)
 

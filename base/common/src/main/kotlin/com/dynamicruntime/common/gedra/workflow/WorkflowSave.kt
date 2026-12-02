@@ -2,6 +2,7 @@ package com.dynamicruntime.common.gedra.workflow
 
 import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
@@ -45,7 +46,8 @@ fun saveWorkflow(
     /** An edit save's check on the form, run under its lock before the write (issue #856); see [GedraPatchTarget.underLock]. */
     underLock: ((GedraDataRow, List<Map<String, Any?>>) -> Unit)? = null,
 ): Map<String, Any?> {
-    val (task, ofType) = saveTaskOf(cxt, declared, taskId, entries, gedraId)
+    // Its steps are timed (issue #1990), under a request's timer when it has one.
+    val (task, ofType) = cxt.timed("workflow.task") { saveTaskOf(cxt, declared, taskId, entries, gedraId) }
     val save = task.save(saveId)
         ?: throw KdrException.mkInput("Task '$taskId' of '${declared.ref}' has no save '$saveId'.")
 
@@ -57,7 +59,9 @@ fun saveWorkflow(
     }
     // What this workflow's form asks for beyond the schema (issue #1022): refused here as the page refuses it, so a
     // call made around the page is held to the same form. Never asked of a general data edit.
-    WorkflowFormRules.requireMet(cxt, declared, declaredTraits, entries, create = save.kind == WfSaveKind.create)
+    cxt.timed("workflow.formRules") {
+        WorkflowFormRules.requireMet(cxt, declared, declaredTraits, entries, create = save.kind == WfSaveKind.create)
+    }
 
     return when (save.kind) {
         WfSaveKind.create -> {
@@ -76,7 +80,7 @@ fun saveWorkflow(
             }
             val row = GedraDataService.get(cxt)
                 .createGedra(cxt, GedraDataType.formDoc, entries, creationWorkflowId = declared.ref)
-            linkedMapOf<String, Any?>(WSF.saved to true, WSF.item to row.toJsonMap())
+            linkedMapOf<String, Any?>(WSF.saved to true, WSF.item to cxt.timed("workflow.result") { row.toJsonMap() })
         }
         WfSaveKind.edit -> editForm(cxt, declared, gedraId, entries, underLock)
     }

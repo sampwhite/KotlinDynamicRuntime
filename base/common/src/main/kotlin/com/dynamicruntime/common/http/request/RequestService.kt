@@ -8,6 +8,7 @@ import com.dynamicruntime.common.context.KdrRequest
 import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.context.UserProfile
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.logging.RLOG
 import com.dynamicruntime.common.logging.RequestLogCapture
 import com.dynamicruntime.common.node.NodeService
@@ -578,6 +579,7 @@ class RequestService : ServiceInitializer {
         // Whether the request keeps its log lines (issue #1173) is decided here, the first moment the fence can be:
         // the caller's env auth, and whether it is in debug, are only known once the session is restored.
         startLogCapture(cxt, handler)
+        startTiming(cxt, handler)
 
         // Enforce the section's required role against the acting profile (restored by extractAuth). The test
         // goes through RoleLadder rather than plain set membership, so a higher privilege satisfies a lower
@@ -609,7 +611,7 @@ class RequestService : ServiceInitializer {
             }
         }
 
-        loadProfile(cxt, handler)
+        cxt.timed("loadProfile") { loadProfile(cxt, handler) }
 
         // Test-only misbehavior (issue #471): after auth and before the handler, so every endpoint and content
         // path is covered without opting in. A no-op unless the deployment configured scenarios *and* the
@@ -630,7 +632,7 @@ class RequestService : ServiceInitializer {
                 // so a miss must sync and retry rather than 404 blind. Throttled and in memory unless a change is
                 // waiting; a no-op on a node with no config surface (an edge).
                 if (endpoint == null || endpoint.needsClientConfig) {
-                    ClientSyncService.getOrNull(cxt)?.checkSync(cxt)
+                    cxt.timed("clientSync") { ClientSyncService.getOrNull(cxt)?.checkSync(cxt) }
                     refuseSessionOfAbsentClient(cxt)
                     // A sync may have reloaded and published a new schema store. getGlobalSchema caches per context, so
                     // drop the cached one and re-resolve -- to serve the fresh configuration in this same request,
@@ -739,6 +741,21 @@ class RequestService : ServiceInitializer {
     }
 
     /**
+     * Starts timing the request (issue #1990) when the caller asked with `_debug=timing` and may have it -- fenced like the
+     * other diagnostic words, since its spans name the statements a request runs -- or when the in-process test client or
+     * a harness asked ([RequestHandler.testTiming]). Only the first goes out with the response. Decided here, beside the
+     * log capture, for the same reason: the fence cannot be decided sooner, so what came before is one span.
+     */
+    private fun startTiming(cxt: KdrCxt, handler: RequestHandler) {
+        val asked = cxt.hasDebugDiagnostic(RequestHandler.timing)
+        if (!asked && !handler.testTiming) {
+            return
+        }
+        handler.timer = cxt.startTimer()
+        handler.timingInResponse = asked
+    }
+
+    /**
      * The store an endpoint's types resolve against: its **client's** variant when it has one, and the global
      * store otherwise (issue #387).
      *
@@ -802,7 +819,7 @@ class RequestService : ServiceInitializer {
         // from them (issue #254). The same types validate a response elsewhere, where those fields are
         // ordinary values -- which is why the direction is a parameter rather than a property of the type.
         // A day entered into a timestamp field begins at midnight where the caller's client is (issue #1115).
-        val result = coerceAndValidate(inputType, data, SchOpts(forInput = true, zone = cxt.clientTimeZone))
+        val result = cxt.timed("input") { coerceAndValidate(inputType, data, SchOpts(forInput = true, zone = cxt.clientTimeZone)) }
         if (result.failures.isNotEmpty()) {
             // The failures travel STRUCTURED, under extraData, rather than interpolated into the sentence
             // (issue #198). They are already structured -- path, code, message, the schema's own wording, the
@@ -817,7 +834,7 @@ class RequestService : ServiceInitializer {
         // A sign-in step answers no sooner than the floor, failing or not (issue #1299): padded here, after the
         // handler and before anything is sent, since once the answer is written no wait changes when it arrived.
         val inner = try {
-            endpoint.handler(cxt, requestData)
+            cxt.timed("handler") { endpoint.handler(cxt, requestData) }
         } catch (t: Throwable) {
             padToFloor(cxt, endpoint)
             throw t
@@ -846,10 +863,11 @@ class RequestService : ServiceInitializer {
                 checkAddAuthCookies(cxt, handler)
                 handler.sendJsonResponse(body, EXC.ok)
             } else {
-                val envelope = buildEnvelope(cxt, handler, endpoint, requestData, inner)
-                validateResponse(cxt, schema, endpoint, envelope)
+                // The timing in the response stops at its envelope: what follows is timed for the log line alone.
+                val envelope = cxt.timed("envelope") { buildEnvelope(cxt, handler, endpoint, requestData, inner) }
+                cxt.timed("validateResponse") { validateResponse(cxt, schema, endpoint, envelope) }
                 checkAddAuthCookies(cxt, handler)
-                handler.sendJsonResponse(envelope, EXC.ok)
+                cxt.timed("send") { handler.sendJsonResponse(envelope, EXC.ok) }
             }
         }
     }
@@ -971,9 +989,9 @@ class RequestService : ServiceInitializer {
         // frontend compares it to the hash injected into its own bootstrap to notice a new deployment.
         env[EP.webAppHash] = cxt.instanceConfig.get(EP.webAppHash) as? String ?: ""
         // Any handler-injected response structure travels under the off-contract `_meta` key, and so do the request's
-        // captured log lines when the caller asked for them (issue #1173).
+        // captured log lines and its timing when the caller asked for them (issues #1173, #1990).
         val meta = LinkedHashMap(cxt.request?.responseMeta.orEmpty())
-        cxt.logCapture?.takeIf { it.inResponse }?.let { meta.putAll(it.meta()) }
+        meta.putAll(handler.responseMeta())
         if (meta.isNotEmpty()) {
             env[EP.meta] = meta
         }

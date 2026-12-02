@@ -91,7 +91,7 @@ embed            # embed.js: the kernel as a script for websites built on their 
 appui            # JVM host that serves the webapp bundle under the /wa context root
 edge             # the KdrEdge component: the front door a node booted in the edge role serves (StartEdge)
 assistant        # the configuration assistant: Claude configures a client in its sandbox (the Anthropic SDK lives here)
-devHarness       # development-only harnesses that drive nodes from outside the gate: multi-node, assistant trials
+devHarness       # development-only harnesses that drive nodes from outside the gate: multi-node, assistant trials, perf
 bin              # convenience command-line scripts (see Command-line scripts below)
 build-logic      # included build providing the kdr.kotlin-*-conventions convention plugins
 examples         # templates and guides a deployment copies into the workspace directory
@@ -274,6 +274,11 @@ a report of what the assistant did, where it varied from what was expected, and 
 node it starts, on the first free port of 7076 to 7079, is left running so the result can be looked at;
 `:devHarness:stopTrials` lists and stops those nodes, and `:devHarness:restartTrials` starts one again. The
 `kdr-testing` skill says more.
+
+The create harness, `./gradlew :devHarness:perfCreate`, sits outside the gate as well, since its numbers mean
+something only on one machine at a time. It times creating a form on an in-process node over in-memory H2 -- serially,
+on up to sixteen threads, and as the node's forms grow -- from the spans `_debug=timing` returns, and writes a report of
+where the time goes under `devHarness/build/perfCreate`.
 
 `kdr-probe` drives a **running** instance as a chosen caller, for the checks a unit test cannot make — real
 cookies, the real dispatcher, live roles. Run it with no arguments to list its scenarios.
