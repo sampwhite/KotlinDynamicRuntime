@@ -595,7 +595,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
             onKeyDown = { e ->
                 // Only the box's own keys: an editor's and a footer picker's are theirs.
                 if (e.target == e.currentTarget) {
-                    val ctrl = e.ctrlKey || e.metaKey
+                    // AltGr types characters: it is no chord, though the browser reports Ctrl with it.
+                    val ctrl = gridChordCtrl(e.ctrlKey, e.metaKey, e.altKey)
                     // Undo and redo (issue #1954): back to the state before the last change, its cursor, selection, and
                     // sort arrow with it, or forward again.
                     val move = historyMoveOf(e.key, e.shiftKey, ctrl)

@@ -813,6 +813,14 @@ private val elementPathRegex = Regex("""^\[(\d+)\](?:\.([^.\[\]]+))?""")
 /** The grid as its table's CSV, as a save stores it ([writeTable]): a header of the column names, then each row's cells. */
 fun GridState.csvText(): String = writeTable(rowType, rows.map { it.cells })
 
+/**
+ * Whether a key event is a **Ctrl (or Command) chord** to the grid: Ctrl or Command held -- but not AltGr, which a
+ * Windows browser reports as Ctrl and Alt together, and with which a layout types characters (`€` is AltGr+E on a
+ * German keyboard, `@` AltGr+Q). Such a character is typed into the cell, as any other is, rather than taken for a
+ * shortcut and dropped.
+ */
+fun gridChordCtrl(ctrlKey: Boolean, metaKey: Boolean, altKey: Boolean): Boolean = metaKey || (ctrlKey && !altKey)
+
 /** The grid's keyboard numbers (issue #1885). Each name matches its value. */
 @Suppress("ConstPropertyName")
 object GRIDK {
@@ -863,7 +871,9 @@ fun GridState.toggleBoolean(): GridState {
  * - Enter and F2 edit the cell, and a character typed starts an edit with it, replacing what was there;
  * - Delete and Backspace empty the selection; Space turns a yes or no the other way;
  * - Ctrl+D (⌘D) fills down and Ctrl+R (⌘R) fills right ([fillDown], [fillRight], issue #1960) -- taken from the
- *   browser, which would otherwise bookmark the page or reload it.
+ *   browser, which would otherwise bookmark the page or reload it; shifted, they are left to it.
+ *
+ * [ctrl] is a chord's Ctrl or Command ([gridChordCtrl]), never AltGr, whose characters are typed.
  */
 fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? {
     val at = active ?: return null
@@ -880,8 +890,9 @@ fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? 
         "Enter", "F2" -> startEdit()
         "Delete", "Backspace" -> clear()
         " " -> if (columns.getOrNull(at.col)?.kind == ReportKind.boolean) toggleBoolean() else startEdit(key)
-        "d", "D" -> if (ctrl) fillDown() else startEdit(key)
-        "r", "R" -> if (ctrl) fillRight() else startEdit(key)
+        // Unshifted only: Ctrl+Shift+R (a hard reload) and Ctrl+Shift+D (bookmark every tab) stay the browser's.
+        "d", "D" -> if (!ctrl) startEdit(key) else if (!shift) fillDown() else null
+        "r", "R" -> if (!ctrl) startEdit(key) else if (!shift) fillRight() else null
         else -> if (key.length == 1 && !ctrl) startEdit(key) else null
     }
 }

@@ -925,6 +925,20 @@ class DataGridModelTest {
         assertEquals(listOf("2026-11-02", "2026-11-02"), keyed.column(0).take(2))
         assertEquals("d", g.moveTo(GridCell(0, 0)).onGridKey("d", shift = false, ctrl = false)!!.editing?.text)
         assertTrue(g.moveTo(GridCell(0, 0)).onGridKey("R", shift = false, ctrl = true) != null)
+        // Shifted, they are the browser's: a hard reload, bookmarking every tab.
+        assertNull(g.moveTo(GridCell(0, 0)).extend(1, 0).onGridKey("R", shift = true, ctrl = true))
+        assertNull(g.moveTo(GridCell(0, 0)).extend(1, 0).onGridKey("D", shift = true, ctrl = true))
+    }
+
+    @Test
+    fun anAltGrCharacterIsTypedIntoTheCellNotTakenForAShortcut() {
+        // Windows reports AltGr as Ctrl and Alt: a German keyboard's AltGr+E is a euro sign, typed as any character is.
+        assertFalse(gridChordCtrl(ctrlKey = true, metaKey = false, altKey = true))
+        assertTrue(gridChordCtrl(ctrlKey = true, metaKey = false, altKey = false))
+        assertTrue(gridChordCtrl(ctrlKey = false, metaKey = true, altKey = false))
+        assertFalse(gridChordCtrl(ctrlKey = false, metaKey = false, altKey = true))
+        val typed = grid().moveTo(GridCell(0, 1)).onGridKey("€", shift = false, ctrl = gridChordCtrl(true, false, true))
+        assertEquals("€", typed?.editing?.text)
     }
 
     @Test
