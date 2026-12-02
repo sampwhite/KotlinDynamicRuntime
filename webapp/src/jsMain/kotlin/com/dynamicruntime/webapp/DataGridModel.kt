@@ -536,6 +536,51 @@ fun GridState.removeRows(): GridState {
     return kept.copy(active = cell, anchor = cell)
 }
 
+/** What [GridState.duplicateRows] made: the grid, and how many of the selected rows' copies did not fit. */
+class GridDuplicate(val state: GridState, val droppedRows: Int)
+
+/**
+ * The selected rows duplicated (issue #1961, Ctrl+Shift+D): every row the selection touches copied, in order, as a block
+ * just after the last of them -- rows 2 and 3 become 2, 3, 2, 3 -- each copy a new row checked as any is. The copies are
+ * then selected over the columns the selection had, the cursor on the first, so the next step -- a new day typed, a
+ * column filled down -- reaches all of them. Held to the field's row limit: the copies that do not fit are left out and
+ * counted ([GridDuplicate.droppedRows]), and when none fits nothing changes. A table with a primary key repeats it in the
+ * copies, which the problem list then marks, as a typed repeat: the person changes the day or the key. A header's sort
+ * arrow ([GridState.sort]) is cleared when several rows are copied, since a block after a block leaves that order; one
+ * row's copy sits beside its equal, so the order holds and the arrow stays. An open edit is committed first.
+ */
+fun GridState.duplicateRows(): GridDuplicate {
+    val g = committed()
+    val block = g.selection ?: return GridDuplicate(g, 0)
+    val selected = g.rows.subList(block.top, block.bottom + 1)
+    val fits = selected.take((g.maxRows - g.rows.size).coerceAtLeast(0))
+    val dropped = selected.size - fits.size
+    if (fits.isEmpty()) return GridDuplicate(g, dropped)
+    val copies = fits.mapIndexed { i, row -> gridRow(g.nextId + i, row.cells, g.rowType, g.columns) }
+    val next = g.rows.toMutableList().apply { addAll(block.bottom + 1, copies) }
+    val first = block.bottom + 1
+    val state = g.copy(
+        rows = next,
+        active = GridCell(first, block.left),
+        anchor = GridCell(first + copies.size - 1, block.right),
+        editing = null,
+        dirty = true,
+        nextId = g.nextId + copies.size,
+        sort = if (copies.size > 1) null else g.sort,
+    )
+    return GridDuplicate(state, dropped)
+}
+
+/** What a duplicate that did not fit says: how many copies were left out, and why. */
+fun duplicateDroppedText(dropped: Int, maxRows: Int): String? = when (dropped) {
+    0 -> null
+    1 -> "1 copy did not fit: this field holds at most $maxRows rows."
+    else -> "$dropped copies did not fit: this field holds at most $maxRows rows."
+}
+
+/** Whether a key on the grid duplicates the selected rows (issue #1961): Ctrl+Shift+D, or ⌘⇧D on a Mac. */
+fun isDuplicateRowsKey(key: String, shift: Boolean, ctrl: Boolean): Boolean = ctrl && shift && (key == "d" || key == "D")
+
 /**
  * Whether [cells], a pasted row, is a header: each cell names, in order, a column -- by its name or its label, ignoring
  * case and the spaces around it -- and at least one cell is not empty.
@@ -878,7 +923,9 @@ fun GridState.toggleBoolean(): GridState {
  * - Enter and F2 edit the cell, and a character typed starts an edit with it, replacing what was there;
  * - Delete and Backspace empty the selection; Space turns a yes or no the other way;
  * - Ctrl+D (⌘D) fills down and Ctrl+R (⌘R) fills right ([fillDown], [fillRight], issue #1960) -- taken from the
- *   browser, which would otherwise bookmark the page or reload it; shifted, they are left to it.
+ *   browser, which would otherwise bookmark the page or reload it. Ctrl+Shift+R (a hard reload) stays the browser's;
+ *   Ctrl+Shift+D duplicates the selected rows (issue #1961), which the grid takes before this, for the note a duplicate
+ *   that did not fit gives ([isDuplicateRowsKey], [duplicateRows]).
  *
  * [ctrl] is a chord's Ctrl or Command ([gridChordCtrl]), never AltGr, whose characters are typed.
  */
@@ -897,7 +944,8 @@ fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean): GridState? 
         "Enter", "F2" -> startEdit()
         "Delete", "Backspace" -> clear()
         " " -> if (columns.getOrNull(at.col)?.kind == ReportKind.boolean) toggleBoolean() else startEdit(key)
-        // Unshifted only: Ctrl+Shift+R (a hard reload) and Ctrl+Shift+D (bookmark every tab) stay the browser's.
+        // Unshifted only: Ctrl+Shift+R (a hard reload) stays the browser's, and Ctrl+Shift+D duplicates rows, which the
+        // grid takes before this (isDuplicateRowsKey) for what it says.
         "d", "D" -> if (!ctrl) startEdit(key) else if (!shift) fillDown() else null
         "r", "R" -> if (!ctrl) startEdit(key) else if (!shift) fillRight() else null
         else -> if (key.length == 1 && !ctrl) startEdit(key) else null

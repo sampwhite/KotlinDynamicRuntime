@@ -28,7 +28,9 @@ across; and Escape drops the edit. Delete clears the selected cells, and Space s
 **ƒx** is worked out from the others and cannot be typed into.
 
 # +rows
-**Rows.** **Add row** adds an empty row below the cursor. **Remove row** removes every row the selection touches.
+**Rows.** **Add row** adds an empty row below the cursor. **Duplicate row**, or ${keys.ctrlShift}D, copies every row
+the selection touches as a block after them, and selects the copies. **Remove row** removes every row the selection
+touches.
 
 # +copy
 **Copy, paste, and fill.** ${keys.ctrl}C copies the selected cells, and ${keys.ctrl}V pastes from the cursor, adding
@@ -41,9 +43,9 @@ instead. ${keys.ctrl}R fills right the same way, across. **Load from file…** r
 again.
 
 # +example
-**To duplicate a row,** click a cell in it, choose **Add row**, click the new row's number, and press ${keys.ctrl}D.
-**To copy several rows to the end,** select them by their numbers and press ${keys.ctrl}C; then click the last row's
-number, choose **Add row**, and press ${keys.ctrl}V.
+**To repeat a line for another day,** click its day, press ${keys.ctrlShift}D, and type the new day: the cursor is on
+the copy's day. **To repeat several lines,** select them by their numbers first, then press ${keys.ctrlShift}D; the
+copies follow them, selected, and ${keys.ctrl}Z takes them back.
 
 # +macOption
 On a Mac, the shortcuts take ⌘. Option types a character into the cell instead (Option+D types ∂), so it is never a

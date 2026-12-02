@@ -984,4 +984,67 @@ class DataGridModelTest {
         assertNull(edited.editing)
         assertTrue(g.clickRowNumber(9, shift = false).active == g.active)
     }
+
+    @Test
+    fun duplicatingCopiesTheSelectedRowsAsABlockAfterThemTheCopiesSelected() {
+        // Issue #1961: rows 2 and 3 become 2, 3, 2, 3, the copies selected over the columns the selection had.
+        val g = grid("day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,hotel,3\r\n", maxRows = 10)
+        val made = g.moveTo(GridCell(0, 1)).extendTo(GridCell(1, 2)).duplicateRows()
+        assertEquals(0, made.droppedRows)
+        val d = made.state
+        assertEquals(listOf("2026-11-02", "2026-11-03", "2026-11-02", "2026-11-03", "2026-11-04"), d.column(0))
+        assertEquals(GridBlock(2, 1, 3, 2), d.selection)
+        assertEquals(GridCell(2, 1), d.active)
+        assertTrue(d.dirty)
+        // Each copy is a row of its own: a new id, its cells its source's.
+        assertEquals(5, d.rows.map { it.id }.toSet().size)
+        assertEquals(d.rows[0].cells, d.rows[2].cells)
+        // One change, which undo takes back whole.
+        val recorded = Recorded(g.moveTo(GridCell(0, 1)).extendTo(GridCell(1, 2))).then { it.duplicateRows().state }
+        assertEquals(1, recorded.history.past.size)
+        assertEquals(g.cells(), recorded.undo()!!.state.cells())
+        // The copies repeat the key (day and amount), which the problem list marks, as a typed repeat.
+        assertTrue(d.problems().any { it.message == "Row 3 repeats row 1's Day, Amount, which tell rows apart." })
+        // A row selected by its number is copied whole, below itself, the cursor on the copy's first cell.
+        val one = g.clickRowNumber(2, shift = false).duplicateRows().state
+        assertEquals(listOf("2026-11-04", "2026-11-04"), one.column(0).takeLast(2))
+        assertEquals(GridCell(3, 0), one.active)
+        // A sorted grid: one row's copy sits beside its equal, so the arrow stays; a block's copies leave the order, so
+        // the arrow goes.
+        val sorted = g.sortBy(0, descending = false)
+        assertEquals(GridSort(0, false), sorted.clickRowNumber(1, shift = false).duplicateRows().state.sort)
+        assertNull(sorted.clickRowNumber(0, shift = false).clickRowNumber(1, shift = true).duplicateRows().state.sort)
+    }
+
+    @Test
+    fun duplicatingIsHeldToTheFieldsRowLimitAndSaysWhatDidNotFit() {
+        val g = grid("day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,hotel,3\r\n", maxRows = 4)
+        // Room for one more: the first copy goes in, the rest are counted.
+        val made = g.moveTo(GridCell(0, 0)).extendTo(GridCell(2, 0)).duplicateRows()
+        assertEquals(4, made.state.rows.size)
+        assertEquals(2, made.droppedRows)
+        assertEquals("2026-11-02", made.state.text(GridCell(3, 0)))
+        assertEquals("2 copies did not fit: this field holds at most 4 rows.", duplicateDroppedText(made.droppedRows, 4))
+        assertEquals("1 copy did not fit: this field holds at most 4 rows.", duplicateDroppedText(1, 4))
+        assertNull(duplicateDroppedText(0, 4))
+        // Full, nothing changes; an open edit is still committed.
+        val full = made.state.moveTo(GridCell(0, 1)).startEdit("lunch").duplicateRows()
+        assertEquals(4, full.state.rows.size)
+        assertEquals(1, full.droppedRows)
+        assertEquals("lunch", full.state.text(GridCell(0, 1)))
+        assertNull(full.state.editing)
+    }
+
+    @Test
+    fun ctrlShiftDDuplicatesWhileCtrlDStillFillsAndShiftedRStaysTheBrowsers() {
+        assertTrue(isDuplicateRowsKey("D", shift = true, ctrl = true))
+        assertTrue(isDuplicateRowsKey("d", shift = true, ctrl = true))
+        assertFalse(isDuplicateRowsKey("d", shift = false, ctrl = true))
+        assertFalse(isDuplicateRowsKey("D", shift = true, ctrl = false))
+        assertFalse(isDuplicateRowsKey("R", shift = true, ctrl = true))
+        // onGridKey leaves Ctrl+Shift+D to the grid's own handler, which says what did not fit.
+        val g = grid().moveTo(GridCell(1, 0))
+        assertNull(g.onGridKey("D", shift = true, ctrl = true))
+        assertNull(g.onGridKey("R", shift = true, ctrl = true))
+    }
 }
