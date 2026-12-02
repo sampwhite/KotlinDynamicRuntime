@@ -454,8 +454,8 @@ lease lapsing when a node dies, a graceful stop releasing work to a peer. No in-
 the **multi-node harness** (issue #872), not the unit suite:
 
 ```bash
-./gradlew :multiNodeTest:harness                                   # start 3 backends, run the suites, stop them
-./gradlew :multiNodeTest:harness -Pattach=http://localhost:7071,http://localhost:7073,http://localhost:7074
+./gradlew :devHarness:multiNode                                   # start 3 backends, run the suites, stop them
+./gradlew :devHarness:multiNode -Pattach=http://localhost:7071,http://localhost:7073,http://localhost:7074
 ```
 
 - **Start mode** (the default) resets the `kdr_multinode` Postgres database, starts backends on **7071, 7073, and
@@ -466,7 +466,7 @@ the **multi-node harness** (issue #872), not the unit suite:
   the `multiNodeTest` component switched on. Scenarios that stop or kill a node are skipped.
 - **The database** is managed by `bin/kdr-multinode-db create|reset|drop`, which touches `kdr_multinode` and nothing
   else. Backends read the Postgres password from the workspace's `private/secrets.properties` (`dbPassword`).
-- **The fixtures** are the `multiNodeTest` module's `MultiNodeTestComponent`: inert unless
+- **The fixtures** are the `devHarness` module's `MultiNodeTestComponent`: inert unless
   `multiNodeTest.enabled` is set (in your `customConfig`) or `KDR_MULTI_NODE_TEST=true`, never on a production node,
   and left out of the deployable distribution. Its fast job timings are contributions, so a `jobProfile(...)` in
   your `customConfig` overrides them for a rerun.
@@ -481,18 +481,18 @@ the **multi-node harness** (issue #872), not the unit suite:
 ## The configuration assistant against the real model: trials
 
 The assistant's unit tests drive it with a `ScriptedModel`, so they show its tools work, never what the real model makes
-of a request. That is the **assistant trials** (issue #1859), in the `assistantTrials` module: named, repeatable runs
+of a request. That is the **assistant trials** (issue #1859), in the `devHarness` module: named, repeatable runs
 that configure a fresh client through prompts alone and report what came of it.
 
 ```bash
-./gradlew :assistantTrials:runTrials -Ptrials=list                        # the trials and their variants
-./gradlew :assistantTrials:runTrials -Ptrials=grantsBasics                # its first variant, against the real model
-./gradlew :assistantTrials:runTrials -Ptrials=grantsBasics -Pvariant=all  # every variant, one client each
-./gradlew :assistantTrials:runTrials -Ptrials=grantsBasics -Pprovider=fake  # the plumbing alone: no model, no cost
-./gradlew :assistantTrials:stopTrials                                     # the nodes still running; -Pport=<port>|all
-./gradlew :assistantTrials:restartTrials -Prun=<runId>                    # a run's node again, as the run left it
-./gradlew :assistantTrials:recheckTrials -Prun=<runId>                    # a saved run under the checks as they are now; or all
-./gradlew :assistantTrials:walkTrials -Prun=<runId>                       # use what a run configured again, on its running node
+./gradlew :devHarness:runTrials -Ptrials=list                        # the trials and their variants
+./gradlew :devHarness:runTrials -Ptrials=grantsBasics                # its first variant, against the real model
+./gradlew :devHarness:runTrials -Ptrials=grantsBasics -Pvariant=all  # every variant, one client each
+./gradlew :devHarness:runTrials -Ptrials=grantsBasics -Pprovider=fake  # the plumbing alone: no model, no cost
+./gradlew :devHarness:stopTrials                                     # the nodes still running; -Pport=<port>|all
+./gradlew :devHarness:restartTrials -Prun=<runId>                    # a run's node again, as the run left it
+./gradlew :devHarness:recheckTrials -Prun=<runId>                    # a saved run under the checks as they are now; or all
+./gradlew :devHarness:walkTrials -Prun=<runId>                       # use what a run configured again, on its running node
 ```
 
 - **A run costs money, so ask before starting one** -- name the trials and variants -- unless the person asked for the
@@ -507,7 +507,7 @@ that configure a fresh client through prompts alone and report what came of it.
   Stop it when you are done. It runs from the run's own copy of the project's jars (`lib/` in the run directory), so
   building or testing while it runs leaves it alone, and `restartTrials` brings it back on its port and database after
   anything that stopped it.
-- **The report** (`assistantTrials/build/trialRuns/<runId>/report.md`) never fails a run. Per trial it gives each
+- **The report** (`devHarness/build/trialRuns/<runId>/report.md`) never fails a run. Per trial it gives each
   expectation as met, varied, or not met, with what was found; how the assistant worked (dry-ran its changes,
   read `making-changes`, its refusals, its `patch_config` writes); each turn's tool calls and reply; the cost, from the
   weighted tokens; and the client's whole configuration, also written a file per bundle under `config/`. It is written

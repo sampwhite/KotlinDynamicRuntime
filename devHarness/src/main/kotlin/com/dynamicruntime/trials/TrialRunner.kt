@@ -24,7 +24,7 @@ object Trials {
 }
 
 /**
- * The harness's commands (issue #1859), run by `:assistantTrials:runTrials` and `:assistantTrials:stopTrials`:
+ * The harness's commands (issue #1859), run by `:devHarness:runTrials` and `:devHarness:stopTrials`:
  * - `run --trials <name>,<name> [--variant <name>|all] [--attach <url>] [--model m] [--effort e] [--budget tokens]
  *   [--provider fake]` runs the named trials, each as a fresh self-serve client, and writes the run's report. Unless it
  *   attaches to a node somebody started, it starts one and leaves it running. `--trials list` lists the trials.
@@ -90,7 +90,7 @@ object TrialRunner {
         println()
         println("Report: ${report.absolutePath}")
         node?.let {
-            println("The node is still running at ${it.url}/wa. Stop it with ./gradlew :assistantTrials:stopTrials -Pport=${it.port}")
+            println("The node is still running at ${it.url}/wa. Stop it with ./gradlew :devHarness:stopTrials -Pport=${it.port}")
         }
     }
 
@@ -157,7 +157,7 @@ object TrialRunner {
     fun walk(args: Map<String, String>) {
         val runId = args["run"] ?: throw IllegalArgumentException("Name the run to walk through: -Prun=<runId>.")
         val node = TrialNode.running(runsDir).firstOrNull { it.runId == runId } ?: throw IllegalArgumentException(
-            "Run '$runId' has no node running. Start it again with ./gradlew :assistantTrials:restartTrials -Prun=$runId",
+            "Run '$runId' has no node running. Start it again with ./gradlew :devHarness:restartTrials -Prun=$runId",
         )
         val runDir = File(runsDir, runId)
         val walked = TrialReport.read(runDir, Trials.all).filter { it.trial.walk.isNotEmpty() }.map { result ->
@@ -214,7 +214,7 @@ object TrialRunner {
         val node = TrialNode.restart(runDir, launchJar())
         TrialNode.awaitHealthy(node)
         println("The node is running again at ${node.url}/wa (pid ${node.pid}).")
-        println("Stop it with ./gradlew :assistantTrials:stopTrials -Pport=${node.port}")
+        println("Stop it with ./gradlew :devHarness:stopTrials -Pport=${node.port}")
     }
 
     /** The monthly budget each trial's client switches the assistant on with, in weighted tokens: a few dollars. */

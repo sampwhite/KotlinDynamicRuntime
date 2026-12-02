@@ -8,8 +8,9 @@ import com.dynamicruntime.buildlogic.wireInjectedComponents
 
 // Resolved outside `dependencies` so the null check reads once; see the edge note inside.
 val edgeProject = findProject(":edge")
-// The multi-node test harness's fixtures (issue #872), guarded for the same reason as the edge.
-val multiNodeTestProject = findProject(":multiNodeTest")
+// The development-only harnesses (issue #1986), whose multi-node fixtures load in a node; guarded for the same reason as
+// the edge.
+val devHarnessProject = findProject(":devHarness")
 // The configuration assistant (issue #1525), guarded for the same reason as the edge.
 val assistantProject = findProject(":assistant")
 
@@ -57,10 +58,10 @@ dependencies {
     // who has not added that line -- their whole build refuses, not merely one file. Declaring nothing is not
     // an error here; `StartEdge` reports the absence itself, to whoever actually runs an edge.
     edgeProject?.let { runtimeOnly(project(it.path)) }
-    // The multi-node test fixtures (issue #872): on the runtime classpath, so `:launch:run`, IntelliJ run
-    // configurations and the pathing jar load them for development -- inert unless switched on -- but filtered
-    // out of the distribution below, so a deployment never ships them.
-    multiNodeTestProject?.let { runtimeOnly(project(it.path)) }
+    // The development-only harnesses (issues #872, #1986): on the runtime classpath, so `:launch:run`, IntelliJ run
+    // configurations and the pathing jar load the multi-node fixtures for development -- inert unless switched on --
+    // but filtered out of the distribution below, so a deployment never ships them.
+    devHarnessProject?.let { runtimeOnly(project(it.path)) }
     // The configuration assistant (issue #1525): discovered via ServiceLoader like the edge, and guarded like it. It ships
     // in the distribution; it does nothing until a deployment holds a model key and an operator switches a client on.
     assistantProject?.let { runtimeOnly(project(it.path)) }
@@ -95,12 +96,12 @@ tasks.named<CreateStartScripts>("startScripts") {
     classpath = classpath!! + files(webappBundle)
 }
 
-// The deployable distribution (`installDist` / `distZip`) leaves the multi-node test module out (issue #872): a
-// production node carries no fake jobs, rather than carrying them switched off.
+// The deployable distribution (`installDist` / `distZip`) leaves the development-only harnesses out (issues #872, #1986):
+// a production node carries no fake jobs, rather than carrying them switched off.
 distributions {
     main {
         contents {
-            exclude("**/multiNodeTest*.jar")
+            exclude("**/devHarness*.jar")
             from(webappBundle) { into("lib") }
         }
     }
@@ -115,7 +116,7 @@ distributions {
 // `:base:common:docLinksTest` is: it reads the tree, so the files are declared as its inputs.
 val refDocsTestClass = "kdn.ReferenceCopiesTest"
 val repoRoot = layout.projectDirectory.dir("..")
-val missingModules = listOf(":edge" to edgeProject, ":multiNodeTest" to multiNodeTestProject, ":assistant" to assistantProject)
+val missingModules = listOf(":edge" to edgeProject, ":devHarness" to devHarnessProject, ":assistant" to assistantProject)
     .filter { it.second == null }.map { it.first }
 fun Task.requireEveryModule() = doFirst {
     if (missingModules.isNotEmpty()) {

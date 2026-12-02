@@ -73,7 +73,7 @@ class ScenarioResult(val name: String, val failures: List<String>, val skipped: 
  * The multi-node harness (issue #872): runs scenario suites against several backends sharing one Postgres
  * database, for behavior that only shows with several processes running at once.
  *
- * Two ways to run, both through `./gradlew :multiNodeTest:harness`:
+ * Two ways to run, both through `./gradlew :devHarness:multiNode`:
  * - **Start** (the default): clear [MultiNodeDb.dbName], start three backends on [ports] with the multi-node
  *   component switched on, run the suites, and stop the backends. The first node starts alone, so one node
  *   creates the tables rather than three racing to. A port already in use stops the run before anything starts:

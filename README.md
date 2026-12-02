@@ -89,9 +89,8 @@ webapp           # Kotlin/JS + React (antd) front end (the browser bundle)
 embed            # embed.js: the kernel as a script for websites built on their own stack, held to a size budget
 appui            # JVM host that serves the webapp bundle under the /wa context root
 edge             # the KdrEdge component: the front door a node booted in the edge role serves (StartEdge)
-multiNodeTest    # the multi-node test harness and the in-backend fixtures it drives (development only)
 assistant        # the configuration assistant: Claude configures a client in its sandbox (the Anthropic SDK lives here)
-assistantTrials  # named runs of the configuration assistant against the real model, and their reports (development only)
+devHarness       # development-only harnesses that drive nodes from outside the gate: multi-node, assistant trials
 bin              # convenience command-line scripts (see Command-line scripts below)
 build-logic      # included build providing the kdr.kotlin-*-conventions convention plugins
 examples         # templates and guides a deployment copies into the workspace directory
@@ -102,12 +101,12 @@ gradle           # the canonical Gradle wrapper, which kdr-install copies into t
 ```
 
 Module dependencies: `base/common` → `base/kernel` (JVM variant); `base/kdn` → `base/common`;
-`config` → `base/common` + `base/kdn`; `sample`, `appui`, `edge`, `multiNodeTest`, `assistant`, and `assistantTrials`
-→ `config`; `launch` → `config` + `appui`, with `sample`, `edge`, `multiNodeTest`, and `assistant` on its runtime
-classpath only; `webapp` and `embed` → `base/kernel` (JS variant). Nothing may compile-depend on `edge` or `assistant`, except
-`assistantTrials`'s own test, which runs a trial in-process against the assistant. `launch` picks up `edge`,
-`multiNodeTest`, and `assistant` only when the workspace's `settings.gradle.kts` includes them, and leaves
-`multiNodeTest` out of the distribution it builds.
+`config` → `base/common` + `base/kdn`; `sample`, `appui`, `edge`, `assistant`, and `devHarness` → `config`; `launch` →
+`config` + `appui`, with `sample`, `edge`, `assistant`, and `devHarness` on its runtime classpath only; `webapp` and
+`embed` → `base/kernel` (JS variant). Nothing may compile-depend on `edge` or `assistant`, except `devHarness`'s own test
+of the trials, which runs a trial in-process against the assistant. `launch` picks up `edge`, `assistant`, and
+`devHarness` only when the workspace's `settings.gradle.kts` includes them, and leaves `devHarness` out of the
+distribution it builds. What belongs in `devHarness`, and what does not, is in the header of its build file.
 
 **`base/kernel` is the one worth knowing about.** Its `commonMain` holds pure, transpile-safe Kotlin — no
 `java.*`, no reflection — including the universal exception, the JSON/date/string utilities, the template
@@ -263,16 +262,16 @@ the projects lacking it, so `test` leaves those modules' results silently absent
 `check` also runs `dokkaGenerate`, with Dokka set to fail on any warning. A KDoc `[link]` that does not resolve
 therefore fails the gate, as a failing test does.
 
-The multi-node harness, `./gradlew :multiNodeTest:harness`, sits outside the gate: it starts three backends on a
+The multi-node harness, `./gradlew :devHarness:multiNode`, sits outside the gate: it starts three backends on a
 dedicated PostgreSQL database and runs its scenario suites against them, which takes a minute or two.
 `bin/kdr-multinode-db create` makes that database first (`reset` and `drop` are the other two actions), and
 `-Pattach=<urls>` runs the suites against nodes already running instead.
 
-The assistant trials, `./gradlew :assistantTrials:runTrials -Ptrials=<name>`, sit outside the gate too, since a run
+The assistant trials, `./gradlew :devHarness:runTrials -Ptrials=<name>`, sit outside the gate too, since a run
 calls the real model and so costs money. Each trial configures a fresh client through prompts alone, and the run writes
 a report of what the assistant did, where it varied from what was expected, and the client's whole configuration. The
 node it starts, on the first free port of 7076 to 7079, is left running so the result can be looked at;
-`:assistantTrials:stopTrials` lists and stops those nodes, and `:assistantTrials:restartTrials` starts one again. The
+`:devHarness:stopTrials` lists and stops those nodes, and `:devHarness:restartTrials` starts one again. The
 `kdr-testing` skill says more.
 
 `kdr-probe` drives a **running** instance as a chosen caller, for the checks a unit test cannot make — real

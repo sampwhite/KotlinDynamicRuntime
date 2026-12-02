@@ -166,7 +166,7 @@ object TrialReport {
         }
         info.port?.let {
             appendLine()
-            appendLine("Stop the node when you are done: `./gradlew :assistantTrials:stopTrials -Pport=$it`.")
+            appendLine("Stop the node when you are done: `./gradlew :devHarness:stopTrials -Pport=$it`.")
         }
         for ((r, email) in results) renderTrial(r, email)
     }
