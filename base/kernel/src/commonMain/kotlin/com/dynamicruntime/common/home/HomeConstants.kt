@@ -903,13 +903,16 @@ object GKEYS {
     /** `Enter`, or a Mac's `Return`. */
     const val enter = "enter"
 
+    /** Before an arrow that moves rows (issue #1962): `Alt+`, or a Mac's `⌥`. */
+    const val alt = "alt"
+
     /** `Home`, `End`, `Page Up`, and `Page Down`, which a Mac laptop types with Fn and an arrow. */
     const val home = "home"
     const val end = "end"
     const val pageUp = "pageUp"
     const val pageDown = "pageDown"
 
-    val names: List<String> = listOf(ctrl, ctrlShift, enter, home, end, pageUp, pageDown)
+    val names: List<String> = listOf(ctrl, ctrlShift, enter, alt, home, end, pageUp, pageDown)
 }
 
 /**

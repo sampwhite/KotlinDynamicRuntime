@@ -638,6 +638,14 @@ for both.
   (`GridDuplicate.droppedRows`, `duplicateDroppedText`). A primary key is repeated in the copies, which the problem list
   marks until the person changes it. A header's sort arrow is cleared when several rows are copied, since the copies
   leave that order; one row's copy keeps it. One change undo takes back.
+- **Move rows** (issue #1962, `moveRows`): Alt+↑ and Alt+↓ (⌥↑ and ⌥↓; `onGridKey`'s `alt`, Alt alone: the box
+  passes it false with Ctrl or ⌘, since Ctrl+Alt is AltGr to `gridChordCtrl`; Alt+← and Alt+→, a browser's Back and
+  Forward on Windows and Linux, are left to it), or
+  the bar's **↑** and **↓** buttons (`moveRowsButton`, titled with the key for the platform), move every row the
+  selection touches a place up or down, the rows passed closing up behind them, the cursor and selection going with
+  them. Past either end nothing changes, and the buttons are off there. The header's sort arrow is cleared, since the
+  order is no longer the sort's; undo brings both back. The guide names them through `${keys.alt}` (`GKEYS.alt`: Alt+
+  or ⌥), and its Mac note now says only Option with ↑ or ↓ is a shortcut. Dragging a row is not built.
 - **A row's number selects the row** (issue #1989, `clickRowNumber`): a press on the `#` cell selects every column of
   it, the cursor on its first cell, and Shift+press every row from the selection's anchor to it, whole -- so a row to
   fill from the one above, copy, or remove is one click. The cell is a `rowheader` titled "Select row 3", with a

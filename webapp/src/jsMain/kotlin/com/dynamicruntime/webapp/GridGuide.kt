@@ -28,13 +28,15 @@ import web.dom.ElementId
 /**
  * The names of the keys the guide's copy writes through `${keys.…}` ([GKEYS], issue #1989): [ctrl] before a letter
  * (`Ctrl+` or a Mac's `⌘`), [ctrlShift] before one taken with Shift too (`Ctrl+Shift+` or `⌘⇧`), [enter] (`Enter`, a Mac's
- * `Return`), and [home], [end], [pageUp], and [pageDown], which a Mac laptop types as Fn and an arrow. The grid takes Ctrl
+ * `Return`), [alt] before an arrow that moves rows (`Alt+` or a Mac's `⌥`), and [home], [end], [pageUp], and
+ * [pageDown], which a Mac laptop types as Fn and an arrow. The grid takes Ctrl
  * and ⌘ alike ([gridChordCtrl]), and the browser reports Fn+← as Home; only the words differ.
  */
 data class GridKeyNames(
     val ctrl: String,
     val ctrlShift: String,
     val enter: String,
+    val alt: String,
     val home: String,
     val end: String,
     val pageUp: String,
@@ -46,6 +48,7 @@ data class GridKeyNames(
             GKEYS.ctrl to ctrl,
             GKEYS.ctrlShift to ctrlShift,
             GKEYS.enter to enter,
+            GKEYS.alt to alt,
             GKEYS.home to home,
             GKEYS.end to end,
             GKEYS.pageUp to pageUp,
@@ -58,6 +61,7 @@ data class GridKeyNames(
             ctrl = "⌘",
             ctrlShift = "⌘⇧",
             enter = "Return",
+            alt = "⌥",
             home = "Fn+←",
             end = "Fn+→",
             pageUp = "Fn+↑",
@@ -67,6 +71,7 @@ data class GridKeyNames(
             ctrl = "Ctrl+",
             ctrlShift = "Ctrl+Shift+",
             enter = "Enter",
+            alt = "Alt+",
             home = "Home",
             end = "End",
             pageUp = "Page Up",

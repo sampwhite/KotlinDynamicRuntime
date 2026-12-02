@@ -5,7 +5,7 @@
    Each group is Markdown, drawn in order; an empty group is left out, and with every group empty the link is not
    offered. A key is named for the platform the person is on through the template data `keys`: `${keys.ctrl}D` reads
    "Ctrl+D", or "⌘D" on a Mac; `${keys.ctrlShift}Z` reads "Ctrl+Shift+Z", or "⌘⇧Z"; `${keys.enter}` reads "Enter",
-   or "Return"; and `${keys.home}`, `${keys.end}`, `${keys.pageUp}`, and `${keys.pageDown}` read "Home", "End",
+   or "Return"; `${keys.alt}↑` reads "Alt+↑", or "⌥↑"; and `${keys.home}`, `${keys.end}`, `${keys.pageUp}`, and `${keys.pageDown}` read "Home", "End",
    "Page Up", and "Page Down", or a Mac laptop's "Fn+←", "Fn+→", "Fn+↑", and "Fn+↓". -/
 
 /-where none: the data grid's keyboard guide, the platform's own account of its keys and buttons, the same for
@@ -29,8 +29,9 @@ across; and Escape drops the edit. Delete clears the selected cells, and Space s
 
 # +rows
 **Rows.** **Add row** adds an empty row below the cursor. **Duplicate row**, or ${keys.ctrlShift}D, copies every row
-the selection touches as a block after them, and selects the copies. **Remove row** removes every row the selection
-touches.
+the selection touches as a block after them, and selects the copies. ${keys.alt}↑ and ${keys.alt}↓, or the **↑** and
+**↓** buttons, move the selected rows a place up or down, to put lines in the order you want. **Remove row** removes
+every row the selection touches.
 
 # +copy
 **Copy, paste, and fill.** ${keys.ctrl}C copies the selected cells, and ${keys.ctrl}V pastes from the cursor, adding
@@ -48,5 +49,5 @@ the copy's day. **To repeat several lines,** select them by their numbers first,
 copies follow them, selected, and ${keys.ctrl}Z takes them back.
 
 # +macOption
-On a Mac, the shortcuts take ⌘. Option types a character into the cell instead (Option+D types ∂), so it is never a
-shortcut here.
+On a Mac, the shortcuts with a letter take ⌘. Option with a letter types a character into the cell instead (Option+D
+types ∂); only Option with ↑ or ↓, which moves rows, is a shortcut here.
