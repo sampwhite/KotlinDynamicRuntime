@@ -137,7 +137,7 @@ own server on a free port instead (see the command above). Each additional works
 one in use is recorded in that workspace's `CLAUDE.md`.
 
 `7076` to `7079` are the assistant trials' nodes (issue #1859), which a run leaves running for whoever ran it to look at:
-take none of them for a server of your own, and stop one only with `./gradlew :assistantTrials:stopTrials`.
+take none of them for a server of your own, and stop one only with `./gradlew :devHarness:stopTrials`.
 
 `kdr-probe` defaults to `http://localhost:7071` — a *shared, versioned* constant, so it is identical in every
 checkout. From a workspace whose server is elsewhere it therefore probes a **different workspace's** server and

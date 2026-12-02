@@ -66,7 +66,7 @@ class TrialNode(
             settings.forEach { (k, v) -> setProperty(settingPrefix + k, v) }
         }
         File(runDir, fileName).outputStream().use {
-            props.store(it, "A trial node (issue #1859): stop it with :assistantTrials:stopTrials.")
+            props.store(it, "A trial node (issue #1859): stop it with :devHarness:stopTrials.")
         }
     }
 
@@ -134,7 +134,7 @@ class TrialNode(
             val classPath = classPath(runDir, launchJar)
             val port = ports.firstOrNull { claim(runDir, it) } ?: throw IllegalStateException(
                 "Every trial port (${ports.first}-${ports.last}) is in use. Stop a trial node you are done with: " +
-                    "./gradlew :assistantTrials:stopTrials lists them.",
+                    "./gradlew :devHarness:stopTrials lists them.",
             )
             return launch(runId, runDir, classPath, port, "trial" + runId.filter { it.isLetterOrDigit() }, settings)
         }

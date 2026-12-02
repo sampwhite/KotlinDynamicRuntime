@@ -73,7 +73,7 @@ val embedWebapp = tasks.register<Sync>("embedWebapp") {
 // `webappBundleElements` -- that `:launch` asks for where the app runs or ships: `run` (and an IDE run through
 // Gradle), the start scripts and distribution, and the pathing jar behind `bin/kdr-run`. There it is laid out under
 // `webapp/` on the classpath exactly as before. It is deliberately **not** on `runtimeElements`, nor in this
-// module's main resources: then every test classpath reaching this module (its own, `:launch`'s, `:multiNodeTest`'s)
+// module's main resources: then every test classpath reaching this module (its own, `:launch`'s, `:devHarness`'s)
 // and even compiling this module's tests (the Kotlin plugin makes the main jar their friend module) would need the
 // bundle, and building it is a production Kotlin/JS compile and webpack -- about 22s of the gate after any kernel or
 // webapp change.
