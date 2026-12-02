@@ -63,7 +63,7 @@ object DataFileFields {
             }
             is List<*> -> {
                 val itemType = type.itemType ?: return value
-                if (itemType.isDataFile()) emptyList<Any?>() else value.map { strip(itemType, it, depth + 1) }
+                if (itemType.isDataFile()) emptyList() else value.map { strip(itemType, it, depth + 1) }
             }
             else -> value
         }

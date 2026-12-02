@@ -828,6 +828,9 @@ class UserService : ServiceInitializer {
         }
     }
 
+      /** The active users of [client], read cache first: who a user field of one of its forms may name (issue #1937). */
+    fun activeUsersOfClient(cxt: KdrCxt, client: String): List<AuthUserRow> = visibleEnabledUsers(cxt, ReadScope.ofClient(client))
+
     /**
      * The active (enabled) users [scope] may see, extracted from the cache when it is present (the cache holds
      * raw maps -- see [AuthUserCache] -- so each is extracted fresh, as `cachedUser` does).
@@ -843,9 +846,6 @@ class UserService : ServiceInitializer {
      * narrowing to the client in SQL when the scope names one, so the search still answers -- just without the
      * in-memory speed the feature exists for.
      */
-    /** The active users of [client], read cache first: who a user field of one of its forms may name (issue #1937). */
-    fun activeUsersOfClient(cxt: KdrCxt, client: String): List<AuthUserRow> = visibleEnabledUsers(cxt, ReadScope.ofClient(client))
-
     private fun visibleEnabledUsers(cxt: KdrCxt, scope: ReadScope): List<AuthUserRow> =
         enabledUserRows(cxt, scope).map { AuthUserRow.extract(it, identityOf(cxt)) }
 
