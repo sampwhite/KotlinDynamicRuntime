@@ -676,8 +676,17 @@ for both.
   elsewhere ends the edit, and no click on the box can leave a closed list on an open editor. An open choice's
   suggestions are a text box's, and may be closed. A **sourced** list (`g-optionsSource`) works in a column as on a form's field: the served
   schema carries it filled in (`resolveOptionsSources` walks a table's row type and a list's items), and the grid edits
-  it from that list; like a form's, it takes no part in the server's validation. Several choices in one cell are
-  issue #2011.
+  it from that list; like a form's, it takes no part in the server's validation.
+- **Several choices to a cell** (issue #2011): a column that is a list of text choices (`TableColumn.multiple`, its
+  `type` the list's item type, so its choices read as a single choice's do) holds them in one cell joined by
+  `DTAB.choiceSeparator` (`meals;taxi`), read by the kernel's `typedCell` into the list of values -- a label as its
+  value, a repeat once, and commas too where every part is a choice -- and written by `canonicalText`. The cell shows
+  their labels joined by commas (`tableCellText`), a sort orders by those, and the quick filter matches them. Its editor
+  is antd's `Select` in `multiple` mode, or `tags` for an open list (`multiChoiceEditor`, open while the cell is edited:
+  Enter is the list's, picking or dropping the choice it is on; Tab or a click elsewhere commits; Escape drops), and an
+  edit begun by a key is a box of text instead. Its footer counts the rows holding each choice, with no function to pick
+  (`TableSummary.perChoice`, `choiceCountsText`: "Meal 3 · Taxi 2"), in the read-only table too. A list grid's item value
+  is the list itself (`cellTextOf`, `listValue`).
 - **Resizable columns** (issue #1963, `ColumnWidths.kt`), in the grid and the read-only table alike: a grip on each
   header's right edge (`ColumnGrip`, given to `sortableHeader` with the table's `ColumnWidths`; always shown as a short
   divider bar, which grows to the header's height in the accent under the pointer or when focused) widens or narrows its

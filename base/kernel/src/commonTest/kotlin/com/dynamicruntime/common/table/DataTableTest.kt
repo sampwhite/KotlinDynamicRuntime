@@ -381,4 +381,91 @@ class DataTableTest {
         val bare = readTable(visit, "at,hours\r\n2026-11-01 01:30,2\r\n")
         assertTrue(bare.problems.single().message.startsWith("Row 1, at: '2026-11-01 01:30' is not a date and time with its zone"))
     }
+
+    /** A claim line whose cell may hold several tags (issue #2011): a closed list, required, and an open one. */
+    private val tagged: SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Tagged" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "item" to mapOf(SCH.type to SCT.string),
+                    "tags" to mapOf(
+                        SCH.type to SCT.array,
+                        SCH.title to "Tags",
+                        SCH.items to mapOf(
+                            SCH.type to SCT.string,
+                            SCH.options to listOf(
+                                mapOf(SCH.value to "meal", SCH.label to "Meal"),
+                                mapOf(SCH.value to "taxi", SCH.label to "Taxi"),
+                                mapOf(SCH.value to "misc", SCH.label to "Other"),
+                            ),
+                        ),
+                    ),
+                    "vendors" to mapOf(
+                        SCH.type to SCT.array,
+                        SCH.items to mapOf(SCH.type to SCT.string, SCH.openOptions to true, SCH.options to listOf(mapOf(SCH.value to "acme", SCH.label to "Acme"))),
+                    ),
+                ),
+                SCH.required to listOf("item", "tags"),
+            ),
+        ),
+    ).getValue("ns.Tagged")
+
+    @Test
+    fun aCellOfSeveralChoicesReadsAsTheListOfTheirValues() {
+        val columns = tableColumns(tagged)
+        val tags = columns.first { it.name == "tags" }
+        assertTrue(tags.multiple)
+        assertEquals(ReportKind.string, tags.kind)
+        assertTrue(tags.closedChoices)
+        assertEquals("Tags", tags.label)
+        // Values joined by a semicolon, with or without spaces; a label reads as its value; a repeat is kept once.
+        assertEquals(listOf("meal", "taxi"), typedCell("meal;taxi", tags).value)
+        assertEquals(listOf("meal", "taxi"), typedCell(" Meal ; taxi ;meal; ", tags).value)
+        assertEquals("meal;taxi", canonicalText("Meal; Taxi", tags))
+        // Commas too, where every part is a choice: as a person types it, or a spreadsheet pastes it.
+        assertEquals(listOf("taxi", "misc"), typedCell("Taxi, Other", tags).value)
+        // Off a closed list: the cell's problem; an empty cell, or only separators, no value.
+        assertEquals("'hotel' is not one of the choices.", typedCell("meal;hotel", tags).problem)
+        assertNull(typedCell("", tags).value)
+        assertNull(typedCell(" ; ;", tags).value)
+        // An open list keeps a value off it, as written, and a comma inside one when not every part is a choice.
+        val vendors = columns.first { it.name == "vendors" }
+        assertEquals(listOf("acme", "Smith, Jones"), typedCell("Acme;Smith, Jones", vendors).value)
+        assertEquals(listOf("Smith, Jones"), typedCell("Smith, Jones", vendors).value)
+        // A list grid's item value is written in its cell the same way.
+        assertEquals("meal;taxi", cellTextOf(listOf("meal", "Taxi"), tags))
+    }
+
+    @Test
+    fun aTableWithAColumnOfSeveralChoicesIsReadCheckedAndSummedUp() {
+        val text = "item,tags,vendors\r\nLunch,meal,acme\r\nCab,taxi;misc,\r\nDinner,Meal; Taxi,Globex\r\n"
+        val read = readTable(tagged, text)
+        assertTrue(read.ok, read.problems.toString())
+        assertEquals(listOf("taxi", "misc"), read.rows[1]["tags"])
+        assertEquals(listOf("Globex"), read.rows[2]["vendors"])
+        // Required: at least one choice, as an empty cell of any column is no value.
+        val empty = readTable(tagged, "item,tags\r\nLunch,\r\n")
+        // (The validator's wording is its own; the row and the column are what matter here.)
+        assertEquals(1, empty.problems.single().row)
+        assertEquals("tags", empty.problems.single().column)
+        assertEquals("Row 1, Tags: 'hotel' is not one of the choices.", readTable(tagged, "item,tags\r\nLunch,hotel\r\n").problems.single().message)
+        // Summed up: a count of the rows holding any, and a count per choice, a row counted in each of its choices.
+        val columns = tableColumns(tagged)
+        val tags = columns.first { it.name == "tags" }
+        assertEquals(3L, TableSummary.summarize(read.rows, tags, ReportCombine.count))
+        assertNull(TableSummary.summarize(read.rows, tags, ReportCombine.min))
+        assertTrue(!TableSummary.allows(tags, ReportCombine.max))
+        assertEquals(mapOf("meal" to 2L, "taxi" to 2L, "misc" to 1L), TableSummary.perChoice(read.rows, tags, columns))
+        // And a stored summary grouped by it: the cab's row counted under taxi and misc both.
+        assertEquals(
+            mapOf("meal" to 2L, "taxi" to 2L, "misc" to 1L),
+            TableSummarySpec(null, ReportCombine.count, columns, groupBy = tags).of(read.rows),
+        )
+        // Written back as stored: the values joined, and the cell unquoted, since the separator is not the CSV's comma.
+        assertEquals(
+            "item,tags,vendors\r\nCab,taxi;misc,\r\n",
+            writeTable(tagged, listOf(listOf("Cab", "taxi;misc", ""))).removePrefix("\uFEFF"),
+        )
+    }
 }

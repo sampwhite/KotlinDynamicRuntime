@@ -11,6 +11,7 @@ import com.dynamicruntime.common.schema.tableRowLimit
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.table.Csv
 import com.dynamicruntime.common.table.CsvParsed
+import com.dynamicruntime.common.table.DTAB
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.momentCellText
@@ -159,12 +160,18 @@ fun useTableFile(fileId: String?): TableFileState {
 }
 
 /**
- * A cell of [column] as a table shows it: a choice by its label, a yes or no in words -- any spelling a save reads as
- * one ([parseExactBool]) -- and anything else as stored.
+ * A cell of [column] as a table shows it: a choice by its label, several choices (issue #2011) by their labels joined by
+ * commas -- "Meal, Taxi" for `meal;taxi` -- a yes or no in words -- any spelling a save reads as one ([parseExactBool])
+ * -- and anything else as stored.
  */
 fun tableCellText(text: String, column: TableColumn): String {
     val cell = text.trim()
     if (cell.isEmpty()) return ""
+    if (column.multiple) {
+        val options = column.type.options.orEmpty()
+        return cell.split(DTAB.choiceSeparator).map { it.trim() }.filter { it.isNotEmpty() }
+            .joinToString(", ") { value -> options.firstOrNull { it.value == value }?.label ?: value }
+    }
     // A moment (issue #1958) in the client's zone, labeled with it, as every moment is shown; one that does not read is
     // shown as it is, marked.
     if (column.moment) return parseMomentOrNull(cell)?.let { formatTimestamp(momentCellText(it)) } ?: text
@@ -187,9 +194,24 @@ fun showMomentTip(cell: Any, text: String) {
     cell.asDynamic().title = momentCellTip(text) ?: ""
 }
 
-/** A column's summary in words for a table's footer: its function and its value, or nothing when it has none. */
+/**
+ * How many rows hold each choice of [column] (issue #2011, [TableSummary.perChoice]), in words for a footer: each by its
+ * label, "Meal 3 · Taxi 2".
+ */
+fun choiceCountsText(column: TableColumn, counts: Map<*, *>): String {
+    val options = column.type.options.orEmpty()
+    return counts.entries.joinToString(" · ") { (value, count) ->
+        "${options.firstOrNull { it.value == value }?.label ?: value} $count"
+    }
+}
+
+/**
+ * A column's summary in words for a table's footer: its function and its value, or nothing when it has none -- or, for a
+ * column of several choices, how many rows hold each ([choiceCountsText]).
+ */
 fun tableSummaryText(column: TableColumn, value: Any?): String {
     if (value == null) return ""
+    if (value is Map<*, *>) return choiceCountsText(column, value)
     val combine = TableSummary.defaultFor(column)
     val shown = when (value) {
         is Double -> wholeNumberTextOrNull(value) ?: value.fmt()

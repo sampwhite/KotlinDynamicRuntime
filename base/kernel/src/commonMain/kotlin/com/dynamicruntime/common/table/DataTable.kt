@@ -7,6 +7,7 @@ import com.dynamicruntime.common.gedra.report.reportKindOf
 import com.dynamicruntime.common.gedra.report.reportNumber
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchOuterWhitespace
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
@@ -27,13 +28,21 @@ object DTAB {
 
     /** The most problems a read of a table reports: enough to fix a file by, a page's worth. */
     const val maxProblems = 20
+
+    /**
+     * What joins the choices of a cell holding several (issue #2011): `meals;taxi`, each a choice's value. Never the CSV's
+     * own comma, so such a cell needs no quoting; a choice whose value holds it is refused for such a column.
+     */
+    const val choiceSeparator = ";"
 }
 
 /**
  * One column of a table (issue #1882): a property of the table field's row type -- its [name], which the CSV's header
  * names it by, the [label] a person reads, its [type], whether a row must have it ([required]), and its [kind], which
  * says how its cells are read and combined. A **computed** column (issue #1952) carries the expression its value is
- * worked out from ([computed], `g-computed`), and is never typed into.
+ * worked out from ([computed], `g-computed`), and is never typed into. A column holding **several choices** in a cell
+ * (issue #2011, [multiple]) is a list of text choices; its [type] is then the list's item type, which holds the choices,
+ * so they read as a single choice's do.
  */
 class TableColumn(
     val name: String,
@@ -42,6 +51,11 @@ class TableColumn(
     val required: Boolean,
     val kind: ReportKind,
     val computed: ScriptExpression? = null,
+    /**
+     * Whether a cell holds several choices (issue #2011): its value a list of the choices' values, written in the cell
+     * joined by [DTAB.choiceSeparator] (`meals;taxi`). An empty cell is no value, so a required column needs one choice.
+     */
+    val multiple: Boolean = false,
 ) {
     /** Whether this column's value is worked out from the row's other cells ([computeRow]), not typed. */
     val isComputed: Boolean get() = computed != null
@@ -73,15 +87,18 @@ class TableColumn(
 
 /**
  * The columns of [rowType], in the order it declares them (issue #1882). The parser holds a table field's row type to
- * scalar columns, so each has a kind; a property with none -- reached only through a type the parser never judged --
- * is left out rather than read as text.
+ * scalar columns and lists of text choices (issue #2011), so each has a kind; a property with none -- reached only
+ * through a type the parser never judged -- is left out rather than read as text.
  */
 fun tableColumns(rowType: SchType): List<TableColumn> = rowType.properties.values.mapNotNull { prop ->
     val type = prop.valueType
-    val kind = reportKindOf(type) ?: return@mapNotNull null
+    // A list of choices: its cells read as its items, several to a cell.
+    val multiple = type.jsonType == SCT.array
+    val cellType = if (multiple) type.itemType ?: return@mapNotNull null else type
+    val kind = reportKindOf(cellType) ?: return@mapNotNull null
     // Parsed again from the text the schema parser already judged, so it does not fail here.
     val computed = type.computed?.let { ScriptExpression.parse(it) }
-    TableColumn(prop.name, prop.title ?: type.title ?: prop.name, type, prop.name in rowType.required, kind, computed)
+    TableColumn(prop.name, prop.title ?: type.title ?: prop.name, cellType, prop.name in rowType.required, kind, computed, multiple)
 }
 
 /**
@@ -218,6 +235,7 @@ class TypedCell(val value: Any?, val problem: String? = null)
 fun typedCell(text: String, column: TableColumn): TypedCell {
     val cell = text.trim()
     if (cell.isEmpty()) return TypedCell(null)
+    if (column.multiple) return typedChoices(cell, column)
     val shown = if (cell.length > 40) cell.take(40) + "…" else cell
     return when (column.kind) {
         ReportKind.number -> {
@@ -254,10 +272,46 @@ fun typedCell(text: String, column: TableColumn): TypedCell {
     }
 }
 
+/** The choice of [options] that [part] names: by its value, then by its label, then by its value ignoring case. */
+private fun choiceNamed(part: String, options: List<SchOption>): SchOption? =
+    options.firstOrNull { it.value == part }
+        ?: options.firstOrNull { it.label.equals(part, ignoreCase = true) }
+        ?: options.firstOrNull { it.value.equals(part, ignoreCase = true) }
+
+/**
+ * [cell], not blank, a cell of a column holding several choices (issue #2011), read as the list of their values: split
+ * on [DTAB.choiceSeparator], each part read as a single choice is ([choiceNamed]) without the spaces around it, a part
+ * named twice kept once, in the order written. **Commas** separate them too where the cell has no semicolon and every
+ * comma-separated part is one of the choices -- "Meals, Taxi", as a person types it or a spreadsheet pastes it -- so an
+ * open choice of free text holding a comma stays one. A part off a closed list is the cell's problem; an open list keeps
+ * it as written. Nothing but separators is no value.
+ */
+private fun typedChoices(cell: String, column: TableColumn): TypedCell {
+    val options = column.type.options.orEmpty()
+    fun parts(by: String) = cell.split(by).map { it.trim() }.filter { it.isNotEmpty() }
+    val bySeparator = parts(DTAB.choiceSeparator)
+    val byComma = if (DTAB.choiceSeparator !in cell && ',' in cell) parts(",") else emptyList()
+    val written = byComma.takeIf { it.size > 1 && it.all { part -> choiceNamed(part, options) != null } } ?: bySeparator
+    val values = LinkedHashSet<String>()
+    for (part in written) {
+        val chosen = choiceNamed(part, options)
+        when {
+            chosen != null -> values.add(chosen.value)
+            column.closedChoices -> {
+                val shown = if (part.length > 40) part.take(40) + "…" else part
+                return TypedCell(null, "'$shown' is not one of the choices.")
+            }
+            else -> values.add(part)
+        }
+    }
+    return if (values.isEmpty()) TypedCell(null) else TypedCell(values.toList())
+}
+
 /**
  * [text], a cell of [column], as it is stored (issue #1882): a choice as its value, a boolean as `true` or `false`, a
- * day as `yyyy-MM-dd`. Anything else -- a number above all, which is kept as typed rather than rounded through a
- * format -- and a cell that does not read as its type, is left as it is.
+ * day as `yyyy-MM-dd`, several choices as their values joined by [DTAB.choiceSeparator] (issue #2011). Anything else --
+ * a number above all, which is kept as typed rather than rounded through a format -- and a cell that does not read as
+ * its type, is left as it is.
  */
 fun canonicalText(text: String, column: TableColumn): String {
     val typed = typedCell(text, column)
@@ -268,6 +322,7 @@ fun canonicalText(text: String, column: TableColumn): String {
         is LocalDate -> value.formatDay()
         is Instant -> momentCellText(value)
         is String -> if (column.type.options != null) value else text
+        is List<*> -> value.joinToString(DTAB.choiceSeparator)
         else -> text.trim()
     }
 }
@@ -300,7 +355,8 @@ fun momentCellText(at: Instant): String = at.toString()
 
 /**
  * [value], a field of a list's item (issue #1953), as the text of [column]'s cell: what a grid edits it as. An absent
- * value is an empty cell; a yes or no and a day are spelled as a stored table spells them; a whole number has no
+ * value is an empty cell; a yes or no and a day are spelled as a stored table spells them; a list of choices (issue
+ * #2011) as their values joined; a whole number has no
  * fraction, and any other number is written in full, never rounded to a format's places; text, and a value of the
  * wrong type, is shown as it is -- so the grid marks it, as the form's validator would.
  *
@@ -309,6 +365,8 @@ fun momentCellText(at: Instant): String = at.toString()
 fun cellTextOf(value: Any?, column: TableColumn): String = when (value) {
     null -> ""
     is String -> canonicalText(value, column)
+    // Several choices (issue #2011): the values joined, each read as the column reads one.
+    is List<*> -> canonicalText(value.mapNotNull { it?.toString() }.joinToString(DTAB.choiceSeparator), column)
     is Boolean -> value.toString()
     is LocalDate -> value.formatDay()
     is Instant -> momentCellText(value)

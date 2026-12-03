@@ -37,6 +37,15 @@ class SummarizeTableTest : StringSpec({
                     type = SCT.string
                     format = SFMT.dateTime
                 }
+                // Several choices to a cell (issue #2011).
+                property("tags", "What it was for.") {
+                    type = SCT.array
+                    items {
+                        type = SCT.string
+                        option("meal")
+                        option("taxi")
+                    }
+                }
             }
             type("Trip") {
                 type = SCT.kObject
@@ -131,7 +140,7 @@ class SummarizeTableTest : StringSpec({
         problems(summarizeTable("total", "photo", ReportCombine.count)).single() shouldContain "no table field 'photo'"
         problems(summarizeTable("total", "missing", ReportCombine.count)).single() shouldContain "no table field 'missing'"
         problems(summarizeTable("total", "lines", ReportCombine.sum, "tip")).single() shouldContain
-            "no column 'tip'. Its columns are: day, note, amount, count, receipt, at."
+            "no column 'tip'. Its columns are: day, note, amount, count, receipt, at, tags."
     }
 
     "the combine must be one the column allows" {
@@ -171,6 +180,21 @@ class SummarizeTableTest : StringSpec({
         // A text column's groups in alphabetical order; a row with no value there is in no group.
         grouped.onWrite(cxt, mapOf("items" to items))["byNote"] shouldBe mapOf("a" to 2L, "b" to 1.5)
         function.reads shouldBe setOf("lines")
+    }
+
+    "a column of several choices is counted, in all or per choice by grouping by it (issue #2011)" {
+        problems(
+            summarizeTable("whole", "lines", ReportCombine.count, "tags"),
+            summarizeTable("countsByNote", "lines", ReportCombine.count, groupBy = "tags"),
+        ).shouldBeEmpty()
+        // A count only: its choices are not added up or ordered.
+        problems(summarizeTable("total", "lines", ReportCombine.max, "tags")).single() shouldContain "does not sum up the string column 'tags'"
+        val grouped = resolveWriteFunctions(
+            cxt, creations, dataType(summarizeTable("countsByNote", "items", ReportCombine.count, groupBy = "tags")),
+        ).single().function!!
+        // A row counted in the group of each of its choices, in the choices' order; a row with none in no group.
+        val items = listOf(mapOf("tags" to listOf("taxi")), mapOf("tags" to listOf("meal", "taxi")), mapOf("amount" to 2L))
+        grouped.onWrite(cxt, mapOf("items" to items))["countsByNote"] shouldBe mapOf("meal" to 1L, "taxi" to 2L)
     }
 
     "a summary may be of the rows a condition picks (issue #1957)" {

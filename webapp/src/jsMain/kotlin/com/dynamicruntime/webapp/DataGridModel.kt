@@ -872,12 +872,15 @@ fun GridState.typedRows(): List<Map<String, Any?>> = rows.map { it.typed }
 
 /**
  * Each column's summary for the grid's footer: [combines] by column name -- a column not named gets its default
- * ([TableSummary.defaultFor]) -- computed by the kernel ([TableSummary.summarize]), as a save stores one. Null where
- * there is nothing to sum up.
+ * ([TableSummary.defaultFor]) -- computed by the kernel ([TableSummary.summarize]), as a save stores one; and for a
+ * column of several choices to a cell (issue #2011), how many rows hold each ([TableSummary.perChoice]). Null where there
+ * is nothing to sum up.
  */
 fun GridState.summaries(combines: Map<String, ReportCombine> = emptyMap()): Map<String, Any?> {
     val typed = typedRows()
     return columns.associate { column ->
+        // Several choices to a cell (issue #2011): how many rows hold each, which says more than a count of any.
+        if (column.multiple) return@associate column.name to TableSummary.perChoice(typed, column, columns)
         val combine = combines[column.name]?.takeIf { TableSummary.allows(column, it) } ?: TableSummary.defaultFor(column)
         column.name to TableSummary.summarize(typed, column, combine)
     }
@@ -1159,6 +1162,8 @@ fun nextSort(current: GridSort?, col: Int): GridSort =
 private fun sortKey(row: GridRow, column: TableColumn): Any? {
     val value = row.typed[column.name] ?: return null
     val options = column.type.options ?: return value
+    // Several choices (issue #2011): by their labels, as the cell shows them.
+    if (value is List<*>) return value.joinToString(", ") { v -> options.firstOrNull { it.value == v }?.label ?: v.toString() }
     return options.firstOrNull { it.value == value }?.label ?: value
 }
 

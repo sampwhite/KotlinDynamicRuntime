@@ -70,8 +70,14 @@ What the parser holds a table field to:
 - Each column a value a cell carries as text: a string (with choices or without), an integer, a number, a boolean, a
   day, or a date and time (since #1958, below). A string's choices may be closed, open (`g-openOptions`: suggestions a
   cell may stray from), or sourced (`g-optionsSource`: a list the served schema fills in, as a form field's is), since
-  #1965; the grid edits an open one with suggestions, and shows every choice column as a list. One cell holds one value:
-  several choices in a cell is #2011. Refused: a file, binary content, a derived or counted value, a secret,
+  #1965; the grid edits an open one with suggestions, and shows every choice column as a list. A column may also be a
+  list of text choices (issue #2011), **several choices to a cell**, written joined by a semicolon -- `meals;taxi`, each
+  a choice's value, never the CSV's comma, so the cell needs no quoting -- and read with or without spaces around it,
+  a label as its value, a repeat once, and commas too where every part is a choice ("Meals, Taxi", as a spreadsheet
+  pastes it). An empty cell is no value, so a required column needs one choice; a choice whose value holds a `;` is
+  refused, as is a computed list. The grid shows such a cell by its labels ("Meals, Taxi"), edits it with a list to pick
+  any of (`tags` for an open one), and its footer counts the rows holding each choice ("Meals 3 · Taxi 2"). Refused: a
+  file, binary content, a derived or counted value, a secret,
   a `g-visibleWhen` gate, and a name with spaces around it (a header is read without them, so it could never match).
 
 A client's alteration may lower `g-fileMaxRows`, never raise it, and narrows an inline row type by the usual rules --
@@ -258,7 +264,9 @@ onWrite(
   the summary is then a map from each of its values to that group's summary -- a choice column's groups in its choices'
   order, a text column's in alphabetical order -- stored in a derived field declared `mapOfValues { ... }`, whose values
   hold what the combine gives. A row with no value in the group column is in no group, and a group whose summary has no
-  value is left out. `where` is a condition on the row's columns in the expression language, as a computed column's is
+  value is left out. Grouped by a column of several choices to a cell (issue #2011), a row is in the group of each of
+  its choices, so `count` grouped by it is how many rows hold each choice -- what its footer shows; of such a column
+  itself, only a `count` is allowed, of the rows holding any. `where` is a condition on the row's columns in the expression language, as a computed column's is
   written (`receipt`, `amount > 100 && category == 'travel'`), checked at load to read only the table's columns and
   pull no copy; a row counts only when it comes out true, so one missing a value the condition reads is left out (`?:`
   says what to read instead). Both may be given: a total per category of the lines with a receipt. The sample claim
