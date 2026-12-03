@@ -1161,7 +1161,9 @@ private fun ChildrenBuilder.openChoiceEditor(options: List<SchOption>, boxText: 
  * [DTAB.choiceSeparator]. A pick does not end the edit, since another may follow: Enter is the list's, picking or
  * dropping the choice it is on (or, for an open list, adding what was typed); Tab or a click elsewhere commits, and
  * Escape drops the edit. Tab and Escape are taken as they go down to the box (capture), before the list: its own Tab
- * picks or drops the choice it is on -- the one just clicked -- which would undo that pick as the edit commits.
+ * picks or drops the choice it is on -- the one just clicked -- which would undo that pick as the edit commits. In an
+ * open list, a value typed and not yet added (by Enter) is added by Tab, as the list's own blur would add it; and a
+ * value holding the separator is split as it is added, so the box shows the values the cell will hold.
  */
 private fun ChildrenBuilder.multiChoiceEditor(column: TableColumn, text: String, handlers: GridHandlers) {
     val options = column.type.options.orEmpty()
@@ -1171,7 +1173,14 @@ private fun ChildrenBuilder.multiChoiceEditor(column: TableColumn, text: String,
         className = ClassName("data-grid-multi-editor")
         asDynamic()["onKeyDownCapture"] = { e: dynamic ->
             val key = e.key as String
-            if ((key == "Escape" || key == "Tab") && handlers.editorKey(key, e.shiftKey == true)) {
+            val typed = (e.target.value as? String).orEmpty().trim()
+            val taken = when {
+                key == "Tab" && typed.isNotEmpty() && !column.closedChoices ->
+                    handlers.keyWithText(key, e.shiftKey == true, splitChoices(chosen + typed).joinToString(DTAB.choiceSeparator))
+                key == "Escape" || key == "Tab" -> handlers.editorKey(key, e.shiftKey == true)
+                else -> false
+            }
+            if (taken) {
                 e.preventDefault()
                 e.stopPropagation()
             }
@@ -1194,11 +1203,19 @@ private fun ChildrenBuilder.multiChoiceSelect(column: TableColumn, options: List
         style = js("({ width: '100%' })")
         onChange = { v ->
             val picked = (v as? Array<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-            handlers.editText(picked.joinToString(DTAB.choiceSeparator))
+            handlers.editText(splitChoices(picked).joinToString(DTAB.choiceSeparator))
         }
         asDynamic()["onBlur"] = { handlers.commit() }
     }
 }
+
+/**
+ * [values], a several-choices editor's picks, each split on [DTAB.choiceSeparator] -- a value typed into an open list
+ * holding one is the values the cell will hold, not one -- without the spaces around them, empty ones dropped, and each
+ * once, in order.
+ */
+fun splitChoices(values: List<String>): List<String> =
+    values.flatMap { it.split(DTAB.choiceSeparator) }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
 /**
  * A list's editor, open on the cell's value ([selected]): one of [options] picked commits it; an optional column's

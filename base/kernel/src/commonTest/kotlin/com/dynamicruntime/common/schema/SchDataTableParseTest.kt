@@ -175,11 +175,12 @@ class SchDataTableParseTest {
     fun aColumnIsAValueACellCarries() {
         fun column(body: Map<String, Any?>, name: String = "c") = refusal(rowsOf(mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf(name to body))))
         // A list is a column only of text choices (issue #2011), never computed, no choice's value holding a ';'.
-        assertTrue("is a list of something other than text choices" in column(mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string))))
-        assertTrue("is a list of something other than text choices" in column(mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.number))))
+        fun listColumn(items: Map<String, Any?>) = mapOf(SCH.type to SCT.array, SCH.items to items)
+        assertTrue("is a list of something other than text choices" in column(listColumn(mapOf(SCH.type to SCT.string))))
+        assertTrue("is a list of something other than text choices" in column(listColumn(mapOf(SCH.type to SCT.number))))
         assertTrue("not a string, number, integer, boolean, or list of choices" in column(mapOf(SCH.type to SCT.kObject)))
         val withSemicolon = listOf(mapOf(SCH.value to "a;b", SCH.label to "A and B"))
-        assertTrue("holds the ';'" in column(mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string, SCH.options to withSemicolon))))
+        assertTrue("holds the ';'" in column(listColumn(mapOf(SCH.type to SCT.string, SCH.options to withSemicolon))))
         assertTrue("is a file" in column(table(SCH.fileKinds to listOf(FKIND.png))))
         assertTrue("is derived" in column(mapOf(SCH.type to SCT.number, SCH.derived to true)))
         assertTrue("is a secret" in column(mapOf(SCH.type to SCT.string, SCH.sensitive to true)))

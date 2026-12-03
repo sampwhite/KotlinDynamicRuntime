@@ -1334,5 +1334,7 @@ class DataGridModelTest {
         assertEquals(listOf("Lunch", "Dinner", "Cab", "Pens"), g.sortBy(1, descending = false).column(0))
         // A quick filter (issue #1964) matches a choice's label.
         assertEquals(listOf(1), g.withFilter("other").shownRows)
+        // An editor's picks: a value typed holding the separator is the values the cell will hold, each once.
+        assertEquals(listOf("acme", "Smith", "Jones"), splitChoices(listOf("acme", "Smith; Jones", "acme", " ")))
     }
 }

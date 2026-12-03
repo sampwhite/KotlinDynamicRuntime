@@ -188,7 +188,8 @@ class SummarizeTableTest : StringSpec({
             summarizeTable("countsByNote", "lines", ReportCombine.count, groupBy = "tags"),
         ).shouldBeEmpty()
         // A count only: its choices are not added up or ordered.
-        problems(summarizeTable("total", "lines", ReportCombine.max, "tags")).single() shouldContain "does not sum up the string column 'tags'"
+        problems(summarizeTable("total", "lines", ReportCombine.max, "tags")).single() shouldContain
+            "does not sum up the string column 'tags'"
         val grouped = resolveWriteFunctions(
             cxt, creations, dataType(summarizeTable("countsByNote", "items", ReportCombine.count, groupBy = "tags")),
         ).single().function!!

@@ -403,7 +403,10 @@ class DataTableTest {
                     ),
                     "vendors" to mapOf(
                         SCH.type to SCT.array,
-                        SCH.items to mapOf(SCH.type to SCT.string, SCH.openOptions to true, SCH.options to listOf(mapOf(SCH.value to "acme", SCH.label to "Acme"))),
+                        SCH.items to mapOf(
+                            SCH.type to SCT.string, SCH.openOptions to true,
+                            SCH.options to listOf(mapOf(SCH.value to "acme", SCH.label to "Acme")),
+                        ),
                     ),
                 ),
                 SCH.required to listOf("item", "tags"),
@@ -449,7 +452,8 @@ class DataTableTest {
         // (The validator's wording is its own; the row and the column are what matter here.)
         assertEquals(1, empty.problems.single().row)
         assertEquals("tags", empty.problems.single().column)
-        assertEquals("Row 1, Tags: 'hotel' is not one of the choices.", readTable(tagged, "item,tags\r\nLunch,hotel\r\n").problems.single().message)
+        val offList = readTable(tagged, "item,tags\r\nLunch,hotel\r\n")
+        assertEquals("Row 1, Tags: 'hotel' is not one of the choices.", offList.problems.single().message)
         // Summed up: a count of the rows holding any, and a count per choice, a row counted in each of its choices.
         val columns = tableColumns(tagged)
         val tags = columns.first { it.name == "tags" }

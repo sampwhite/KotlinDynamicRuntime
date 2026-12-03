@@ -683,7 +683,9 @@ for both.
   value, a repeat once, and commas too where every part is a choice -- and written by `canonicalText`. The cell shows
   their labels joined by commas (`tableCellText`), a sort orders by those, and the quick filter matches them. Its editor
   is antd's `Select` in `multiple` mode, or `tags` for an open list (`multiChoiceEditor`, open while the cell is edited:
-  Enter is the list's, picking or dropping the choice it is on; Tab or a click elsewhere commits; Escape drops), and an
+  Enter is the list's, picking or dropping the choice it is on; Tab -- taken before the list, whose own Tab would drop
+  the choice just picked, and adding a value typed into an open list and not yet added -- or a click elsewhere commits;
+  Escape drops; a value typed holding `;` is split as it is added, `splitChoices`), and an
   edit begun by a key is a box of text instead. Its footer counts the rows holding each choice, with no function to pick
   (`TableSummary.perChoice`, `choiceCountsText`: "Meal 3 · Taxi 2"), in the read-only table too. A list grid's item value
   is the list itself (`cellTextOf`, `listValue`).
