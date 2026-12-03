@@ -9,9 +9,11 @@ import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.WSF
+import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.currentApprovals
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HEP
@@ -207,6 +209,50 @@ class GrantsSiteTest : StringSpec({
         committed() shouldBe true
         // And the review is finished: the form has no core details workflow, so this is its only word on that.
         states().single { it[GE.traitId] == GT.cfacts }[GE.data].toJsonMapOrEmpty()[GT.facts].toJsonListOrEmpty() shouldContain WSC.finished
+    }
+
+    "the core details workflow saves an application with no score, and the review is what requires its decision" {
+        val applicant = TestUser.create(cxt, "details@grantssite2007.test", userClient = GrantsDemo.client)
+        val reviewer = TestUser.create(
+            cxt, "reviewer@${GrantsDemo.client}.example", capabilities = listOf(ROLE.editor), userClient = GrantsDemo.client,
+        )
+        fun entry(traitId: String, vararg data: Pair<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to mapOf(*data))
+        val project = entry(GT.name, GT.nameField to "Seed library")
+        val gid = applicant.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to GrantsDemo.applyWorkflow, GDF.taskId to GrantsDemo.nameTask, GDF.saveId to GrantsDemo.createSave,
+                GDF.entries to listOf(project, entry(GrantsDemo.request, GrantsDemo.amount to 400)),
+            ),
+        )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
+        // As the page saves it: an empty entry for each section left alone.
+        val saved = applicant.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to GrantsDemo.detailsWorkflow, GDF.taskId to GrantsDemo.detailsTask, GDF.saveId to GrantsDemo.saveDetails,
+                GDF.gedraId to gid,
+                GDF.entries to listOf(
+                    project, entry(GrantsDemo.request, GrantsDemo.amount to 450), entry(GrantsDemo.budget), entry(GrantsDemo.scoreTrait),
+                ),
+            ),
+        )
+        saved[WSF.saved] shouldBe true
+        // An empty section does not do another workflow's step: each workflow requires what its own step asks for.
+        fun valid(user: TestUser, workflow: String, task: String): Any? =
+            user.getData(GEP.workflowView, mapOf(WFD.workflowId to workflow, GDF.gedraId to gid))[WFD.tasks].toJsonListOfMaps()
+                .single { it[WFD.id] == task }[WVF.status].toJsonMapOrEmpty()[CDF.valid]
+        valid(applicant, GrantsDemo.budgetWorkflow, GrantsDemo.listTask) shouldBe false
+
+        reviewer.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to GrantsDemo.reviewWorkflow))
+        valid(reviewer, GrantsDemo.reviewWorkflow, GrantsDemo.scoreTask) shouldBe false
+        // The review's layout requires the decision the trait leaves optional.
+        reviewer.expectError(
+            EXC.badInput, GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to GrantsDemo.reviewWorkflow, GDF.taskId to GrantsDemo.scoreTask, GDF.saveId to GrantsDemo.saveScore,
+                GDF.gedraId to gid, GDF.entries to listOf(entry(GrantsDemo.scoreTrait, GrantsDemo.scoreField to 3)),
+            ),
+        )[EP.errorMessage].toString() shouldContain GrantsDemo.decisionField
     }
 
     // --- the home page ------------------------------------------------------------------------------------------------
