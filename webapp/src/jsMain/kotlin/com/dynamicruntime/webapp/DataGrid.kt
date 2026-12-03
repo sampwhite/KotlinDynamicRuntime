@@ -14,9 +14,11 @@ import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
 import com.dynamicruntime.common.table.Csv
 import com.dynamicruntime.common.table.CsvParsed
+import com.dynamicruntime.common.table.DTAB
 import com.dynamicruntime.common.table.TableColumn
 import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.table.momentCellText
+import com.dynamicruntime.common.table.typedCell
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CancellationException
@@ -930,6 +932,14 @@ private fun ChildrenBuilder.gridFooter(g: GridState, combines: Map<String, Repor
 }
 
 private fun ChildrenBuilder.summaryCell(column: TableColumn, combine: ReportCombine, value: Any?, pick: (String, ReportCombine) -> Unit) {
+    // Several choices to a cell (issue #2011): how many rows hold each, with no function to pick.
+    if (column.multiple) {
+        div {
+            className = ClassName("data-grid-summary")
+            span { +((value as? Map<*, *>)?.let { choiceCountsText(column, it) } ?: "—") }
+        }
+        return
+    }
     div {
         className = ClassName("data-grid-summary")
         Select {
@@ -1057,6 +1067,28 @@ private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, cell
         dayEditor(edit, handlers)
         return
     }
+    // Several choices to a cell (issue #2011): a list to pick any of, or -- begun by a key -- a box of text, where they
+    // are typed joined by ';' or ','.
+    if (column.multiple && !edit.typed && column.type.options != null) {
+        multiChoiceEditor(column, edit.text, handlers)
+        return
+    }
+    if (column.multiple) {
+        input {
+            className = ClassName("data-grid-input")
+            value = edit.text
+            autoFocus = true
+            onChange = { e -> handlers.editText(e.target.value) }
+            onKeyDown = { e ->
+                if (handlers.editorKey(e.key, e.shiftKey)) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                }
+            }
+            onBlur = { handlers.commit() }
+        }
+        return
+    }
     if (column.kind == ReportKind.boolean && !edit.typed) {
         val now = parseExactBool(edit.text.trim())?.toString()
         choiceEditor(friendlyBooleanOptions, now, column.required, handlers)
@@ -1121,6 +1153,69 @@ private fun ChildrenBuilder.openChoiceEditor(options: List<SchOption>, boxText: 
         onBlur = { handlers.commit() }
     }
 }
+
+/**
+ * The editor of a cell holding several choices (issue #2011): antd's `Select` in `multiple` mode for a closed list, and
+ * `tags` -- a value of one's own typed in too -- for an open one, open for as long as the cell is edited, its picks the
+ * cell's values in the order chosen. Each pick or removal is held in the edit's text, the values joined by
+ * [DTAB.choiceSeparator]. A pick does not end the edit, since another may follow: Enter is the list's, picking or
+ * dropping the choice it is on (or, for an open list, adding what was typed); Tab or a click elsewhere commits, and
+ * Escape drops the edit. Tab and Escape are taken as they go down to the box (capture), before the list: its own Tab
+ * picks or drops the choice it is on -- the one just clicked -- which would undo that pick as the edit commits. In an
+ * open list, a value typed and not yet added (by Enter) is added by Tab, as the list's own blur would add it; and a
+ * value holding the separator is split as it is added, so the box shows the values the cell will hold.
+ */
+private fun ChildrenBuilder.multiChoiceEditor(column: TableColumn, text: String, handlers: GridHandlers) {
+    val options = column.type.options.orEmpty()
+    val chosen = (typedCell(text, column).value as? List<*>)?.map { it.toString() }
+        ?: text.split(DTAB.choiceSeparator).map { it.trim() }.filter { it.isNotEmpty() }
+    div {
+        className = ClassName("data-grid-multi-editor")
+        asDynamic()["onKeyDownCapture"] = { e: dynamic ->
+            val key = e.key as String
+            val typed = (e.target.value as? String).orEmpty().trim()
+            val taken = when {
+                key == "Tab" && typed.isNotEmpty() && !column.closedChoices ->
+                    handlers.keyWithText(key, e.shiftKey == true, splitChoices(chosen + typed).joinToString(DTAB.choiceSeparator))
+                key == "Escape" || key == "Tab" -> handlers.editorKey(key, e.shiftKey == true)
+                else -> false
+            }
+            if (taken) {
+                e.preventDefault()
+                e.stopPropagation()
+            }
+        }
+        multiChoiceSelect(column, options, chosen, handlers)
+    }
+}
+
+/** The list of [multiChoiceEditor], its keys already the grid's. */
+private fun ChildrenBuilder.multiChoiceSelect(column: TableColumn, options: List<SchOption>, chosen: List<String>, handlers: GridHandlers) {
+    Select {
+        size = "small"
+        mode = if (column.closedChoices) "multiple" else "tags"
+        value = chosen.toTypedArray()
+        this.options = optionsToJs(options)
+        asDynamic()["autoFocus"] = true
+        asDynamic()["open"] = true
+        virtual = false
+        showSearch = true
+        style = js("({ width: '100%' })")
+        onChange = { v ->
+            val picked = (v as? Array<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+            handlers.editText(splitChoices(picked).joinToString(DTAB.choiceSeparator))
+        }
+        asDynamic()["onBlur"] = { handlers.commit() }
+    }
+}
+
+/**
+ * [values], a several-choices editor's picks, each split on [DTAB.choiceSeparator] -- a value typed into an open list
+ * holding one is the values the cell will hold, not one -- without the spaces around them, empty ones dropped, and each
+ * once, in order.
+ */
+fun splitChoices(values: List<String>): List<String> =
+    values.flatMap { it.split(DTAB.choiceSeparator) }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
 /**
  * A list's editor, open on the cell's value ([selected]): one of [options] picked commits it; an optional column's

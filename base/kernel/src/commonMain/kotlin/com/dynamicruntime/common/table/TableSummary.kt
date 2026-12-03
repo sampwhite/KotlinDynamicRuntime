@@ -38,11 +38,13 @@ object TableSummary {
 
     /**
      * Whether [combine] may sum up [column]: one of [combines], allowed for the column's kind ([ReportCombine.allows]
-     * -- arithmetic needs numbers, an order something ordered). With no column, only a count, which counts the rows.
+     * -- arithmetic needs numbers, an order something ordered). With no column, only a count, which counts the rows; and
+     * a column holding several choices (issue #2011) only a count, of the rows with any -- its count per choice is a
+     * count grouped by it ([perChoice]).
      */
     fun allows(column: TableColumn?, combine: ReportCombine): Boolean = when {
         combine !in combines -> false
-        column == null -> combine == ReportCombine.count
+        column == null || column.multiple -> combine == ReportCombine.count
         else -> combine.allows(column.kind)
     }
 
@@ -65,6 +67,8 @@ object TableSummary {
     fun summarize(rows: List<Map<String, Any?>>, column: TableColumn?, combine: ReportCombine): Any? {
         if (!allows(column, combine)) return null
         if (column == null) return rows.size.toLong()
+        // Several choices (issue #2011): the rows holding any.
+        if (column.multiple) return rows.count { (it[column.name] as? List<*>)?.isNotEmpty() == true }.toLong()
         val values = rows.mapNotNull { row -> coerceReportValue(row[column.name], column.kind)?.takeIf { !isEmptyReportValue(it) } }
         val combined = combineReportValues(values, column.kind, combine)
         if (combined !is Double) return combined
@@ -74,6 +78,15 @@ object TableSummary {
             else -> combined
         }
     }
+
+    /**
+     * How many of [rows] hold each choice of [column] (issue #2011), a column of several choices to a cell -- what its
+     * footer shows, "Meals 3 · Taxi 2": a count grouped by it ([TableSummarySpec.of]), a row counted once for each of
+     * its choices, in the choices' order. Null when no row holds any.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun perChoice(rows: List<Map<String, Any?>>, column: TableColumn, columns: List<TableColumn>): Map<String, Long>? =
+        TableSummarySpec(null, ReportCombine.count, columns, groupBy = column).of(rows) as? Map<String, Long>
 
     /** The decimal places an average is rounded to: past any amount's, short of floating point's noise. */
     const val avgPlaces = 10
@@ -134,15 +147,16 @@ class TableSummarySpec(
      * - **[groupBy]** sums up each group of the picked rows, by the group column's value, into a map: a choice
      *   column's groups in its choices' order, a text column's in alphabetical order. A row with no value there is in
      *   no group, and a group whose summary has no value -- a sum of nothing -- is left out. No group at all is no
-     *   value.
+     *   value. A column of several choices to a cell (issue #2011) puts a row in the group of each of its choices.
      */
     fun of(rows: List<Map<String, Any?>>, faults: MutableList<String>? = null): Any? {
         val picked = where?.let { condition -> rows.filter { picks(condition, it, faults) } } ?: rows
         val group = groupBy ?: return TableSummary.summarize(picked, column, combine)
         val groups = LinkedHashMap<String, MutableList<Map<String, Any?>>>()
         for (row in picked) {
-            val key = row[group.name]?.toString()?.takeIf { it.isNotBlank() } ?: continue
-            groups.getOrPut(key) { mutableListOf() }.add(row)
+            val value = row[group.name]
+            val keys = if (value is List<*>) value.mapNotNull { it?.toString() } else listOfNotNull(value?.toString())
+            for (key in keys.filter { it.isNotBlank() }.distinct()) groups.getOrPut(key) { mutableListOf() }.add(row)
         }
         val order = group.type.options?.map { it.value }.orEmpty()
         val others = groups.keys.filter { it !in order }.sortedWith(compareBy<String> { it.lowercase() }.thenBy { it })

@@ -9,6 +9,7 @@ import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.lacksUniqueText
 import com.dynamicruntime.common.table.CSVT
+import com.dynamicruntime.common.table.DTAB
 import com.dynamicruntime.common.util.Parsed
 import com.dynamicruntime.common.util.Problem
 import com.dynamicruntime.common.util.ProblemLocation
@@ -1027,7 +1028,8 @@ fun rowTypeProblem(rows: SchType, inRows: String): String? {
         val type = prop.valueType
         val refused = when {
             type.computed != null && name in rows.required -> "is computed, and so cannot be required of a row"
-            !isScalarType(type.jsonType) -> "is not a string, number, integer, or boolean"
+            type.jsonType == SCT.array -> choiceListProblem(type)
+            !isScalarType(type.jsonType) -> "is not a string, number, integer, boolean, or list of choices"
             type.format == SFMT.dataFile || type.format == SFMT.binary -> "is a file"
             type.derived -> "is derived"
             type.counter != null -> "is numbered by a counter"
@@ -1039,6 +1041,27 @@ fun rowTypeProblem(rows: SchType, inRows: String): String? {
         if (refused != null) return "$column $refused, which a cell of a CSV table cannot carry."
     }
     return computedColumnsProblem(rows, inRows)
+}
+
+/**
+ * What keeps [type], a list, from being a table's column of **several choices** to a cell (issue #2011), or null when it
+ * is one: its items text -- no format -- with choices (`g-options`, open or closed, or `g-optionsSource`), a cell holding
+ * their values joined by `;` ([DTAB.choiceSeparator]), so no
+ * choice's value may hold one; and the list itself not computed.
+ *
+ * Theme: #DTABL.
+ */
+private fun choiceListProblem(type: SchType): String? {
+    val items = type.itemType
+    val choices = items != null && items.jsonType == SCT.string && items.format == null &&
+        (items.options != null || items.optionsSource != null)
+    return when {
+        !choices -> "is a list of something other than text choices ('${SCH.options}')"
+        type.computed != null -> "is a computed list of choices"
+        else -> items?.options?.firstOrNull { DTAB.choiceSeparator in it.value }?.let {
+            "has the choice '${it.value}', whose value holds the '${DTAB.choiceSeparator}' a cell joins its choices with"
+        }
+    }
 }
 
 /**

@@ -174,7 +174,13 @@ class SchDataTableParseTest {
     @Test
     fun aColumnIsAValueACellCarries() {
         fun column(body: Map<String, Any?>, name: String = "c") = refusal(rowsOf(mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf(name to body))))
-        assertTrue("not a string, number" in column(mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string))))
+        // A list is a column only of text choices (issue #2011), never computed, no choice's value holding a ';'.
+        fun listColumn(items: Map<String, Any?>) = mapOf(SCH.type to SCT.array, SCH.items to items)
+        assertTrue("is a list of something other than text choices" in column(listColumn(mapOf(SCH.type to SCT.string))))
+        assertTrue("is a list of something other than text choices" in column(listColumn(mapOf(SCH.type to SCT.number))))
+        assertTrue("not a string, number, integer, boolean, or list of choices" in column(mapOf(SCH.type to SCT.kObject)))
+        val withSemicolon = listOf(mapOf(SCH.value to "a;b", SCH.label to "A and B"))
+        assertTrue("holds the ';'" in column(listColumn(mapOf(SCH.type to SCT.string, SCH.options to withSemicolon))))
         assertTrue("is a file" in column(table(SCH.fileKinds to listOf(FKIND.png))))
         assertTrue("is derived" in column(mapOf(SCH.type to SCT.number, SCH.derived to true)))
         assertTrue("is a secret" in column(mapOf(SCH.type to SCT.string, SCH.sensitive to true)))
@@ -192,6 +198,30 @@ class SchDataTableParseTest {
             ),
         )
         assertEquals(5, field(rowsOf(fine)).fileRowType?.properties?.size)
+    }
+
+    @Test
+    fun aColumnMayHoldSeveralChoicesToACell() {
+        // Issue #2011: a list of text choices, closed, open, or sourced.
+        val tags = mapOf(
+            SCH.type to SCT.kObject,
+            SCH.properties to mapOf(
+                "tags" to mapOf(
+                    SCH.type to SCT.array,
+                    SCH.items to mapOf(SCH.type to SCT.string, SCH.options to listOf(mapOf(SCH.value to "meal", SCH.label to "Meal"))),
+                ),
+                "vendors" to mapOf(
+                    SCH.type to SCT.array,
+                    SCH.items to mapOf(
+                        SCH.type to SCT.string, SCH.openOptions to true,
+                        SCH.options to listOf(mapOf(SCH.value to "acme", SCH.label to "Acme")),
+                    ),
+                ),
+                "formTypes" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string, SCH.optionsSource to "kdr:ftypes")),
+            ),
+        )
+        val rows = field(rowsOf(tags)).fileRowType!!
+        assertEquals(listOf("tags", "vendors", "formTypes"), rows.properties.keys.toList())
     }
 
     @Test

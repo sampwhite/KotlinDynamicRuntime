@@ -144,7 +144,9 @@ format means adding a helper and a predicate — not special-casing at each call
   `optionsSource(...)`, issue #1965, which the served schema fills in for a column as for a field), an integer, a
   number, a boolean, a day
   (`dayOnlyDate()`), or a date and time (`format = SFMT.dateTime`, issue #1958: stored in UTC with `Z`, a cell read only
-  when it says its zone, shown and entered in the client's zone). A file, a derived, counted, secret, or
+  when it says its zone, shown and entered in the client's zone) -- and one non-scalar, a list of text choices (issue
+  #2011: `type = SCT.array; items { type = SCT.string; option(...) }`), several to a cell, written `meals;taxi`, whose
+  choices' values may not hold a `;` and which is not computed. A file, a derived, counted, secret, or
   `g-visibleWhen` column is refused, as is a name with spaces around it. The column's own `required`, bounds, choices,
   and `pattern`, and the row type's `g-primaryKey` (unique across rows), are what a table is checked against when the
   form naming it is saved (`readTable` in the kernel's `common.table`: "Row 4, Amount: 'abc' is not a number."). A

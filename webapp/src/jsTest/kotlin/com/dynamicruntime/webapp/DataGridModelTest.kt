@@ -1278,4 +1278,63 @@ class DataGridModelTest {
         assertTrue(title.startsWith("Choices: C1, C2, "))
         assertTrue(title.endsWith("C20, and 5 more"))
     }
+
+    /** A list whose items may each carry several tags (issue #2011): a closed list of three, and an item's name. */
+    private val taggedItem: SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Tagged" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "item" to mapOf(SCH.type to SCT.string, SCH.title to "Item"),
+                    "tags" to mapOf(
+                        SCH.type to SCT.array,
+                        SCH.title to "Tags",
+                        SCH.items to mapOf(
+                            SCH.type to SCT.string,
+                            SCH.options to listOf(
+                                mapOf(SCH.value to "meal", SCH.label to "Meal"),
+                                mapOf(SCH.value to "taxi", SCH.label to "Taxi"),
+                                mapOf(SCH.value to "misc", SCH.label to "Other"),
+                            ),
+                        ),
+                    ),
+                ),
+                SCH.required to listOf("item"),
+            ),
+        ),
+    ).getValue("ns.Tagged")
+
+    @Test
+    fun aCellOfSeveralChoicesShowsTheirLabelsAndTheFooterCountsEach() {
+        // Issue #2011: a list grid's items, each a list of tags, read into cells and written back as lists.
+        val items = listOf(
+            mapOf("item" to "Lunch", "tags" to listOf("meal")),
+            mapOf("item" to "Cab", "tags" to listOf("taxi", "misc")),
+            mapOf("item" to "Dinner", "tags" to listOf("meal", "taxi")),
+            mapOf("item" to "Pens"),
+        )
+        val g = loadGridFromList(taggedItem, 10, items)
+        val tags = g.columns.first { it.name == "tags" }
+        assertTrue(tags.multiple)
+        assertEquals(listOf("meal", "taxi;misc", "meal;taxi", ""), g.column(1))
+        assertEquals("Taxi, Other", tableCellText("taxi;misc", tags))
+        assertEquals(items, g.listValue())
+        // Typed or pasted with commas, labels, and spaces: stored as the values joined, read back as a list.
+        val typed = g.setCells(mapOf(GridCell(3, 1) to "Other, Meal"))
+        assertEquals("misc;meal", typed.text(GridCell(3, 1)))
+        assertEquals(listOf("misc", "meal"), typed.listValue()[3]["tags"])
+        // Off the list: the cell's problem.
+        assertEquals("'hotel' is not one of the choices.", g.setCells(mapOf(GridCell(3, 1) to "meal;hotel")).rows[3].problems[1])
+        // The footer: how many rows hold each, in the choices' order, by label.
+        val counts = g.summaries()["tags"] as Map<*, *>
+        assertEquals(mapOf("meal" to 2L, "taxi" to 2L, "misc" to 1L), counts)
+        assertEquals("Meal 2 · Taxi 2 · Other 1", choiceCountsText(tags, counts))
+        assertEquals("Meal 2 · Taxi 2 · Other 1", tableSummaryText(tags, counts))
+        // A sort by it orders by the labels the cells show, an empty one last.
+        assertEquals(listOf("Lunch", "Dinner", "Cab", "Pens"), g.sortBy(1, descending = false).column(0))
+        // A quick filter (issue #1964) matches a choice's label.
+        assertEquals(listOf(1), g.withFilter("other").shownRows)
+        // An editor's picks: a value typed holding the separator is the values the cell will hold, each once.
+        assertEquals(listOf("acme", "Smith", "Jones"), splitChoices(listOf("acme", "Smith; Jones", "acme", " ")))
+    }
 }
