@@ -25,4 +25,14 @@ object EMBED {
 
     /** The global object the script defines, `window.kdr`, a site's code calls. */
     const val globalName = "kdr"
+
+    /**
+     * The attribute of the page's `script` element that names the member site the page belongs to (issue #2006):
+     * `<script src="..." data-kdr-site="grants">`. A visitor who registers or signs in from the page joins that site's
+     * client. Without it, they register into the deployment's default client and sign in as the user they have.
+     */
+    const val siteAttribute = "data-kdr-site"
+
+    /** The option of `register` and `signIn` saying the visitor acknowledged a shared demo space, as a site's page asks. */
+    const val acknowledgedOption = "acknowledged"
 }

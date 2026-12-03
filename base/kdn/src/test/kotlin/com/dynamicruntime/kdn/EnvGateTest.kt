@@ -11,12 +11,15 @@ import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.http.request.ContentServer
 import com.dynamicruntime.common.http.request.HttpUtil
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.mail.MAIL
 import com.dynamicruntime.common.node.NodeService
+import com.dynamicruntime.common.site.SITE
+import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.AUTHC
@@ -202,8 +205,8 @@ class EnvGateTest : StringSpec({
         EnvGate.returnPath(cxt.instanceConfig, "//evil.example/wa") shouldBe "/wa"
         EnvGate.returnPath(cxt.instanceConfig, "/kda/admin/user/list") shouldBe "/wa"
         EnvGate.returnPath(cxt.instanceConfig, "/wasteland") shouldBe "/wa"
-        // The portal's pages are visits too.
-        EnvGate.returnPath(cxt.instanceConfig, "/cp/portal?x=1") shouldBe "/cp/portal?x=1"
+        // The content root's pages are visits too.
+        EnvGate.returnPath(cxt.instanceConfig, "/cp/welcome?x=1") shouldBe "/cp/welcome?x=1"
     }
 
     "sign-ins started together in one browser each return to their own page" {
@@ -219,12 +222,12 @@ class EnvGateTest : StringSpec({
         envAuthOf(client) shouldBe "tabs@$domain"
     }
 
-    "a portal page and a HEAD request go to Google as a web app visit does; a static resource is refused" {
+    "a content root page and a HEAD request go to Google as a web app visit does; a static resource is refused" {
         val cxt = gated("gatePages")
         val client = TestHttpClient(cxt.instanceConfig)
-        val query = googleQuery(client.sendGetRequestRaw("/cp/portal"))
-        tokensByCode["c-portal"] = mkIdToken("sub-portal", "portal@$domain", query[EGATE.nonceParam] as String)
-        location(callback(client, query, "c-portal")) shouldBe "/cp/portal"
+        val query = googleQuery(client.sendGetRequestRaw("/cp/welcome"))
+        tokensByCode["c-content"] = mkIdToken("sub-content", "content@$domain", query[EGATE.nonceParam] as String)
+        location(callback(client, query, "c-content")) shouldBe "/cp/welcome"
         val head = RequestHandler(cxt.instanceConfig, "HEAD", "/wa/forms", emptyMap(), mutableMapOf())
         head.handleRequest()
         googleQuery(head)
@@ -411,6 +414,35 @@ class EnvGateTest : StringSpec({
         byPath.getValue("/kda/auth/ui/config").component shouldBe "siteVideos, siteLeads2"
         byPath.getValue("/kda/health").component.shouldBeNull()
         TestHttpClient(cxt.instanceConfig).sendGetRequest(AEP.authUiConfig).rptStatusCode shouldBe EXC.ok
+    }
+
+    "a live member site's calls and pages pass the gate, and nothing beside them does (issue #2006)" {
+        val pages = object : ContentServer {
+            override fun serve(cxt: KdrCxt, handler: RequestHandler): Boolean {
+                handler.sendStringResponse("<p>Member page</p>", EXC.ok, "text/html; charset=utf-8")
+                return true
+            }
+        }
+        val site = SiteDef("gateMembers", "gatemembers2006", "A member site beside a gated node.",
+            publicCalls = listOf("GET /auth/ui/config"), pages = pages)
+        val cxt = Startup.mkTestBootCxt(
+            "gateMemberSite", "envGateMemberSite", gateSettings(mapOf(SITE.liveEnvVar.name to site.name)),
+            additionalComponents = listOf(SiteFixture(listOf(site))),
+        )
+        val visitor = TestHttpClient(cxt.instanceConfig)
+        // What a site's pages call to register and sign a visitor in, and the site's own call.
+        visitor.sendGetRequest(AEP.createToken).rptStatusCode shouldBe EXC.ok
+        visitor.sendGetRequest(AEP.selfInfo).rptStatusCode shouldBe EXC.ok
+        visitor.sendGetRequest(AEP.authUiConfig).rptStatusCode shouldBe EXC.ok
+        // The site's pages under the content root, without a trip to Google.
+        visitor.sendGetRequestRaw("/cp/apply").rptStatusCode shouldBe EXC.ok
+        // Anything else still needs env access: an endpoint the site does not call, and the web app's pages.
+        visitor.sendGetRequest(EGATE.surfacePath).rptStatusCode shouldBe EXC.authNeeded
+        visitor.sendGetRequestRaw("/wa/forms").rptStatusCode shouldBe 303
+        val surface = EnvGate.anonymousSurface(cxt)
+        surface.first { it.path == "/kda/auth/ui/config" }.source shouldBe EGATE.sourceSite
+        surface.first { it.path == "/kda/auth/ui/config" }.component shouldBe site.name
+        surface.first { it.path == "/cp/*" }.source shouldBe EGATE.sourceSite
     }
 
     "the operator view shows the anonymous surface, and no gate means no surface" {

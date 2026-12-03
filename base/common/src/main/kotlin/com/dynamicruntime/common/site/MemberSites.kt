@@ -1,0 +1,267 @@
+package com.dynamicruntime.common.site
+
+import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.ENVGRP
+import com.dynamicruntime.common.context.EnvVarDef
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.ClientService
+import com.dynamicruntime.common.gedra.isSandboxClient
+import com.dynamicruntime.common.http.request.ContentServer
+import com.dynamicruntime.common.user.AEP
+import com.dynamicruntime.common.user.AuthIdentityRow
+import com.dynamicruntime.common.user.AuthUserRow
+import com.dynamicruntime.common.user.EnvGate
+import com.dynamicruntime.common.user.PERSONA
+import com.dynamicruntime.common.user.RegistrationClient
+import com.dynamicruntime.common.user.UserService
+
+/** Constants for member sites (issue #2006). */
+@Suppress("ConstPropertyName")
+object SITE {
+    /** Instance-config key holding every [DeclaredSite] the loaded components declare, as the boot collected them. */
+    const val registryKey = "memberSites.declared"
+
+    /** Instance-config key holding the live sites, as [MemberSites.checkBoot] resolved them from [liveEnvVar]. */
+    const val liveKey = "memberSites.live"
+
+    /** The live sites, by name: a deployment's choice among the sites its components declare. */
+    val liveEnvVar = EnvVarDef(
+        "KDR_SITES", group = ENVGRP.application, defaultDoc = "unset: no site is live",
+        description = "The member sites this deployment runs (issue #2006), by name, comma-separated: sites the loaded " +
+            "components declare, each naming the client its visitors join. A page of a live site names it when its " +
+            "visitor registers or signs in, and the visitor joins the site's client. On a node behind the env gate " +
+            "(`KDR_ENV_GATE`), a live site's calls pass without env access. At most one live site may serve pages, " +
+            "which the node serves under its content root (`/cp`); with none, `/cp` opens the web application. A " +
+            "flavor may set it.",
+    )
+
+    /** What a name of a site, as declared, may look like: one word, starting with a letter. */
+    val namePattern = Regex("[a-z][A-Za-z0-9]*")
+
+    /**
+     * The calls a site's pages make to register and sign a visitor in, and to say who is signed in, as `embed.js` makes
+     * them: what every live site opens on a node behind the env gate, besides its own [SiteDef.publicCalls].
+     */
+    val authCalls: List<String> = listOf(
+        "GET ${AEP.createToken}",
+        "POST ${AEP.newContactSendVerify}",
+        "PUT ${AEP.createInitial}",
+        "PUT ${AEP.setLoginData}",
+        "POST ${AEP.userSendVerify}",
+        "POST ${AEP.loginByCode}",
+        "GET ${AEP.selfInfo}",
+        "GET ${AEP.logout}",
+    )
+}
+
+/**
+ * The user a member site's visitor gets in its client (issue #2006): a [persona] and [personaSuffix], the user
+ * [userLabels] they carry, and one [role] beside the persona's own, such as a deployment's `member` or `lead`. Never
+ * more than an ordinary user: the persona must be one whose roles go no higher than `user`, and the role may not be a
+ * level above it, `editor`, or `allClients` ([MemberSites.checkBoot]).
+ */
+class SiteMember(
+    val persona: String = PERSONA.member,
+    val personaSuffix: String = "",
+    val userLabels: List<String> = emptyList(),
+    val role: String? = null,
+)
+
+/**
+ * A member site (issue #2006): a face of the application for one client's members, simpler than the web application, in
+ * the business's own words, and usually part of the business's own website. A component declares it
+ * (`ComponentDefinition.sites`), and a deployment makes it live by naming it in `KDR_SITES`.
+ *
+ * **A site is declared apart from where its pages are served.** Its pages may be on the business's own web server,
+ * behind an edge, or, with [pages], served by the node under its content root (`/cp`): that is for local development
+ * and small deployments. Wherever they are, a page names its site when its visitor registers or signs in, and the
+ * visitor joins [client] as [member] describes. A page cannot name a client, only a live site, so a client takes
+ * visitors who register themselves only by a site that names it.
+ */
+class SiteDef(
+    /** The site's name, which a page names it by: one word ([SITE.namePattern]), unique among the declared sites. */
+    val name: String,
+    /** The client the site's visitors join. Not `public`, `hub`, or a sandbox. */
+    val client: String,
+    /** What the site is for, for the boot's log and the operator. */
+    val description: String,
+    /** The user a visitor gets in [client]. */
+    val member: SiteMember = SiteMember(),
+    /**
+     * The calls the site's pages make, beyond registering and signing in ([SITE.authCalls]), that a node behind the env
+     * gate passes to them, as `<METHOD> <path>` under the API root: `GET /gedra/<client>/workflow/view`, say.
+     */
+    val publicCalls: List<String> = emptyList(),
+    /**
+     * What the node serves under its content root (`/cp`) while this site is live, or null for a site whose pages
+     * are served elsewhere. It is offered every request under that root, with the root stripped from its path.
+     */
+    val pages: ContentServer? = null,
+)
+
+/** A [SiteDef] with the [component] that declared it. */
+class DeclaredSite(val def: SiteDef, val component: String)
+
+/**
+ * The member sites of a deployment (issue #2006): those its components declare, the live ones `KDR_SITES` names, and a
+ * visitor joining a live site's client as they register or sign in.
+ */
+object MemberSites {
+    /** Every site the loaded components declare. */
+    @Suppress("UNCHECKED_CAST")
+    fun declared(config: KdrInstanceConfig): List<DeclaredSite> = config.get(SITE.registryKey) as? List<DeclaredSite> ?: emptyList()
+
+    /** The live sites, as the boot resolved them. */
+    @Suppress("UNCHECKED_CAST")
+    fun live(config: KdrInstanceConfig): List<DeclaredSite> = config.get(SITE.liveKey) as? List<DeclaredSite> ?: emptyList()
+
+    /** The live site whose pages the node serves under its content root, or null when none serves any. */
+    fun pagesSite(config: KdrInstanceConfig): SiteDef? = live(config).firstOrNull { it.def.pages != null }?.def
+
+    /**
+     * The calls a node behind the env gate passes for its live sites, as `<METHOD> <path>` under the API root, each
+     * with the site that opens it: [SITE.authCalls] for every live site, and each one's [SiteDef.publicCalls]. Empty
+     * when no site is live.
+     */
+    fun publicCalls(config: KdrInstanceConfig): Map<String, List<String>> {
+        val out = LinkedHashMap<String, MutableList<String>>()
+        for (site in live(config)) {
+            for (call in SITE.authCalls + site.def.publicCalls) {
+                out.getOrPut(EnvGate.normalizeEntry(call)) { mutableListOf() }.add(site.def.name)
+            }
+        }
+        return out
+    }
+
+    /**
+     * Refuses sites the components declared badly, and resolves the live ones from `KDR_SITES` (issue #2006): a name
+     * not one word or declared twice; a client that is `public`, `hub`, or a sandbox; a member whose persona is unknown
+     * or above an ordinary user, or whose role is privileged; a public call that is not `<METHOD> <path>`; a live name
+     * no component declared; and more than one live site serving pages. Called once the components' declarations are
+     * collected. Whether a site's client is on the node is asked when a visitor uses it, since a demo's client may be
+     * provisioned after the boot.
+     */
+    fun checkBoot(config: KdrInstanceConfig, declared: List<DeclaredSite>) {
+        fun refuse(why: String): Nothing = throw KdrException("Member sites: $why")
+        val byName = LinkedHashMap<String, DeclaredSite>()
+        for (site in declared) {
+            val def = site.def
+            val who = "site '${def.name}' (${site.component})"
+            if (!SITE.namePattern.matches(def.name)) refuse("$who: a site's name is one word, starting with a lower-case letter.")
+            byName[def.name]?.let { refuse("'${def.name}' is declared by both ${it.component} and ${site.component}.") }
+            byName[def.name] = site
+            val client = def.client.trim()
+            if (client.isEmpty() || client != def.client) refuse("$who: its client is '${def.client}', which is not a client's id.")
+            if (client == CL.public || client == CL.hub || isSandboxClient(client)) {
+                refuse(
+                    "$who: its client is '$client'. A site's visitors join a client of the deployment's own, never " +
+                        "'${CL.public}', '${CL.hub}', or a sandbox.",
+                )
+            }
+            val persona = PERSONA.def(def.member.persona) ?: refuse("$who: its member's persona '${def.member.persona}' is not a persona.")
+            if (persona.defaultRoles.any { RegistrationClient.isPrivileged(it) }) {
+                refuse("$who: its member's persona '${persona.name}' is more than an ordinary user, which no visitor may make themselves.")
+            }
+            def.member.role?.let { role ->
+                if (!RegistrationClient.isRoleName(role)) refuse("$who: its member's role '$role' is not a role's name.")
+                if (RegistrationClient.isPrivileged(role)) refuse("$who: its member's role '$role' is one no visitor may give themselves.")
+            }
+            for (call in def.publicCalls) {
+                try {
+                    EnvGate.normalizeEntry(call)
+                } catch (e: KdrException) {
+                    refuse("$who: ${e.message}")
+                }
+            }
+        }
+        val names = config.getEnvVar(SITE.liveEnvVar).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val live = names.map { name ->
+            byName[name] ?: refuse(
+                "'$name' (${SITE.liveEnvVar}) is not a site any loaded component declares. " +
+                    "The declared sites are ${byName.keys.joinToString(", ").ifEmpty { "none" }}.",
+            )
+        }
+        val serving = live.filter { it.def.pages != null }
+        if (serving.size > 1) {
+            refuse(
+                "${serving.joinToString(" and ") { "'${it.def.name}'" }} both serve pages, and the node serves one site's " +
+                    "pages under its content root. Make one of them live, or serve the other's pages elsewhere.",
+            )
+        }
+        config.put(SITE.liveKey, live)
+    }
+
+    /**
+     * The live site [name] names, for a visitor registering or signing in through it, with its client on this node:
+     * refused when no live site has that name, or its client is not here.
+     */
+    fun forVisitor(cxt: KdrCxt, name: String): SiteDef {
+        val site = live(cxt.instanceConfig).firstOrNull { it.def.name == name }?.def
+            ?: throw KdrException.mkInput("'$name' is not a site of this deployment.")
+        if (ClientService.get(cxt).present(site.client) == null) {
+            throw KdrException("The site '$name' is for '${site.client}', which is not on this node.", code = EXC.notFound)
+        }
+        return site
+    }
+
+    /** The roles a member of [site] holds: its persona's, and its role beside them. */
+    fun rolesOf(site: SiteDef): List<String> {
+        val persona = PERSONA.def(site.member.persona) ?: throw KdrException("Site '${site.name}' names no persona.")
+        return (persona.defaultRoles + listOfNotNull(site.member.role)).distinct()
+    }
+
+    /**
+     * The person [identity]'s user in [site]'s client, found or made (issue #2006): what registering or signing in
+     * through the site signs them in as. [joinedFrom] is the user they signed in as, whose name a new user takes.
+     *
+     * - **A user one of the client's administrators disabled stays so**, and the sign-in is refused: joining again
+     *   must not undo an administrator's decision.
+     * - **A shared demo's disclosure.** A client declaring join roles is a shared demo, where other visitors see what
+     *   you do, so the first time the person joins it they must have [acknowledged] that, as the web app's Join page
+     *   asks. Their user there is then stamped with the join role it matches, as a joined visitor's is.
+     */
+    fun memberFor(cxt: KdrCxt, site: SiteDef, identity: AuthIdentityRow, acknowledged: Boolean, joinedFrom: AuthUserRow?): AuthUserRow {
+        val users = UserService.get(cxt)
+        val member = site.member
+        val mine = users.usersOfIdentity(cxt, identity.identityId)
+        val key: (AuthUserRow) -> Boolean = {
+            it.client == site.client && it.persona == member.persona && it.personaSuffix == member.personaSuffix && !it.isDeleted
+        }
+        val clientName = ClientService.get(cxt).present(site.client)?.name?.ifEmpty { null } ?: site.client
+        if (mine.any { key(it) && !it.enabled }) {
+            throw KdrException.mkInput("Your user in $clientName was disabled by one of its administrators, so it is not signed in.")
+        }
+        val joinRoles = ClientService.get(cxt).present(site.client)?.joinRoles.orEmpty()
+        if (joinRoles.isNotEmpty() && !acknowledged && mine.none { it.client == site.client && !it.isDeleted }) {
+            throw KdrException.mkInput(
+                "Joining $clientName needs the acknowledgment that it is a shared demo space, where other visitors see what you do.",
+            )
+        }
+        val row = try {
+            users.claimUser(cxt, identity, site.client, member.persona, member.personaSuffix, rolesOf(site))
+        } catch (e: Exception) {
+            // Two sign-ins at once both find no user and both make one: the second loses on the user's key, and finds the first's.
+            users.usersOfIdentity(cxt, identity.identityId).firstOrNull { key(it) && it.enabled } ?: throw e
+        }
+        val missing = member.userLabels.filterNot { it in row.labels }
+        // A shared demo's visitor is stamped with the join role the site's member is (issue #1668), as one who joined is.
+        val joinedAs = joinRoles.firstOrNull { it.persona == member.persona && it.personaSuffix == member.personaSuffix }?.name
+        val stamp = joinedAs != null && row.joinedAs != joinedAs
+        // The person's name, from the user they signed in as, for a user that has none: a joined user is the same person.
+        val name = if (row.name.isNullOrBlank() && joinedFrom != null && joinedFrom.userId != row.userId) {
+            joinedFrom.name?.trim()?.ifEmpty { null }
+        } else {
+            null
+        }
+        if (missing.isNotEmpty() || stamp || name != null) {
+            row.labels += missing
+            if (stamp) row.joinedAs = joinedAs
+            if (name != null) row.name = name
+            users.updateUser(cxt.mkSubContext("memberSite", site.client), row)
+        }
+        return row
+    }
+}

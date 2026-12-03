@@ -1441,6 +1441,9 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     companion object {
         const val serviceName = "SchemaService"
 
+        /** The endpoint catalog: every endpoint the caller may call, with its schema, which the web app's catalog page lists. */
+        const val catalogPath = "/schema/endpoints"
+
         // Choice-value option sets, defined once and reused by both the schema and the sample data generator.
         private val categoryOptions = listOf("alpha", "beta", "gamma")
         private val tagOptions = listOf("red", "green", "blue")
@@ -1552,7 +1555,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
                 }
             }
             generalEndpoint(
-                "/schema/endpoints",
+                catalogPath,
                 $$"Lists the registered endpoints (with input/output schema and a shared $defs), filtered by namespace, HTTP method, or a path regex.",
                 HttpMethod.GET,
                 outputRef = "EndpointCatalog",

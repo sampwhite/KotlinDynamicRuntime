@@ -71,8 +71,9 @@ class EdgeComponent : ComponentDefinition {
      * This used to return `PRI.early` so `EdgeService` registered its content server before `PortalService`
      * did -- content servers answer in registration order, and without it `/ec` reached the application's
      * portal instead of the sign-in page. Its own comment called it "a stopgap for as long as an edge loads
-     * the portal at all", and an edge no longer does: `PortalService` is declared application-only, so there
-     * is nothing to lose the race to. The stopgap retiring is what shows the declaration did the real work
+     * the portal at all", and an edge no longer does: the application's content server is declared
+     * application-only (`PortalService` then, `SiteContentService` since issue #2006), so there is nothing to
+     * lose the race to. The stopgap retiring is what shows the declaration did the real work
      * rather than merely moving the ordering around.
      */
 

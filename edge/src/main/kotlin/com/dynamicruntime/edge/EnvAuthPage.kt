@@ -3,7 +3,7 @@ package com.dynamicruntime.edge
 /**
  * The pages an edge serves as content: the sign-in page, and what a signed-in caller sees.
  *
- * Server-rendered from Kotlin, the way `PortalPage` is, and deliberately **self-contained** -- an inline style
+ * Server-rendered from Kotlin, as the web application's shell (`AppUiPage`) is, and deliberately **self-contained** -- an inline style
  * and (for sign-in) Google's own script, no stylesheet, no bundle, no image. That is what keeps the anonymous
  * surface of an edge to one page: nothing to exempt from the gate, and nothing to break the day somebody adds
  * an asset. It is possible only because Google Sign-In hands the browser an ID token to post, so signing in

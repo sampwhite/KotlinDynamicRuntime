@@ -40,13 +40,12 @@ with an address on the domain `KDR_ADMIN_EMAIL_DOMAIN` names, or by the `GrantRo
 The first segment of an endpoint's path is its **section**: `clientAdmin` for `/clientAdmin/user/setRoles`. The
 section decides who may call it, and there is no rule for one endpoint alone. [Endpoints](endpoints.md) lists every
 endpoint under its section. A page has a section too, the first segment after its context root, and the same rules
-apply to it: `/cp/portal` is in `portal`. A page whose section is not listed here is open to anyone.
+apply to it. A page whose section is not listed here is open to anyone.
 
 | Section | Who may call it | What it holds |
 |---|---|---|
 | `health` | Anyone | The node's health and identity, for a load balancer or a monitor. |
 | `schema` | Anyone | The endpoint catalog, which lists what the caller may call with each endpoint's schema, and the schema for schema. |
-| `portal` | Anyone | A page, not endpoints: under the content root (`/cp/portal`), a form for exploring and calling each endpoint the caller may call. |
 | `auth` | Anyone | Signing in and registering, invitations, who the caller is, leaving a sandbox, and exchanging an API key for an access token. |
 | `app` | Anyone | The web application's configuration, and the switch a session turns its env auth off, on, or to debug with. |
 | `fixture` | Anyone | What tests, and developers trying something by hand, call: every endpoint here is test only, or comes from a component loaded only in a developer environment. |
@@ -147,10 +146,9 @@ On any deployment, a session with env auth switched to debug has the diagnostic 
 too, but not the test only endpoints.
 
 **A deployment behind the env gate** (`KDR_ENV_GATE`) needs env access for everything, whatever a
-section's rule says. A visit to a page without it, the web app's or the portal's, goes straight to Google's sign-in and
-back to the page asked for,
-and any other request is refused (401) until then. Only `health` still answers, and the endpoints the deployment's
-**allow list** (`envGateAllowList`) names, each by its method and path, such as `POST /auth/newContact/sendVerify`:
+section's rule says. A visit to a page without it, the web app's or the content root's, goes straight to Google's
+sign-in and back to the page asked for, and any other request is refused (401) until then. Only `health` still
+answers, and the endpoints the deployment's **allow list** (`envGateAllowList`) names, each by its method and path, such as `POST /auth/newContact/sendVerify`:
 what a public website beside the node calls. A client's own copy of an endpoint is named by its path, so it is open for
 that client alone, and the roles and read scope still apply to what the list lets through. The operator view
 `/operator/envGate/anonymous` lists everything a gated node answers without env access. The Google sign-in is the env access,
@@ -168,6 +166,13 @@ client. Otherwise a new user lands in `hub` when made an administrator, and in `
 into the registration client holds `user` and the deployment's registration role (`registrationRole`), if it names one;
 an address the auto-admin rule qualifies holds `admin` and `allClients` there instead.
 
+**A member site** (`KDR_SITES`) is a face of the application for one client's members, which a component
+declares and a deployment makes live. A visitor who registers or signs in from one of its pages joins the site's client
+as the site says, never as more than an ordinary user, and an address the auto-admin rule qualifies is no exception
+there. A visitor signing in who has no user in that client yet gets one. Behind the env gate, a live site's calls pass
+without env access, with the registering and signing in its pages do, and so do the content root's pages when the site
+serves its pages there.
+
 ## API keys and access tokens
 
 An API key acts as its user, with that user's roles and read scope as they are at each request: a role taken away
@@ -183,9 +188,9 @@ assistant calls the API for the user it works for in the same way, and reaches o
 
 ## Asking why a caller is refused
 
-Add `_debug=explainAccess` to a call of the endpoint catalog, `GET /schema/endpoints` or `GET /schema/endpoint`, as the
-caller. It answers on a test instance for a caller with test access, or for a session in env debug; anywhere else the
-report is simply left out. The report is under `_meta.accessExplained`:
+Add `_debug=explainAccess` to a call of the endpoint catalog, `GET /schema/endpoints` or `GET /schema/endpoint`,
+as the caller. It answers on a test instance for a caller with test access, or for a session in env debug; anywhere else
+the report is simply left out. The report is under `_meta.accessExplained`:
 
 | Key | What it holds |
 |---|---|

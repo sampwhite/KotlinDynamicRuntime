@@ -75,6 +75,7 @@ interface is a place it can contribute; each has a default that contributes noth
 | **Copy** | `fragments`: Markdown fragment files, and overlays on another component's files. | `webapp/CLAUDE.md` |
 | **Presentation structure** | `uiBlocks`: blocks such as the menu, and overlays on another component's blocks. | [`design/ui-block.md`](design/ui-block.md) |
 | **Documents** | `docs`: Markdown pages served in-app and offered on the Documents page. | `ComponentDefinition` |
+| **Member sites** | `sites`: a simpler face of the application for one client's members, whose visitors join that client. A deployment makes one live with `KDR_SITES`. | [Member sites](member-sites.md) |
 | **Services** | `startupServices` and `services`. | `ComponentDefinition` |
 
 **Naming keeps components apart.** A component's global names live under an owner root of its own, such as `kdr` for

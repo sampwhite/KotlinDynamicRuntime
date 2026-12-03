@@ -173,7 +173,7 @@ class BrandingAsset(val file: String, val mimeType: String, val binary: Boolean,
 
 /**
  * Serves the self-contained webapp entirely from within the running server, under its own context root (the
- * `app` focus, e.g. `/wa`). Like [com.dynamicruntime.common.portal.PortalService] it is purely a
+ * `app` focus, e.g. `/wa`). Like the content root's `SiteContentService` it is purely a
  * [ContentServer] -- registered with the [RequestService] during init -- and contributes no endpoints. It
  * serves:
  *

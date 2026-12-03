@@ -1,0 +1,279 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.context.ACFG
+import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.HttpMethod
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientJoinRole
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.http.request.ContentServer
+import com.dynamicruntime.common.http.request.ContextFocus
+import com.dynamicruntime.common.http.request.RequestHandler
+import com.dynamicruntime.common.http.request.TestHttpClient
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.node.NodeService
+import com.dynamicruntime.common.site.MemberSites
+import com.dynamicruntime.common.site.SITE
+import com.dynamicruntime.common.site.SiteDef
+import com.dynamicruntime.common.site.SiteMember
+import com.dynamicruntime.common.startup.ComponentDefinition
+import com.dynamicruntime.common.user.AEP
+import com.dynamicruntime.common.user.AFLD
+import com.dynamicruntime.common.user.PERSONA
+import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.toJsonMap
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+
+/**
+ * Member sites (issue #2006): which declared sites a deployment makes live, the boot refusing a site declared badly,
+ * the content root serving the live site's pages, and a visitor who registers or signs in through a site joining its
+ * client as the site says.
+ */
+class MemberSitesTest : StringSpec({
+
+    val grantsClient = "msgrants2006"
+    val sharedClient = "msshared2006"
+    val applicantLabel = "applicant"
+    val applicantRole = "applicant"
+
+    // The content server a site serves its pages with: it says which page it was asked for.
+    val pages = object : ContentServer {
+        override fun serve(cxt: KdrCxt, handler: RequestHandler): Boolean {
+            handler.sendStringResponse("<p>Member page ${handler.appPath}</p>", 200, "text/html; charset=utf-8")
+            return true
+        }
+    }
+    val grantsSite = SiteDef(
+        "grants", grantsClient, "Applicants to the grants program.",
+        member = SiteMember(userLabels = listOf(applicantLabel), role = applicantRole),
+        publicCalls = listOf("GET /gedra/$grantsClient/workflow/view"), pages = pages,
+    )
+    val sharedSite = SiteDef("shared", sharedClient, "A shared demo space.")
+    val idleSite = SiteDef("idle", "msidle2006", "Declared, never made live here.")
+
+    fun boot(instance: String, sites: List<SiteDef>, live: String?): KdrCxt = Startup.mkTestBootCxt(
+        instance, instance, live?.let { mapOf(SITE.liveEnvVar.name to it) } ?: emptyMap(),
+        additionalComponents = listOf(SiteFixture(sites)),
+    )
+
+    // One instance for the visitor cases, each with its own addresses; the sites' clients are made once, after the boot,
+    // as a demo's client is.
+    val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite), "grants, shared")
+
+    fun createClient(client: String, joinRoles: List<ClientJoinRole> = emptyList()) {
+        val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
+            defineClient(
+                ClientDef(
+                    clientId = client, name = "Client $client", usageType = ClientUsageType.dev,
+                    audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
+                    userLabels = listOf(applicantLabel), joinRoles = joinRoles,
+                ),
+            )
+        }
+        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
+        GedraConfigReload.reloadClient(cxt, client)
+    }
+    createClient(grantsClient)
+    createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around.")))
+
+    fun results(h: RequestHandler): Map<String, Any?> = h.rptResponseData?.jsonMap()?.get(EP.results)?.toJsonMap() ?: emptyMap()
+    fun browser(): TestHttpClient = TestHttpClient(cxt.instanceConfig)
+    fun tokenOf(client: TestHttpClient): String = results(client.sendGetRequest(AEP.createToken))[AFLD.formAuthToken] as String
+    fun codeFor(token: String, address: String): String = NodeService.get(cxt).computeVerifyCode(token, address)
+    fun siteFields(site: String?, acknowledged: Boolean): Map<String, Any?> = buildMap {
+        if (site != null) put(AFLD.site, site)
+        if (acknowledged) put(AFLD.acknowledged, true)
+    }
+
+    // Registers [address] as a site's page does, returning the last answer: createInitial's when it was refused.
+    fun register(client: TestHttpClient, address: String, site: String?, acknowledged: Boolean = false): RequestHandler {
+        val token = tokenOf(client)
+        client.sendEditRequest(
+            AEP.newContactSendVerify, null,
+            mapOf(AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to token), HttpMethod.POST,
+        )
+        val code = codeFor(token, address)
+        val created = client.sendEditRequest(
+            AEP.createInitial, null,
+            mapOf(AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to token, AFLD.verifyCode to code) +
+                siteFields(site, acknowledged),
+            HttpMethod.PUT,
+        )
+        if (created.rptStatusCode != 200) return created
+        return client.sendEditRequest(
+            AEP.setLoginData, null,
+            mapOf(AFLD.userId to results(created)[AFLD.userId], AFLD.formAuthToken to token, AFLD.verifyCode to code), HttpMethod.PUT,
+        )
+    }
+
+    fun signIn(client: TestHttpClient, address: String, site: String?, acknowledged: Boolean = false): RequestHandler {
+        val token = tokenOf(client)
+        client.sendEditRequest(AEP.userSendVerify, null, mapOf(AFLD.loginId to address, AFLD.formAuthToken to token), HttpMethod.POST)
+        return client.sendEditRequest(
+            AEP.loginByCode, null,
+            mapOf(AFLD.loginId to address, AFLD.formAuthToken to token, AFLD.verifyCode to codeFor(token, address)) +
+                siteFields(site, acknowledged),
+            HttpMethod.POST,
+        )
+    }
+
+    fun me(client: TestHttpClient): Map<String, Any?> = results(client.sendGetRequest(AEP.selfInfo))
+    fun userOf(client: TestHttpClient) = UserService.get(cxt).queryByUserId(cxt, me(client)["userId"] as Long).shouldNotBeNull()
+    fun message(h: RequestHandler): String = h.rptResponseData.orEmpty()
+
+    // --- what is live, and the boot's refusals ---------------------------------------------------------------------
+
+    "the live sites are the ones KDR_SITES names, among those the components declare" {
+        val live = MemberSites.live(cxt.instanceConfig).map { it.def.name }
+        live shouldBe listOf("grants", "shared")
+        MemberSites.pagesSite(cxt.instanceConfig)?.name shouldBe "grants"
+    }
+
+    "the boot refuses a site it cannot run" {
+        fun refusal(instance: String, sites: List<SiteDef>, live: String? = null): String =
+            shouldThrow<KdrException> { boot(instance, sites, live) }.message.orEmpty()
+
+        refusal("msUnknown2006", listOf(grantsSite), "grants,nosuch") shouldContain "'nosuch'"
+        val twoPages = SiteDef("other", "msother2006", "A second site with pages.", pages = pages)
+        refusal("msTwoPages2006", listOf(grantsSite, twoPages), "grants,other") shouldContain "both serve pages"
+        refusal("msAdminRole2006", listOf(SiteDef("x", "msx2006", "x", member = SiteMember(role = "admin")))) shouldContain
+            "no visitor may give themselves"
+        refusal("msAdminPersona2006", listOf(SiteDef("x", "msx2006", "x", member = SiteMember(persona = PERSONA.admin)))) shouldContain
+            "more than an ordinary user"
+        refusal("msPublic2006", listOf(SiteDef("x", CL.public, "x"))) shouldContain "never '${CL.public}'"
+        refusal("msBadCall2006", listOf(SiteDef("x", "msx2006", "x", publicCalls = listOf("/no/method")))) shouldContain "site 'x'"
+        refusal("msBadName2006", listOf(SiteDef("Grants Site", "msx2006", "x"))) shouldContain "one word"
+        refusal("msTwice2006", listOf(grantsSite, grantsSite)) shouldContain "declared by both"
+    }
+
+    // --- the content root and the landing ----------------------------------------------------------------------------
+
+    "the content root serves the live site's pages, and the site root lands on the web application" {
+        val page = browser().sendGetRequestRaw("/cp/apply")
+        page.rptStatusCode shouldBe 200
+        page.rptResponseData.orEmpty() shouldContain "Member page /apply"
+        browser().sendGetRequestRaw("/").rptResponseHeaders["location"] shouldBe mutableListOf("/wa")
+    }
+
+    "with no site serving pages, the content root opens the web application and nothing under it is found" {
+        val plain = TestHttpClient(TestInstances.default("memberSitesPlain").instanceConfig)
+        plain.sendGetRequestRaw("/").rptResponseHeaders["location"] shouldBe mutableListOf("/wa")
+        val root = plain.sendGetRequestRaw("/cp")
+        root.rptStatusCode shouldBe 303
+        root.rptResponseHeaders["location"] shouldBe mutableListOf("/wa")
+        val miss = plain.sendGetRequestRaw("/cp/does-not-exist")
+        miss.rptStatusCode shouldBe 404
+        miss.rptResponseMimeType shouldBe "text/html; charset=utf-8"
+        // Distinct from an unknown context root's terse answer.
+        plain.sendGetRequestRaw("/zz/anything").rptResponseMimeType shouldBe "text/plain"
+    }
+
+    "a landingFocus naming neither the application nor the content root refuses the start" {
+        shouldThrow<KdrException> {
+            Startup.mkTestBootCxt("landingBad", "kdnLandingBad2006", mapOf(ACFG.landingFocus to ContextFocus.api.name))
+        }.message shouldContain ACFG.landingFocus
+    }
+
+    // --- visitors -------------------------------------------------------------------------------------------------
+
+    "registering through a site makes the visitor its member, in its client" {
+        val client = browser()
+        register(client, "reg@ms2006.test", "grants").rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe grantsClient
+        val row = userOf(client)
+        row.persona shouldBe PERSONA.member
+        row.labels shouldContain applicantLabel
+        row.roles shouldContain applicantRole
+        row.roles shouldNotContain "admin"
+    }
+
+    "signing in through a site gives a person with no user there one, named as they are" {
+        val client = browser()
+        register(client, "join@ms2006.test", null).rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe CL.public
+        val first = userOf(client)
+        first.name = "Jo Applicant"
+        UserService.get(cxt).updateUser(cxt, first)
+        client.sendGetRequest(AEP.logout)
+
+        signIn(client, "join@ms2006.test", "grants").rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe grantsClient
+        val joined = userOf(client)
+        joined.labels shouldContain applicantLabel
+        joined.name shouldBe "Jo Applicant"
+        // A second sign-in through the site finds the same user.
+        client.sendGetRequest(AEP.logout)
+        signIn(client, "join@ms2006.test", "grants").rptStatusCode shouldBe 200
+        userOf(client).userId shouldBe joined.userId
+    }
+
+    "a member an administrator disabled stays out" {
+        val client = browser()
+        register(client, "off@ms2006.test", null).rptStatusCode shouldBe 200
+        client.sendGetRequest(AEP.logout)
+        signIn(client, "off@ms2006.test", "grants").rptStatusCode shouldBe 200
+        val member = userOf(client)
+        member.enabled = false
+        UserService.get(cxt).updateUser(cxt, member)
+        client.sendGetRequest(AEP.logout)
+        // Their user in public still signs in, but through the site the disabled member is not brought back.
+        val refused = signIn(client, "off@ms2006.test", "grants")
+        refused.rptStatusCode shouldBe EXC.badInput
+        message(refused) shouldContain "disabled"
+        signIn(client, "off@ms2006.test", null).rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe CL.public
+    }
+
+    "a shared demo space is joined only with the visitor's acknowledgment" {
+        val client = browser()
+        register(client, "demo@ms2006.test", null).rptStatusCode shouldBe 200
+        client.sendGetRequest(AEP.logout)
+        val refused = signIn(client, "demo@ms2006.test", "shared")
+        refused.rptStatusCode shouldBe EXC.badInput
+        message(refused) shouldContain "shared demo space"
+        signIn(client, "demo@ms2006.test", "shared", acknowledged = true).rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe sharedClient
+        userOf(client).joinedAs shouldBe "visitor"
+        // Once joined, the acknowledgment is not asked again.
+        client.sendGetRequest(AEP.logout)
+        signIn(client, "demo@ms2006.test", "shared").rptStatusCode shouldBe 200
+
+        val fresh = browser()
+        register(fresh, "demoreg@ms2006.test", "shared").rptStatusCode shouldBe EXC.badInput
+        register(fresh, "demoreg@ms2006.test", "shared", acknowledged = true).rptStatusCode shouldBe 200
+        me(fresh)["client"] shouldBe sharedClient
+    }
+
+    "a site that is not live is refused, and the visitor's code is not spent on it" {
+        val client = browser()
+        register(client, "idle@ms2006.test", null).rptStatusCode shouldBe 200
+        client.sendGetRequest(AEP.logout)
+        val refused = signIn(client, "idle@ms2006.test", "idle")
+        refused.rptStatusCode shouldBe EXC.badInput
+        message(refused) shouldContain "not a site of this deployment"
+        register(browser(), "idlereg@ms2006.test", "nosuch").rptStatusCode shouldBe EXC.badInput
+    }
+})
+
+/** A component declaring the sites a test gives it (issue #2006). */
+class SiteFixture(private val defs: List<SiteDef>) : ComponentDefinition {
+    override val providerName: String = "memberSitesFixture"
+
+    override fun sites(cxt: KdrCxt): List<SiteDef> = defs
+}

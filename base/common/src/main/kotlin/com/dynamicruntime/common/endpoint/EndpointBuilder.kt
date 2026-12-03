@@ -842,7 +842,7 @@ fun schemaModule(
 
 /**
  * Resolves an endpoint's declared input into the flat consumption [SchType] the dispatcher validates
- * against (and the portal renders), computed against the compiled [types] (a store's `types` map). The two
+ * against, computed against the compiled [types] (a store's `types` map). The two
  * declaration forms converge here: an [KdrEndpoint.inputTypeRef] contributes the referenced type's top-level
  * properties; explicit [KdrEndpoint.inputFields] are parsed into properties (so any `$ref` inside a field
  * resolves against [types]); no declaration contributes nothing. To that base, a `limit` field is appended

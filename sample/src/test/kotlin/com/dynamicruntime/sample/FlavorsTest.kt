@@ -114,10 +114,10 @@ class FlavorsTest : StringSpec({
             .orEmpty() shouldBe ""
     }
 
-    "the reference flavor opens the site root on the web application, not the endpoint portal (issue #1268)" {
+    "the site root opens on the web application, flavor or not (issues #1268, #2006)" {
         fun landing(cxt: KdrCxt) = TestHttpClient(cxt.instanceConfig).sendGetRequestRaw("/").rptResponseHeaders["location"]
         landing(reference) shouldBe mutableListOf("/wa")
-        landing(plain) shouldBe mutableListOf("/cp")
+        landing(plain) shouldBe mutableListOf("/wa")
     }
 
     "the samples flavor loads the sample, and a deployment rewords its copy from the flavor directory, key by key" {

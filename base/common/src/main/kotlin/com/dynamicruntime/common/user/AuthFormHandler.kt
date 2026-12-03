@@ -18,6 +18,7 @@ import com.dynamicruntime.common.logging.KdrLogger
 import com.dynamicruntime.common.mail.MCOPY
 import com.dynamicruntime.common.mail.MailService
 import com.dynamicruntime.common.node.NodeService
+import com.dynamicruntime.common.site.MemberSites
 import com.dynamicruntime.common.util.checkPassword
 import com.dynamicruntime.common.util.isEmailAddress
 import com.dynamicruntime.common.util.mkRndString
@@ -214,10 +215,16 @@ class AuthFormHandler(
      * ever created by proving its address, so even they go through the code. Anyone else naming one of the
      * three is refused: a self-registration lands in the default client as a member (`public`, or the deployment's
      * registration client, issue #1867).
+     *
+     * A visitor registering from a member site's page names the live [site] (issue #2006) and lands in its client as the
+     * site's member, with the site's roles alone: the auto-admin rule does not reach a site's visitor. They must have
+     * [acknowledged] a shared demo space, as [MemberSites.memberFor] says. Naming a site is refused beside a client,
+     * persona or personaSuffix.
      */
     fun createInitialUser(
         cxt: KdrCxt, contactAddress: String, formAuthToken: String, verifyCode: String,
         client: String? = null, persona: String? = null, personaSuffix: String = "",
+        site: String? = null, acknowledged: Boolean = false,
     ): Long {
         val address = contactAddress.normalizeEmail()
         requireValidToken(cxt, formAuthToken)
@@ -230,6 +237,11 @@ class AuthFormHandler(
         if (placing && !cxt.userProfile.roles.contains(ROLE.allClients)) {
             throw KdrException.mkInput("Only an administrator holding '${ROLE.allClients}' may choose the client, persona or personaSuffix of a new account.")
         }
+        if (placing && site != null) {
+            throw KdrException.mkInput("A new account is placed by its site or by its client, persona and personaSuffix, not both.")
+        }
+        // Before the code is spent, so a visitor of a site that is not live keeps their code for the right page.
+        val memberSite = site?.let { MemberSites.forVisitor(cxt, it) }
         verifyCodeOrThrow(cxt, address, formAuthToken, verifyCode)
         val existing = userService.queryByPrimaryId(cxt, address)
         if (existing != null && existing.enabled && (!existing.needsRealUsername || existing.hasPassword)) {
@@ -250,6 +262,11 @@ class AuthFormHandler(
                 KdrMsg(AFRAG.auth, AERR.ns, AERR.emailNotAvailable), mapOf(AERR.emailParam to address),
                 sensitive = true,
             )
+        }
+        if (memberSite != null) {
+            // The site's member, in the site's client (issue #2006): found or made there, as signing in through it does.
+            val identity = userService.getOrCreateIdentity(cxt, address, verifiedAt = cxt.now())
+            return MemberSites.memberFor(cxt, memberSite, identity, acknowledged, joinedFrom = null).userId
         }
         // The roles a new user starts with: the persona's (the member's unless an allClients caller named one),
         // but an address matching the deployment's configured admin domain is provisioned as an admin -- how
@@ -340,16 +357,30 @@ class AuthFormHandler(
         return completeLogin(cxt, row, byCode = true)
     }
 
-    /** Logs a user in by verification code ([loginId] -- username or email -- plus code), the primary path. */
-    fun loginByCode(cxt: KdrCxt, loginId: String, formAuthToken: String, verifyCode: String): Map<String, Any?> {
+    /**
+     * Logs a user in by verification code ([loginId] -- username or email -- plus code), the primary path.
+     *
+     * From a member site's page, the live [site] is named (issue #2006), and the person is signed in as their user in
+     * its client, which they get when they have none there ([MemberSites.memberFor], which also says when they must
+     * have [acknowledged] a shared demo space).
+     */
+    fun loginByCode(
+        cxt: KdrCxt, loginId: String, formAuthToken: String, verifyCode: String, site: String? = null, acknowledged: Boolean = false,
+    ): Map<String, Any?> {
         requireValidToken(cxt, formAuthToken)
         // Refused by the login id as typed, before it is looked up (issue #1150): a refusal for known users alone
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
         PublicTestDeployment.requireSignInOpen(cxt, loginId)
+        // Before the lookup, so the refusal says nothing of whether the login id has a user.
+        val memberSite = site?.let { MemberSites.forVisitor(cxt, it) }
         val row = userService.queryByLoginId(cxt, loginId)
             ?: refuseUnknownLogin(cxt, loginId, formAuthToken, verifyCode)
         verifyCodeOrThrow(cxt, row.primaryId, formAuthToken, verifyCode, attemptKey = loginId)
-        return completeLogin(cxt, row, byCode = true)
+        if (memberSite == null) return completeLogin(cxt, row, byCode = true)
+        // The user the login id named must be one that may sign in, before it vouches for a user elsewhere.
+        if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
+        val member = MemberSites.memberFor(cxt, memberSite, userService.identityOfUser(cxt, row), acknowledged, joinedFrom = row)
+        return completeLogin(cxt, member, byCode = true)
     }
 
     /**

@@ -13,7 +13,6 @@ import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.content.backendFragmentFiles
 import com.dynamicruntime.common.content.componentImage
 import com.dynamicruntime.common.content.fragmentFiles
-import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.DebugTagDef
 import com.dynamicruntime.common.context.KdrCxt
@@ -95,7 +94,6 @@ import com.dynamicruntime.common.home.homeCardsBlock
 import com.dynamicruntime.common.home.homeMenuBlock
 import com.dynamicruntime.common.home.homeSchema
 import com.dynamicruntime.common.http.client.OutboundHttpService
-import com.dynamicruntime.common.http.request.ContextFocus
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.RequestService
 import com.dynamicruntime.common.http.request.VariantBehavior
@@ -110,11 +108,11 @@ import com.dynamicruntime.common.naming.OWNR
 import com.dynamicruntime.common.node.InstanceConfigService
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.operator.operatorSchema
-import com.dynamicruntime.common.portal.PortalService
 import com.dynamicruntime.common.schema.ComputeValueCreation
 import com.dynamicruntime.common.simulation.DesignDemo
 import com.dynamicruntime.common.simulation.DesignDemoBootService
 import com.dynamicruntime.common.simulation.simulationSchema
+import com.dynamicruntime.common.site.SiteContentService
 import com.dynamicruntime.common.sql.SQLDBG
 import com.dynamicruntime.common.sql.SqlTopicService
 import com.dynamicruntime.common.sql.cache.SqlTableCacheService
@@ -446,15 +444,13 @@ class CommonComponent : ComponentDefinition {
     )
 
     /**
-     * What core changes under a reference deployment (issue #1221): its home page, and a word on its sign-in page;
-     * the site root opening on the web application rather than the endpoint portal (issue #1268); and visitors
+     * What core changes under a reference deployment (issue #1221): its home page, and a word on its sign-in page; and visitors
      * joining its demo clients, with `designdemo` provisioned at boot so there is one to join (issue #1248), and free to
      * change their configuration (issue #1668).
      */
     override fun flavors(cxt: KdrCxt): List<FlavorContribution> = listOf(
         flavor(FLV.reference) {
             omnibusOverlay("kdrReference")
-            set(ACFG.landingFocus, ContextFocus.app.name)
             set(JOIN.offeredKey, true)
             // Visitors may change the demo clients they join, the shared demo being theirs to try (issue #1668).
             set(JOIN.visitorsEditConfigKey, true)
@@ -484,7 +480,7 @@ class CommonComponent : ComponentDefinition {
         )
 
     /**
-     * The request dispatcher, the portal (which registers itself with the dispatcher as a content server),
+     * The request dispatcher, the content root's pages (which register themselves with the dispatcher as a content server),
      * and the instance-config service (whose `onCreate` loads/creates the node's encryption key from the
      * database, relying on the startup-tier [SqlTopicService] having already resolved the database and
      * created the topic's tables).
@@ -503,10 +499,10 @@ class CommonComponent : ComponentDefinition {
             // `onCreate`, which the whole tier completes before any `checkInit` registers a cache.
             service(::SqlTableCacheService),
             service(::RequestService),
-            // The application's landing page, and the reason EdgeComponent had to load early: content servers
-            // answer in registration order, so a portal on an edge claimed the bare content root before the
-            // sign-in page could. Absent here, that race cannot happen (issues #432, #433).
-            service(::PortalService, roles = setOf(BOOT.app)),
+            // The content root's pages: a live member site's (issue #2006). Application-only, as the endpoint portal it
+            // replaced was: content servers answer in registration order, and an edge serves its sign-in page under
+            // its own content root (issues #432, #433).
+            service(::SiteContentService, roles = setOf(BOOT.app)),
             service(::MarkdownFragmentService), service(::MarkdownDocService),
             // The images components ship (issue #1339), read from the classpath and served under the static root on
             // every kind of node, as the fragments are.

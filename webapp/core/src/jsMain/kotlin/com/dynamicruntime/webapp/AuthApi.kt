@@ -116,11 +116,13 @@ object AuthApi {
     /**
      * Provisions the initial user row from a verified email + code, returning the new userId. [client],
      * [persona] and [personaSuffix] place the new user (issue #751) and are sent only when given -- only an
-     * `allClients` caller may name them, and the backend refuses anyone else.
+     * `allClients` caller may name them, and the backend refuses anyone else. A member site's page names its [site]
+     * instead (issue #2006), whose client the visitor joins, with [acknowledged] for a shared demo space.
      */
     suspend fun createInitial(
         email: String, token: String, code: String,
         client: String? = null, persona: String? = null, personaSuffix: String? = null,
+        site: String? = null, acknowledged: Boolean = false,
     ): Long {
         val results = Http.sendApi(
             "PUT", AEP.createInitial,
@@ -132,6 +134,7 @@ object AuthApi {
                 client?.trim()?.takeIf { it.isNotEmpty() }?.let { put(AFLD.client, it) }
                 persona?.trim()?.takeIf { it.isNotEmpty() }?.let { put(AFLD.persona, it) }
                 personaSuffix?.trim()?.takeIf { it.isNotEmpty() }?.let { put(AFLD.personaSuffix, it) }
+                putSite(site, acknowledged)
             },
         )[EP.results].toJsonMapOrEmpty()
         return results[AFLD.userId].toOptLong() ?: error("The server did not return a user id.")
@@ -192,14 +195,32 @@ object AuthApi {
             ),
         )
 
-    /** Logs a returning user in by verification code. */
-    suspend fun loginByCode(loginId: String, token: String, code: String): UserProfile =
+    /**
+     * Logs a returning user in by verification code. A member site's page names its [site] (issue #2006): the person is
+     * signed in as their user in its client, which they get when they have none, with [acknowledged] for a shared demo
+     * space.
+     */
+    suspend fun loginByCode(
+        loginId: String, token: String, code: String, site: String? = null, acknowledged: Boolean = false,
+    ): UserProfile =
         userFrom(
             Http.sendApi(
                 "POST", AEP.loginByCode,
-                mapOf(AFLD.loginId to loginId, AFLD.formAuthToken to token, AFLD.verifyCode to code),
+                buildMap {
+                    put(AFLD.loginId, loginId)
+                    put(AFLD.formAuthToken, token)
+                    put(AFLD.verifyCode, code)
+                    putSite(site, acknowledged)
+                },
             ),
         )
+
+    /** A member site's fields, sent only when a [site] is named. */
+    private fun MutableMap<String, Any?>.putSite(site: String?, acknowledged: Boolean) {
+        val name = site?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        put(AFLD.site, name)
+        if (acknowledged) put(AFLD.acknowledged, true)
+    }
 
     /**
      * Logs in with the Google ID token Google's sign-in handed the browser. The backend verifies it and links

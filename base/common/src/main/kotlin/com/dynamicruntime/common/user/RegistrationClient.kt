@@ -57,6 +57,12 @@ object RegistrationClient {
     /** What a role name may look like: one word, as every role this deployment grants is. */
     private val roleName = Regex("[A-Za-z][A-Za-z0-9_]*")
 
+    /** Whether [role] is one a person may not give themselves by registering: a level above `user`, `editor`, or `allClients`. */
+    fun isPrivileged(role: String): Boolean = role in privileged
+
+    /** Whether [role] looks like a role's name: one word. */
+    fun isRoleName(role: String): Boolean = roleName.matches(role)
+
     /** The registration client [config] names, or null when it names none. */
     fun clientOf(config: KdrInstanceConfig): String? = (config.get(REGC.client) as? String)?.trim()?.ifEmpty { null }
 

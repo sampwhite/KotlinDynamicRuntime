@@ -8,6 +8,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.flavor.FlavorContribution
 import com.dynamicruntime.common.flavor.FlavorDef
 import com.dynamicruntime.common.gedra.GedraConfig
+import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.uiblock.UiBlockSource
 import com.dynamicruntime.common.webasset.WebResourcesDef
 
@@ -165,6 +166,14 @@ interface ComponentDefinition : KdrProvider {
      * beside the [images]. Declared for the same reason.
      */
     fun webResources(cxt: KdrCxt): List<WebResourcesDef> = emptyList()
+
+    /**
+     * The member sites this component declares (issue #2006): each a face of the application for one client's members,
+     * which a deployment makes live by naming it in `KDR_SITES`. A site names the client its visitors join and the user
+     * they get there, the calls its pages make that a node behind the env gate passes, and, optionally, what the node
+     * serves under its content root (`/cp`) while it is live. Declaring one opens nothing: only a live site does.
+     */
+    fun sites(cxt: KdrCxt): List<SiteDef> = emptyList()
 
     /**
      * The `_debug` words this component reads (issue #1334), each declared once as a [DebugTagDef] beside the code

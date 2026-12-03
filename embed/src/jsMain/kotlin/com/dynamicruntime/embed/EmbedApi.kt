@@ -29,6 +29,13 @@ object EmbedApi {
      */
     private val tokens = HashMap<String, String>()
 
+    /**
+     * The member site the page belongs to (issue #2006), from its script element's `data-kdr-site` (`EMBED.siteAttribute`),
+     * read once as the script loads; null for a page that names none. Registering and signing in name it, so the visitor
+     * joins its client.
+     */
+    var site: String? = null
+
     private fun keyOf(address: String): String = address.trim().lowercase()
 
     private fun tokenFor(address: String, sentBy: String): String =
@@ -43,16 +50,17 @@ object EmbedApi {
 
     /**
      * Registers [email] with the [code] [sendCode] mailed, which also signs the visitor in, with [name] as theirs when
-     * given; returns who is now signed in ([me]). The deployment decides which client a new user belongs to.
+     * given; returns who is now signed in ([me]). On a member site's page ([site]) the new user belongs to the site's
+     * client, and the visitor must have [acknowledged] a shared demo space; elsewhere the deployment decides.
      *
      * **A failed call may be retried with the same code**, which repeats both steps: the token is kept until the call
      * succeeds, a second `createInitial` re-provisions the unfinished user the first one left, and a code is not spent by
      * its first use. `AuthFlowTest` holds the backend to that, so a visitor whose connection dropped between the two steps
      * can still finish.
      */
-    suspend fun register(email: String, code: String, name: String?): Map<String, Any?> {
+    suspend fun register(email: String, code: String, name: String?, acknowledged: Boolean = false): Map<String, Any?> {
         val token = tokenFor(email, "sendCode")
-        val userId = AuthApi.createInitial(email.trim(), token, code.trim())
+        val userId = AuthApi.createInitial(email.trim(), token, code.trim(), site = site, acknowledged = acknowledged)
         AuthApi.finishRegistration(userId, token, code.trim(), name = name?.trim()?.ifEmpty { null })
         tokens.remove(keyOf(email))
         return me()
@@ -65,10 +73,14 @@ object EmbedApi {
         tokens[keyOf(loginId)] = token
     }
 
-    /** Signs in [loginId] with the [code] [sendSignInCode] mailed; returns who is now signed in ([me]). */
-    suspend fun signIn(loginId: String, code: String): Map<String, Any?> {
+    /**
+     * Signs in [loginId] with the [code] [sendSignInCode] mailed; returns who is now signed in ([me]). On a member site's
+     * page ([site]) that is the person's user in the site's client, which they get when they have none there, having
+     * [acknowledged] a shared demo space.
+     */
+    suspend fun signIn(loginId: String, code: String, acknowledged: Boolean = false): Map<String, Any?> {
         val token = tokenFor(loginId, "sendSignInCode")
-        AuthApi.loginByCode(loginId.trim(), token, code.trim())
+        AuthApi.loginByCode(loginId.trim(), token, code.trim(), site = site, acknowledged = acknowledged)
         tokens.remove(keyOf(loginId))
         return me()
     }

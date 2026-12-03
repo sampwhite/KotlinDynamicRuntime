@@ -5,7 +5,7 @@ import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.RoleLadder
 import com.dynamicruntime.common.http.request.SectionRules
 import com.dynamicruntime.common.http.request.sectionOf
-import com.dynamicruntime.common.portal.PTL
+import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.hasClientCopy
 
 /**
@@ -33,7 +33,7 @@ fun endpointIndexMarkdown(
             "deployment names another, so `GET /health` is called as `GET /${ContextRoot.kda}/health`.\n\n",
     )
     sb.append(
-        "Each endpoint's input and output schema is in the endpoint catalog, `GET ${PTL.endpointsApi}` (one " +
+        "Each endpoint's input and output schema is in the endpoint catalog, `GET ${SchemaService.catalogPath}` (one " +
             "endpoint by its path and method at `GET /schema/endpoint`), which lists only what the caller may call. " +
             "To ask a test node, or a session in env debug, why an endpoint is withheld, add `_debug=explainAccess`. " +
             "What each role reaches, and whose data each caller reads, is in [Roles and access](roles-and-access.md).\n\n",

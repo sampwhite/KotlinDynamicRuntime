@@ -50,8 +50,9 @@ Both change with each build of the script, so update the tag when you update the
 `window.kdr`, adds no CSS, and changes nothing on the page until your code calls it.
 
 **On a node behind the env gate,** which sends anyone without env access to a Google sign-in, the gate lets the script
-through to everyone. Each endpoint your page calls must be on the deployment's allow list (`envGateAllowList`), since
-a visitor to your site has no env access. The calls below use these:
+through to everyone. Each endpoint your page calls must be open to a visitor to your site, who has no env access: on
+the deployment's allow list (`envGateAllowList`), or, for the page of a [member site](#a-page-of-a-member-site), among
+the site's calls. The calls below use these:
 
 | Call | Endpoints |
 |---|---|
@@ -63,6 +64,31 @@ a visitor to your site has no env access. The calls below use these:
 | `signOut` | `GET /logout` |
 | `createForm` | `POST /gedra/<client>/workflow/save` |
 | A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info` when the form names no client |
+
+## A page of a member site
+
+A page that belongs to a [member site](member-sites.md) names the site on its script tag:
+
+```html
+<script defer src="/wa/embed.js:1a2b3c" integrity="sha384-..." crossorigin="anonymous" data-kdr-site="grants"></script>
+```
+
+A visitor who registers from the page then joins the site's client, as the site's member, and one who signs in is
+signed in as their user there, which they get the first time if they have none. Without `data-kdr-site`, a new visitor
+registers into the deployment's default client, and signing in signs them in as the user they already have.
+
+When the site's client is a shared demo space, where other visitors see what they do, the visitor must say they
+understand that the first time they join it. Your page asks them, and passes their answer as `acknowledged`:
+
+```js
+await kdr.register(email, code, { name, acknowledged: true });
+await kdr.signIn(email, code, { acknowledged: true });
+```
+
+Without it, joining such a client is refused with a message saying why.
+
+On a node behind the env gate, a live site's registering and signing in calls are open to its visitors, and so are the
+calls the site declares. A page that makes any other call still needs it on the allow list.
 
 ## A form from your page's own markup
 
@@ -169,9 +195,9 @@ connection (no status), and quote the trace when it asks for help.
 | Call | What it does |
 |---|---|
 | `kdr.sendCode(email)` | Emails a code to an address that is new here, for `register`. |
-| `kdr.register(email, code, { name })` | Registers the address with the code `sendCode` mailed, which also signs the visitor in. `name` is optional. Resolves with who is now signed in, as `me` does. The deployment decides which client a new user belongs to. |
+| `kdr.register(email, code, { name, acknowledged })` | Registers the address with the code `sendCode` mailed, which also signs the visitor in. `name` is optional. Resolves with who is now signed in, as `me` does. The deployment decides which client a new user belongs to, or, on a [member site's page](#a-page-of-a-member-site), the site does; `acknowledged` is for a site whose client is a shared demo space. |
 | `kdr.sendSignInCode(email)` | Emails a sign-in code to an address already registered here, for `signIn`. |
-| `kdr.signIn(email, code)` | Signs the visitor in with the code `sendSignInCode` mailed. Resolves as `me` does. |
+| `kdr.signIn(email, code, { acknowledged })` | Signs the visitor in with the code `sendSignInCode` mailed. Resolves as `me` does. On a [member site's page](#a-page-of-a-member-site), signs them in as their user in the site's client, which they get when they have none. |
 | `kdr.me()` | Who is signed in: `authId` (`anonymous` when nobody is), and the `client` and `userId` of whoever is. |
 | `kdr.signOut()` | Signs the visitor out. |
 | `kdr.createForm({ client, workflow, task, save, traits })` | Creates a form through a client's creation workflow: its id, the task and save that create, and the data of each trait the save collects, by trait id. Resolves with the save's answer: `saved` says whether the form was created, `item` is the form when it was (its id is `item.gedraId`), and, when it was not, `unmetTraits` lists the traits it still needs. |
