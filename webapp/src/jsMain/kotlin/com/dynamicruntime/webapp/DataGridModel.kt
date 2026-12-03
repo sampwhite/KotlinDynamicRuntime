@@ -1008,13 +1008,16 @@ fun GridState.showing(cell: GridCell): GridState = if (isShown(cell.row)) this e
 /**
  * [this] -- a state undo or redo brings back -- under [current]'s quick filter (issue #1964): the filter is a view, not
  * part of a change, so stepping through changes keeps it as it is. The rows it shows are [current]'s, and those
- * [this] has that [current] does not -- a row a redo brings back -- show too, as a row added does.
+ * [this] has that [current] does not -- a row a redo brings back -- show too, as a row added does; and so do the rows
+ * of the cursor and anchor it returns to, which the change was made at: an undo never leaves the cursor, and the next
+ * key typed, on a row nobody can see.
  */
 fun GridState.keepingFilterOf(current: GridState): GridState {
     val shown = current.filtered ?: return copy(filter = "", filtered = null)
     val known = current.rows.map { it.id }.toSet()
     val added = rows.map { it.id }.filter { it !in known }
-    return copy(filter = current.filter, filtered = shown + added)
+    val atCursor = listOfNotNull(active, anchor).mapNotNull { rows.getOrNull(it.row)?.id }
+    return copy(filter = current.filter, filtered = shown + added + atCursor)
 }
 
 /**

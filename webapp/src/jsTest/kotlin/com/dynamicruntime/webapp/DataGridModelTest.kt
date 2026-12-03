@@ -1200,6 +1200,16 @@ class DataGridModelTest {
         val undone = recorded.undo()!!.state.keepingFilterOf(recorded.state)
         assertEquals("taxi", undone.filter)
         assertEquals(listOf(1, 3), undone.shownRows)
+        // An undo that returns the cursor to a row the filter hides shows that row: a change made before the filter was
+        // set, on a meal, undone under a filter on taxis, leaves the cursor -- and the next key -- on a row that is seen.
+        val unfiltered = Recorded(g.moveTo(GridCell(0, 2))).then { it.setCells(mapOf(GridCell(0, 2) to "9")) }
+        val filteredNow = unfiltered.state.withFilter("taxi")
+        assertEquals(listOf(1, 3), filteredNow.shownRows)
+        val back = unfiltered.undo()!!.state.keepingFilterOf(filteredNow)
+        assertEquals(GridCell(0, 2), back.active)
+        assertEquals("1", back.text(GridCell(0, 2)))
+        assertTrue(back.isShown(0))
+        assertEquals(listOf(0, 1, 3), back.shownRows)
         // A filter set or changed is not recorded: there is nothing to undo.
         assertTrue(GridHistory().record(g, g.withFilter("taxi")).past.isEmpty())
         // Seeing a cell in a hidden row clears the filter; one in a shown row keeps it.

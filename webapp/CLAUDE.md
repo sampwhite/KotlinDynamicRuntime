@@ -657,7 +657,8 @@ for both.
   rows). The keys move among the shown rows (`stepRow`, `shownRows`), and **a change reaches the shown rows of the
   selection only** (`selectedRows`): clear, fill, copy, Remove, and Duplicate never touch a hidden row, and a paste
   fills the shown rows from the cursor on, then adds rows. Moving rows is off while filtering, since it would pass
-  hidden rows. The problem list still lists every problem; going to one in a hidden row, or a save refused over one,
+  hidden rows. An editor's Enter moves down to the next shown row, and adds a row only on the table's last row, which
+  the filter may hide: on the last row shown it stays put. An undo or redo shows the row it returns the cursor to. The problem list still lists every problem; going to one in a hidden row, or a save refused over one,
   clears the filter (`showing`).
 - **Resizable columns** (issue #1963, `ColumnWidths.kt`), in the grid and the read-only table alike: a grip on each
   header's right edge (`ColumnGrip`, given to `sortableHeader` with the table's `ColumnWidths`; always shown as a short
