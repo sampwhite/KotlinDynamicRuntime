@@ -524,7 +524,9 @@ class WorkflowTaskJudge(
      * never ask.
      */
     val cta: CtaAssignment? by lazy {
-        ctaTask?.let { ctaAssignment(cxt, cfacts, declared.def.workflowId, it, formEntries, it.declaredCurrentStep(approvals.keys)) }
+        ctaTask?.let {
+            ctaAssignment(cxt, cfacts, client, declared.def.workflowId, it, formEntries, it.declaredCurrentStep(approvals.keys))
+        }
     }
 
     /** [task]'s approval step to give next (issue #1702), or null when it is no approval task or every step is given. */

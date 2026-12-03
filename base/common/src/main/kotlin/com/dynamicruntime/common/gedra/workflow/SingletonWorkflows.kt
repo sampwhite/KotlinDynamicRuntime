@@ -43,6 +43,8 @@ object SingletonWorkflows {
         // The request's facts and the caller's relation to this one form: per form, as the call is.
         val callerFacts = cfacts.assemble(cxt) + rowFacts
         val viewer = ViewerCfacts(cxt, client)
+        // Whether a step's assignee still qualifies (issue #1937), asked once per user however many workflows name them.
+        val assignees = AssigneeChecks(cxt)
         val fragments = MarkdownFragmentService.get(cxt)
         fun label(text: String): String = fragments.backendPass(cxt, text)
 
@@ -70,7 +72,7 @@ object SingletonWorkflows {
                     // The CTA's filter rule (issue #1595) as the state stores it, evaluated for this caller: this listing
                     // reads state alone, so it shows who the step is for as of the last recompute. Permission (the approve
                     // endpoint, the judge) works the rule out again from the form's data.
-                    val passes = passesCta(cxt, cfacts, CtaAssignment.ofState(data), callerFacts + viewerFacts)
+                    val passes = passesCta(cxt, cfacts, CtaAssignment.ofState(data), callerFacts + viewerFacts, assignees::qualifies)
                     // The CTA's task facts, from state: available, the CTA, complete as stored, never approved.
                     val taskFacts = stateCtaTaskFacts(data, passes, task)
                     out[WFS.ctaTask] = task.id

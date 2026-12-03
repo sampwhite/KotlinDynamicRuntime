@@ -3,6 +3,7 @@ package com.dynamicruntime.kdn
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.ClientAudience
@@ -19,11 +20,14 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.CTAK
+import com.dynamicruntime.common.gedra.workflow.CTKQ
 import com.dynamicruntime.common.gedra.workflow.CtaFilterByUserBuilder
 import com.dynamicruntime.common.gedra.workflow.StepAssignees
 import com.dynamicruntime.common.gedra.workflow.WCOL
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
+import com.dynamicruntime.common.gedra.workflow.WfApprovalStep
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.WfWaitsOn
@@ -46,9 +50,9 @@ import io.kotest.matchers.string.shouldContain
 
 /**
  * A step that waits on the user a form names (issue #1937, a `ctaFilterByUser` function): who it waits on, who may take
- * it, whom it falls back to with nobody assigned or the assignee disabled, and what the forms listing is told. Over a
- * client of its own: a claim names its adjuster (a user field holding the `adjuster` label), and its assessment waits on
- * that adjuster -- or, for a manager, on anyone, by the filter's override.
+ * it, whom it falls back to with nobody assigned or the assignee disabled or without the field's label, and what the
+ * forms listing is told. Over a client of its own: a claim names its adjuster (a user field holding the `adjuster`
+ * label), and its assessment waits on that adjuster -- or, for a manager, on anyone, by the filter's override.
  */
 class AssignedStepTest : StringSpec({
     val cxt = TestInstances.default("assignedStep1937")
@@ -72,6 +76,7 @@ class AssignedStepTest : StringSpec({
                 ),
             )
             cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
+            cfact("signedOff", "Claims", "The claim's adjuster approved it.")
             more()
             trait("ClaimEntry", "claim", setOf(GedraDataType.formDoc), "A claim.") {
                 property("summary", "What happened.")
@@ -102,6 +107,19 @@ class AssignedStepTest : StringSpec({
                     save("saveCall", "Save", WfSaveKind.edit)
                     function(userHasLabel { label = "adjuster"; cfact = "isAdjuster" })
                     function(ctaFilterByUser { assign() })
+                }
+            }
+            // An approval assigned to the adjuster, which a review search finds.
+            workflow("signoff", WfEntry.normal) {
+                label = "Sign-off"
+                task("approve", "Approve the claim") {
+                    val step = WfApprovalStep(
+                        "adjuster", label = "Adjuster", prompt = "Approve the claim.", button = "Approve",
+                        approveWhen = "isAdjuster|${CFACTS.hasAdminLevel}", waiting = "Waiting on an adjuster's approval", cfact = null,
+                    )
+                    approvalSteps("signedOff", listOf(step))
+                    function(userHasLabel { label = "adjuster"; cfact = "isAdjuster" })
+                    function(ctaFilterByUser { assign(); keyword = CTAK.review })
                 }
             }
         }
@@ -140,8 +158,8 @@ class AssignedStepTest : StringSpec({
     fun listedRow(user: TestUser, gid: String): Map<String, Any?> =
         user.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }
 
-    fun stateOf(row: Map<String, Any?>): Map<String, Any?> = row[GDF.states].toJsonListOfMaps()
-        .filter { it[GE.traitId] == WFS.workflowState }.map { it[GE.data].toJsonMapOrEmpty() }.single { it[WFD.workflowId] == "assess" }
+    fun stateOf(row: Map<String, Any?>, workflowId: String = "assess"): Map<String, Any?> = row[GDF.states].toJsonListOfMaps()
+        .filter { it[GE.traitId] == WFS.workflowState }.map { it[GE.data].toJsonMapOrEmpty() }.single { it[WFD.workflowId] == workflowId }
 
     fun assessment(gid: String) = mapOf(
         WFD.workflowId to "assess", GDF.taskId to "assess", GDF.saveId to "saveAssessment", GDF.gedraId to gid,
@@ -245,6 +263,42 @@ class AssignedStepTest : StringSpec({
         stateOf(listedRow(manager, gid)).containsKey(WFS.ctaAssignee) shouldBe false
     }
 
+    "an assignee who loses the field's label hands the step to the fallback, with no write to the form" {
+        val ivy = adjuster("Ivy")
+        val gid = claim(ivy)
+        stateOf(listedRow(manager, gid))[WFS.ctaAssigneeLabels] shouldBe listOf("adjuster")
+        waitingFor(ivy).contains(gid) shouldBe true
+        Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, ivy.userId)!!, emptyList())
+        // Still active, but no longer one the field may name: the fallback's adjusters wait on it, and the manager its
+        // override admits, as with nobody assigned -- never nobody at all.
+        waitingFor(ivy).contains(gid) shouldBe false
+        waitingFor(bo).contains(gid) shouldBe true
+        waitingFor(manager).contains(gid) shouldBe true
+        listedRow(ivy, gid)[GDF.waitingReasons].toJsonListOfMaps().single()[WFS.ctaFilterLabel] shouldBe "Waiting on an adjuster"
+        ivy.expectError(EXC.notAuthorized, GEP.workflowSave, assessment(gid))
+        bo.postData(GEP.workflowSave, assessment(gid))
+    }
+
+    "an assigned approval joins the step's rule to both rules, and a review search finds it for the assignee alone" {
+        val gid = claim(ada, "signoff")
+        stateOf(listedRow(manager, gid), "signoff").let {
+            it[WFS.ctaFilterRule] shouldBe "(isAssignedAdjuster|${CFACTS.hasAdminLevel}),(isAdjuster|${CFACTS.hasAdminLevel})"
+            it[WFS.ctaFilterLabel] shouldBe "Waiting on the assigned adjuster"
+            it[WFS.ctaFallbackRule] shouldBe "(isAdjuster|${CFACTS.hasAdminLevel}),(isAdjuster|${CFACTS.hasAdminLevel})"
+            it[WFS.ctaFallbackLabel] shouldBe "Waiting on an adjuster"
+        }
+        // The client's own copy of the listing, which takes its search keywords.
+        fun reviewMine(user: TestUser): Set<String> = user.getItems(clientPath(GEP.formDocs, client), mapOf(CTAK.review to CTKQ.mine))
+            .mapTo(HashSet()) { it[GDF.gedraId].toOptStr()!! }
+        reviewMine(ada).contains(gid) shouldBe true
+        reviewMine(bo).contains(gid) shouldBe false
+        reviewMine(manager).contains(gid) shouldBe false
+        fun approval(gid: String) =
+            mapOf(GDF.gedraId to gid, GDF.workflowId to "signoff", GDF.taskId to "approve", GDF.stepId to "adjuster")
+        bo.expectError(EXC.notAuthorized, GEP.workflowApprove, approval(gid))
+        ada.postData(GEP.workflowApprove, approval(gid))
+    }
+
     "the listing says the client assigns steps, and names the assignee from the row" {
         val gid = claim(ada)
         val page = manager.client.sendJsonGetRequest(GEP.formDocs, mapOf(GDF.withStates to true))
@@ -254,11 +308,15 @@ class AssignedStepTest : StringSpec({
     }
 
     "what a form's steps assign is pulled out of its state: the assignees, and whether a step is open to the rule" {
-        val assigned = mapOf(GE.traitId to WFS.workflowState, GE.data to mapOf(WFD.workflowId to "a", WFS.ctaTask to "t", WFS.ctaAssignee to 7L))
+        val assigned = mapOf(
+            GE.traitId to WFS.workflowState,
+            GE.data to mapOf(WFD.workflowId to "a", WFS.ctaTask to "t", WFS.ctaAssignee to 7L, WFS.ctaAssigneeLabels to listOf("x")),
+        )
         val open = mapOf(GE.traitId to WFS.workflowState, GE.data to mapOf(WFD.workflowId to "b", WFS.ctaTask to "t"))
         val done = mapOf(GE.traitId to WFS.workflowState, GE.data to mapOf(WFD.workflowId to "c", WFS.tasksDone to true))
         StepAssignees.of(listOf(assigned, done)).let {
             it.ids.toList() shouldContainExactly listOf(7L)
+            it.labels shouldContainExactly listOf(listOf("x"))
             it.unassigned shouldBe false
         }
         StepAssignees.of(listOf(assigned, open)).unassigned shouldBe true
@@ -275,5 +333,15 @@ class AssignedStepTest : StringSpec({
         shouldThrow<KdrException> {
             store("assigncore1937", assign = { adjusters(); fact = "kdr:isOwner"; filter = "kdr:isOwner" })
         }.message.orEmpty() shouldContain "core fact"
+    }
+
+    "the otherwise filter may not name the assignee's fact, which holds for nobody when it is set" {
+        shouldThrow<KdrException> {
+            store(
+                "assignotherwise1937",
+                assign = { adjusters(); otherwise("isAssignedAdjuster", "Waiting on nobody") },
+                more = { cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.") },
+            )
+        }.message.orEmpty() shouldContain "can set the CTA filter 'isAssignedAdjuster'"
     }
 })

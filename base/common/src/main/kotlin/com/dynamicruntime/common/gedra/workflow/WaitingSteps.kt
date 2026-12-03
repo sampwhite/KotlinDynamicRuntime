@@ -33,10 +33,11 @@ import com.dynamicruntime.common.util.toOptStr
  *    administrator of the whole client among them, who is not who the step is waiting for.
  *  - **A task that is neither** asks nothing of anyone.
  *
- * **A step assigned to a person** (issue #1937, a `ctaFilterByUser` function) waits on that person alone while they are
- * active, whoever else its filter admits: an override for a manager lets them act, not puts the step on their list. A
- * save naming nobody then waits on the assignee rather than the owner. Once the person is disabled it waits on whoever
- * its fallback admits, by the rules above.
+ * **A step assigned to a person** (issue #1937, a `ctaFilterByUser` function) waits on that person alone while they
+ * still qualify -- active, and holding the labels the field naming them requires -- whoever else its filter admits: an
+ * override for a manager lets them act, not puts the step on their list. A save naming nobody then waits on the assignee
+ * rather than the owner. Once the person is disabled, or loses one of those labels, it waits on whoever its fallback
+ * admits, by the rules above.
  *
  * And a save waits on nobody the owner-only rule ([OwnerOnly], issue #1433) keeps out -- an editor, on a form kept to its
  * owner, who is neither its owner nor a reviewer of its current work -- since its gate would refuse them. An approval
@@ -79,30 +80,36 @@ class WaitingSteps(
     private val byForm = HashMap<String, List<Map<String, Any?>>>()
     private val formFacts = HashMap<String, FormFacts>()
     private val weighed = HashMap<String, List<FormWorkflowWeight>>()
-    private val activeUsers = HashMap<Long, Boolean>()
+    private val assigneeChecks = AssigneeChecks(cxt)
 
-    /** Whether the user [userId], a step's assignee (issue #1937), is active: asked once per user. */
-    fun isActive(userId: Long): Boolean = activeUsers.getOrPut(userId) { isActiveUser(cxt, userId) }
+    /**
+     * Whether the user [userId], a step's assignee (issue #1937), still qualifies: active, and holding [labels]. Asked
+     * once per user and labels ([AssigneeChecks]).
+     */
+    fun qualifies(userId: Long, labels: List<String>): Boolean = assigneeChecks.qualifies(userId, labels)
 
     /**
      * Whether [assignees], a row's pulled out of its stored state (issue #1937), settle that **no** step of the row waits
-     * on the caller: every step that could is assigned, each to an active user who is not the caller. False when they
-     * settle nothing, so the row goes through the rule ([of]); never a different answer from it, only a cheaper one.
+     * on the caller: every step that could is assigned, each to a user who still qualifies and is not the caller. False
+     * when they settle nothing, so the row goes through the rule ([of]); never a different answer from it, only a cheaper
+     * one.
      */
     fun settled(assignees: StepAssignees?): Boolean {
         if (assignees == null || assignees.unassigned) return false
         val me = cxt.userProfile.userId
-        return assignees.ids.all { it != me && isActive(it) }
+        return assignees.ids.indices.all { i -> assignees.ids[i] != me && qualifies(assignees.ids[i], assignees.labels[i]) }
     }
 
+    /** The user the step [data] stores is assigned to (issue #1937), when they still qualify: whom it waits on alone. */
+    private fun qualifiedAssignee(data: Map<String, Any?>): Long? =
+        data[WFS.ctaAssignee].toOptLongOrNull()?.takeIf { qualifies(it, ctaAssigneeLabels(data)) }
+
     /**
-     * Whether the step [data] stores is assigned to someone other than the caller who is still active (issue #1937):
+     * Whether the step [data] stores is assigned to someone other than the caller who still qualifies (issue #1937):
      * then it waits on them alone, whoever else its filter admits.
      */
-    private fun assignedElsewhere(data: Map<String, Any?>): Boolean {
-        val assignee = data[WFS.ctaAssignee].toOptLongOrNull() ?: return false
-        return assignee != cxt.userProfile.userId && isActive(assignee)
-    }
+    private fun assignedElsewhere(data: Map<String, Any?>): Boolean =
+        qualifiedAssignee(data)?.let { it != cxt.userProfile.userId } == true
 
     /** What is worked out once per client: its workflows, its cfacts, the caller's request and viewer facts there. */
     private inner class ClientRules(val client: String) {
@@ -202,7 +209,7 @@ class WaitingSteps(
                 else -> WfWaitsOn.others
             }
             // The label as the form's client words it; one still needing the form's data is not one a listing can give.
-            val label = CtaAssignment.ofState(data).effectiveLabel(::isActive)?.takeIf { keptByFilter }?.let(form.rules.resolve)
+            val label = CtaAssignment.ofState(data).effectiveLabel(::qualifies)?.takeIf { keptByFilter }?.let(form.rules.resolve)
                 ?.takeIf { it.isNotBlank() && !SingletonWorkflows.needsFormData(it) }
             linkedMapOf<String, Any?>(WFD.workflowId to workflowId, WCOL.waitsOn to waitsOn.name).apply {
                 label?.let { put(WFS.ctaFilterLabel, it) }
@@ -279,7 +286,7 @@ class WaitingSteps(
      * assignee is disabled.
      */
     private fun passesFilter(rules: ClientRules, callerFacts: Set<String>, task: WfTask, data: Map<String, Any?>): Boolean =
-        passesCta(cxt, rules.cfacts, CtaAssignment.ofState(data), callerFacts + rules.viewer.forTask(task), ::isActive)
+        passesCta(cxt, rules.cfacts, CtaAssignment.ofState(data), callerFacts + rules.viewer.forTask(task), ::qualifies)
 
     /** Whether the caller reviews [task], the current work: a reviewer by its functions who passes its filter rule. */
     private fun reviewsCurrentWork(rules: ClientRules, callerFacts: Set<String>, task: WfTask, data: Map<String, Any?>): Boolean =
@@ -316,7 +323,7 @@ class WaitingSteps(
             form.keptToOwner -> false
             saveWhen != null -> rules.cfacts.parse(saveWhen).matches(facts)
             // A save that names nobody: the owner's step, not every reader's -- or the assignee's, when it names one.
-            else -> RCF.isOwner in callerFacts || (current != null && data[WFS.ctaAssignee].toOptLongOrNull() == cxt.userProfile.userId)
+            else -> RCF.isOwner in callerFacts || (current != null && qualifiedAssignee(data) == cxt.userProfile.userId)
         }
         if (!theirs) return null
         val workflowId = data[WFD.workflowId].toOptStr() ?: return null
@@ -344,29 +351,34 @@ class WaitingSteps(
 /**
  * The users a form's steps are assigned to (issue #1937), pulled out of its stored state once, when the states cache
  * loads the row, so a listing asking whether any step waits on the caller compares integers before it reads a map: the
- * [ids] of each workflow's assignee ([WFS.ctaAssignee]), and whether some step could wait on someone **unassigned** --
- * an engaged workflow's call to action with no assignee, or a Start a workflow may highlight (eligible, not yet
- * engaged) -- which only the rule can judge ([WaitingSteps.settled]).
+ * [ids] of each workflow's assignee ([WFS.ctaAssignee]), with the [labels] each must still hold at the same position
+ * ([WFS.ctaAssigneeLabels]), and whether some step could wait on someone **unassigned** -- an engaged workflow's call to
+ * action with no assignee, or a Start a workflow may highlight (eligible, not yet engaged) -- which only the rule can
+ * judge ([WaitingSteps.settled]).
  */
-class StepAssignees(val ids: LongArray, val unassigned: Boolean) {
+class StepAssignees(val ids: LongArray, val labels: List<List<String>>, val unassigned: Boolean) {
     companion object {
         /** What [entries], a form's stored state entries, assign. */
         fun of(entries: List<Map<String, Any?>>): StepAssignees {
             val engaged = entries.filter { it[GE.traitId].toOptStr() == WFS.workflowEngagement }.map { it[GE.data].toJsonMapOrEmpty() }
                 .filter { it[WFS.engaged] == true }.mapNotNullTo(HashSet()) { it[WFD.workflowId].toOptStr() }
             val ids = ArrayList<Long>()
+            val labels = ArrayList<List<String>>()
             var unassigned = false
             for (entry in entries) {
                 if (entry[GE.traitId].toOptStr() != WFS.workflowState) continue
                 val data = entry[GE.data].toJsonMapOrEmpty()
                 val assignee = data[WFS.ctaAssignee].toOptLongOrNull()
                 when {
-                    assignee != null -> ids.add(assignee)
+                    assignee != null -> {
+                        ids.add(assignee)
+                        labels.add(ctaAssigneeLabels(data))
+                    }
                     data[WFS.ctaTask] != null -> unassigned = true
                     data[WFS.eligible] == true && data[WFD.workflowId].toOptStr() !in engaged -> unassigned = true
                 }
             }
-            return StepAssignees(ids.toLongArray(), unassigned)
+            return StepAssignees(ids.toLongArray(), labels, unassigned)
         }
     }
 }

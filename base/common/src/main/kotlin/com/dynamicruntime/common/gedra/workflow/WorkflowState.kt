@@ -116,8 +116,12 @@ fun workflowStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, WFS.stateBu
             type = SCT.integer
         }
         property(WFS.ctaAssigneeFact, "The client's fact holding for the assignee alone, which the filter rule may name.")
-        property(WFS.ctaFallbackRule, "Who may act on the CTA once its assignee is disabled: the rule with nobody assigned.")
-        property(WFS.ctaFallbackLabel, "The fallback rule's label: who the CTA waits on once its assignee is disabled.")
+        property(WFS.ctaAssigneeLabels, "The labels the assignee must still hold: those the user field naming them requires.") {
+            type = SCT.array
+            items { type = SCT.string }
+        }
+        property(WFS.ctaFallbackRule, "Who may act on the CTA once its assignee no longer qualifies: the rule with nobody assigned.")
+        property(WFS.ctaFallbackLabel, "The fallback rule's label: who the CTA waits on once its assignee no longer qualifies.")
         property(WFS.eligible, "Whether the form meets every eligibility test of the workflow.") { type = SCT.boolean }
         property(WFS.eligibilityFailures, "The eligibility tests the form fails, in the workflow's order; empty when eligible.") {
             type = SCT.array
@@ -325,7 +329,7 @@ object WorkflowStateDeriver : GedraStateDeriver {
             cxt.timed("workflow.cta", id) {
                 WorkflowTaskStatus.ctaOf(cxt, state.row.client, w, state.row.entries, approvals.getValue(id).keys)?.let { (task, status) ->
                     val step = task.declaredCurrentStep(approvals.getValue(id).keys)
-                    DerivedCta(task, status, ctaAssignment(cxt, registry, id, task, state.row.entries, step), step)
+                    DerivedCta(task, status, ctaAssignment(cxt, registry, state.row.client, id, task, state.row.entries, step), step)
                 }
             }
         }
@@ -378,10 +382,11 @@ object WorkflowStateDeriver : GedraStateDeriver {
                         // The filter is stored as the rule it is, never as whether anyone passes it.
                         assigned.filterRule?.let { f -> data[WFS.ctaFilterRule] = f }
                         assigned.filterLabel?.let { l -> data[WFS.ctaFilterLabel] = l }
-                        // And the user it waits on (issue #1937), with whom it waits on once they are disabled.
+                        // And the user it waits on (issue #1937), with whom it waits on once they no longer qualify.
                         assigned.assignee?.let { a ->
                             data[WFS.ctaAssignee] = a.userId
                             data[WFS.ctaAssigneeFact] = a.fact
+                            a.labels.takeIf { it.isNotEmpty() }?.let { l -> data[WFS.ctaAssigneeLabels] = l }
                             a.fallbackRule?.let { f -> data[WFS.ctaFallbackRule] = f }
                             a.fallbackLabel?.let { l -> data[WFS.ctaFallbackLabel] = l }
                         }

@@ -103,7 +103,7 @@ object OwnerOnly {
                 // and evaluated for this caller: whoever may act is decided by the data as it stands, and stored state
                 // only ever shows it.
                 val viewerFacts = viewer.forTask(task)
-                val cta = ctaAssignment(cxt, cfacts, workflowId, task, entries)
+                val cta = ctaAssignment(cxt, cfacts, client, workflowId, task, entries)
                 WFC.reviewer in viewerFacts && passesCta(cxt, cfacts, cta, requestFacts + viewerFacts)
             }
     }

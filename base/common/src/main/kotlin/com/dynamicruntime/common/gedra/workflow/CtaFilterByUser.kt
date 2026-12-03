@@ -4,13 +4,17 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrCxtBase
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.traitDataTypeIn
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.schemaDefs
-import com.dynamicruntime.common.util.pluckDataPath
+import com.dynamicruntime.common.user.UserFieldUsers
+import com.dynamicruntime.common.user.UserFields
+import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toOptLongOrNull
 import com.dynamicruntime.common.util.toOptStr
 
 /** The `ctaFilterByUser` function's name, its initialization-data fields, and its schema names (issue #1937). */
@@ -41,8 +45,9 @@ object CFU {
     const val label = "label"
 
     /**
-     * The `{filter, label?}` used when the field names nobody, or a user who is not active -- and, once the assigned user
-     * is disabled, from then on without a write to the form. Required, so a step never waits on nobody.
+     * The `{filter, label?}` used when the field names nobody, or nobody who qualifies -- an active user holding the
+     * labels the field requires -- and, once the assigned user no longer qualifies, from then on without a write to the
+     * form. Required, so a step never waits on nobody. It may not name the [fact], which holds for nobody then.
      */
     const val otherwise = "otherwise"
 
@@ -57,11 +62,12 @@ object CFU {
 
 /**
  * The `ctaFilter` function that assigns a step to a person (issue #1937): read a user field of the form (format
- * `gedra-user`), and while the user it names is active, make the step wait on them -- the [filter], in which the client's
- * [fact] holds for that user alone, stored with the user's id ([CtaAssignee]). A list of users assigns the first active
- * one. With nobody named, or nobody active, [otherwise] decides, as it does for `ctaFilterByValue`; and since a user
- * disabled after the form was last written cannot have changed what was stored, the fallback is stored beside the
- * assignee and read in their place once they are disabled ([passesCta]).
+ * `gedra-user`), and while the user it names **qualifies** -- active, and holding every label the field requires
+ * ([assigneeQualifies]) -- make the step wait on them: the [filter], in which the client's [fact] holds for that user
+ * alone, stored with the user's id and those labels ([CtaAssignee]). A list of users assigns the first who qualifies.
+ * With nobody named, or nobody who qualifies, [otherwise] decides, as it does for `ctaFilterByValue`; and since a user
+ * disabled, or who lost a label, after the form was last written cannot have changed what was stored, the fallback is
+ * stored beside the assignee and read in their place from then on ([passesCta]).
  *
  * The filter names a fact rather than the user, so a rule can still keep an override for someone else
  * (`isAssignedAdjuster|kdr:hasAdminLevel`) -- the gates admit whoever it admits. Waiting on you is narrower: an assigned
@@ -78,7 +84,9 @@ class CtaFilterByUserFn(
 ) : CtaFilterFn {
     override val fn: String = CFU.fn
 
-    override val possibleFilters: List<String> = listOf(assigned.filter, otherwise.filter)
+    override val possibleFilters: List<String> = listOf(otherwise.filter)
+
+    override val assignedFilters: List<String> = listOf(assigned.filter)
 
     override val readTraits: Set<String> = setOf(trait)
 
@@ -89,18 +97,28 @@ class CtaFilterByUserFn(
     override fun computeCtaFilter(cxt: KdrCxt, params: CtaFilterParams) {
         keyword?.let { params.setKeyword(it) }
         val entry = params.entries.firstOrNull { it[GE.traitId].toOptStr() == trait }
-        // One user, or a list of them, as a user field holds them; the first active one is assigned.
-        val named = when (val plucked = entry?.let { pluckDataPath(it[GE.data].toJsonMapOrEmpty(), valuePath) }) {
-            null -> emptyList()
-            is List<*> -> plucked.mapNotNull { it.toOptLongOrNull() }
-            else -> listOfNotNull(plucked.toOptLongOrNull())
+        // One user, or a list of them, as the field at the path holds them, each with the labels the field requires.
+        val union = GedraDataService.get(cxt).entryUnion(cxt, params.client, GedraDataType.formDoc)
+        val uses = entry?.let { e -> traitDataTypeIn(union, trait)?.let { UserFields.collect(it, e[GE.data]) } }
+            .orEmpty().filter { it.path.replace(listPosition, "") == valuePath }
+        // The first who qualifies is assigned: a user the field may still name, as a save asks of one newly named.
+        val users = UserService.getOrNull(cxt)
+        val use = uses.firstOrNull { use ->
+            val user = use.userId?.let { users?.activeUserById(cxt, it) }
+            user != null && UserFieldUsers.mayBeNamed(user, params.client, use.field.userLabels)
         }
-        val userId = named.firstOrNull { isActiveUser(cxt, it) }
+        val userId = use?.userId
         if (userId == null) {
             params.setFilter(otherwise.filter, otherwise.label)
         } else {
-            params.setFilter(assigned.filter, assigned.label, CtaAssignee(userId, fact, otherwise.filter, otherwise.label))
+            val assignee = CtaAssignee(userId, fact, use.field.userLabels, otherwise.filter, otherwise.label)
+            params.setFilter(assigned.filter, assigned.label, assignee)
         }
+    }
+
+    private companion object {
+        /** A list position in a field's path (`reviewers[1]`), which the dotted [valuePath] does not have. */
+        val listPosition = Regex("""\[\d+]""")
     }
 }
 

@@ -115,9 +115,10 @@ object WFS {
 
     /**
      * The user the [ctaTask] waits on (issue #1937), by id: whom a `ctaFilterByUser` function found named in the form's
-     * data, active when the state was computed. While that user stays active the step waits on them alone, and the
-     * [ctaFilterRule] holds [ctaAssigneeFact] for them; once they are disabled it waits on whoever [ctaFallbackRule]
-     * admits, with no write to the form needed. Absent when the step is assigned to nobody.
+     * data, active and holding [ctaAssigneeLabels] when the state was computed. While that user still qualifies the step
+     * waits on them alone, and the [ctaFilterRule] holds [ctaAssigneeFact] for them; once they are disabled, or lose one
+     * of those labels, it waits on whoever [ctaFallbackRule] admits, with no write to the form needed. Absent when the
+     * step is assigned to nobody.
      */
     const val ctaAssignee = "ctaAssignee"
 
@@ -125,12 +126,18 @@ object WFS {
     const val ctaAssigneeFact = "ctaAssigneeFact"
 
     /**
-     * Who may act on the [ctaTask] once its [ctaAssignee] is disabled (issue #1937): the rule its function would have
-     * set with nobody assigned, joined with an approval step's as the [ctaFilterRule] is. Absent with no assignee.
+     * The labels the user field naming the [ctaAssignee] requires (issue #1937), which they must still hold for the step
+     * to wait on them. Absent when the field requires none.
+     */
+    const val ctaAssigneeLabels = "ctaAssigneeLabels"
+
+    /**
+     * Who may act on the [ctaTask] once its [ctaAssignee] no longer qualifies (issue #1937): the rule its function would
+     * have set with nobody assigned, joined with an approval step's as the [ctaFilterRule] is. Absent with no assignee.
      */
     const val ctaFallbackRule = "ctaFallbackRule"
 
-    /** The [ctaFallbackRule]'s label (issue #1937): who the CTA waits on once its assignee is disabled. */
+    /** The [ctaFallbackRule]'s label (issue #1937): who the CTA waits on once its assignee no longer qualifies. */
     const val ctaFallbackLabel = "ctaFallbackLabel"
 
     /**

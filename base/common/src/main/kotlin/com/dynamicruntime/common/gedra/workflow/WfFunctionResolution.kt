@@ -180,10 +180,7 @@ private fun ResolutionScope.grantsReviewer(task: WfTask, resolved: List<WfFuncti
  */
 private fun ResolutionScope.checkCtaFilters(def: WfDef, task: WfTask, resolved: List<WfFunction>): List<WfFunction> {
     if (resolved.none { it.event == WfEventType.ctaFilter }) return resolved
-    // And the facts the task's ctaFilter functions hold for whom they assign the step to (issue #1937), which only a
-    // CTA filter may name: an approval step's rule is judged where nobody's assignment is known.
-    val personFacts = personFacts(resolved) +
-        resolved.filter { it.event == WfEventType.ctaFilter }.flatMap { CtaFilterFn.of(it).assigneeFacts }
+    val personFacts = personFacts(resolved)
     return resolved.filter { fn ->
         if (fn.event != WfEventType.ctaFilter) return@filter true
         val ctaFn = CtaFilterFn.of(fn)
@@ -191,9 +188,14 @@ private fun ResolutionScope.checkCtaFilters(def: WfDef, task: WfTask, resolved: 
         val why = when {
             def.entry != WfEntry.normal -> "sets a call to action's filter, which only a normal workflow's task has"
             unknownTraits.isNotEmpty() -> "reads trait(s) ${unknownTraits.sorted()}, which the client does not have"
-            else -> ctaFn.possibleFilters.firstNotNullOfOrNull { filter ->
-                ctaFilterProblem(declaredCfacts, personFacts, filter)?.let { "can set the CTA filter '$filter', which $it" }
-            }
+            // A filter set with a user assigned may name the fact the function holds for them (issue #1937); one set with
+            // nobody may not, since it holds for nobody then -- nor may an approval step's rule, judged where nobody's
+            // assignment is known.
+            else -> ctaFn.possibleFilters.map { it to personFacts }
+                .plus(ctaFn.assignedFilters.map { it to personFacts + ctaFn.assigneeFacts })
+                .firstNotNullOfOrNull { (filter, named) ->
+                    ctaFilterProblem(declaredCfacts, named, filter)?.let { "can set the CTA filter '$filter', which $it" }
+                }
         } ?: return@filter true
         reportConfigProblem(
             cxt,
