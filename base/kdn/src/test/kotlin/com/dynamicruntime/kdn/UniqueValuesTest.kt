@@ -123,7 +123,7 @@ class UniqueValuesTest : StringSpec({
             sqlCxt, "qTestClientClaims", cxt.getGlobalSchema().tables.getValue(VCL.gedraValueClaims).columns,
             "select * from t:${VCL.gedraValueClaims} where c:${PF.client} = :${PF.client}",
         )
-        var rows: List<Map<String, Any?>> = emptyList()
+        @Suppress("CanBeVal") var rows: List<Map<String, Any?>> = emptyList()
         sqlCxt.sqlDb.withSession(cxt) { rows = sqlCxt.sqlDb.queryStatement(cxt, stmt, mapOf(PF.client to client)) }
         return rows.map { Triple(it[VCL.gedraId].toOptStr()!!, it[VCL.valueKey].toOptStr()!!, it[VCL.sharedBy].toOptStr()!!) }
     }
