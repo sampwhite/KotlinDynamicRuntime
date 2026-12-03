@@ -2192,6 +2192,7 @@ class GedraDataService : ServiceInitializer {
         val stateRows = rows.mapIndexed { i, row ->
             GedraStateRow(ids[i], row[PF.userId].toOptLong(), cached?.get(ids[i].fullId)?.assignees)
         }
+        @Suppress("IfThenToElvis")
         val states = if (cached != null) {
             cached.mapValues { (_, row) -> row?.let { GedraStatesCache.stateEntriesOf(it.row) }.orEmpty() }
         } else {

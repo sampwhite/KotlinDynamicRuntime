@@ -123,9 +123,11 @@ fun currentReversals(
  */
 fun newestWorkflowStamp(entries: List<Map<String, Any?>>, workflowId: String): Instant? {
     val engagement = engagementDataOf(entries, workflowId).orEmpty()
-    val stamps = listOfNotNull(engagement[WFS.lastEngagedAt].toOptInstant()) +
-        engagement[WFS.events].toJsonListOfMaps().mapNotNull { it[WFS.at].toOptInstant() } +
-        recordedApprovals(entries, workflowId).values.mapNotNull { it[WFS.approvedAt].toOptInstant() }
+    val stamps = buildList {
+        addAll(listOfNotNull(engagement[WFS.lastEngagedAt].toOptInstant()))
+        engagement[WFS.events].toJsonListOfMaps().mapNotNullTo(this) { it[WFS.at].toOptInstant() }
+        recordedApprovals(entries, workflowId).values.mapNotNullTo(this) { it[WFS.approvedAt].toOptInstant() }
+    }
     return stamps.maxOrNull()
 }
 
