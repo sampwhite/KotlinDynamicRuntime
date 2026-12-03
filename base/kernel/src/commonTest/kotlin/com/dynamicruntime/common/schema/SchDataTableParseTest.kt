@@ -195,6 +195,27 @@ class SchDataTableParseTest {
     }
 
     @Test
+    fun aChoiceColumnsListMayBeClosedOpenOrSourced() {
+        // Issue #1965: suggestions a cell may stray from (g-openOptions), and a list filled in when the schema is served
+        // (g-optionsSource, a field keyword, which a column is), as a form's field may have.
+        val choices = mapOf(
+            SCH.type to SCT.kObject,
+            SCH.properties to mapOf(
+                "kind" to mapOf(SCH.type to SCT.string, SCH.options to listOf(mapOf(SCH.value to "meal", SCH.label to "Meal"))),
+                "vendor" to mapOf(
+                    SCH.type to SCT.string, SCH.openOptions to true,
+                    SCH.options to listOf(mapOf(SCH.value to "acme", SCH.label to "Acme")),
+                ),
+                "formType" to mapOf(SCH.type to SCT.string, SCH.optionsSource to "kdr:ftypes"),
+            ),
+        )
+        val rows = field(rowsOf(choices)).fileRowType!!
+        assertEquals(listOf("kind", "vendor", "formType"), rows.properties.keys.toList())
+        assertTrue(rows.properties.getValue("vendor").valueType.openOptions)
+        assertEquals("kdr:ftypes", rows.properties.getValue("formType").valueType.optionsSource)
+    }
+
+    @Test
     fun aColumnMayBeAReferenceToASharedScalar() {
         val types = parseSchemaTypes(
             mapOf(

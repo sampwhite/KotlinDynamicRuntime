@@ -1045,6 +1045,28 @@ private fun schOptionsSourceTests() = stringSpec {
             listOf(SCH.description, SCH.options, SCH.dComment)
     }
 
+    "a table's column, and a grid list's, has its sourced list filled in as a field's is (issue #1965)" {
+        // A table field's row type, inline under g-fileRows, and a list's item type: the walk reaches every map, so a
+        // column is served its choices as a form's own field is, and the grid edits it from that list.
+        val column = linkedMapOf<String, Any?>(SCH.type to SCT.string, SCH.optionsSource to "colours")
+        val rows = linkedMapOf<String, Any?>(SCH.type to SCT.kObject, SCH.properties to linkedMapOf<String, Any?>("paint" to column))
+        val type = linkedMapOf<String, Any?>(
+            SCH.type to SCT.kObject,
+            SCH.properties to linkedMapOf<String, Any?>(
+                "lines" to linkedMapOf<String, Any?>(SCH.type to SCT.string, SCH.fileRows to rows),
+                "items" to linkedMapOf<String, Any?>(SCH.type to SCT.array, SCH.items to rows),
+            ),
+        )
+        val out = resolveOptionsSources(cxt, type, providers)
+        val props = out[SCH.properties].toJsonMapOrEmpty()
+        optionsAt(props["lines"].toJsonMapOrEmpty()[SCH.fileRows].toJsonMapOrEmpty(), "paint").map { it[SCH.value] } shouldBe
+            listOf("red", "green")
+        optionsAt(props["items"].toJsonMapOrEmpty()[SCH.items].toJsonMapOrEmpty(), "paint").map { it[SCH.label] } shouldBe
+            listOf("Red", "Green")
+        // The row type itself is untouched: another caller is served its own list.
+        column.containsKey(SCH.optionsSource) shouldBe true
+    }
+
     "the source document is never touched" {
         val field = linkedMapOf<String, Any?>(SCH.optionsSource to "colours")
         val properties = linkedMapOf<String, Any?>("colour" to field)

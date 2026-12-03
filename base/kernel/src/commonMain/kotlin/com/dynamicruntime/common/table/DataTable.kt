@@ -62,6 +62,12 @@ class TableColumn(
     /** Whether a cell must be one of a closed list of choices: its value, or its label, which reads as the value. */
     val closedChoices: Boolean get() = type.options != null && !type.openOptions
 
+    /**
+     * Whether a cell is picked from a list (issue #1965): a choice, closed or open -- its list written in the schema, or
+     * a sourced one (`g-optionsSource`) the served schema carries filled in -- or a yes or no.
+     */
+    val picksFromList: Boolean get() = !isComputed && (type.options != null || kind == ReportKind.boolean)
+
     override fun toString(): String = name
 }
 

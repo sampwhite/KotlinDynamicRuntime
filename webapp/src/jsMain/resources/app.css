@@ -636,6 +636,14 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
     background-image: linear-gradient(rgba(45, 212, 191, 0.09), rgba(45, 212, 191, 0.09));
     border-left: 2px solid rgba(45, 212, 191, 0.5);
 }
+/* A cell picked from a list -- a choice, or a yes or no (issue #1965) -- shows a muted caret at its right, brighter on the
+   cursor's cell, so it reads as a list before it is opened. */
+.op-table.data-grid td.data-grid-choice { position: relative; padding-right: 20px; }
+.op-table.data-grid td.data-grid-choice::after {
+    content: "▾"; position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+    font-size: 0.8em; color: var(--text-muted); opacity: 0.55; pointer-events: none;
+}
+.op-table.data-grid td.data-grid-choice.data-grid-active::after { opacity: 1; }
 /* Never typed into: the cursor says so, and a lock shows in the cell's corner under the pointer. */
 .op-table.data-grid td.data-grid-computed { position: relative; cursor: not-allowed; color: var(--text-dim); padding-left: 16px; }
 .op-table.data-grid td.data-grid-computed:hover::after {

@@ -967,6 +967,12 @@ object GRIDK {
 
     /** How many rows a table has before it offers its quick filter (issue #1964): a filter is for a long table. */
     const val filterFromRows = 10
+
+    /** How many of a column's choices its header's tooltip names (issue #1965), before how many more there are. */
+    const val titleChoices = 20
+
+    /** How long the pointer rests on a column's header before its tooltip shows (issue #1965), in seconds: antd's unit. */
+    const val tipDelaySeconds = 0.3
 }
 
 /**

@@ -1220,4 +1220,62 @@ class DataGridModelTest {
         // Summaries are of every row, whatever is shown.
         assertEquals(g.summaries(), before.summaries())
     }
+
+    @Test
+    fun aChoiceColumnsHeaderNamesItsChoicesAndItsCellsArePickedFromAList() {
+        // Issue #1965: the category's closed list, the receipt's yes or no, and an open list of suggestions.
+        val open = parseSchemaTypes(
+            mapOf(
+                "ns.Open" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "vendor" to mapOf(
+                            SCH.type to SCT.string, SCH.openOptions to true, SCH.title to "Vendor",
+                            SCH.options to listOf(mapOf(SCH.value to "acme", SCH.label to "Acme"), mapOf(SCH.value to "zeta", SCH.label to "Zeta")),
+                        ),
+                        "note" to mapOf(SCH.type to SCT.string),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Open")
+        val columns = grid().columns
+        val category = columns.first { it.name == "category" }
+        assertEquals("Choices: Meal, Taxi", choicesTitle(category))
+        assertTrue(category.picksFromList)
+        assertTrue(columns.first { it.name == "receipt" }.picksFromList)
+        assertNull(choicesTitle(columns.first { it.name == "amount" }))
+        assertFalse(columns.first { it.name == "amount" }.picksFromList)
+        val vendor = loadGridFromList(open, 10, emptyList()).columns.first { it.name == "vendor" }
+        assertEquals("Suggestions: Acme, Zeta; or type your own", choicesTitle(vendor))
+        assertTrue(vendor.picksFromList)
+        assertFalse(vendor.closedChoices)
+        // Its editor opens on the label the cell shows, not the stored value; once typed, on what was typed. Closed on the
+        // label, it stores the cell unchanged, and nothing is unsaved.
+        val vendorOptions = vendor.type.options!!
+        assertEquals("Acme", openChoiceBoxText("acme", "acme", vendorOptions))
+        assertEquals("acm", openChoiceBoxText("acm", "acme", vendorOptions))
+        assertEquals("Globex", openChoiceBoxText("Globex", "Globex", vendorOptions))
+        val stored = loadGridFromList(open, 10, listOf(mapOf("vendor" to "acme")))
+        val reopened = stored.moveTo(GridCell(0, 0)).startEdit().editText("Acme").commitEdit()
+        assertEquals("acme", reopened.text(GridCell(0, 0)))
+        assertFalse(reopened.dirty)
+        // An open choice keeps a value off its list, as typed.
+        val typed = loadGridFromList(open, 10, listOf(mapOf("vendor" to "Globex"))).rows[0]
+        assertEquals("Globex", typed.cells[0])
+        assertTrue(typed.problems.isEmpty())
+        // A long list is named in part, with how many more.
+        val many = parseSchemaTypes(
+            mapOf(
+                "ns.Many" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "code" to mapOf(SCH.type to SCT.string, SCH.options to (1..25).map { mapOf(SCH.value to "c$it", SCH.label to "C$it") }),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Many")
+        val title = choicesTitle(loadGridFromList(many, 10, emptyList()).columns.single())!!
+        assertTrue(title.startsWith("Choices: C1, C2, "))
+        assertTrue(title.endsWith("C20, and 5 more"))
+    }
 }

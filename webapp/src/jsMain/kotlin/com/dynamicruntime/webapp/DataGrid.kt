@@ -985,6 +985,9 @@ private val GridRowView = memo(
                     if (col == props.activeCol) "data-grid-active" else null,
                     if (props.selFrom >= 0 && col in props.selFrom..props.selTo) "data-grid-selected" else null,
                     if (problem != null) "data-grid-invalid" else null,
+                    // A cell picked from a list -- a choice, or a yes or no -- shows a caret, so it reads as one before
+                    // it is opened (issue #1965); not while its editor, which has its own, is open.
+                    if (column.picksFromList && props.editing?.at?.col != col) "data-grid-choice" else null,
                 )
                 td {
                     key = col.toString().unsafeCast<Key>()
@@ -1012,7 +1015,7 @@ private val GridRowView = memo(
                     val needs = row.waiting[col]
                     val content: ChildrenBuilder.() -> Unit = {
                         when {
-                            edit != null -> cellEditor(column, edit, props.handlers)
+                            edit != null -> cellEditor(column, edit, row.cells[col], props.handlers)
                             // An empty computed cell of a row being filled in says what it waits on, not nothing.
                             needs != null && row.cells.any { it.isNotBlank() } -> span {
                                 className = ClassName("data-grid-waiting")
@@ -1045,7 +1048,7 @@ private val GridRowView = memo(
  * offers them; a day's calendar; or a box of text for anything else. A yes or no and a day begin with a box of text
  * instead when the edit began with a key typed, so `y` or a day typed goes where it is typed.
  */
-private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, handlers: GridHandlers) {
+private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, cellText: String, handlers: GridHandlers) {
     if (column.moment && !edit.typed) {
         momentEditor(edit, handlers)
         return
@@ -1065,6 +1068,12 @@ private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, hand
         choiceEditor(options, now, column.required, handlers)
         return
     }
+    // Suggestions with free entry (issue #1965), as a form's open choice is edited: typed or begun by a key alike, since
+    // its box takes the key typed.
+    if (options != null) {
+        openChoiceEditor(options, openChoiceBoxText(edit.text, cellText, options), handlers)
+        return
+    }
     input {
         className = ClassName("data-grid-input")
         value = edit.text
@@ -1072,6 +1081,39 @@ private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, hand
         onChange = { e -> handlers.editText(e.target.value) }
         onKeyDown = { e ->
             if (handlers.editorKey(e.key, e.shiftKey)) {
+                e.preventDefault()
+                e.stopPropagation()
+            }
+        }
+        onBlur = { handlers.commit() }
+    }
+}
+
+/**
+ * An open choice's editor (issue #1965, `g-openOptions`): antd's `AutoComplete`, as a form's open choice field is
+ * ([OpenChoiceField]) -- its suggestions all shown, whatever is typed, and its box the cell's text, so anything may be
+ * typed, starting on what the cell shows ([openChoiceBoxText]). A suggestion picked commits it. Enter, Tab, and Escape are the grid's, as in every editor -- except Enter on a
+ * suggestion arrowed to, which picks it. The box always names an active suggestion (`aria-activedescendant`), with an
+ * index of -1 when there is none, so a suggestion is arrowed to only when the element it names exists.
+ */
+private fun ChildrenBuilder.openChoiceEditor(options: List<SchOption>, boxText: String, handlers: GridHandlers) {
+    AutoComplete {
+        this.options = optionsToJs(options)
+        value = boxText
+        filterOption = false
+        defaultActiveFirstOption = false
+        asDynamic()["autoFocus"] = true
+        asDynamic()["defaultOpen"] = true
+        style = js("({ width: '100%' })")
+        onChange = { v -> handlers.editText((v as? String).orEmpty()) }
+        onSelect = { v -> handlers.choose(v?.toString().orEmpty()) }
+        onInputKeyDown = { e ->
+            val key = e.key as String
+            val active = (e.target.getAttribute("aria-activedescendant") as? String).orEmpty()
+            val arrowedTo = active.isNotEmpty() && e.target.getAttribute("aria-expanded") == "true" &&
+                document.getElementById(active) != null
+            val grids = key == "Escape" || key == "Tab" || (key == "Enter" && !arrowedTo)
+            if (grids && handlers.editorKey(key, e.shiftKey == true)) {
                 e.preventDefault()
                 e.stopPropagation()
             }
@@ -1090,7 +1132,8 @@ private fun ChildrenBuilder.choiceEditor(options: List<SchOption>, selected: Str
         value = selected
         this.options = optionsToJs(options)
         asDynamic()["autoFocus"] = true
-        asDynamic()["defaultOpen"] = true
+        // Open for as long as the cell is edited, not only at first (issue #1965): no click leaves it closed.
+        asDynamic()["open"] = true
         virtual = false
         showSearch = true
         allowClear = !required
@@ -1117,7 +1160,8 @@ private fun ChildrenBuilder.dayEditor(edit: GridEdit, handlers: GridHandlers) {
     DatePicker {
         value = edit.text.trim().takeIf { it.isNotEmpty() }?.let { dayjs(it) }?.takeIf { it.isValid() }
         asDynamic()["autoFocus"] = true
-        asDynamic()["defaultOpen"] = true
+        // Open for as long as the cell is edited, not only at first (issue #1965): no click leaves it closed.
+        asDynamic()["open"] = true
         asDynamic()["format"] = DAYF.pattern
         asDynamic()["size"] = "small"
         style = js("({ width: '100%' })")
@@ -1148,7 +1192,8 @@ private fun ChildrenBuilder.momentEditor(edit: GridEdit, handlers: GridHandlers)
         // antd's now is the browser's wall clock, not the client's: as a form's date-time field leaves it out.
         showNow = false
         asDynamic()["autoFocus"] = true
-        asDynamic()["defaultOpen"] = true
+        // Open for as long as the cell is edited, not only at first (issue #1965): no click leaves it closed.
+        asDynamic()["open"] = true
         asDynamic()["format"] = DAYF.moment
         asDynamic()["size"] = "small"
         style = js("({ width: '100%' })")
@@ -1197,42 +1242,58 @@ internal fun ChildrenBuilder.sortableHeader(
         // The column's name, by which a grip finds the width each header is drawn at (issue #1963).
         asDynamic()[COLW.columnAttr] = column.name
         if (widths != null && widths.fixed) asDynamic()["style"] = widthStyle(widths.widths[column.name] ?: COLW.defaultWidth)
-        // A computed column (issue #1952) says what it is worked out from.
-        column.computed?.let { asDynamic()["title"] = "Worked out from: ${it.text}" }
         asDynamic()["aria-sort"] = when {
             sorted == null -> "none"
             sorted.descending -> "descending"
             else -> "ascending"
         }
-        Button {
-            type = "link"
-            size = "small"
-            onClick = { onSort() }
-            +label
-            if (column.isComputed) {
-                span {
-                    className = ClassName("data-grid-computed-pill")
-                    asDynamic()["aria-hidden"] = true
-                    +"ƒx"
-                }
-                span {
-                    className = ClassName("visually-hidden")
-                    +" (computed)"
-                }
-            }
-            span {
-                className = ClassName("data-grid-sort-mark")
-                +when {
-                    sorted == null -> ""
-                    sorted.descending -> " ▼"
-                    else -> " ▲"
-                }
+        // A computed column (issue #1952) says what it is worked out from, and a choice column its choices (issue #1965),
+        // in antd's tooltip on the label: a browser's own title waits a second or more, and this one a moment.
+        val tip = column.computed?.let { "Worked out from: ${it.text}" } ?: choicesTitle(column)
+        val sortButton: ChildrenBuilder.() -> Unit = { headerSortButton(column, label, sorted, onSort) }
+        if (tip == null) {
+            sortButton()
+        } else {
+            Tooltip {
+                title = tip
+                placement = "top"
+                asDynamic()["mouseEnterDelay"] = GRIDK.tipDelaySeconds
+                sortButton()
             }
         }
         if (widths != null) {
             ColumnGrip {
                 this.column = column
                 this.widths = widths
+            }
+        }
+    }
+}
+
+/** A column header's label, a link-styled button asking for [onSort], with its computed pill and its sort arrow. */
+private fun ChildrenBuilder.headerSortButton(column: TableColumn, label: String, sorted: GridSort?, onSort: () -> Unit) {
+    Button {
+        type = "link"
+        size = "small"
+        onClick = { onSort() }
+        +label
+        if (column.isComputed) {
+            span {
+                className = ClassName("data-grid-computed-pill")
+                asDynamic()["aria-hidden"] = true
+                +"ƒx"
+            }
+            span {
+                className = ClassName("visually-hidden")
+                +" (computed)"
+            }
+        }
+        span {
+            className = ClassName("data-grid-sort-mark")
+            +when {
+                sorted == null -> ""
+                sorted.descending -> " ▼"
+                else -> " ▲"
             }
         }
     }
