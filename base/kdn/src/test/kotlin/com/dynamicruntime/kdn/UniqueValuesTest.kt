@@ -116,6 +116,18 @@ class UniqueValuesTest : StringSpec({
     fun TestUser.rename(gedraId: String, title: String?) = postItems(GEP.patch, patchBody(gedraId, mapOf("title" to title)))
     fun TestUser.delete(gedraId: String) = deleteData(GEP.formDoc, mapOf(GDF.gedraId to gedraId))
 
+    /** [client]'s claims, each as (gedra, value key, shared by). */
+    fun claimsOf(client: String): List<Triple<String, String, String>> {
+        val sqlCxt = SqlTopicService.mkSqlCxt(cxt, gedraDataTopic)
+        val stmt = SqlStmtUtil.prepareSql(
+            sqlCxt, "qTestClientClaims", cxt.getGlobalSchema().tables.getValue(VCL.gedraValueClaims).columns,
+            "select * from t:${VCL.gedraValueClaims} where c:${PF.client} = :${PF.client}",
+        )
+        @Suppress("CanBeVal") var rows: List<Map<String, Any?>> = emptyList()
+        sqlCxt.sqlDb.withSession(cxt) { rows = sqlCxt.sqlDb.queryStatement(cxt, stmt, mapOf(PF.client to client)) }
+        return rows.map { Triple(it[VCL.gedraId].toOptStr()!!, it[VCL.valueKey].toOptStr()!!, it[VCL.sharedBy].toOptStr()!!) }
+    }
+
     "one owner's forms cannot share a value, whatever its case or punctuation; another owner's can" {
         val client = "unq1851a"
         setUnique(client, true)
@@ -229,6 +241,12 @@ class UniqueValuesTest : StringSpec({
             "2 row(s), values of 'title' of trait 'budget', which would have to be unique, are shared by forms of one owner"
 
         GedraConfigReload.reloadClient(cxt, client)
+        // Both are claimed under the value's own key (issue #1998): the one filled in first as its plain holder, and the
+        // other beside it, sharing it under its own id.
+        val held = claimsOf(client).filter { it.second == UniqueClaims.keyOf("Shared") }
+        held.map { it.first }.toSet() shouldBe setOf(first, second)
+        held.map { (gedraId, _, sharedBy) -> if (sharedBy == gedraId) "itself" else sharedBy }.sorted() shouldBe
+            listOf(VCL.notShared, "itself")
         mine.refused("SHARED") shouldContain "already used"
         mine.refused("alone")
         // Either may be edited, and the value stays taken while the other holds it.

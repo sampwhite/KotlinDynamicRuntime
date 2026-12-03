@@ -39,8 +39,10 @@ class UniqueSlot(val traitId: String, val field: String, val value: String, val 
  * not hold the field unique. A stale claim is dropped there. A claim that is missing -- a form that stood before the
  * field was made unique -- is filled in when it is ([fill]), and again nightly ([uniqueClaimsJob]).
  *
- * **Forms that shared a value before it had to be unique are kept.** The first made holds the value's own key, and each
- * other has a claim of its own beside it ([sharedKey]), so the value stays taken until the last of them lets it go.
+ * **Forms that shared a value before it had to be unique are kept.** The first made holds the value as its plain holder,
+ * and each other has a claim of its own beside it, under the same key with its own id as [VCL.sharedBy], so the value
+ * stays taken until the last of them lets it go. A value's holders, the plain one and those sharing, are found by
+ * equality on the key (issue #1998), which is an index probe on every database.
  *
  * **Two writes racing for one value** are settled by the table's primary key, as a counter's are: one is refused.
  */
@@ -48,9 +50,6 @@ class UniqueSlot(val traitId: String, val field: String, val value: String, val 
 object UniqueClaims {
     /** What every unique field's claims are of, before its trait and field: `unique:kdr:name.name`. */
     const val kindPrefix = "unique:"
-
-    /** Between a value's key and the gedra that shares it, in the claim of a form that shared it already. */
-    private const val sharedMark = "~"
 
     private const val tranFill = "fillUniqueClaims"
 
@@ -61,8 +60,6 @@ object UniqueClaims {
 
     /** The field of the claim kind [kind] ([kindOf]). */
     fun fieldOfKind(kind: String): String = kind.substringAfterLast('.')
-
-    private fun sharedKey(key: String, gedraId: String): String = "$key$sharedMark$gedraId"
 
     private fun scopeOf(row: GedraDataRow): String = row.userId.toString()
 
@@ -123,7 +120,7 @@ object UniqueClaims {
             holderOf(cxt, sqlCxt, row.client, scopeOf(row), slot, row.gedraId.fullId)?.let { held ->
                 throw taken(cxt, row, slot, held.gedraId, held.value)
             }
-            claim(cxt, sqlCxt, row, slot, slot.key)
+            claim(cxt, sqlCxt, row, slot, shared = false)
         }
     }
 
@@ -150,7 +147,7 @@ object UniqueClaims {
     /** Deletes the one claim [row], read from the table, if it is still the same gedra's. */
     private fun releaseRow(cxt: KdrCxt, sqlCxt: SqlCxt, row: Map<String, Any?>) {
         val table = ValueClaims.table(cxt)
-        val key = listOf(PF.client, VCL.claimKind, VCL.scopeKey, VCL.valueKey, VCL.gedraId)
+        val key = listOf(PF.client, VCL.claimKind, VCL.scopeKey, VCL.valueKey, VCL.sharedBy, VCL.gedraId)
         val stmt = SqlStmtUtil.prepareSql(
             sqlCxt, "dUniqueClaimRow", table.columns,
             "delete from t:${VCL.gedraValueClaims} where ${key.joinToString(" and ") { "c:$it = :$it" }}",
@@ -158,9 +155,12 @@ object UniqueClaims {
         sqlCxt.sqlDb.executeStatement(cxt, stmt, key.associateWith { row[it] })
     }
 
-    private fun claim(cxt: KdrCxt, sqlCxt: SqlCxt, row: GedraDataRow, slot: UniqueSlot, valueKey: String) {
+    /** Claims [slot]'s value for [row]: as its plain holder, or, when [shared], as a form sharing it with its holder. */
+    private fun claim(cxt: KdrCxt, sqlCxt: SqlCxt, row: GedraDataRow, slot: UniqueSlot, shared: Boolean) {
+        val gedraId = row.gedraId.fullId
         val claim = ValueClaim(
-            row.client, slot.claimKind, scopeOf(row), valueKey, slot.value, row.gedraId.fullId, slot.traitId, slot.field,
+            row.client, slot.claimKind, scopeOf(row), slot.key, slot.value, gedraId, slot.traitId, slot.field,
+            sharedBy = if (shared) gedraId else VCL.notShared,
         )
         ValueClaims.claim(cxt, sqlCxt, listOf(claim)) { _, holder -> taken(cxt, row, slot, holder, null) }
     }
@@ -171,7 +171,8 @@ object UniqueClaims {
     /**
      * The gedra of [scope]'s owner other than [except] that holds [slot]'s value, read in [sqlCxt]'s session; null when
      * none does. A claim naming one that no longer holds it is stale, and dropped when a transaction is open: that claim
-     * alone, since the gedra is not locked here, and may have just claimed the value it holds now.
+     * alone, since the gedra is not locked here, and may have just claimed the value it holds now. The value's claims, its
+     * plain holder's and those of forms sharing it, are found by equality on four of the primary key's columns.
      */
     private fun holderOf(
         cxt: KdrCxt,
@@ -185,15 +186,11 @@ object UniqueClaims {
         val stmt = SqlStmtUtil.prepareSql(
             sqlCxt, "qUniqueClaims", table.columns,
             "select * from t:${VCL.gedraValueClaims} where c:${PF.client} = :${PF.client} and c:${VCL.claimKind} = :${VCL.claimKind} " +
-                "and c:${VCL.scopeKey} = :${VCL.scopeKey} " +
-                "and (c:${VCL.valueKey} = :${VCL.valueKey} or c:${VCL.valueKey} like :$sharedLike)",
+                "and c:${VCL.scopeKey} = :${VCL.scopeKey} and c:${VCL.valueKey} = :${VCL.valueKey}",
         )
         val rows = sqlCxt.sqlDb.queryStatement(
             cxt, stmt,
-            mapOf(
-                PF.client to client, VCL.claimKind to slot.claimKind, VCL.scopeKey to scope, VCL.valueKey to slot.key,
-                sharedLike to "${slot.key}$sharedMark%",
-            ),
+            mapOf(PF.client to client, VCL.claimKind to slot.claimKind, VCL.scopeKey to scope, VCL.valueKey to slot.key),
         )
         for (held in rows) {
             val id = held[VCL.gedraId].toOptStr()?.takeIf { it != except } ?: continue
@@ -330,12 +327,12 @@ object UniqueClaims {
                 val union = GedraDataService.get(txCxt).entryUnion(txCxt, row.client, kind)
                 val claimed = claimsOf(txCxt, sqlCxt, gedraId.fullId)
                 for (slot in slotsOf(union, row.entries).values) {
-                    // One it has claimed stays as it is, so the first made keeps the value's own key.
+                    // One it has claimed stays as it is, so the first made stays the value's plain holder.
                     if (slot.claimKind to slot.key in claimed) continue
                     // Whatever this form claimed of the field before -- a value it changed while the field was not unique.
                     releaseKind(txCxt, sqlCxt, gedraId.fullId, slot.claimKind)
                     val shared = holderOf(txCxt, sqlCxt, row.client, scopeOf(row), slot, gedraId.fullId) != null
-                    claim(txCxt, sqlCxt, row, slot, if (shared) sharedKey(slot.key, gedraId.fullId) else slot.key)
+                    claim(txCxt, sqlCxt, row, slot, shared)
                     wrote = true
                 }
             }
@@ -350,7 +347,7 @@ object UniqueClaims {
             "select * from t:${VCL.gedraValueClaims} where c:${VCL.gedraId} = :${VCL.gedraId} and c:${VCL.claimKind} like '$kindPrefix%'",
         )
         return sqlCxt.sqlDb.queryStatement(cxt, stmt, mapOf(VCL.gedraId to gedraId))
-            .map { it[VCL.claimKind].toOptStr().orEmpty() to it[VCL.valueKey].toOptStr().orEmpty().substringBefore(sharedMark) }.toSet()
+            .map { it[VCL.claimKind].toOptStr().orEmpty() to it[VCL.valueKey].toOptStr().orEmpty() }.toSet()
     }
 
     /** The unique values [client]'s gedras have claims of, as (gedra, claim kind, key). */
@@ -365,7 +362,7 @@ object UniqueClaims {
         var rows: List<Map<String, Any?>> = emptyList()
         sqlCxt.sqlDb.withSession(cxt) { rows = sqlCxt.sqlDb.queryStatement(cxt, stmt, mapOf(PF.client to client)) }
         fun Map<String, Any?>.text(name: String) = this[name].toOptStr().orEmpty()
-        return rows.map { Triple(it.text(VCL.gedraId), it.text(VCL.claimKind), it.text(VCL.valueKey).substringBefore(sharedMark)) }.toSet()
+        return rows.map { Triple(it.text(VCL.gedraId), it.text(VCL.claimKind), it.text(VCL.valueKey)) }.toSet()
     }
 
     /**
@@ -383,9 +380,6 @@ object UniqueClaims {
     }
 
     private const val readBatch = 500
-
-    /** The bind name of the pattern matching the claims of forms that shared a value already. */
-    private const val sharedLike = "sharedLike"
 }
 
 /**
