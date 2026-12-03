@@ -11,6 +11,7 @@ import com.dynamicruntime.common.gedra.StateTraitClass
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.startup.SchemaCollector
@@ -312,10 +313,14 @@ object WorkflowStateDeriver : GedraStateDeriver {
         val approvals = declared.mapValues { (id, _) -> WorkflowApprovals.of(state.currentState, id) }
         // Each engaged workflow's CTA (issue #785) and what it carries (issue #1594), from the form's data now: first,
         // since its search keyword (issue #1596) gives the workflow a fact of its own and the form a status.
+        // Each workflow's work its own span when timed (issue #2002), with the workflow's id: a form in many workflows, or a
+        // workflow whose functions read much of a big form, shows which.
         val ctas = declared.filterKeys { it in engaged }.mapValues { (id, w) ->
-            WorkflowTaskStatus.ctaOf(cxt, state.row.client, w, state.row.entries, approvals.getValue(id).keys)?.let { (task, status) ->
-                val step = task.declaredCurrentStep(approvals.getValue(id).keys)
-                DerivedCta(task, status, ctaAssignment(cxt, registry, id, task, state.row.entries, step), step)
+            cxt.timed("workflow.cta", id) {
+                WorkflowTaskStatus.ctaOf(cxt, state.row.client, w, state.row.entries, approvals.getValue(id).keys)?.let { (task, status) ->
+                    val step = task.declaredCurrentStep(approvals.getValue(id).keys)
+                    DerivedCta(task, status, ctaAssignment(cxt, registry, id, task, state.row.entries, step), step)
+                }
             }
         }
         // The keyword the CTA carries, when it is one on the list.
@@ -323,7 +328,7 @@ object WorkflowStateDeriver : GedraStateDeriver {
         // Each declared workflow's own cfacts: its functions', its approvals', and its CTA keyword's (`kdr:ctaReview`).
         val own = declared.mapValues { (id, w) ->
             buildSet {
-                addAll(runCfactCalc(cxt, w.def, state.row.entries, state.row.client))
+                addAll(cxt.timed("workflow.cfacts", id) { runCfactCalc(cxt, w.def, state.row.entries, state.row.client) })
                 addAll(WorkflowApprovals.cfacts(w.def, approvals.getValue(id)))
                 keywordOf(id)?.let { add(it.workflowCfact) }
             }
@@ -369,7 +374,9 @@ object WorkflowStateDeriver : GedraStateDeriver {
                         assigned.filterLabel?.let { l -> data[WFS.ctaFilterLabel] = l }
                     }
                 }
-                val failures = WorkflowEligibility.failures(registry, it.def, eligibilityFacts(workflowId))
+                val failures = cxt.timed("workflow.eligibility", workflowId) {
+                    WorkflowEligibility.failures(registry, it.def, eligibilityFacts(workflowId))
+                }
                 data[WFS.eligible] = failures.isEmpty()
                 data[WFS.eligibilityFailures] = WorkflowEligibility.failureEntries(failures)
             }

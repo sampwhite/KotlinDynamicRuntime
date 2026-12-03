@@ -2,6 +2,7 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientService
@@ -121,7 +122,7 @@ private fun sandboxBootAndSyncTests() = stringSpec {
         // A draft: the parent consumes nothing new, so its marker stays where it was, and only the sandbox's moves.
         write(nodeA, client, "syA", "syB")
         ClientSyncService.get(nodeA).announceReload(nodeA, GedraConfigReload.reloadClient(nodeA, client))
-        Thread.sleep(ClientSyncService.checkThrottleMs + 50)
+        nodeB.pause(ClientSyncService.checkThrottleMs + 50, "clientSync.throttle")
         ClientSyncService.get(nodeB).checkSync(nodeB)
         traits(nodeB, sandboxOf(client)) shouldContain "syB"
         traits(nodeB, client) shouldNotContain "syB"

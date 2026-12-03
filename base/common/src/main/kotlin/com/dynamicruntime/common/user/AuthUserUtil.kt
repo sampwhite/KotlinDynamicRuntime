@@ -2,7 +2,9 @@ package com.dynamicruntime.common.user
 
 import com.dynamicruntime.common.util.isPlainName
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.SPAN
 import com.dynamicruntime.common.context.UserProfile
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.util.hashPassword
@@ -27,11 +29,11 @@ fun checkValidUsername(username: String) {
  * into a password later. The user must be enabled and carry the user role, and the identity must have a
  * recorded contact. The caller writes back whichever of the two it changed.
  */
-fun updateUsernameAndPassword(user: AuthUserRow, identity: AuthIdentityRow, username: String?, password: String?) {
+fun updateUsernameAndPassword(cxt: KdrCxt, user: AuthUserRow, identity: AuthIdentityRow, username: String?, password: String?) {
     if (username != null) checkValidUsername(username)
     requireUsableForLogin(user, identity)
     if (username != null) user.username = username
-    if (password != null) setPassword(identity, user, password)
+    if (password != null) setPassword(cxt, identity, user, password)
 }
 
 /**
@@ -41,10 +43,10 @@ fun updateUsernameAndPassword(user: AuthUserRow, identity: AuthIdentityRow, user
  * rejects cannot disagree. The password is the identity's (issue #748): set through any of the person's
  * users, it logs the person in as whichever of them the login id names.
  */
-fun setPassword(identity: AuthIdentityRow, user: AuthUserRow, password: String) {
+fun setPassword(cxt: KdrCxt, identity: AuthIdentityRow, user: AuthUserRow, password: String) {
     requireUsableForLogin(user, identity)
     passwordRuleError(password)?.let { throw KdrException.mkInput(it) }
-    identity.encodedPassword = password.hashPassword()
+    identity.encodedPassword = cxt.timed(SPAN.passwordHash) { password.hashPassword() }
 }
 
 /** Clears [identity]'s password, opting the person back out of password login (code login still works). */

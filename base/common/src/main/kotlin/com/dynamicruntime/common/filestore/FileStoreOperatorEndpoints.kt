@@ -2,6 +2,7 @@ package com.dynamicruntime.common.filestore
 
 import com.dynamicruntime.common.content.HashedFileServing
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.endpoint.ETAG
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.endpoint.ListPage
@@ -169,7 +170,7 @@ private fun wholeFile(cxt: KdrCxt, store: FileStore, bucket: String, key: String
     var read = store.get(cxt, bucket, key) ?: return null
     for (pauseMs in FileStoreService.rereadPausesMs) {
         if (read.bytes.sha256Hex() == read.meta.hash) return read
-        Thread.sleep(pauseMs)
+        cxt.pause(pauseMs, "fileStore.reread")
         read = store.get(cxt, bucket, key) ?: return null
     }
     if (read.bytes.sha256Hex() == read.meta.hash) return read

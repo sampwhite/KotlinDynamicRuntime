@@ -44,7 +44,7 @@ class KdrTimerTest {
         cxt.timed("after") {}
         // Had "failing" stayed open, "after" would be its child.
         assertEquals(listOf("failing", "after"), cxt.timer!!.root.children.keys.toList())
-        assertEquals(1, cxt.timer!!.root.children.getValue("failing").count)
+        assertEquals(1, cxt.timer.root.children.getValue("failing").count)
     }
 
     @Test
@@ -77,6 +77,20 @@ class KdrTimerTest {
         assertEquals(3, handler.count)
         assertEquals(3, handler.children.getValue("sql q").count)
         assertEquals(3_000, handler.children.getValue("sql q").nanos)
+    }
+
+    @Test
+    fun absorbAddsAnotherTimersSpansUnderTheOpenSpan() {
+        val request = KdrTimer().also { it.open("handler"); it.record("sql q", 1_000); it.close() }
+        val test = KdrTimer()
+        test.open("request GET /x")
+        test.absorb(request)
+        test.close()
+        test.absorb(request)
+        val sent = test.root.children.getValue("request GET /x")
+        assertEquals(1_000, sent.children.getValue("handler").children.getValue("sql q").nanos)
+        // With nothing open, at the top.
+        assertEquals(1, test.root.children.getValue("handler").count)
     }
 
     @Test

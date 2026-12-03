@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.ENVGRP
 import com.dynamicruntime.common.context.EnvVarDef
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.endpoint.CursorKeyCodec
 import com.dynamicruntime.common.endpoint.CursorKeys
 import com.dynamicruntime.common.endpoint.HttpMethod
@@ -489,19 +490,19 @@ fun runBoundReport(
         ) { page -> page.map { aggregateRowMap(groupBy, it) } }
     }
 
-    val ids = scannableIds(c, client, scope)
+    val ids = c.timed("report.scan") { scannableIds(c, client, scope) }
     val reader = SubjectReader(c, client, scope)
     // Detail: the ids the run pages over -- every form, or those with a value in each excluding column.
     val (pagedIds, excluded) = if (excludeEmpty.isEmpty()) {
         ids to 0
     } else {
         // Excluded counts the forms read and left out; one deleted since its id was listed is neither.
-        val read = reader.read(ids, excludeEmpty)
+        val read = c.timed("report.read") { reader.read(ids, excludeEmpty) }
         val kept = read.filterNot { bound.excludes(it, excludeEmpty) }.map { it.meta[RMETA.gedraId] as String }
         kept to read.size - kept.size
     }
     return cursorPageOf(request, queryId, pagedIds, { it }, naturalOrder(), CursorKeys.string, summary(ids.size, excluded)) { page ->
-        reader.read(page, bound.columns).map { subject ->
+        c.timed("report.read") { reader.read(page, bound.columns) }.map { subject ->
             mapOf(
                 RRUN.gedraId to subject.meta[RMETA.gedraId],
                 RRUN.values to detailValues(subject, bound.columns, exactDates, zone).mapValues { reportWireValue(it.value) },
@@ -577,11 +578,13 @@ fun aggregateReportRun(
     exactDates: Boolean = false,
     zone: TimeZone = serverTimeZone,
 ): AggregateRun {
-    val ids = scannableIds(c, client, scope)
+    // Its steps spans when timed (issue #2002): which forms, reading them, and grouping them.
+    val ids = c.timed("report.scan") { scannableIds(c, client, scope) }
     val rolled = bound.columns.filter { it.column.rollup != null }
-    val read = SubjectReader(c, client, scope).read(ids, groupBy + rolled + excludeEmpty)
+    val read = c.timed("report.read") { SubjectReader(c, client, scope).read(ids, groupBy + rolled + excludeEmpty) }
     val kept = read.filterNot { bound.excludes(it, excludeEmpty) }
-    return AggregateRun(aggregateReport(kept, groupBy, rolled, exactDates, zone), ids.size, read.size - kept.size)
+    val groups = c.timed("report.group") { aggregateReport(kept, groupBy, rolled, exactDates, zone) }
+    return AggregateRun(groups, ids.size, read.size - kept.size)
 }
 
 /** One group as the run endpoint's row and a snapshot's: its key by column id, its count, and its rollups. */

@@ -2,6 +2,7 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
@@ -93,7 +94,7 @@ class AuthTimingTest : StringSpec({
         val held = thread { heldStatus = unknownCodeLogin(holder, token).first }
         val requests = RequestService.get(cxt)
         val deadline = System.nanoTime() + 5_000_000_000L
-        while (requests.authPermitsAvailable > 0 && System.nanoTime() < deadline) Thread.sleep(5)
+        while (requests.authPermitsAvailable > 0 && System.nanoTime() < deadline) cxt.pause(5, "authPermit.poll")
         requests.authPermitsAvailable shouldBe 0
 
         unknownCodeLogin(other, otherToken).first shouldBe EXC.tooManyRequests

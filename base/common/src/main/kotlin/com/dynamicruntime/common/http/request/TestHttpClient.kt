@@ -2,6 +2,8 @@ package com.dynamicruntime.common.http.request
 
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.context.SPAN
+import com.dynamicruntime.common.context.TestTiming
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.user.ENVA
 import com.dynamicruntime.common.util.jsonMap
@@ -143,7 +145,7 @@ class TestHttpClient(val instanceConfig: KdrInstanceConfig) {
 
     /**
      * Sends a file upload: a `multipart/form-data` request whose [parts] are the input fields — a
-     * [ContentData] for the file, any other value for an ordinary field travelling with it.
+     * [ContentData] for the file, any other value for an ordinary field traveling with it.
      *
      * There is no wire here to encode a multipart body onto, so the parts are handed to the handler already
      * decoded, in exactly the shape a real request's parts arrive in. That means this exercises the endpoint,
@@ -200,7 +202,20 @@ class TestHttpClient(val instanceConfig: KdrInstanceConfig) {
         handler.peerAddress = peerAddress
         handler.testCaptureLogs = captureLogs
         handler.testTiming = timing
-        handler.handleRequest()
+        val testTimer = TestTiming.current()
+        if (testTimer == null) {
+            handler.handleRequest()
+        } else {
+            // When the build times tests (issue #2002), the request is a span of the test that sent it. Its contexts answer
+            // the test's timer, so its spans land inside; one timed on a timer of its own ([timing]) is folded in after.
+            testTimer.open("${SPAN.request} ${handler.method} ${handler.uri.substringBefore('?')}")
+            try {
+                handler.handleRequest()
+                handler.timer?.let { testTimer.absorb(it) }
+            } finally {
+                testTimer.close()
+            }
+        }
         extractCookies(handler)
     }
 

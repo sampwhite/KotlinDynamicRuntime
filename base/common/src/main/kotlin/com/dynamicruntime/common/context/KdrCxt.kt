@@ -136,8 +136,11 @@ class KdrCxt(
      *
      * Handed only to the thread that started it: a timer's spans are a stack, so another thread's would close the
      * request's. Work handed to another thread goes untimed.
+     *
+     * A context with no timer of its own answers the one timing the test that runs on this thread, when the build asked
+     * for tests to be timed ([TestTiming], issue #2002), so a test's direct calls are timed as its requests are.
      */
-    override val timer: KdrTimer? get() = timerOf?.takeIf { timerThread === Thread.currentThread() }
+    override val timer: KdrTimer? get() = timerOf?.takeIf { timerThread === Thread.currentThread() } ?: TestTiming.current()
     private var timerOf: KdrTimer? = null
     private var timerThread: Thread? = null
 

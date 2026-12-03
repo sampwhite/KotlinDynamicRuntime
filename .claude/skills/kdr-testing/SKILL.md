@@ -379,19 +379,57 @@ memo never reaches the store and logs nothing. Pair it with `captureLogs` too, a
 I/O at once.
 
 **Where did the time go?** `_debug=timing` (issue #1990) returns the request's spans under `_meta.timing`, and adds
-them on one line to its log line: its phases (`input`, `handler`, `send`, ...), each SQL statement by name
-(`sql iGedraData`), each transaction (`tran createGedra`) with its lock and commit, waits for a pooled connection
-(`db.connectionWait`), and, for a create, its steps and write hooks. A name run twice under one parent is one span with
-a count, and each span with children gives its own time apart from theirs. Fenced like the other diagnostic tags,
-since the spans name what a request runs. In a test, `client.timing = true` times every request the client sends,
-whoever the caller is, without putting the spans in the response: read them from the returned handler's `timer`. Code
-adds a span with `cxt.timed("name") { ... }`, which costs a null check when nothing is timing. The create harness
-(`./gradlew :devHarness:perfCreate`) is built on it.
+them on one line to its log line, which a timed request writes at info (issue #2002): its phases (`input`, `handler`,
+`send`, ...), each SQL statement by name (`sql iGedraData`), each transaction (`tran createGedra`) with its lock and
+commit, waits for a pooled connection (`db.connectionWait`), and, for a create, its steps and write hooks. Since issue
+#2002 also:
+
+- `pause <reason>`, each wait made on purpose (`pause auth.floor`, `pause fileStore.reread`), and `password.hash`;
+- `reload <client>`, holding `reload.client <id>` for the client and its sandbox, each with its steps (`reload.schema`,
+  usually most of it);
+- `http <method> <host>`, a call another server answers, and `fileStore <operation>`, a call to the file store (on S3,
+  another server too);
+- `derive <deriver>` per state deriver, and per workflow `workflow.cta`, `workflow.cfacts`, and `workflow.eligibility`
+  with its id; `workflow.aggregate`; and a report run's `report.scan`, `report.read`, and `report.group`;
+- `docs.buildIds`, the shell config's Documents list, slow only on a node's first call, which generates the documents
+  made from code and hashes those kept as files.
+
+A name run twice under one parent is one span with a count, and each span with children gives its own time apart from
+theirs. Fenced like the other diagnostic tags, since the spans name what a request runs. In a test, `client.timing =
+true` times every request the client sends, whoever the caller is, without putting the spans in the response: read them
+from the returned handler's `timer`. Code adds a span with `cxt.timed("name") { ... }`, which costs a null check when
+nothing is timing, and waits on purpose with `cxt.pause(ms, "reason")`, never a bare `Thread.sleep`, so a timing tells the
+wait from slow work. The names something reads back are in `SPAN`. The create harness (`./gradlew :devHarness:perfCreate`)
+is built on it.
 
 ```bash
 curl -s -b "$JAR" -X POST 'http://localhost:7071/kda/admin/user/setName?_debug=timing' \
   -H 'Content-Type: application/json' -d '{"userId": 5, "name": "x"}' | jq '._meta.timing'
 ```
+
+**Which tests are slow, and why?** `-Pkdr.testTiming=true` (issue #2002) times every test of a run, in the modules with
+a Kotest `ProjectConfig` (`base:common`, `base:kdn`, `sample`), and ranks them in `build/test-timing/test/report.html`,
+whose address the run prints:
+
+```bash
+./gradlew :base:kdn:test -Pkdr.testTiming=true --rerun
+```
+
+Each test gets a timer of its own, which every context with none answers (`TestTiming`), so one tree holds its direct
+calls, each request it sends (`request <method> <path>`), and any instance it boots (`boot <instance>`). The report ranks
+by a test's own time -- less its `pause` and `password.hash` spans, slow on purpose -- and gives each test's spans, the
+largest first. Its "Untimed" column is time no span accounts for: the test's own code, or work on another thread (a
+request on a virtual thread, a background job), which a timer, being a stack, cannot follow. A spec's setup -- what its
+body runs as it is built, an instance booted or a client written for its tests -- is in none of them, so it is timed as
+a row of its own, `<Spec>: (setup)`. The first test and the first setup each test JVM started are marked "first in its
+JVM": they also pay for what the JVM does once (loading classes, compiling hot code), so read their time with that in
+mind. A plain run clears the report, so one there is always the last run's.
+
+The HTML report sorts by any column, filters by a test's name, and folds each test's whole span tree under its row.
+Beside it, `report.md` has the same table, but a Markdown cell is one line, so its spans stop three levels down and a
+long line is cut short (`…`); it is there to search or paste. `./gradlew :base:kdn:testTimingReport` rewrites both from
+the run's `jvm-*.tsv` files without running the tests again. A report of a busy module is a few megabytes, too large for
+the Browser pane to open as a file: serve its directory (`python3 -m http.server`) and open it from there.
 
 ## Probing a running instance (`kdr-probe`)
 

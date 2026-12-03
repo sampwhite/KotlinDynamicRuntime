@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.context.SPAN
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.fileref.FileRefService
@@ -32,6 +33,7 @@ import java.nio.file.Files
  * a file's row, the file downloaded byte for byte, its record read alone -- and who may, which is the operator
  * section's answer. Response-schema validation is on in tests, so each answer is also held to its declared type.
  */
+@Suppress("BlockingMethodInNonBlockingContext")
 class FileStoreOperatorEndpointsTest : StringSpec({
     val cxt = TestInstances.default("fileStoreBrowser")
     val files = FileStoreService.get(cxt)
@@ -160,7 +162,12 @@ class FileStoreOperatorEndpointsTest : StringSpec({
             opal.client.sendGetRequest(OPS.fileStoreDownloadPath, mapOf(FSB.bucket to bucket, FSB.key to "notes/whole.txt")).rptStatusCode shouldBe EXC.ok
             // Content that no longer matches its record is refused, as every read refuses it, not handed out as good.
             File(dir, "$bucket/notes/whole.txt").writeText("changed")
-            opal.client.sendGetRequest(OPS.fileStoreDownloadPath, mapOf(FSB.bucket to bucket, FSB.key to "notes/whole.txt")).rptStatusCode shouldBe EXC.internalError
+            opal.client.timing = true
+            val damaged = opal.client.sendGetRequest(OPS.fileStoreDownloadPath, mapOf(FSB.bucket to bucket, FSB.key to "notes/whole.txt"))
+            damaged.rptStatusCode shouldBe EXC.internalError
+            // Read again after each pause first, in case a replace was part way through; each pause a span (issue #2002).
+            damaged.timer.shouldNotBeNull().root.children.getValue("handler").children
+                .getValue("${SPAN.pause} fileStore.reread").count shouldBe FileStoreService.rereadPausesMs.size
         } finally {
             dir.deleteRecursively()
         }

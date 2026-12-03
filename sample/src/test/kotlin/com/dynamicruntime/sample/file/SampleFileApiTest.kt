@@ -1,5 +1,6 @@
 package com.dynamicruntime.sample.file
 
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.sample.SampleTestInstances
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.filestore.FST
@@ -9,8 +10,6 @@ import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.sha256Hex
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.kdn.Startup
-import com.dynamicruntime.sample.SampleComponent
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -73,7 +72,7 @@ class SampleFileApiTest : StringSpec({
         // Several, a moment apart: the store answers in key order, and keys are random ids, so two files would be in
         // the right order by chance half the time -- six, one time in 720.
         val uploaded = (1..6).map { n ->
-            if (n > 1) Thread.sleep(5)
+            if (n > 1) cxt.pause(5, "stamp.differs")
             upload(ContentData("file $n".toByteArray(), "text/plain", saveAsFilename = "file$n.txt"))[SF.id] as String
         }
         val items = (c.sendJsonGetRequest("/demo/file/list")[EP.items] as? List<*>).shouldNotBeNull().map { it.toJsonMapOrEmpty() }

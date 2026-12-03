@@ -524,8 +524,13 @@ class RequestHandler : WebRequest {
         return sb.toString()
     }
 
+    /**
+     * Logs the request's line: at debug, or at info when it was timed (issue #2002), since asking for timing is deliberate
+     * and a node logging at info would otherwise drop the line and its spans with it.
+     */
     fun logSuccess(cxt: KdrCxt, code: Int) {
-        LogRequest.debug(cxt) { "$code ${logRequestSummary()} (${cxt.durationMs()} ms)${timingSuffix()}" }
+        val line = { "$code ${logRequestSummary()} (${cxt.durationMs()} ms)${timingSuffix()}" }
+        if (timer != null) LogRequest.info(cxt, line) else LogRequest.debug(cxt, line)
     }
 
     /** The request's timed spans for its log line (issue #1990), or nothing when it was not timed. */

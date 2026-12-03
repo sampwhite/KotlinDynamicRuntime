@@ -1082,7 +1082,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // The keywords' words (issue #1600), which head the keyword counts.
         summaryRef = WAGG.summaryType,
     ) { c, _ ->
-        val items = WorkflowAggregate.of(c, GedraDataService.get(c).stateRowsInScope(c, formDoc, ReadScopeRules.forCaller(c)))
+        val rows = c.timed("workflow.stateRows") { GedraDataService.get(c).stateRowsInScope(c, formDoc, ReadScopeRules.forCaller(c)) }
+        val items = c.timed("workflow.aggregate") { WorkflowAggregate.of(c, rows) }
         val summary = buildMap {
             put(GDF.ctaKeywords, ctaKeywordWords(c))
             // And as each other client says them, for its workflows' counts in the cross-client view.
