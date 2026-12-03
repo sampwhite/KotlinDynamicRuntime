@@ -33,6 +33,7 @@ import com.dynamicruntime.common.uiblock.UiBlockSource
 import com.dynamicruntime.common.uiblock.uiBlock
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.UserProfile
+import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.endpoint.ETAG
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.endpoint.SchModule
@@ -708,7 +709,9 @@ private fun declaredDocs(cxt: KdrCxt): List<MarkdownDocDef> =
 private fun homeLinksFor(cxt: KdrCxt): List<Map<String, Any?>> {
     val registry = SchemaService.get(cxt).cfactsFor(null)
     val onAnonymousEdgeLanding = registry.parse("${CFACTS.anonymous},${CFACTS.edge}").matches(registry.assemble(cxt))
-    return if (onAnonymousEdgeLanding) emptyList() else homeLinks(cxt)
+    // Timed (issue #2002): a node's first call generates the documents made from code and hashes those kept as files,
+    // some tens of milliseconds that otherwise show only as the handler's own time.
+    return if (onAnonymousEdgeLanding) emptyList() else cxt.timed("docs.buildIds") { homeLinks(cxt) }
 }
 
 /**

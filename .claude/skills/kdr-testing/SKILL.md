@@ -390,7 +390,9 @@ commit, waits for a pooled connection (`db.connectionWait`), and, for a create, 
 - `http <method> <host>`, a call another server answers, and `fileStore <operation>`, a call to the file store (on S3,
   another server too);
 - `derive <deriver>` per state deriver, and per workflow `workflow.cta`, `workflow.cfacts`, and `workflow.eligibility`
-  with its id; `workflow.aggregate`; and a report run's `report.scan`, `report.read`, and `report.group`.
+  with its id; `workflow.aggregate`; and a report run's `report.scan`, `report.read`, and `report.group`;
+- `docs.buildIds`, the shell config's Documents list, slow only on a node's first call, which generates the documents
+  made from code and hashes those kept as files.
 
 A name run twice under one parent is one span with a count, and each span with children gives its own time apart from
 theirs. Fenced like the other diagnostic tags, since the spans name what a request runs. In a test, `client.timing =
