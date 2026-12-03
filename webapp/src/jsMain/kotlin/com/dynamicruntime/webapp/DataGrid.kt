@@ -1132,7 +1132,8 @@ private fun ChildrenBuilder.choiceEditor(options: List<SchOption>, selected: Str
         value = selected
         this.options = optionsToJs(options)
         asDynamic()["autoFocus"] = true
-        asDynamic()["defaultOpen"] = true
+        // Open for as long as the cell is edited, not only at first (issue #1965): no click leaves it closed.
+        asDynamic()["open"] = true
         virtual = false
         showSearch = true
         allowClear = !required
@@ -1159,7 +1160,8 @@ private fun ChildrenBuilder.dayEditor(edit: GridEdit, handlers: GridHandlers) {
     DatePicker {
         value = edit.text.trim().takeIf { it.isNotEmpty() }?.let { dayjs(it) }?.takeIf { it.isValid() }
         asDynamic()["autoFocus"] = true
-        asDynamic()["defaultOpen"] = true
+        // Open for as long as the cell is edited, not only at first (issue #1965): no click leaves it closed.
+        asDynamic()["open"] = true
         asDynamic()["format"] = DAYF.pattern
         asDynamic()["size"] = "small"
         style = js("({ width: '100%' })")
@@ -1190,7 +1192,8 @@ private fun ChildrenBuilder.momentEditor(edit: GridEdit, handlers: GridHandlers)
         // antd's now is the browser's wall clock, not the client's: as a form's date-time field leaves it out.
         showNow = false
         asDynamic()["autoFocus"] = true
-        asDynamic()["defaultOpen"] = true
+        // Open for as long as the cell is edited, not only at first (issue #1965): no click leaves it closed.
+        asDynamic()["open"] = true
         asDynamic()["format"] = DAYF.moment
         asDynamic()["size"] = "small"
         style = js("({ width: '100%' })")
@@ -1239,42 +1242,58 @@ internal fun ChildrenBuilder.sortableHeader(
         // The column's name, by which a grip finds the width each header is drawn at (issue #1963).
         asDynamic()[COLW.columnAttr] = column.name
         if (widths != null && widths.fixed) asDynamic()["style"] = widthStyle(widths.widths[column.name] ?: COLW.defaultWidth)
-        // A computed column (issue #1952) says what it is worked out from, and a choice column its choices (issue #1965).
-        (column.computed?.let { "Worked out from: ${it.text}" } ?: choicesTitle(column))?.let { asDynamic()["title"] = it }
         asDynamic()["aria-sort"] = when {
             sorted == null -> "none"
             sorted.descending -> "descending"
             else -> "ascending"
         }
-        Button {
-            type = "link"
-            size = "small"
-            onClick = { onSort() }
-            +label
-            if (column.isComputed) {
-                span {
-                    className = ClassName("data-grid-computed-pill")
-                    asDynamic()["aria-hidden"] = true
-                    +"ƒx"
-                }
-                span {
-                    className = ClassName("visually-hidden")
-                    +" (computed)"
-                }
-            }
-            span {
-                className = ClassName("data-grid-sort-mark")
-                +when {
-                    sorted == null -> ""
-                    sorted.descending -> " ▼"
-                    else -> " ▲"
-                }
+        // A computed column (issue #1952) says what it is worked out from, and a choice column its choices (issue #1965),
+        // in antd's tooltip on the label: a browser's own title waits a second or more, and this one a moment.
+        val tip = column.computed?.let { "Worked out from: ${it.text}" } ?: choicesTitle(column)
+        val sortButton: ChildrenBuilder.() -> Unit = { headerSortButton(column, label, sorted, onSort) }
+        if (tip == null) {
+            sortButton()
+        } else {
+            Tooltip {
+                title = tip
+                placement = "top"
+                asDynamic()["mouseEnterDelay"] = GRIDK.tipDelaySeconds
+                sortButton()
             }
         }
         if (widths != null) {
             ColumnGrip {
                 this.column = column
                 this.widths = widths
+            }
+        }
+    }
+}
+
+/** A column header's label, a link-styled button asking for [onSort], with its computed pill and its sort arrow. */
+private fun ChildrenBuilder.headerSortButton(column: TableColumn, label: String, sorted: GridSort?, onSort: () -> Unit) {
+    Button {
+        type = "link"
+        size = "small"
+        onClick = { onSort() }
+        +label
+        if (column.isComputed) {
+            span {
+                className = ClassName("data-grid-computed-pill")
+                asDynamic()["aria-hidden"] = true
+                +"ƒx"
+            }
+            span {
+                className = ClassName("visually-hidden")
+                +" (computed)"
+            }
+        }
+        span {
+            className = ClassName("data-grid-sort-mark")
+            +when {
+                sorted == null -> ""
+                sorted.descending -> " ▼"
+                else -> " ▲"
             }
         }
     }

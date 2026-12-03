@@ -670,7 +670,11 @@ for both.
   or no (`TableColumn.picksFromList`) -- shows a muted caret at its right (`.data-grid-choice`, brighter on the cursor's
   cell, gone while its editor is open), and a choice column's header names its choices under the pointer
   (`choicesTitle`: "Choices: Meals, Travel", or "Suggestions: …; or type your own", the first 20 and how many more), in
-  the read-only table too. A **sourced** list (`g-optionsSource`) works in a column as on a form's field: the served
+  the read-only table too -- in antd's `Tooltip` on the header's label after `GRIDK.tipDelaySeconds` (0.3 s), as is a
+  computed column's "Worked out from", since a browser's own `title` waits a second or more. **A cell's list and its
+  calendars stay open for as long as it is edited** (`open = true`, not `defaultOpen`): picking, Escape, Tab, or a click
+  elsewhere ends the edit, and no click on the box can leave a closed list on an open editor. An open choice's
+  suggestions are a text box's, and may be closed. A **sourced** list (`g-optionsSource`) works in a column as on a form's field: the served
   schema carries it filled in (`resolveOptionsSources` walks a table's row type and a list's items), and the grid edits
   it from that list; like a form's, it takes no part in the server's validation. Several choices in one cell are
   issue #2011.
