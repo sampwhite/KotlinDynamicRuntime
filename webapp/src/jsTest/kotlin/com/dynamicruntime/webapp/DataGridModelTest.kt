@@ -1249,6 +1249,16 @@ class DataGridModelTest {
         assertEquals("Suggestions: Acme, Zeta; or type your own", choicesTitle(vendor))
         assertTrue(vendor.picksFromList)
         assertFalse(vendor.closedChoices)
+        // Its editor opens on the label the cell shows, not the stored value; once typed, on what was typed. Closed on the
+        // label, it stores the cell unchanged, and nothing is unsaved.
+        val vendorOptions = vendor.type.options!!
+        assertEquals("Acme", openChoiceBoxText("acme", "acme", vendorOptions))
+        assertEquals("acm", openChoiceBoxText("acm", "acme", vendorOptions))
+        assertEquals("Globex", openChoiceBoxText("Globex", "Globex", vendorOptions))
+        val stored = loadGridFromList(open, 10, listOf(mapOf("vendor" to "acme")))
+        val reopened = stored.moveTo(GridCell(0, 0)).startEdit().editText("Acme").commitEdit()
+        assertEquals("acme", reopened.text(GridCell(0, 0)))
+        assertFalse(reopened.dirty)
         // An open choice keeps a value off its list, as typed.
         val typed = loadGridFromList(open, 10, listOf(mapOf("vendor" to "Globex"))).rows[0]
         assertEquals("Globex", typed.cells[0])

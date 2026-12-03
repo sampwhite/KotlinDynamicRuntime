@@ -8,6 +8,7 @@ import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.listRowLimit
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.tableRowLimit
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.table.Csv
 import com.dynamicruntime.common.table.CsvParsed
 import com.dynamicruntime.common.table.TableColumn
@@ -209,6 +210,15 @@ fun choicesTitle(column: TableColumn): String? {
     val more = (options.size - GRIDK.titleChoices).takeIf { it > 0 }?.let { ", and $it more" }.orEmpty()
     return if (column.closedChoices) "Choices: $named$more" else "Suggestions: $named$more; or type your own"
 }
+
+/**
+ * What an open choice's editor shows in its box (issue #1965): while the edit's text is still the cell's own stored value,
+ * that value's label, as the cell shows it -- "Other", not "misc" -- so the text does not change as the editor opens; once
+ * anything is typed, what was typed. A label is read back to its value (`typedCell`), so an editor closed on it stores
+ * the cell unchanged.
+ */
+fun openChoiceBoxText(editText: String, cellText: String, options: List<SchOption>): String =
+    if (editText != cellText) editText else options.firstOrNull { it.value == editText }?.label ?: editText
 
 /** How many rows a table has, in words. */
 fun tableRowCountText(rows: Int): String = if (rows == 1) "1 row" else "$rows rows"
