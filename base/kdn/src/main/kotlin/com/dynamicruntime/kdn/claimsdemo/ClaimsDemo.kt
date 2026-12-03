@@ -34,6 +34,7 @@ import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.gedra.workflow.ctaFilterByValue
 import com.dynamicruntime.common.gedra.workflow.prefillFromOwner
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
@@ -103,16 +104,33 @@ object ClaimsDemo {
     const val saveAssessment = "saveAssessment"
     const val approveTask = "approveOutcome"
 
-    /** The client's one cfact: the claim's outcome is approved, so the claim is settled. */
+    /** The claim's outcome is approved, so the claim is settled. */
     const val settled = "settled"
     const val cfactGroup = "claimsDemo"
+
+    /** Where the assessment is assigned (issue #1937): the claim is routed to a region, and maybe to one adjuster there. */
+    const val routeTask = "route"
+    const val saveRouting = "saveRouting"
+
+    /** Holds for the adjuster the claim names, who assesses it (issue #1937). */
+    const val isAssignedAdjuster = "isAssignedAdjuster"
+
+    /** Holds for every adjuster of the claim's region, who assess it while it names nobody (issue #1937). */
+    const val isRegionAdjuster = "isRegionAdjuster"
 
     /** The label an adjuster carries, which the settlement's tasks ask for. */
     const val adjusterLabel = "adjuster"
 
-    // The roles a visitor joins the demo as.
+    /** The label of each region's adjusters: `region-northwest`. */
+    const val regionLabelPrefix = "region-"
+
+    /** The label an adjuster of the claim's own region holds: a template reading the handling trait's `region` field. */
+    const val regionLabel = $$"region-${region}"
+
+    // The roles a visitor joins the demo as: an adjuster of either region, by a role each.
     const val policyholderRole = "policyholder"
     const val adjusterRole = "adjuster"
+    const val adjusterSouthwestRole = "adjusterSouthwest"
     const val managerRole = "manager"
 
     // The client's traits, and their fields.
@@ -153,6 +171,14 @@ object ClaimsDemo {
     const val amount = "amount"
     const val reasons = "reasons"
     const val overLimit = "overLimit"
+
+    /** Where a claim is handled (issue #1937): its region, and the adjuster there it is assigned to, if any. */
+    const val handling = "handling"
+    const val handlingEntry = "HandlingEntry"
+    const val region = "region"
+    const val regionNorthwest = "northwest"
+    const val regionSouthwest = "southwest"
+    const val handlingAdjuster = "adjuster"
 
     /** The most an adjuster approves, in whole dollars: a larger payment waits on a claims manager. */
     const val adjusterLimit = 5000
@@ -208,8 +234,16 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 usageType = ClientUsageType.demo,
                 audience = ClientAudience.internal,
                 enabledEnvironments = setOf(ENV.unit, ENV.local, ENV.dev),
-                userLabels = listOf(ClaimsDemo.adjusterLabel),
-                userLabelNotes = mapOf(ClaimsDemo.adjusterLabel to "Give this to the people who assess claims."),
+                userLabels = listOf(
+                    ClaimsDemo.adjusterLabel,
+                    ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionNorthwest,
+                    ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionSouthwest,
+                ),
+                userLabelNotes = mapOf(
+                    ClaimsDemo.adjusterLabel to "Give this to the people who assess claims.",
+                    ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionNorthwest to "Give this to the adjusters of the Northwest.",
+                    ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionSouthwest to "Give this to the adjusters of the Southwest.",
+                ),
                 joinRoles = listOf(
                     ClientJoinRole(
                         name = ClaimsDemo.policyholderRole,
@@ -219,11 +253,20 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                     ),
                     ClientJoinRole(
                         name = ClaimsDemo.adjusterRole,
-                        label = "Adjuster",
+                        label = "Adjuster, Northwest",
                         // An editor: it sees every claim, and administers nothing.
                         persona = PERSONA.editor,
-                        userLabels = listOf(ClaimsDemo.adjusterLabel),
-                        summary = "Assess the claims other visitors make, and approve payments up to $5,000.",
+                        userLabels = listOf(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionNorthwest),
+                        summary = "Assess the Northwest's claims, and approve payments up to $5,000.",
+                    ),
+                    // The same, for the other region: a person may hold both, each a user of their own.
+                    ClientJoinRole(
+                        name = ClaimsDemo.adjusterSouthwestRole,
+                        label = "Adjuster, Southwest",
+                        persona = PERSONA.editor,
+                        personaSuffix = "sw",
+                        userLabels = listOf(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionSouthwest),
+                        summary = "Assess the Southwest's claims, and approve payments up to $5,000.",
                     ),
                     ClientJoinRole(
                         name = ClaimsDemo.managerRole,
@@ -235,6 +278,8 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
             ),
         )
         cfact(ClaimsDemo.settled, ClaimsDemo.cfactGroup, "True once the claim's outcome is approved.")
+        cfact(ClaimsDemo.isAssignedAdjuster, ClaimsDemo.cfactGroup, "True for the adjuster the claim is assigned to.")
+        cfact(ClaimsDemo.isRegionAdjuster, ClaimsDemo.cfactGroup, "True for every adjuster of the claim's region.")
 
         // The workflow pages are off in the shipped menu; a client with normal workflows turns them on (issue #792). A form
         // is a claim to the demo's people, and every file is evidence, so the forms and files items say so: the forms list
@@ -354,6 +399,20 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
             presentWhen(ClaimsDemo.amount, on = ClaimsDemo.outcome, value = ClaimsDemo.outcomePay)
             onWrite(computeValue(ClaimsDemo.overLimit, "(${ClaimsDemo.amount} ?: 0) > ${ClaimsDemo.adjusterLimit}"))
         }
+        // Where a claim is handled (issue #1937): who may be named its adjuster follows the region chosen beside it.
+        val handlingDescription = "Which region handles the claim, and who there."
+        trait(ClaimsDemo.handlingEntry, ClaimsDemo.handling, setOf(GedraDataType.formDoc), handlingDescription) {
+            title = "Handling"
+            property(ClaimsDemo.region, "The region whose adjusters assess the claim.", required = true) {
+                title = "Region"
+                option(ClaimsDemo.regionNorthwest, "Northwest")
+                option(ClaimsDemo.regionSouthwest, "Southwest")
+            }
+            property(ClaimsDemo.handlingAdjuster, "The adjuster who assesses it. Leave it empty for any adjuster of the region.") {
+                title = "Adjuster"
+                user(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabel)
+            }
+        }
 
         // Numbers the incidents as their reports are saved, starting over each day.
         counter(
@@ -367,6 +426,8 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
         traitUsage(ClaimsDemo.filing, "Incident", $$"${incidentNumber}", substring = true, columnId = ClaimsDemo.incidentNumber)
         traitUsage(ClaimsDemo.incident, "Kind", $$"${kind}", columnId = ClaimsDemo.kind)
         traitUsage(ClaimsDemo.incident, "Where", $$"${place}", substring = true, columnId = ClaimsDemo.place)
+        // Whose claim it is, for as long as it is theirs -- not only while a step waits on them, as the Workflows column says.
+        traitUsage(ClaimsDemo.handling, "Adjuster", $$"${adjuster}", columnId = ClaimsDemo.handlingAdjuster)
         listing(ListingDef(workflowLayout = WorkflowLayout.combined))
 
         // Its home page's own words (issue #1692): what the demo is, and where each role starts. Then the forms list's
@@ -459,17 +520,33 @@ fun claimsDemoEvidence(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.
 fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.client): GedraConfig =
     gedraConfig(cxt, ClaimsDemo.settlementConfig, clientNamespace(client), client) {
         workflow(ClaimsDemo.settlementWorkflow, WfEntry.normal) {
-            comment = "An adjuster assesses the claim, and then its outcome is approved: by an adjuster up to their limit, by " +
-                "a claims manager above it."
+            comment = "The claim is routed to a region, an adjuster there assesses it, and then its outcome is approved: by an " +
+                "adjuster up to their limit, by a claims manager above it."
             label = "Settlement"
-            // Its Start is highlighted for an adjuster, who may act on its first task.
+            // Its Start is highlighted for an adjuster or a claims manager, who may act on its first task.
             highlightStart = true
             eligibility("reportComplete", CDF.coreDetailsComplete, "The incident's report has to be complete before its claim is assessed.")
+            task(ClaimsDemo.routeTask, "Route the claim") {
+                comment = "An adjuster routes a new claim, and a claims manager may route it again at any time."
+                trait(ClaimsDemo.handling)
+                save(ClaimsDemo.saveRouting, "Save the routing", WfSaveKind.edit)
+                function(userHasLabel { label = ClaimsDemo.adjusterLabel })
+                saveWhen("${CFACTS.hasAdminLevel}|(${WFC.reviewer},${WFC.isCta})")
+            }
             task(ClaimsDemo.assessTask, "Assess the claim") {
                 comment = "An adjuster saves it while it is the step to do, so an assessment cannot change under its approval."
                 trait(ClaimsDemo.assessment)
                 save(ClaimsDemo.saveAssessment, "Save the assessment", WfSaveKind.edit)
                 function(userHasLabel { label = ClaimsDemo.adjusterLabel })
+                // Waits on the adjuster the routing names, or on every adjuster of its region while it names nobody.
+                function(ctaFilterByUser {
+                    trait = ClaimsDemo.handling
+                    valuePath = ClaimsDemo.handlingAdjuster
+                    fact = ClaimsDemo.isAssignedAdjuster
+                    poolFact = ClaimsDemo.isRegionAdjuster
+                    label = "The claim's adjuster assesses it."
+                    otherwise(ClaimsDemo.isRegionAdjuster, "An adjuster of the claim's region assesses it.")
+                })
                 keyword(CTAK.review)
                 saveWhen("${WFC.reviewer},${WFC.isCta}")
             }
@@ -504,6 +581,8 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
             // With the task's save rule: once the assessment is saved, nobody changes it by any path, but an administrator
             // who overrides the lock and says why.
             lock(ClaimsDemo.assessment, writableVia = ClaimsDemo.assessTask, overrideWhen = CFACTS.hasAdminLevel)
+            // The routing changes only through its task: an adjuster's first routing, or a claims manager's.
+            lock(ClaimsDemo.handling, writableVia = ClaimsDemo.routeTask)
         }
     }
 
@@ -536,10 +615,11 @@ fun claimsDemoConfigs(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.c
     )
 
 /**
- * Provisions the demo: its bundles written, published, and made live on every node together, then a policyholder, an adjuster, and
- * a claims manager to sign in as. [suffix] makes a fresh copy, `claimsdemo<suffix>` (see [SIM.suffix]). A rerun rewrites
- * the demo's configuration and keeps its users and forms. With [skipUnchanged], as every start of a reference deployment
- * provisions it, a bundle already published as it is written is left alone, adding no revision.
+ * Provisions the demo: its bundles written, published, and made live on every node together, then a policyholder, an adjuster
+ * of each region, and a claims manager to sign in as. [suffix] makes a fresh copy, `claimsdemo<suffix>` (see
+ * [SIM.suffix]). A rerun rewrites the demo's configuration and keeps its users and forms. With [skipUnchanged], as every
+ * start of a reference deployment provisions it, a bundle already published as it is written is left alone, adding no
+ * revision.
  */
 fun provisionClaimsDemo(cxt: KdrCxt, suffix: String? = null, skipUnchanged: Boolean = false): SimulationReport {
     val client = ClaimsDemo.client + Simulations.checkedSuffix(suffix)
@@ -550,16 +630,24 @@ fun provisionClaimsDemo(cxt: KdrCxt, suffix: String? = null, skipUnchanged: Bool
     val manager = Simulations.provisionUser(cxt, "manager@$client.example", client, ROLE.admin, name = "Mo Manager")
     val policyholder = Simulations.provisionUser(cxt, "policyholder@$client.example", client, ROLE.user, name = "Parker Policyholder")
     val editor = listOf(ROLE.editor)
+    // An adjuster of each region.
     val adjuster = Simulations.provisionUser(
         cxt, "adjuster@$client.example", client, ROLE.user, name = "Ash Adjuster", capabilities = editor,
     )
-    Simulations.setLabels(cxt, adjuster, listOf(ClaimsDemo.adjusterLabel))
+    Simulations.setLabels(cxt, adjuster, listOf(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionNorthwest))
+    val southwest = Simulations.provisionUser(
+        cxt, "adjuster.southwest@$client.example", client, ROLE.user, name = "Rae Adjuster", capabilities = editor,
+    )
+    Simulations.setLabels(cxt, southwest, listOf(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionSouthwest))
     return SimulationReport(
         clients = listOf(client),
         users = listOf(
             Simulations.reported(policyholder, ROLE.user, "a policyholder -- reports incidents"),
             Simulations.reported(
-                adjuster, ROLE.user, "an adjuster -- an editor carrying the 'adjuster' label, who assesses claims", editor,
+                adjuster, ROLE.user, "an adjuster of the Northwest -- an editor labeled 'adjuster' and 'region-northwest'", editor,
+            ),
+            Simulations.reported(
+                southwest, ROLE.user, "an adjuster of the Southwest -- an editor labeled 'adjuster' and 'region-southwest'", editor,
             ),
             Simulations.reported(manager, ROLE.admin, "a claims manager -- an administrator, who approves the larger payments"),
         ),
@@ -573,9 +661,10 @@ fun claimsDemoSimulationSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.
     simulationEndpoint(
         ClaimsDemo.simulationName,
         "Provisions the claims demo -- the client the documentation in docs/claims-demo walks through, whose incidents are " +
-            "numbered as their reports are filed and whose payments are approved by whoever the amount calls for -- and a " +
-            "policyholder, an adjuster and a claims manager to sign in as. Give a suffix for a fresh copy (claimsdemo2). A " +
-            "rerun rewrites that client's configuration; its users and forms stay.",
+            "numbered as their reports are filed, routed to a region's adjusters, and whose payments are approved by whoever " +
+            "the amount calls for -- and a policyholder, an adjuster of each of two regions, and a claims manager to sign in " +
+            "as. Give a suffix for a fresh copy (claimsdemo2). A rerun rewrites that client's configuration; its users and " +
+            "forms stay.",
         inputFields = {
             field(SIM.suffix, "Appended to the client id for a fresh copy; lowercase letters and digits. Absent, the demo client itself.")
         },

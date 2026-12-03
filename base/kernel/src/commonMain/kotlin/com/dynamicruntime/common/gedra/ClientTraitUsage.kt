@@ -166,4 +166,10 @@ object UF {
      * the field a lone `${field}` display reads. What its filter suggests and its cells name; absent when there are none.
      */
     const val choices = "choices"
+
+    /**
+     * Whether a listing column names a user (issue #1937), on the listing's [GDF.columns]: its lone `${field}` display
+     * reads a user field, so its value is a user id, which the listing shows as the user's name. Absent when it does not.
+     */
+    const val user = "user"
 }

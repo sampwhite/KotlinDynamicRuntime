@@ -10,10 +10,12 @@ import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.lacksUniqueText
 import com.dynamicruntime.common.table.CSVT
 import com.dynamicruntime.common.table.DTAB
+import com.dynamicruntime.common.user.UserFieldLabels
 import com.dynamicruntime.common.util.Parsed
 import com.dynamicruntime.common.util.Problem
 import com.dynamicruntime.common.util.ProblemLocation
 import com.dynamicruntime.common.util.ScriptExpression
+import com.dynamicruntime.common.util.checkTemplateSyntax
 import com.dynamicruntime.common.util.toJsonMap
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptDouble
@@ -1176,6 +1178,15 @@ fun parseUserField(where: String, map: Map<String, Any?>, jsonType: String?, for
     }
     labels.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.let {
         throw schemaFault(SchemaError.badValue, "$where names '${it.key}' twice in '${SCH.userLabels}'.")
+    }
+    // A templated label (`region-${region}`) is rendered against the trait entry's data, so it has to parse.
+    for (label in labels.filterNotNull().filter(UserFieldLabels::isTemplate)) {
+        label.checkTemplateSyntax().firstOrNull()?.let {
+            throw schemaFault(
+                SchemaError.badValue,
+                "$where has the label '$label' in '${SCH.userLabels}', which is not a template that parses: ${it.message}",
+            )
+        }
     }
     return labels.map { it!! }
 }

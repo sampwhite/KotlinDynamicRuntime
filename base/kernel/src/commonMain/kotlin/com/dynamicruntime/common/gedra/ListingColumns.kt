@@ -4,6 +4,7 @@ import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.isDateFormat
+import com.dynamicruntime.common.schema.isUser
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.util.ScriptEnv
 import com.dynamicruntime.common.util.analyzeTemplate
@@ -14,8 +15,9 @@ import com.dynamicruntime.common.util.toOptStr
 /**
  * One column of a forms listing as the listing's summary says it (issue #1323): its name [columnId] (the usage's
  * [ClientTraitUsage.columnKey], issue #1490), the [traitId] it reads, its [label], the [kind] its value sorts and
- * searches by, the [presentation] the cell reads through, if the client gave one, and the [choices] its field offers
- * (issue #1500). Said once for the listing ([GDF.columns]); each row carries only its value, under the same [columnId].
+ * searches by, the [presentation] the cell reads through, if the client gave one, the [choices] its field offers
+ * (issue #1500), and whether its value is a [user] id (issue #1937). Said once for the listing ([GDF.columns]); each row
+ * carries only its value, under the same [columnId].
  */
 class ListingColumn(
     val columnId: String,
@@ -27,6 +29,8 @@ class ListingColumn(
     val choices: List<SchOption> = emptyList(),
     /** How much room it wants (issue #1855). */
     val width: ColumnWidth = ColumnWidth.normal,
+    /** Whether its value is a user id (issue #1937), which the listing shows as the user's name ([ColumnSearchShape.user]). */
+    val user: Boolean = false,
 ) {
     /** This column on the wire, keyed by [UF]: the presentation and the choices only when there are some. */
     fun toMap(): Map<String, Any?> = buildMap {
@@ -37,6 +41,7 @@ class ListingColumn(
         presentation?.let { put(UF.presentation, it) }
         if (choices.isNotEmpty()) put(UF.choices, choices.map { mapOf(UF.value to it.value, UF.label to it.label) })
         if (width != ColumnWidth.normal) put(UF.width, width.name)
+        if (user) put(UF.user, true)
     }
 
     companion object {
@@ -44,7 +49,7 @@ class ListingColumn(
         fun of(column: UsageColumn): ListingColumn =
             ListingColumn(
                 column.columnKey, column.traitId, column.label, column.kind, column.usage.presentation, column.choices,
-                column.usage.width ?: ColumnWidth.normal,
+                column.usage.width ?: ColumnWidth.normal, column.shape.user,
             )
 
         /** The columns of a listing's [GDF.columns], in order; a kind the kernel does not know reads as text. */
@@ -59,6 +64,7 @@ class ListingColumn(
                     c[UF.value].toOptStr()?.let { value -> SchOption(value, c[UF.label].toOptStr() ?: value) }
                 },
                 width = ColumnWidth.entries.firstOrNull { it.name == m[UF.width].toOptStr() } ?: ColumnWidth.normal,
+                user = m[UF.user] == true,
             )
         }
     }
@@ -78,11 +84,15 @@ class ListingColumn(
  * [choicesSource], with no [choices] of its own: the source is asked where the column is read
  * (`SchemaService.listingColumnsFor`), so the choices are current, and a search parameter names it for whoever renders
  * the schema to ask.
+ *
+ * A user field's column ([user], issue #1937) holds a user id, which the listing shows as the user's name and sorts by
+ * it. It is not searched -- no parameter, and not in the free-text term -- since an id is nothing a person types.
  */
 class ColumnSearchShape(
     val kind: UsageKind,
     val choices: List<SchOption> = emptyList(),
     val choicesSource: String? = null,
+    val user: Boolean = false,
 )
 
 /**
@@ -102,14 +112,16 @@ fun columnField(display: String, dataType: SchType?): SchType? {
 
 /**
  * The search shape [field]'s schema gives (issue #1508): an integer or a number is a number range; a string with a
- * date format a date range; a string text, with its options as choices; and a boolean a yes-or-no. Null for anything
- * else -- an array, an object, a union -- whose column falls back to its declared kind.
+ * date format a date range; a user field one naming a user (issue #1937); a string text, with its options as choices;
+ * and a boolean a yes-or-no. Null for anything else -- an array, an object, a union -- whose column falls back to its
+ * declared kind.
  */
 fun fieldSearchShape(field: SchType): ColumnSearchShape? = when (field.jsonType) {
     SCT.integer, SCT.number -> ColumnSearchShape(UsageKind.number)
     SCT.boolean -> ColumnSearchShape(UsageKind.boolean)
     SCT.string -> when {
         isDateFormat(field.format) -> ColumnSearchShape(UsageKind.date)
+        field.isUser() -> ColumnSearchShape(UsageKind.string, user = true)
         else -> ColumnSearchShape(
             UsageKind.string, choices = field.options.orEmpty(), choicesSource = field.optionsSource.takeIf { field.options == null },
         )
@@ -132,7 +144,7 @@ class UsageColumn(val usage: ClientTraitUsage, val shape: ColumnSearchShape, val
 
     /** This column with [choices] as its source answered them (issue #1970); see [ColumnSearchShape.choicesSource]. */
     fun withChoices(choices: List<SchOption>): UsageColumn =
-        UsageColumn(usage, ColumnSearchShape(shape.kind, choices, shape.choicesSource), fieldShape)
+        UsageColumn(usage, ColumnSearchShape(shape.kind, choices, shape.choicesSource, shape.user), fieldShape)
 
     /**
      * Whether the usage declares a kind its field contradicts -- a `string` column over a number, say, which would sort

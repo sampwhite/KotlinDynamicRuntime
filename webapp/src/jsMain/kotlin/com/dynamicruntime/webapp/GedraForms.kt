@@ -187,8 +187,6 @@ class FormsListPage(
      * [workflowSummary], and null when the fetch did not ask for it, so the page keeps the count it has.
      */
     val yourTurnCount: Int? = null,
-    /** Whether a client on the listing assigns steps to people (issue #1937), so the page draws an Assigned to column. */
-    val assignsSteps: Boolean = false,
 )
 
 /**
@@ -800,14 +798,19 @@ class DisplayValue(
 
 /**
  * What [display]'s cell shows (issue #1323): its value read through [column]'s presentation, in [env]'s zone and
- * against its clock -- the value as it is when there is no column for it.
+ * against its clock -- the value as it is when there is no column for it. A user field's column (issue #1937) shows the
+ * user it names as a field does ([userNameText]), from what the page has been told ([names], the cache by default).
  */
-fun presentedValue(display: DisplayValue, column: ListingColumn?, env: ScriptEnv): String =
-    if (column == null) {
-        display.value
-    } else {
-        presentColumnValue(display.value, column.kind, column.presentation, display.data, env, column.choices)
-    }
+fun presentedValue(
+    display: DisplayValue,
+    column: ListingColumn?,
+    env: ScriptEnv,
+    names: (String) -> UserNameView? = UserNameCache::get,
+): String = when {
+    column == null -> display.value
+    column.user -> display.value.trim().ifEmpty { null }?.let { userNameText(it, names(it)) } ?: ""
+    else -> presentColumnValue(display.value, column.kind, column.presentation, display.data, env, column.choices)
+}
 
 /**
  * A form's heading (issue #537): the first of its display values that is not blank, read through its column's
@@ -1126,8 +1129,8 @@ enum class WorkflowCellKind(val groupKey: String, val group: String, val countKe
 /**
  * The words the workflow cell says (issue #1598), from the home file's [HFRAG.workflowCellNs] -- as shipped until the
  * copy is read. [opens] and [closed] are templates over `at`, the moment as the table says one ("in 3h", "2026-10-30");
- * [more] and each of [counts] are over `n`, and [whyNotAvailable] over `label` -- the page's pass over the copy, which
- * the server's leaves alone. [groups] and [counts] are by [WorkflowCellKind], every kind present.
+ * [more] and each of [counts] are over `n`, [whyNotAvailable] over `label`, and [waitingOnPerson] over `name` -- the
+ * page's pass over the copy, which the server's leaves alone. [groups] and [counts] are by [WorkflowCellKind], every kind present.
  *
  * Theme: #TPLPS.
  */
@@ -1137,6 +1140,8 @@ data class WorkflowCellWords(
     val waiting: String = "Waiting",
     val waitingOnOwner: String = "Waiting on the owner",
     val waitingOnOthers: String = "Waiting on someone else",
+    /** A step assigned to someone else (issue #1937), over `${'$'}{name}`, the name the viewer is shown for them. */
+    val waitingOnPerson: String = $$"Waiting on ${name}",
     val waitingForApproval: String = "Waiting for approval",
     val opens: String = $$"Opens ${at}",
     val closed: String = $$"Closed ${at}",
@@ -1170,6 +1175,9 @@ data class WorkflowCellWords(
     /** The button for [n] folded links. */
     fun moreText(n: Int): String = more.evalTemplate(mapOf("n" to n.toString()))
 
+    /** Why a step assigned to [name], someone else, waits (issue #1937). */
+    fun waitingOnPersonText(name: String): String = waitingOnPerson.evalTemplate(mapOf("name" to name))
+
     /** The title of the dialog saying why workflow [label] is not available. */
     fun whyNotAvailableText(label: String): String = whyNotAvailable.evalTemplate(mapOf("label" to label))
 
@@ -1184,6 +1192,7 @@ data class WorkflowCellWords(
                 waiting = t(HFRAG.wcWaiting, shipped.waiting),
                 waitingOnOwner = t(HFRAG.wcWaitingOnOwner, shipped.waitingOnOwner),
                 waitingOnOthers = t(HFRAG.wcWaitingOnOthers, shipped.waitingOnOthers),
+                waitingOnPerson = t(HFRAG.wcWaitingOnPerson, shipped.waitingOnPerson),
                 waitingForApproval = t(HFRAG.wcWaitingForApproval, shipped.waitingForApproval),
                 opens = t(HFRAG.wcOpens, shipped.opens),
                 closed = t(HFRAG.wcClosed, shipped.closed),
@@ -1251,19 +1260,28 @@ fun workflowCellOf(
 /**
  * Why a waiting link waits (issue #1598): a workflow frozen outside its relevancy window ([entry]'s phase does not
  * calculate) says when it opens or closed; any other says whom its step waits on ([reason], a row's
- * [GDF.waitingReasons] entry) -- the CTA filter's own label when the filter is what keeps the viewer out -- and one the
- * row gives none for (a call to action not computed yet, or a step with nothing to save or approve) just waits. The
- * window's words are the page's pass over the copy (`${at}`); the filter's label arrives resolved by the server's.
+ * [GDF.waitingReasons] entry) -- the person the step is assigned to, by the name the page was told ([names], issue
+ * #1937), else the CTA filter's own label when the filter is what keeps the viewer out -- and one the row gives none for
+ * (a call to action not computed yet, or a step with nothing to save or approve) just waits. An assignee the viewer may
+ * be shown no name for is said by the label, as an unassigned step is. The window's and the name's words are the page's
+ * pass over the copy (`${at}`, `${name}`); the filter's label arrives resolved by the server's.
  *
  * Theme: #TPLPS.
  */
-fun waitingReasonOf(entry: WorkflowSummaryEntry, reason: Map<String, Any?>?, words: WorkflowCellWords, now: Instant): String {
+fun waitingReasonOf(
+    entry: WorkflowSummaryEntry,
+    reason: Map<String, Any?>?,
+    words: WorkflowCellWords,
+    now: Instant,
+    names: (String) -> UserNameView? = UserNameCache::get,
+): String {
     fun at(template: String, iso: String) = template.evalTemplate(mapOf("at" to formatRelativeTime(iso, now)))
     if (!entry.phase.calculates) {
         return entry.opensAt?.let { at(words.opens, it) } ?: entry.closedAt?.let { at(words.closed, it) } ?: words.closedUndated
     }
     return when (WfWaitsOn.entries.firstOrNull { it.name == reason?.get(WCOL.waitsOn) }) {
-        WfWaitsOn.filter -> reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingOnOthers
+        WfWaitsOn.filter -> reason?.get(WFS.ctaAssignee).toOptStr()?.let { names(it)?.shownName }?.let(words::waitingOnPersonText)
+            ?: reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingOnOthers
         WfWaitsOn.approval -> words.waitingForApproval
         WfWaitsOn.owner -> words.waitingOnOwner
         WfWaitsOn.others -> words.waitingOnOthers

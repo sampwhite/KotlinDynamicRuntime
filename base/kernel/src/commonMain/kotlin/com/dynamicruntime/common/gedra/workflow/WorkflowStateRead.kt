@@ -147,23 +147,11 @@ fun taskReversal(
     return keys.mapNotNull { reversals[it] }.maxByOrNull { it[WFS.at].toOptInstant() ?: Instant.DISTANT_PAST }
 }
 
-/**
- * The users the steps of a form with state [entries] are assigned to (issue #1937): each engaged workflow's
- * [WFS.ctaAssignee], in the order the state has them, once each. What the forms listing's Assigned to column names.
- */
-fun ctaAssigneeIds(entries: List<Map<String, Any?>>): List<Long> {
-    val engaged = engagedWorkflowIds(entries).toSet()
-    return entries.asSequence()
-        .filter { it[GE.traitId].toOptStr() == WFS.workflowState }
-        .map { it[GE.data].toJsonMapOrEmpty() }
-        .filter { it[WFD.workflowId].toOptStr() in engaged }
-        .mapNotNull { it[WFS.ctaAssignee].toOptLongOrNull() }
-        .distinct()
-        .toList()
-}
-
 /** The labels workflow state [data]'s assignee must still hold (issue #1937), as [WFS.ctaAssigneeLabels] stores them. */
 fun ctaAssigneeLabels(data: Map<String, Any?>): List<String> = data[WFS.ctaAssigneeLabels].toJsonListOrEmpty().mapNotNull { it.toOptStr() }
+
+/** The labels anyone in workflow state [data]'s pool holds (issue #1937), as [WFS.ctaPoolLabels] stores them. */
+fun ctaPoolLabels(data: Map<String, Any?>): List<String> = data[WFS.ctaPoolLabels].toJsonListOrEmpty().mapNotNull { it.toOptStr() }
 
 /**
  * Who workflow state [data]'s call to action waits on, as a template (issue #1937): its [WFS.ctaFilterLabel], unless it is

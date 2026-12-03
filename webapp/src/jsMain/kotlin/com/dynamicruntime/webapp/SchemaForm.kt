@@ -645,7 +645,11 @@ val SchemaForm = FC<SchemaFormProps> { props ->
         )
         // The root path is empty, which is what the validator starts from too, so `childPath` composes the
         // identical strings on both sides (see SchValidator's note on why these are shared).
-        renderObject(props.type, props.values, emptySet(), props.editable, "", errors, props.onChange, opts)
+        // What a user field's templated labels read (issue #1937): the root, unless an entry's data lies deeper.
+        UserFieldDataContext.Provider {
+            value = props.values
+            renderObject(props.type, props.values, emptySet(), props.editable, "", errors, props.onChange, opts)
+        }
     }
 }
 
@@ -1507,7 +1511,16 @@ private fun ChildrenBuilder.renderNestedObject(
     div {
         className = ClassName("nested")
         val childSeen = if (typeName != null) seen + typeName else seen
-        renderObject(vt, value.toJsonMapOrEmpty(), childSeen, editable, path, errors, { newSub -> emit(newSub) }, opts, hideFields)
+        val sub = value.toJsonMapOrEmpty()
+        if (opts.traitDataField != null && path.substringAfterLast('.') == opts.traitDataField) {
+            // A trait entry's data (issue #1937): what the user fields inside it read their templated labels from.
+            UserFieldDataContext.Provider {
+                this.value = sub
+                renderObject(vt, sub, childSeen, editable, path, errors, { newSub -> emit(newSub) }, opts, hideFields)
+            }
+        } else {
+            renderObject(vt, sub, childSeen, editable, path, errors, { newSub -> emit(newSub) }, opts, hideFields)
+        }
     }
 }
 

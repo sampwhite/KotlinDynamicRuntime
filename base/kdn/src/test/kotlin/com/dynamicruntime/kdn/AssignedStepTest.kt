@@ -2,7 +2,7 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.context.ENV
-import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -17,6 +17,7 @@ import com.dynamicruntime.common.gedra.GPF
 import com.dynamicruntime.common.gedra.GedraConfigBuilder
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
@@ -38,6 +39,7 @@ import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UserFieldUsers
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -186,10 +188,11 @@ class AssignedStepTest : StringSpec({
         waitingFor(ada).contains(gid) shouldBe true
         waitingFor(bo).contains(gid) shouldBe false
         waitingFor(manager).contains(gid) shouldBe false
-        // Another adjuster is told whom it waits on.
+        // Another adjuster is told whom it waits on: the client's label, and the assignee, whom the cell names.
         listedRow(bo, gid)[GDF.waitingReasons].toJsonListOfMaps().single().let {
             it[WCOL.waitsOn] shouldBe WfWaitsOn.filter.name
             it[WFS.ctaFilterLabel] shouldBe "Waiting on the assigned adjuster"
+            it[WFS.ctaAssignee] shouldBe ada.userId.toString()
         }
     }
 
@@ -274,7 +277,11 @@ class AssignedStepTest : StringSpec({
         waitingFor(ivy).contains(gid) shouldBe false
         waitingFor(bo).contains(gid) shouldBe true
         waitingFor(manager).contains(gid) shouldBe true
-        listedRow(ivy, gid)[GDF.waitingReasons].toJsonListOfMaps().single()[WFS.ctaFilterLabel] shouldBe "Waiting on an adjuster"
+        listedRow(ivy, gid)[GDF.waitingReasons].toJsonListOfMaps().single().let {
+            it[WFS.ctaFilterLabel] shouldBe "Waiting on an adjuster"
+            // Nobody it waits on by name: the assignee no longer qualifies.
+            it.containsKey(WFS.ctaAssignee) shouldBe false
+        }
         ivy.expectError(EXC.notAuthorized, GEP.workflowSave, assessment(gid))
         bo.postData(GEP.workflowSave, assessment(gid))
     }
@@ -299,12 +306,27 @@ class AssignedStepTest : StringSpec({
         ada.postData(GEP.workflowApprove, approval(gid))
     }
 
-    "the listing says the client assigns steps, and names the assignee from the row" {
+    "the listing's waiting reason names the assignee, whose name the row has" {
         val gid = claim(ada)
-        val page = manager.client.sendJsonGetRequest(GEP.formDocs, mapOf(GDF.withStates to true))
-        page[EP.summary].toJsonMapOrEmpty()[GDF.assignsSteps] shouldBe true
-        val row = page[EP.items].toJsonListOfMaps().single { it[GDF.gedraId] == gid }
+        val row = listedRow(manager, gid)
+        row[GDF.waitingReasons].toJsonListOfMaps().single()[WFS.ctaAssignee] shouldBe ada.userId.toString()
         row[GDF.users].toJsonMapOrEmpty()[ada.userId.toString()].toJsonMapOrEmpty()[GDF.shownName] shouldBe "Ada"
+    }
+
+    "an assignee no field of the row names is named for the cell all the same, read once for the page" {
+        val gid = claim(ada)
+        val row = GedraDataService.get(cxt).queryGedra(cxt, gid, GedraDataType.formDoc, ReadScope.ofClient(client))!!
+        val reader = cxt.mkSubContext("names", client)
+        // The row's fields name Ada; a reason naming Bo -- a list's other user, or a field changed since -- adds him.
+        val named = UserFieldUsers.namesOfRows(reader, listOf(row))
+        named.single().keys.toList() shouldContainExactly listOf(ada.userId.toString())
+        val reasons = listOf(listOf(mapOf(WFS.ctaAssignee to bo.userId.toString())))
+        val withBo = UserFieldUsers.withAssignees(reader, listOf(row), named, reasons).single()
+        withBo.keys.toList() shouldContainExactly listOf(ada.userId.toString(), bo.userId.toString())
+        withBo[bo.userId.toString()].toJsonMapOrEmpty()[GDF.shownName] shouldBe "Bo"
+        // One the row already names is left as it is, with nothing read.
+        val adaReasons = listOf(listOf(mapOf(WFS.ctaAssignee to ada.userId.toString())))
+        UserFieldUsers.withAssignees(reader, listOf(row), named, adaReasons) shouldBe named
     }
 
     "what a form's steps assign is pulled out of its state: the assignees, and whether a step is open to the rule" {

@@ -9,11 +9,14 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.traitDataTypeIn
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.isUser
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.schemaDefs
+import com.dynamicruntime.common.user.UserFieldLabels
 import com.dynamicruntime.common.user.UserFieldUsers
 import com.dynamicruntime.common.user.UserFields
 import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.user.fieldAtPath
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 
@@ -54,6 +57,13 @@ object CFU {
     /** The search keyword ([CTAK]) to set, whoever is assigned. Optional. */
     const val keyword = "keyword"
 
+    /**
+     * The client's fact that holds for anyone who could be named in the field -- active, and holding the labels it
+     * requires as resolved for the form (`adjuster`, `region-northwest`) -- such as `isRegionAdjuster`: the **pool** a
+     * step waits on while nobody is assigned, when the [otherwise] filter names it. Any filter may name it. Optional.
+     */
+    const val poolFact = "poolFact"
+
     /** The schema namespace and type names for this function's initialization data. */
     const val namespace = "kdr.wffncfu"
     const val initDataType = "CtaFilterByUser"
@@ -72,6 +82,10 @@ object CFU {
  * The filter names a fact rather than the user, so a rule can still keep an override for someone else
  * (`isAssignedAdjuster|kdr:hasAdminLevel`) -- the gates admit whoever it admits. Waiting on you is narrower: an assigned
  * step waits on its assignee alone ([WaitingSteps]).
+ *
+ * With a [poolFact], the step also records who could be assigned it ([CtaPool]): anyone holding the field's labels as
+ * resolved for this form, whatever the field holds. So an [otherwise] filter naming the fact waits on every adjuster of
+ * the claim's region while nobody is assigned, from one rule rather than a case per region.
  */
 class CtaFilterByUserFn(
     override val priority: Int,
@@ -81,6 +95,7 @@ class CtaFilterByUserFn(
     private val assigned: CtaFilterChoice,
     private val otherwise: CtaFilterChoice,
     private val keyword: String?,
+    private val poolFact: String?,
 ) : CtaFilterFn {
     override val fn: String = CFU.fn
 
@@ -94,26 +109,42 @@ class CtaFilterByUserFn(
 
     override val assigneeFacts: Set<String> = setOf(fact)
 
+    override val poolFacts: Set<String> = setOfNotNull(poolFact)
+
     override fun computeCtaFilter(cxt: KdrCxt, params: CtaFilterParams) {
         keyword?.let { params.setKeyword(it) }
         val entry = params.entries.firstOrNull { it[GE.traitId].toOptStr() == trait }
         // One user, or a list of them, as the field at the path holds them, each with the labels the field requires.
         val union = GedraDataService.get(cxt).entryUnion(cxt, params.client, GedraDataType.formDoc)
-        val uses = entry?.let { e -> traitDataTypeIn(union, trait)?.let { UserFields.collect(it, e[GE.data]) } }
+        val dataType = traitDataTypeIn(union, trait)
+        val uses = entry?.let { e -> dataType?.let { UserFields.collect(it, e[GE.data]) } }
             .orEmpty().filter { it.path.replace(listPosition, "") == valuePath }
+        val pool = poolFact?.let { fact -> poolLabels(dataType, entry)?.let { CtaPool(fact, it) } }
         // The first who qualifies is assigned: a user the field may still name, as a save asks of one newly named.
         val users = UserService.getOrNull(cxt)
         val use = uses.firstOrNull { use ->
             val user = use.userId?.let { users?.activeUserById(cxt, it) }
-            user != null && UserFieldUsers.mayBeNamed(user, params.client, use.field.userLabels)
+            val labels = use.labels
+            user != null && labels != null && UserFieldUsers.mayBeNamed(user, params.client, labels)
         }
         val userId = use?.userId
         if (userId == null) {
-            params.setFilter(otherwise.filter, otherwise.label)
+            params.setFilter(otherwise.filter, otherwise.label, pool = pool)
         } else {
-            val assignee = CtaAssignee(userId, fact, use.field.userLabels, otherwise.filter, otherwise.label)
-            params.setFilter(assigned.filter, assigned.label, assignee)
+            val assignee = CtaAssignee(userId, fact, use.labels.orEmpty(), otherwise.filter, otherwise.label)
+            params.setFilter(assigned.filter, assigned.label, assignee, pool)
         }
+    }
+
+    /**
+     * The labels anyone in the pool holds: the field's, resolved against [entry]'s data -- or against none, without an
+     * entry, so a label as written still makes a pool. Null when they cannot be worked out (the region not yet set), and
+     * the pool is then nobody.
+     */
+    private fun poolLabels(dataType: SchType?, entry: Map<String, Any?>?): List<String>? {
+        val at = dataType?.let { fieldAtPath(it, valuePath) } ?: return null
+        val field = if (at.isUser()) at else at.itemType?.takeIf { it.isUser() } ?: return null
+        return UserFieldLabels.resolve(field.userLabels, entry?.get(GE.data))
     }
 
     private companion object {
@@ -134,9 +165,15 @@ object CtaFilterByUserCreation : WfFunctionCreation {
     override fun create(cxt: KdrCxt, usage: WfFunctionUsage): WfFunction {
         val m = validatedInitData(initDataType(cxt), usage, CFU.fn)
         val fact = m[CFU.fact].toOptStr() ?: ""
-        // A core fact (`kdr:...`) means the same for every client and is never one person's on one form.
-        if (fact.contains(':')) {
-            throw KdrException.mkConv("Function '${CFU.fn}' names the fact '$fact', which is a core fact rather than the client's own.")
+        val poolFact = m[CFU.poolFact].toOptStr()
+        // A core fact (`kdr:...`) means the same for every client and is never one person's, or one form's pool.
+        for (named in listOfNotNull(fact, poolFact).filter { it.contains(':') }) {
+            throw KdrException.mkConv("Function '${CFU.fn}' names the fact '$named', which is a core fact rather than the client's own.")
+        }
+        if (poolFact == fact) {
+            throw KdrException.mkConv(
+                "Function '${CFU.fn}' names '$fact' as both its fact and its pool's, which hold for different people.",
+            )
         }
         val otherwise = m[CFU.otherwise].toJsonMapOrEmpty()
         return CtaFilterByUserFn(
@@ -147,11 +184,13 @@ object CtaFilterByUserCreation : WfFunctionCreation {
             assigned = CtaFilterChoice(null, m[CFU.filter].toOptStr() ?: fact, m[CFU.label].toOptStr()),
             otherwise = CtaFilterChoice(null, otherwise[CFU.filter].toOptStr() ?: "", otherwise[CFU.label].toOptStr()),
             keyword = m[CFU.keyword].toOptStr(),
+            poolFact = poolFact,
         )
     }
 
-    // The fact is the client's, so the client must declare it, as it declares what a userHasLabel function gives.
-    override fun emittedCfacts(usage: WfFunctionUsage): Set<String> = setOfNotNull(usage.initData[CFU.fact].toOptStr())
+    // The facts are the client's, so the client must declare them, as it declares what a userHasLabel function gives.
+    override fun emittedCfacts(usage: WfFunctionUsage): Set<String> =
+        setOfNotNull(usage.initData[CFU.fact].toOptStr(), usage.initData[CFU.poolFact].toOptStr())
 
     // Read off the usage as written: a keyword not on the list is refused when the usage is created, and lists nothing then.
     override fun searchKeywords(usage: WfFunctionUsage): Set<String> =
@@ -183,6 +222,7 @@ object CtaFilterByUserCreation : WfFunctionCreation {
                 ref(CFU.otherwiseType)
             }
             property(CFU.keyword, "The search keyword to set, whoever is assigned.") { CTAK.all.forEach { option(it) } }
+            property(CFU.poolFact, "The client's fact holding for anyone who could be named in the field, which any filter may name.")
         }
     }
 
@@ -216,6 +256,9 @@ class CtaFilterByUserBuilder {
     /** Run order within the task's ctaFilter list; unset leaves it at the default. */
     var priority: Int? = null
 
+    /** The client's fact holding for anyone who could be named in the field ([CFU.poolFact]); unset, none. */
+    var poolFact: String? = null
+
     private var otherwise: Map<String, Any?>? = null
 
     /** The filter (and its label) set when the field names nobody active. Required: see [CFU.otherwise]. */
@@ -234,6 +277,7 @@ class CtaFilterByUserBuilder {
         label?.let { put(CFU.label, it) }
         otherwise?.let { put(CFU.otherwise, it) }
         keyword?.let { put(CFU.keyword, it) }
+        poolFact?.let { put(CFU.poolFact, it) }
     }
 }
 

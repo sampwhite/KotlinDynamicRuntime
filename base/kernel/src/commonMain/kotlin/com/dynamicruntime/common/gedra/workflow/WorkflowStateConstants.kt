@@ -141,6 +141,17 @@ object WFS {
     const val ctaFallbackLabel = "ctaFallbackLabel"
 
     /**
+     * The client's fact holding for anyone who could be assigned the [ctaTask] (issue #1937): a user holding
+     * [ctaPoolLabels], the labels the user field requires as resolved for this form. The [ctaFilterRule] and the
+     * [ctaFallbackRule] may name it, so with nobody assigned the step waits on the pool -- every adjuster of the claim's
+     * region. Absent for a function with no pool.
+     */
+    const val ctaPoolFact = "ctaPoolFact"
+
+    /** The labels anyone in the pool holds (issue #1937), for whom the [ctaPoolFact] holds. Absent when there are none. */
+    const val ctaPoolLabels = "ctaPoolLabels"
+
+    /**
      * Every task is complete and valid, so there is no [ctaTask] (issue #785). Explicit rather than read from an
      * absent [ctaTask], which would be ambiguous with "not computed" -- the CTA is computed for engaged workflows
      * only, so a non-engaged entry carries neither.

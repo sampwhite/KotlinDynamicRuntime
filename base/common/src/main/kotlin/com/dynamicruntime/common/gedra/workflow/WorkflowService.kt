@@ -13,6 +13,7 @@ import com.dynamicruntime.common.gedra.GedraConfigIssue
 import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
+import com.dynamicruntime.common.user.checkUserFieldLabels
 
 /**
  * Holds the workflow registries -- the global one and each client's -- and builds them at boot with the
@@ -86,6 +87,12 @@ class WorkflowService : ServiceInitializer {
         // definition's function usages into runnable functions, in place. A function that will not resolve is a
         // config problem reported into `found`, exactly as an unusable trait is above.
         resolveWorkflowFunctions(cxt, collector.gedraConfigs, collector.workflowFunctions, found, onlyClient)
+        // A user field's labels (issue #1937) are held to the client's suggestions, as a userHasLabel function's are.
+        checkUserFieldLabels(
+            cxt, collector.gedraConfigs, found, onlyClient,
+            clientDefOf = { clientService.present(it) },
+            storeOf = { SchemaService.get(cxt).storeFor(it) },
+        )
         return registries
     }
 
@@ -157,6 +164,11 @@ class WorkflowService : ServiceInitializer {
             clientDefOf = { if (it == client) def else ClientService.get(cxt).present(it) },
             cfactNamesOf = { if (it == client) cfactNames else SchemaService.get(cxt).cfactsFor(it).names },
             assign = false,
+        )
+        checkUserFieldLabels(
+            cxt, scratch.gedraConfigs, found, client,
+            clientDefOf = { if (it == client) def else ClientService.get(cxt).present(it) },
+            storeOf = { scope -> if (scope == client && schemaStore != null) schemaStore else SchemaService.get(cxt).storeFor(scope) },
         )
         return built.forClient(client)
     }

@@ -14,6 +14,7 @@ import com.dynamicruntime.common.gedra.GedraWriteContext
 import com.dynamicruntime.common.gedra.GedraWriteHook
 import com.dynamicruntime.common.gedra.LogGedra
 import com.dynamicruntime.common.gedra.traitDataTypeIn
+import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.util.toOptStr
 
@@ -52,6 +53,17 @@ object UserFieldUsers {
     fun shownName(user: AuthUserRow, seesAddresses: Boolean): String? {
         val shown = user.shownName()
         return if (seesAddresses || !looksLikeAddress(shown)) shown else null
+    }
+
+    /**
+     * The names the caller on [cxt] is shown for [ids], users of [client] (issue #1937), from one read of them: what a
+     * listing's column of a user field sorts by. A user the caller may be shown no name for, or who is gone, is absent.
+     */
+    fun shownNamesOf(cxt: KdrCxt, client: String, ids: Collection<Long>): Map<Long, String> {
+        if (ids.isEmpty()) return emptyMap()
+        val sees = seesAddresses(cxt, client)
+        return UserService.get(cxt).queryUsersByIds(cxt, ids, ReadScope.ofClient(client)).values
+            .mapNotNull { user -> shownName(user, sees)?.let { user.userId to it } }.toMap()
     }
 
     /** Whether [text] is an address rather than a name: what a reader who may not see addresses is never shown. */
@@ -100,12 +112,42 @@ object UserFieldUsers {
         val idsOf = forms.map { entries -> usesOf(union, entries).values.flatten().mapNotNullTo(HashSet()) { it.userId } }
         val all = idsOf.flatten().toSet()
         if (all.isEmpty()) return none
+        val views = viewsOf(cxt, client, all)
+        return idsOf.map { ids -> ids.mapNotNull { id -> views[id]?.let { id.toString() to it } }.toMap() }
+    }
+
+    /**
+     * [named], the names each of [rows] is told ([namesOfRows]), with the assignee of each step its [reasons] name (a
+     * listing's `waitingReasons`, `WFS.ctaAssignee`) added where the row's fields do not name them already -- the
+     * Workflows cell names that person (issue #1937). Usually the field's user; but a list field's other user, or a field
+     * changed since the step was assigned, is not. Those are read once per client for the page.
+     */
+    fun withAssignees(
+        cxt: KdrCxt,
+        rows: List<GedraDataRow>,
+        named: List<Map<String, Map<String, Any?>>>,
+        reasons: List<List<Map<String, Any?>>>,
+    ): List<Map<String, Map<String, Any?>>> {
+        val missing = rows.indices.associateWith { i ->
+            reasons[i].mapNotNull { it[WFS.ctaAssignee].toOptStr() }.filter { it !in named[i] }.toSet()
+        }.filterValues { it.isNotEmpty() }
+        if (missing.isEmpty()) return named
+        val views = missing.entries.groupBy({ rows[it.key].client }, { it.value }).mapValues { (client, ids) ->
+            viewsOf(cxt, client, ids.flatten().mapNotNull { it.toLongOrNull() }.toSet())
+        }
+        return named.mapIndexed { i, names ->
+            val ids = missing[i] ?: return@mapIndexed names
+            val clientViews = views[rows[i].client].orEmpty()
+            names + ids.mapNotNull { id -> id.toLongOrNull()?.let { clientViews[it] }?.let { id to it } }
+        }
+    }
+
+    /** What a page is told of each of [ids], users of [client]: their shown name for the caller, and whether active. */
+    private fun viewsOf(cxt: KdrCxt, client: String, ids: Set<Long>): Map<Long, Map<String, Any?>> {
         val seesAddresses = seesAddresses(cxt, client)
-        val users = UserService.get(cxt).queryUsersByIds(cxt, all, ReadScope.ofClient(client))
-        val views = users.values.associate { user ->
+        return UserService.get(cxt).queryUsersByIds(cxt, ids, ReadScope.ofClient(client)).values.associate { user ->
             user.userId to mapOf(GDF.shownName to shownName(user, seesAddresses), GDF.active to user.enabled)
         }
-        return idsOf.map { ids -> ids.mapNotNull { id -> views[id]?.let { id.toString() to it } }.toMap() }
     }
 
     /**
@@ -172,8 +214,9 @@ object UserFieldUsers {
      * since disabled, or who has since lost a label, never refuses an unrelated edit. A field is compared as the set of
      * users it names, so one added to the front of a list leaves the others carried, not named anew, and a list merely
      * reordered changes nothing. A change -- a user named, replaced, or cleared -- needs a caller who [maySet]; a user
-     * newly named must be one who [mayBeNamed]. A refusal fails a caller's write; the system's own write is not failed
-     * for it, and says so in the log.
+     * newly named must be one who [mayBeNamed]. So must one carried along whose field's templated labels now resolve
+     * differently (a claim moved to another region), though that needs no caller who may set the field. A refusal fails a
+     * caller's write; the system's own write is not failed for it, and says so in the log.
      */
     fun check(cxt: KdrCxt, row: GedraDataRow, priorEntries: List<Map<String, Any?>>) {
         if (!row.kind.carriesEntries) return
@@ -187,16 +230,24 @@ object UserFieldUsers {
             uses.filter { it.value !in had }.map { place to it }
         }
         val cleared = before.filter { (place, uses) -> valuesAt(now, place).let { has -> uses.any { it.value !in has } } }.keys
-        if (named.isEmpty() && cleared.isEmpty()) return
+        // A user carried along whose field now requires other labels -- a templated label's field changed under them, the
+        // claim moved to another region -- is judged again, as if named anew: the field would otherwise keep naming
+        // someone it may not, while the step it assigns waits on others.
+        val relabeled = now.flatMap { (place, uses) ->
+            val prior = before[place]?.firstOrNull() ?: return@flatMap emptyList()
+            uses.filter { it.value in valuesAt(before, place) && it.labels != prior.labels }.map { place to it }
+        }
+        if (named.isEmpty() && cleared.isEmpty() && relabeled.isEmpty()) return
         val system = cxt.userProfile.authId == null
-        if (!maySet(cxt)) {
+        // Only a change of who is named needs a caller who may set the field; a relabeled user is only judged.
+        if ((named.isNotEmpty() || cleared.isNotEmpty()) && !maySet(cxt)) {
             val field = (named.map { it.first } + cleared).first().let { "'${it.fieldPath}' of '${it.traitId}'" }
             throw KdrException("Only an editor or an administrator may change who $field names.", code = EXC.notAuthorized)
         }
         // Read from the cache alone, inside the write's transaction: it holds every active user, and one it does not
         // hold is no one a field may newly name.
         val users = UserService.get(cxt)
-        for ((place, use) in named) {
+        for ((place, use) in named + relabeled) {
             val problem = problemOf(place, use, use.userId?.let { users.activeUserById(cxt, it) }, row.client) ?: continue
             if (!system) throw KdrException.mkInput(problem)
             LogGedra.warn(cxt) { "A user field of '${row.gedraId}' names one it may not: $problem" }
@@ -205,12 +256,17 @@ object UserFieldUsers {
 
     private fun problemOf(place: Place, use: UserFieldUse, user: AuthUserRow?, client: String): String? {
         val where = "'${use.path}' of '${place.traitId}'"
+        val labels = use.labels
         return when {
             use.userId == null -> "$where holds '${use.value}', which is not a user's id."
             user == null || !user.enabled || user.client != client ->
                 "$where names user ${use.userId}, who is not an active user of this client."
-            !user.labels.containsAll(use.field.userLabels) -> {
-                val missing = use.field.userLabels.filterNot { it in user.labels }
+            labels == null -> {
+                val fields = UserFieldLabels.paths(use.field.userLabels).joinToString(", ") { "'$it'" }
+                "$where names user ${use.userId}, but the labels it requires depend on $fields, which the form does not fill in."
+            }
+            !user.labels.containsAll(labels) -> {
+                val missing = labels.filterNot { it in user.labels }
                 "$where names user ${use.userId}, who does not hold ${missing.joinToString(", ") { "'$it'" }}."
             }
             else -> null

@@ -641,7 +641,8 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         property(
             ULU.kind,
             "`approves`, `saves`, or `tests`: a task's userHasLabel emits a fact its approval rule, its rule for who " +
-                "may save, or only its display names. `sees`: the workflow is restricted to holders of its labels.",
+                "may save, or only its display names. `sees`: the workflow is restricted to holders of its labels. " +
+                "`assigned`: a task's ctaFilterByUser reads a user field requiring it, so a holder may be assigned the task.",
             required = true,
         ) { options(UserLabelUseKind.entries) }
         property(ULU.workflowId, "The workflow.", required = true)
@@ -649,6 +650,11 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         property(ULU.taskId, "For a task's use: the task.")
         property(ULU.taskLabel, "For a task's use: the task's label, as the client's page shows it.")
         property(ULU.cfact, "For a task's use: the fact its userHasLabel emits for a holder.")
+        property(
+            ULU.condition,
+            "For a use that holds only for some forms, which ones: `Region is Southwest`, for a label a user field's " +
+                $$"template (`region-${region}`) comes to when the form's region is the Southwest (issue #1937).",
+        )
     }
 }
 

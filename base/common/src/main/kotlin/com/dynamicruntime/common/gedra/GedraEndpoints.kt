@@ -55,7 +55,6 @@ import com.dynamicruntime.common.gedra.workflow.WorkflowFormFacts
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.gedra.workflow.WorkflowTaskJudge
-import com.dynamicruntime.common.gedra.workflow.assignsCta
 import com.dynamicruntime.common.gedra.workflow.collectsFtype
 import com.dynamicruntime.common.gedra.workflow.ctaKeywordWords
 import com.dynamicruntime.common.gedra.workflow.engagedWorkflowIds
@@ -419,6 +418,11 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 property(UF.label, "What the column shows for it.", required = true)
             }
         }
+        property(
+            UF.user,
+            "True when the column reads a user field (issue #1937): its value is a user id, which the listing shows as the " +
+                "user's name and sorts by. No search looks in it. Absent when it does not.",
+        ) { type = SCT.boolean }
     }
     // A search keyword's words for the caller (issue #1596), as the listing's summary says them.
     type(CTKF.wordsType) {
@@ -467,11 +471,6 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             "How many forms of the listing's scope have a step waiting on the caller, whatever the search (issue #1599). " +
                 "Present when the workflows are.",
         ) { type = SCT.integer }
-        property(
-            GDF.assignsSteps,
-            "True when a workflow of a client on the listing assigns its steps to a person, whom each row's states name " +
-                "(issue #1937). Absent otherwise.",
-        ) { type = SCT.boolean }
     }
 
     listEndpoint(
@@ -558,8 +557,17 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val owners = if (includeUsers && AdminRules.seesOthersRows(c)) ownersOf(c, page.rows, callerScope) else emptyMap()
         // Each row's traits named as its own client names them (issue #1543), worked out once per client on the page.
         val traitNames = traitNamesByClient(c, page.rows)
-        // The users the rows' user fields name (issue #1937), read once for the page.
-        val userNames = UserFieldUsers.namesOfRows(c, page.rows)
+        // Why each other step of a row waits (issue #1598), which the workflow cell's muted links say.
+        val reasons = if (withStates) {
+            page.rows.map { row -> waiting.reasons(row.gedraId, row.userId, statesByGedra[row.gedraId.fullId].orEmpty()) }
+        } else {
+            null
+        }
+        // The users the rows' user fields name (issue #1937), read once for the page -- and each step's assignee the
+        // cell names, who is usually one of them, but need not be: a list's other user, a field changed since.
+        val userNames = UserFieldUsers.namesOfRows(c, page.rows).let { named ->
+            reasons?.let { UserFieldUsers.withAssignees(c, page.rows, named, it) } ?: named
+        }
         ListPage(
             page.rows.mapIndexed { i, row ->
                 val display = computeDisplayValues(c, row, columns, c.client)
@@ -570,15 +578,11 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 val waitingSteps = if (needsMe || withStates) waiting.of(row.gedraId, row.userId, states) else null
                 row.toJsonMap() + (GDF.displayValues to display) + (GDF.traitNames to rowTraitNames(row, traitNames)) +
                     ownerFields(owners[row.userId]) +
-                    // And why each other step waits (issue #1598), which the workflow cell's muted links say.
-                    (if (withStates) {
-                        mapOf(GDF.states to states, GDF.waitingReasons to waiting.reasons(row.gedraId, row.userId, states))
-                    } else {
-                        emptyMap()
-                    }) +
+                    // And why each other step waits, worked out above.
+                    (reasons?.let { mapOf(GDF.states to states, GDF.waitingReasons to it[i]) } ?: emptyMap()) +
                     (waitingSteps?.let { mapOf(GDF.waitingSteps to it) } ?: emptyMap()) +
-                    // The users its user fields name (issue #1937), as a single read is told them: the page shows a form
-                    // from its row when the row is on the page.
+                    // The users its user fields and its steps' assignees name (issue #1937), as a single read is told
+                    // the first: the page shows a form from its row when the row is on the page.
                     userNames[i].let { if (it.isEmpty()) emptyMap() else mapOf(GDF.users to it) }
             },
             page.numAvailable,
@@ -606,14 +610,6 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 }
                 // How the client draws each row's workflows (issue #1599): its listing setting, which the page reads.
                 put(GDF.workflowLayout, SchemaService.get(c).listingDefFor(c.client).workflowLayout.name)
-                // Whether a client on the listing assigns steps to people (issue #1937), for the Assigned to column.
-                val workflows = WorkflowService.get(c)
-                if ((page.rows.map { it.client } + c.client).distinct().any { client ->
-                        workflows.forClient(client).workflows.values.any { assignsCta(it.def) }
-                    }
-                ) {
-                    put(GDF.assignsSteps, true)
-                }
                 if (withStates && request.getOptBool(GDF.withWorkflowSummary) == true) {
                     putAll(FormWorkflowSummary.of(c, svc.statesInScope(c, formDoc, callerScope)))
                     // And how many of the listing's forms are the caller's turn (issue #1599), whatever the search: what
@@ -2016,9 +2012,25 @@ private fun gedraSortFor(
         else -> {
             val key = GSORT.displayColumnKey(column) ?: return null
             val sortColumn = columns.firstOrNull { it.columnKey == key } ?: return null
-            GedraDataService.GedraSort(sortColumn.kind, descending, choices = sortColumn.choices) { row ->
-                computeDisplayValues(cxt, row, listOf(sortColumn), cxt.client)
-                    .firstOrNull()?.get(UF.value).toOptStr() ?: ""
+            fun valueOf(row: GedraDataRow) =
+                computeDisplayValues(cxt, row, listOf(sortColumn), cxt.client).firstOrNull()?.get(UF.value).toOptStr() ?: ""
+            if (sortColumn.shape.user) {
+                // A user's column (issue #1937) orders by the name it shows, read once per client for the matched set; a
+                // user the caller is shown no name for reads blank, which sorts last.
+                val names = HashMap<String, String>()
+                GedraDataService.GedraSort(
+                    UsageKind.string,
+                    descending,
+                    prepare = { rows ->
+                        for ((client, clientRows) in rows.groupBy { it.client }) {
+                            val ids = clientRows.associate { it.gedraId.fullId to valueOf(it).toLongOrNull() }
+                            val shown = UserFieldUsers.shownNamesOf(cxt, client, ids.values.filterNotNull().toSet())
+                            ids.forEach { (row, id) -> shown[id]?.let { names[row] = it } }
+                        }
+                    },
+                ) { row -> names[row.gedraId.fullId] ?: "" }
+            } else {
+                GedraDataService.GedraSort(sortColumn.kind, descending, choices = sortColumn.choices) { valueOf(it) }
             }
         }
     }

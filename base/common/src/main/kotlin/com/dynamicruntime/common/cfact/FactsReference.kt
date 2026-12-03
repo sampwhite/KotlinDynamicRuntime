@@ -161,7 +161,8 @@ private fun placesTable(): String {
                 "`${WFD.approveWhen}`, and never widens them. Its answer for the person looking is `${WFC.passesCtaFilter}`.",
             "The request's, those the task's functions give the person looking, and `${RCF.isOwner}`: none of the " +
                 "task's or the form's, so a list of forms can test it without reading them. A `${CFU.fn}` filter may also " +
-                "name the client's fact that holds only for the user the form assigns the task to.",
+                "name the client's fact that holds only for the user the form assigns the task to, and its pool fact, which " +
+                "holds for every user who has the labels the form's user field requires.",
         ),
         Triple(
             "A `${UIB.cfactExpression}` in a task's `${WFD.display}`",

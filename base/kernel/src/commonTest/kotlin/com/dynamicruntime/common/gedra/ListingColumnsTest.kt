@@ -98,7 +98,10 @@ class ListingColumnsTest {
 
     private val levels = listOf(SchOption("beginner", "Beginners"), SchOption("advanced", "Experts"))
 
-    /** A trait's data type: a choice field, a boolean, text, an integer, a number, a date, a list, and a nested object. */
+    /**
+     * A trait's data type: a choice field, a boolean, text, an integer, a number, a date, a list, a user field, and a nested
+     * object.
+     */
     private val dataType = parseSchemaTypes(
         mapOf(
             "t.Data" to mapOf(
@@ -114,6 +117,7 @@ class ListingColumnsTest {
                     "amount" to mapOf(SCH.type to SCT.number),
                     "due" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime),
                     "tags" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string)),
+                    "adjuster" to mapOf(SCH.type to SCT.string, SCH.format to SFMT.user),
                     "venue" to mapOf(
                         SCH.type to SCT.kObject,
                         SCH.properties to mapOf(
@@ -146,6 +150,22 @@ class ListingColumnsTest {
     /** A column's search shape in brief: its kind, and its choices' values. */
     private fun shapeOf(display: String, kind: UsageKind? = null) =
         column(display, kind).shape.let { it.kind to it.choices.map { c -> c.value } }
+
+    @Test
+    fun aUserFieldsColumnNamesAUserAndIsNotSearched() {
+        val adjuster = column($$"${adjuster}")
+        assertTrue(adjuster.shape.user)
+        assertEquals(UsageKind.string, adjuster.kind)
+        assertFalse(column($$"${note}").shape.user)
+        // It mints no search parameter and is not among the columns the free-text term searches (issue #1937).
+        assertEquals(emptyList(), gedraSearchParams(listOf(adjuster)))
+        assertEquals(emptyList(), textSearchColumns(listOf(adjuster)))
+        // The listing is told, and a column that names no user says nothing of it.
+        val wire = ListingColumn.of(adjuster).toMap()
+        assertEquals(true, wire[UF.user])
+        assertTrue(ListingColumn.listFrom(listOf(wire)).single().user)
+        assertFalse(UF.user in ListingColumn.of(column($$"${note}")).toMap())
+    }
 
     @Test
     fun aColumnOfOneFieldIsSearchedAsItsSchemaSays() {

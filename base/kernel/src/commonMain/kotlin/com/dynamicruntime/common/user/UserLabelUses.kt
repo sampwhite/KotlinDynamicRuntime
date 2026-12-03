@@ -32,6 +32,9 @@ object ULU {
 
     /** The fact a task's `userHasLabel` function emits for a viewer carrying the label. */
     const val cfact = "cfact"
+
+    /** When the use holds only for some forms (issue #1937), what they are, as a sentence ends: "Region is Southwest". */
+    const val condition = "condition"
 }
 
 /**
@@ -51,12 +54,19 @@ enum class UserLabelUseKind {
 
     /** The workflow is restricted to the holders of some labels, this one among them, and its administrators. */
     sees,
+
+    /**
+     * A task's `ctaFilterByUser` reads a user field requiring it (issue #1937): a holder may be named there and be
+     * assigned the task, and is among those it waits on while nobody is named. A templated label's (`region-${region}`)
+     * use has the values it is required under as its [UserLabelUse.condition].
+     */
+    assigned,
 }
 
 /**
  * One thing a client's workflow does with a user label (issue #1658): the workflow, and for a task's use the task and
  * the fact the task's `userHasLabel` function emits. The labels are as the client's page shows them, fragment pulls
- * resolved.
+ * resolved. A use that holds only for some forms says which in [condition]: "Region is Southwest".
  */
 class UserLabelUse(
     val kind: UserLabelUseKind,
@@ -65,6 +75,7 @@ class UserLabelUse(
     val taskId: String? = null,
     val taskLabel: String? = null,
     val cfact: String? = null,
+    val condition: String? = null,
 ) : JsonMappable {
     override fun toJsonMap(): Map<String, Any?> = buildMap {
         put(ULU.kind, kind.name)
@@ -73,7 +84,11 @@ class UserLabelUse(
         taskId?.let { put(ULU.taskId, it) }
         taskLabel?.let { put(ULU.taskLabel, it) }
         cfact?.let { put(ULU.cfact, it) }
+        condition?.let { put(ULU.condition, it) }
     }
+
+    /** The [condition] as the end of a sentence: " while Region is Southwest", or nothing. */
+    private val whileCondition: String get() = condition?.let { " while $it" } ?: ""
 
     /** The task as a sentence names it, quoted; its id when it has no label. */
     val taskName: String get() = "“${taskLabel ?: taskId ?: ""}”"
@@ -91,6 +106,7 @@ class UserLabelUse(
             UserLabelUseKind.saves -> "Saves $taskName in $workflowName"
             UserLabelUseKind.tests -> "Changes what $taskName in $workflowName shows"
             UserLabelUseKind.sees -> "Sees $workflowName, which is restricted to the holders of its labels"
+            UserLabelUseKind.assigned -> "Can be assigned $taskName in $workflowName$whileCondition"
         }
 
     /**
@@ -102,6 +118,7 @@ class UserLabelUse(
             UserLabelUseKind.approves -> "approve $taskName in $workflowName"
             UserLabelUseKind.saves -> "save $taskName in $workflowName"
             UserLabelUseKind.sees -> "see $workflowName"
+            UserLabelUseKind.assigned -> "be assigned $taskName in $workflowName$whileCondition"
             UserLabelUseKind.tests -> null
         }
 
@@ -116,6 +133,7 @@ class UserLabelUse(
                 taskId = m[ULU.taskId].toOptStr(),
                 taskLabel = m[ULU.taskLabel].toOptStr(),
                 cfact = m[ULU.cfact].toOptStr(),
+                condition = m[ULU.condition].toOptStr(),
             )
         }
     }
@@ -153,11 +171,17 @@ class UserLabelDetail(
 }
 
 /** [items] as a sentence lists them: "a", "a or b", "a, b, or c". */
-fun joinedWithOr(items: List<String>): String = when (items.size) {
+fun joinedWithOr(items: List<String>): String = joinedWith(items, "or")
+
+/** [items] as a sentence lists them, all together: "a", "a and b", "a, b, and c". */
+fun joinedWithAnd(items: List<String>): String = joinedWith(items, "and")
+
+/** [items] joined as a sentence lists them, the last after [conjunction], with the serial comma past two. */
+private fun joinedWith(items: List<String>, conjunction: String): String = when (items.size) {
     0 -> ""
     1 -> items[0]
-    2 -> "${items[0]} or ${items[1]}"
-    else -> items.dropLast(1).joinToString(", ") + ", or " + items.last()
+    2 -> "${items[0]} $conjunction ${items[1]}"
+    else -> items.dropLast(1).joinToString(", ") + ", $conjunction " + items.last()
 }
 
 /**
@@ -169,7 +193,7 @@ fun joinedWithOr(items: List<String>): String = when (items.size) {
  */
 fun nobodyCarriesWarnings(details: List<UserLabelDetail>): List<String> = details.mapNotNull { d ->
     if (d.carriers > 0) return@mapNotNull null
-    val acts = d.uses.filter { it.kind == UserLabelUseKind.approves || it.kind == UserLabelUseKind.saves }
+    val acts = d.uses.filter { it.kind in actingKinds }
         .mapNotNull { it.withheld }.distinct()
     val sees = d.uses.filter { it.kind == UserLabelUseKind.sees }.mapNotNull { it.withheld }.distinct()
     val parts = listOfNotNull(
@@ -178,3 +202,6 @@ fun nobodyCarriesWarnings(details: List<UserLabelDetail>): List<String> = detail
     )
     if (parts.isEmpty()) null else "Nobody carries “${d.label}”, so ${parts.joinToString(", and ")}."
 }
+
+/** The uses that let a holder act -- approve, save, or be assigned a task -- which nobody can do when nobody holds it. */
+private val actingKinds = setOf(UserLabelUseKind.approves, UserLabelUseKind.saves, UserLabelUseKind.assigned)

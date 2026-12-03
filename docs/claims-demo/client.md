@@ -17,8 +17,12 @@ page](../demo-client/client.md) explains each of its keys.
   "preload": false,
   "staticConfig": false,
   "includedTraits": [],
-  "userLabels": ["adjuster"],
-  "userLabelNotes": { "adjuster": "Give this to the people who assess claims." },
+  "userLabels": ["adjuster", "region-northwest", "region-southwest"],
+  "userLabelNotes": {
+    "adjuster": "Give this to the people who assess claims.",
+    "region-northwest": "Give this to the adjusters of the Northwest.",
+    "region-southwest": "Give this to the adjusters of the Southwest."
+  },
   "joinRoles": [
     {
       "name": "policyholder",
@@ -28,10 +32,18 @@ page](../demo-client/client.md) explains each of its keys.
     },
     {
       "name": "adjuster",
-      "label": "Adjuster",
-      "userLabels": ["adjuster"],
+      "label": "Adjuster, Northwest",
+      "userLabels": ["adjuster", "region-northwest"],
       "persona": "editor",
-      "summary": "Assess the claims other visitors make, and approve payments up to $5,000."
+      "summary": "Assess the Northwest's claims, and approve payments up to $5,000."
+    },
+    {
+      "name": "adjusterSouthwest",
+      "label": "Adjuster, Southwest",
+      "userLabels": ["adjuster", "region-southwest"],
+      "persona": "editor",
+      "personaSuffix": "sw",
+      "summary": "Assess the Southwest's claims, and approve payments up to $5,000."
     },
     {
       "name": "manager",
@@ -46,10 +58,13 @@ page](../demo-client/client.md) explains each of its keys.
 **The client takes no shared trait.** Its `includedTraits` is empty, so its forms do not have the platform's
 `kdr:name`, which the conference demo names its talks by. A claim is named by its incident's number instead.
 
-**One label, and three roles to join as.** A policyholder is an ordinary user (`member`), who sees only their own
-claims. An adjuster is an `editor` with the `adjuster` label: being an editor lets them see every claim, and the label
-lets them assess one. A claims manager is an administrator (`admin`). It takes no label, since what it approves asks
-for an administrator.
+**Three labels, and four roles to join as.** A policyholder is an ordinary user (`member`), who sees only their own
+claims. An adjuster is an `editor` with the `adjuster` label and the label of their region, `region-northwest` or
+`region-southwest`: being an editor lets them see every claim, the `adjuster` label lets them assess one, and the
+region's label decides which claims are theirs to assess (see [Settlement](settlement.md#the-handling-trait)). There is
+a role to join as for each region. Two roles of one persona are told apart by a `personaSuffix`, so a person who joins
+as both is a different user in each, with the labels of one region each. A claims manager is an administrator
+(`admin`). It takes no label, since what it approves asks for an administrator.
 
 ## Columns in the forms list
 
@@ -66,7 +81,8 @@ The `kdr:usageDef` slot says what columns the forms list has beside its own:
     "substring": true
   },
   { "traitId": "incident", "columnId": "kind", "label": "Kind", "display": "${kind}", "substring": false },
-  { "traitId": "incident", "columnId": "place", "label": "Where", "display": "${place}", "substring": true }
+  { "traitId": "incident", "columnId": "place", "label": "Where", "display": "${place}", "substring": true },
+  { "traitId": "handling", "columnId": "adjuster", "label": "Adjuster", "display": "${adjuster}", "substring": false }
 ]
 ```
 
@@ -80,6 +96,11 @@ The `kdr:usageDef` slot says what columns the forms list has beside its own:
 
 **The number comes first,** so it is what a claim is called wherever the app names it, such as the home page's
 **Waiting on you**. The conference demo calls a talk by its title, and shows its id in a second column.
+
+**The Adjuster column names a person.** Its field holds a user, so the list shows that user's name, and sorts by it,
+rather than the id stored in the field. A search does not look in it, since nobody types an id. The column shows the
+claim's adjuster for as long as the claim has one. Whom a step is waiting on now is said beside the step instead, in
+the **Workflows** column (see [Who assesses it](settlement.md#who-assesses-it)).
 
 One more entry, in the `kdr:listingDef` slot, has the list show each claim's workflows in one column:
 
@@ -165,8 +186,8 @@ buttons, and its count of forms. So a policyholder still reads "form" there.
 
 | Slot | What it holds | Explained on |
 | --- | --- | --- |
-| `kdr:traitDef` | Five traits: `incident` and `reporter`, `filing`, `evidence`, and `assessment`. | [Reporting an incident](reporting.md#traits), [Numbering incidents](numbering.md#trait), [Evidence](evidence.md#trait), [Settlement](settlement.md#the-assessment-trait) |
+| `kdr:traitDef` | Six traits: `incident` and `reporter`, `filing`, `evidence`, `assessment`, and `handling`. | [Reporting an incident](reporting.md#traits), [Numbering incidents](numbering.md#trait), [Evidence](evidence.md#trait), [Settlement](settlement.md#the-assessment-trait) and [its handling trait](settlement.md#the-handling-trait) |
 | `kdr:counterDef` | The counter that numbers each incident, such as `INC-20261124-003`. | [Numbering incidents](numbering.md#counter) |
-| `kdr:cfactDef` | The client's one fact, `settled`. | [Settlement](settlement.md#the-fact-of-an-approval) |
+| `kdr:cfactDef` | The client's three facts: `settled`, `isAssignedAdjuster`, and `isRegionAdjuster`. | [Settlement](settlement.md#the-facts) |
 
 Next: [Reporting an incident](reporting.md).

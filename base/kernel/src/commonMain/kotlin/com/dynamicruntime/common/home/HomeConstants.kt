@@ -635,6 +635,12 @@ object HFRAG {
     /** In [workflowCellNs]: a step waiting on someone the viewer is not, with no filter label to say who. */
     const val wcWaitingOnOthers = "waitingOnOthers"
 
+    /**
+     * In [workflowCellNs]: a template over `name` -- a step assigned to someone other than the viewer (issue #1937), by
+     * the name the viewer is shown for them.
+     */
+    const val wcWaitingOnPerson = "waitingOnPerson"
+
     /** In [workflowCellNs]: an approval the viewer may not give. */
     const val wcWaitingForApproval = "waitingForApproval"
 

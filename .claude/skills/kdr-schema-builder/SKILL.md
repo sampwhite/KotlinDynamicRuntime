@@ -128,7 +128,13 @@ format means adding a helper and a predicate — not special-casing at each call
   only what it changed (`UserFieldUsers.check`, a write hook), a field compared as the set of users it names: a change
   needs an editor or an administrator, and a user newly named must be an active user of the form's client holding the
   labels; a value only carried along is forgiven, wherever in its list it has moved, so a user since disabled never
-  refuses an unrelated edit. A client's alteration may require more labels, never fewer.
+  refuses an unrelated edit. A client's alteration may require more labels, never fewer. A label may be a **template**
+  reading the trait entry's data (`user("adjuster", $$"region-${region}")`, dotted paths, `UserFieldLabels.resolve`):
+  the parser refuses one that does not parse, a form whose template cannot be worked out (the field it reads is empty)
+  may name nobody, and the boot (`checkUserFieldLabels`) expands it over a closed-choice field's options and reports
+  any label the client does not suggest (`userLabels`), or a path the trait has no field at. A user carried along whose
+  labels now resolve differently (the region changed) is judged again, as if named anew, without the caller needing to
+  set the field.
   `UserFields.collect(type, value)` finds every user a value names, by its type, as `DataFileFields` finds files -- both
   through `FieldValues`. The picker reads `/gedra/formDoc/userCandidates` (an editor's or administrator's only), by id
   and name, of the caller's client or, for an administrator of every client, the one `client` names.

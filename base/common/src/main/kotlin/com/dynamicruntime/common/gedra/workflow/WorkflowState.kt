@@ -122,6 +122,11 @@ fun workflowStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, WFS.stateBu
         }
         property(WFS.ctaFallbackRule, "Who may act on the CTA once its assignee no longer qualifies: the rule with nobody assigned.")
         property(WFS.ctaFallbackLabel, "The fallback rule's label: who the CTA waits on once its assignee no longer qualifies.")
+        property(WFS.ctaPoolFact, "The client's fact holding for anyone who could be assigned the CTA, which its rules may name.")
+        property(WFS.ctaPoolLabels, "The labels anyone who could be assigned the CTA holds: those the user field requires.") {
+            type = SCT.array
+            items { type = SCT.string }
+        }
         property(WFS.eligible, "Whether the form meets every eligibility test of the workflow.") { type = SCT.boolean }
         property(WFS.eligibilityFailures, "The eligibility tests the form fails, in the workflow's order; empty when eligible.") {
             type = SCT.array
@@ -389,6 +394,11 @@ object WorkflowStateDeriver : GedraStateDeriver {
                             a.labels.takeIf { it.isNotEmpty() }?.let { l -> data[WFS.ctaAssigneeLabels] = l }
                             a.fallbackRule?.let { f -> data[WFS.ctaFallbackRule] = f }
                             a.fallbackLabel?.let { l -> data[WFS.ctaFallbackLabel] = l }
+                        }
+                        // And who could be assigned it, which its rules may name.
+                        assigned.pool?.let { p ->
+                            data[WFS.ctaPoolFact] = p.fact
+                            p.labels.takeIf { it.isNotEmpty() }?.let { l -> data[WFS.ctaPoolLabels] = l }
                         }
                     }
                 }

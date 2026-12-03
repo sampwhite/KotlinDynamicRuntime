@@ -214,7 +214,8 @@ class GedraDataRow(
                 // The users the row's user fields name (issue #1937), attached to a read of a form that names one.
                 property(
                     GDF.users,
-                    "Each user the entries name, by id: the name the caller may be shown, and whether active (issue #1937).",
+                    "Each user the entries name, by id, and each step's assignee its waiting reasons name: the name the caller may be " +
+                        "shown, and whether active (issue #1937).",
                 ) {
                     mapOfValues { type = SCT.kObject }
                     derived = true
@@ -279,6 +280,11 @@ class GedraDataRow(
                             property(WFD.workflowId, "The workflow.", required = true)
                             property(WCOL.waitsOn, "Whom its current task waits on.", required = true) { options(WfWaitsOn.entries) }
                             property(WFS.ctaFilterLabel, "Who passes the call to action's filter, which you do not, when it says.")
+                            property(
+                                WFS.ctaAssignee,
+                                "The user the step is assigned to, by id, when it is assigned to someone else who still " +
+                                    "qualifies (issue #1937). The row's 'users' names them.",
+                            )
                         }
                         derived = true
                     }

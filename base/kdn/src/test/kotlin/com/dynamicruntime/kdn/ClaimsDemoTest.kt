@@ -8,10 +8,12 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GSORT
 import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.ListingColumn
+import com.dynamicruntime.common.gedra.UF
 import com.dynamicruntime.common.gedra.report.RRUN
 import com.dynamicruntime.common.gedra.workflow.FSV
 import com.dynamicruntime.common.gedra.workflow.WDSP
@@ -19,8 +21,12 @@ import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UADEP
+import com.dynamicruntime.common.user.UserLabelDetail
+import com.dynamicruntime.common.user.UserLabelUseKind
+import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
@@ -33,15 +39,17 @@ import io.kotest.matchers.string.shouldMatch
 
 /**
  * The claims demo's process (issue #1897), as its documentation says it goes: an incident numbered as its report is filed,
- * an approval that waits on whoever the amount calls for, and an assessment nobody changes once it is saved, but an
- * administrator who says why. On a copy of the demo of its own, with the users its simulation makes.
+ * a claim routed to a region and maybe to one adjuster there (issue #1937), an approval that waits on whoever the amount
+ * calls for, and an assessment nobody changes once it is saved, but an administrator who says why. On a copy of the demo
+ * of its own, with the users its simulation makes.
  */
 class ClaimsDemoTest : StringSpec({
     val cxt = TestInstances.default("claimsDemo1897")
     val client = provisionClaimsDemo(cxt, "t1897").clients.single()
     val policyholder = TestUser.create(cxt, "policyholder@$client.example", userClient = client)
-    // An editor with the label, as the simulation makes them.
+    // Editors with the labels, as the simulation makes them: an adjuster of the Northwest, and one of the Southwest.
     val adjuster = TestUser.create(cxt, "adjuster@$client.example", userClient = client)
+    val southwest = TestUser.create(cxt, "adjuster.southwest@$client.example", userClient = client)
     val manager = TestUser.create(cxt, "manager@$client.example", level = ROLE.admin, userClient = client)
 
     fun entry(traitId: String, vararg data: Pair<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to mapOf(*data))
@@ -74,9 +82,24 @@ class ClaimsDemoTest : StringSpec({
         ClaimsDemo.outcome to ClaimsDemo.outcomePay, ClaimsDemo.amount to amount, ClaimsDemo.reasons to "The storm is confirmed.",
     )
 
+    fun routeBody(gid: String, region: String, named: TestUser? = null) = mapOf(
+        WFD.workflowId to ClaimsDemo.settlementWorkflow, GDF.taskId to ClaimsDemo.routeTask, GDF.saveId to ClaimsDemo.saveRouting,
+        GDF.gedraId to gid,
+        GDF.entries to listOf(
+            entry(ClaimsDemo.handling, ClaimsDemo.region to region, ClaimsDemo.handlingAdjuster to named?.userId?.toString()),
+        ),
+    )
+    fun engage(user: TestUser, gid: String) =
+        user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to ClaimsDemo.settlementWorkflow))
+
+    /** A claim routed to the Northwest, and its adjuster's to assess; its form's id. */
+    fun routed(): String = file().also { gid ->
+        engage(adjuster, gid)
+        adjuster.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionNorthwest))
+    }
+
     /** A claim an adjuster has assessed; its form's id. */
-    fun assessed(vararg data: Pair<String, Any?>): String = file().also { gid ->
-        adjuster.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to ClaimsDemo.settlementWorkflow))
+    fun assessed(vararg data: Pair<String, Any?>): String = routed().also { gid ->
         adjuster.postData(GEP.workflowSave, assessBody(gid, *data))
     }
     fun approvalOf(gid: String) =
@@ -107,7 +130,46 @@ class ClaimsDemoTest : StringSpec({
         val listing = policyholder.client.sendJsonGetRequest(clientPath(GEP.formDocs, client), mapOf(ClaimsDemo.incidentNumber to second))
         listing[EP.items].toJsonListOfMaps().map { it[GDF.gedraId] } shouldBe listOf(gid)
         val columns = ListingColumn.listFrom(listing[EP.summary].toJsonMapOrEmpty()[GDF.columns])
-        columns.map { it.label } shouldBe listOf("Incident", "Kind", "Where")
+        columns.map { it.label } shouldBe listOf("Incident", "Kind", "Where", "Adjuster")
+        // The last names a user (issue #1937), which the list shows by name.
+        columns.map { it.user } shouldBe listOf(false, false, false, true)
+    }
+
+    "the Adjuster column names the claim's adjuster for as long as it has one, and sorts by the name it shows" {
+        val northwest = file().also { gid ->
+            engage(adjuster, gid)
+            adjuster.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionNorthwest, adjuster))
+            adjuster.postData(GEP.workflowSave, assessBody(gid, *pays(700)))
+        }
+        val southwestClaim = file().also { gid ->
+            engage(southwest, gid)
+            southwest.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionSouthwest, southwest))
+        }
+        // An adjuster made after the others, whose name sorts before theirs: an order by id would put them last.
+        val abe = TestUser.create(cxt, "abe@$client.example", userClient = client, name = "Abe Adjuster").also {
+            val labels = listOf(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionNorthwest)
+            Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, it.userId)!!, labels)
+        }
+        val abeClaim = file().also { gid ->
+            engage(manager, gid)
+            manager.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionNorthwest, abe))
+        }
+        fun listed(args: Map<String, Any?> = emptyMap()) =
+            manager.getItems(GEP.formDocs, args).filter { it[GDF.gedraId] in setOf(northwest, southwestClaim, abeClaim) }
+        fun adjusterOf(row: Map<String, Any?>) =
+            row[GDF.displayValues].toJsonListOfMaps().single { it[UF.columnId] == ClaimsDemo.handlingAdjuster }[UF.value]
+        // Assessed, the claim waits on its approval, but its adjuster is still its adjuster.
+        val rows = listed()
+        adjusterOf(rows.single { it[GDF.gedraId] == northwest }) shouldBe adjuster.userId.toString()
+        // Ordered by the names the rows show their adjusters by (Abe, Ash, then Rae), not by their ids.
+        fun shownName(row: Map<String, Any?>) =
+            row[GDF.users].toJsonMapOrEmpty()[adjusterOf(row).toString()].toJsonMapOrEmpty()[GDF.shownName].toOptStr().orEmpty()
+        val byName = rows.sortedBy { shownName(it) }.map { it[GDF.gedraId] }
+        byName shouldBe listOf(abeClaim, northwest, southwestClaim)
+        fun sorted(dir: String) =
+            listed(mapOf(GSORT.sort to GSORT.displayColumnPrefix + ClaimsDemo.handlingAdjuster, GSORT.sortDir to dir)).map { it[GDF.gedraId] }
+        sorted(GSORT.asc) shouldBe byName
+        sorted(GSORT.desc) shouldBe byName.reversed()
     }
 
     "the reporter's name starts as the one on their profile" {
@@ -115,11 +177,40 @@ class ClaimsDemoTest : StringSpec({
         view.toString() shouldContain "Parker Policyholder"
     }
 
-    "an assessment is an adjuster's to save, and the claim is under their Waiting on you before it has started" {
+    "a claim is under every adjuster's and the manager's Waiting on you before it is routed" {
         val gid = file()
-        waitsOn(adjuster, gid) shouldBe true
+        for (user in listOf(adjuster, southwest, manager)) waitsOn(user, gid) shouldBe true
+        waitsOn(policyholder, gid) shouldBe false
+        engage(policyholder, gid)
+        policyholder.expectError(EXC.notAuthorized, GEP.workflowSave, routeBody(gid, ClaimsDemo.regionNorthwest))
+        // Nothing is assessed before the claim is routed.
+        adjuster.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(100)))
+        manager.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionSouthwest))
+        waitsOn(southwest, gid) shouldBe true
+        waitsOn(adjuster, gid) shouldBe false
         waitsOn(manager, gid) shouldBe false
-        policyholder.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to ClaimsDemo.settlementWorkflow))
+    }
+
+    "a routed claim waits on its region's adjusters, or on the one it names, who alone assesses it" {
+        val gid = routed()
+        waitsOn(adjuster, gid) shouldBe true
+        waitsOn(southwest, gid) shouldBe false
+        southwest.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(100)))
+        // Only an adjuster of the claim's region may be named.
+        manager.expectError(EXC.badInput, GEP.workflowSave, routeBody(gid, ClaimsDemo.regionNorthwest, southwest))
+            .toString() shouldContain "does not hold 'region-northwest'"
+        // Once routed, an adjuster may not route it again, so as not to take it for themselves; a claims manager may.
+        southwest.expectError(EXC.notAuthorized, GEP.workflowSave, routeBody(gid, ClaimsDemo.regionSouthwest, southwest))
+        // The manager reassigns it to the Southwest's adjuster, routing it again.
+        manager.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionSouthwest, southwest))
+        waitsOn(southwest, gid) shouldBe true
+        waitsOn(adjuster, gid) shouldBe false
+        adjuster.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(100)))
+        southwest.postData(GEP.workflowSave, assessBody(gid, *pays(100)))
+    }
+
+    "an assessment is an adjuster's to save" {
+        val gid = routed()
         for (user in listOf(policyholder, manager)) user.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(100)))
         adjuster.postData(GEP.workflowSave, assessBody(gid, *pays(100)))
         // What the adjuster did not type: worked out from the amount as it was saved.
@@ -184,6 +275,17 @@ class ClaimsDemoTest : StringSpec({
         row["policyholder"] shouldBe "Parker Policyholder"
         row["approvedBy"] shouldBe adjuster.userId
         row["status"] shouldBe FSV.finished
+    }
+
+    "the Users page says what the region labels are for, though only the handling's template names them" {
+        val details = UserLabelDetail.listFrom(manager.getData(UADEP.userLabelSuggestions)).associateBy { it.label }
+        val southwest = details.getValue(ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionSouthwest).uses.single()
+        southwest.kind shouldBe UserLabelUseKind.assigned
+        southwest.taskId shouldBe ClaimsDemo.assessTask
+        southwest.sentence shouldBe "Can be assigned “Assess the claim” in “Settlement” while Region is Southwest"
+        // The label as written is required whatever the region, beside what its userHasLabel functions make of it.
+        val adjusterUses = details.getValue(ClaimsDemo.adjusterLabel).uses
+        adjusterUses.single { it.kind == UserLabelUseKind.assigned }.condition shouldBe null
     }
 
     "provisioning it again, as each start of a reference deployment does, adds no revision" {

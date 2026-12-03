@@ -358,6 +358,20 @@ class WorkflowModelTest {
         assertNull(wf.tasks[1].waitingOn)
     }
 
+    /**
+     * Leaving a task checks only what the caller may save of it (issue #1937): a step they may only read -- no save of
+     * the page's kind, or none they may make -- has nothing checked, so its required fields never show as missing.
+     */
+    @Test
+    fun leavingAStepTheCallerMayOnlyReadChecksNothingOfIt() {
+        val wf = parseWorkflowView(view())!!
+        val task = wf.tasks.single()
+        assertEquals(listOf("name"), wf.checkedTraits(task, isEdit = false).map { it.traitId })
+        // A form page offers no `edit` save of this task, and a save the caller may not make reads the same.
+        assertEquals(emptyList(), wf.checkedTraits(task, isEdit = true))
+        assertEquals(emptyList(), wf.checkedTraits(task.copy(canSave = false), isEdit = false))
+    }
+
     /** Whether the caller may approve a task (issue #1595) parses through, and is false when the view says nothing. */
     @Test
     fun parsesWhetherATaskMayBeApproved() {

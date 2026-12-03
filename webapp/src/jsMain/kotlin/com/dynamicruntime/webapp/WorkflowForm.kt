@@ -646,9 +646,11 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
     // Leaving a task in the rail checks it as a whole (issue #718): the user is done with it for now, so what
     // it still needs shows when they come back, and the mark reflects the check straight away.
+    // Only what the caller may save there: a step they may only read has nothing of theirs to check.
     fun checkWholeTask(task: WfTaskView) {
-        failuresByTrait = failuresByTrait + task.traits.associate { it.traitId to checkTrait(it).failures }
-        wholeChecked = wholeChecked + task.traits.map { it.traitId }
+        val traits = wf.checkedTraits(task, isEdit)
+        failuresByTrait = failuresByTrait + traits.associate { it.traitId to checkTrait(it).failures }
+        wholeChecked = wholeChecked + traits.map { it.traitId }
     }
 
     // The status a rail entry draws (issue #718): while the task holds unsaved edits, the client's projection
@@ -904,8 +906,9 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                                 // A step this caller may not save (issue #856) or that has no save of this page's kind (issue
                                 // #817), a trait locked for them (issue #857), or one whose value is settled (issue #1904), stays
                                 // read-only while the rest is edited.
-                                editable = editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits &&
-                                    trait.traitId !in wf.fixedTraits
+                                val traitEditable = editing && wf.isEditable(task, isEdit) &&
+                                    trait.traitId !in wf.lockedTraits && trait.traitId !in wf.fixedTraits
+                                editable = traitEditable
                                 friendly = true
                                 // In the read-only "View Info" view, show a trait's derived data values (issue #712) --
                                 // an expense report's total, computed by the backend -- rather than hiding them; the flag is
@@ -916,10 +919,15 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                                 this.cfacts = wf.cfacts
                                 this.countersOnSave = wf.countersOnSave
                                 this.fieldLayouts = shownBy?.fieldLayouts ?: wf.fieldLayouts
-                                this.failures = shownFailures(
-                                    failuresByTrait[trait.traitId].orEmpty(), committedByTrait[trait.traitId].orEmpty(),
-                                    trait.traitId in wholeChecked,
-                                ) + takenIn(trait.traitId)
+                                // A read-only trait shows no failures: nothing of it is the caller's to fix here.
+                                this.failures = if (!traitEditable) {
+                                    emptyList()
+                                } else {
+                                    shownFailures(
+                                        failuresByTrait[trait.traitId].orEmpty(), committedByTrait[trait.traitId].orEmpty(),
+                                        trait.traitId in wholeChecked,
+                                    ) + takenIn(trait.traitId)
+                                }
                                 this.prefill = prefillFor(trait.traitId)
                                 onChange = { valuesByTrait = valuesByTrait + (trait.traitId to it) }
                                 onFieldEdit = { field ->

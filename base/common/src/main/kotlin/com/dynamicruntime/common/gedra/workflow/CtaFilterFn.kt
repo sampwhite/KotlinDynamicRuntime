@@ -8,6 +8,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.schema.LogSchema
 import com.dynamicruntime.common.startup.SchemaService
+import com.dynamicruntime.common.user.AuthUserRow
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toOptLongOrNull
 import com.dynamicruntime.common.util.toOptStr
@@ -68,6 +69,13 @@ interface CtaFilterFn : WfFunction {
      */
     val assigneeFacts: Set<String> get() = emptySet()
 
+    /**
+     * The facts this function may hold for anyone who could be assigned the step (issue #1937): a **pool**, such as
+     * every adjuster of the claim's region, held for whoever holds the labels the user field requires. Any filter it
+     * sets may name them, assigned or not -- the pool is who the step falls back to. Empty for a function with no pool.
+     */
+    val poolFacts: Set<String> get() = emptySet()
+
     companion object {
         /**
          * Narrows a resolved [WfFunction] to a [CtaFilterFn]. The resolution pass already checked the kind, so a
@@ -97,15 +105,20 @@ class CtaFilterParams(val entries: List<Map<String, Any?>>, val client: String) 
     var assignee: CtaAssignee? = null
         private set
 
+    /** Who could be assigned the step, when the function that set the filter has a pool of them (issue #1937). */
+    var pool: CtaPool? = null
+        private set
+
     /**
-     * Sets the filter and its [label], and the user it waits on when there is one ([assignee]), unless an earlier
-     * function already set a filter.
+     * Sets the filter and its [label], the user it waits on when there is one ([assignee]), and who could be assigned it
+     * when the function has a [pool] of them, unless an earlier function already set a filter.
      */
-    fun setFilter(filter: String, label: String?, assignee: CtaAssignee? = null) {
+    fun setFilter(filter: String, label: String?, assignee: CtaAssignee? = null, pool: CtaPool? = null) {
         if (this.filter != null) return
         this.filter = filter
         this.label = label
         this.assignee = assignee
+        this.pool = pool
     }
 
     /** Sets the search keyword ([CTAK]), unless an earlier function already set one. */
@@ -123,7 +136,7 @@ fun WfTask.ctaFilterFns(): List<CtaFilterFn> =
  * alone (`CFactRegistry.requestNames`), the ones the task's resolved `viewerCfacts` functions may emit -- facts about
  * the person -- and the caller's relation to the form ([RCF]), which the row a listing already holds says. The only ones
  * a listing can evaluate without the form's data or state. A filter set with a user assigned may name the assignee's
- * fact too ([CtaFilterFn.assigneeFacts]).
+ * fact too ([CtaFilterFn.assigneeFacts]), and any filter of a function with a pool its fact ([CtaFilterFn.poolFacts]).
  */
 fun personFactNames(requestNames: Set<String>, task: WfTask): Set<String> =
     buildSet {
@@ -212,14 +225,6 @@ fun WfDeclared.searchKeywords(cxt: KdrCxt): Set<String> =
 fun labelsCtaFilter(def: WfDef): Boolean =
     def.entry == WfEntry.normal && def.tasks.any { task -> task.ctaFilterFns().any { it.mayLabel } }
 
-/**
- * Whether some task of the live workflow [def] may assign its call to action to a person (issue #1937): it runs a
- * `ctaFilter` function holding a fact for an assignee ([CtaFilterFn.assigneeFacts]). What the forms listing's Assigned to
- * column is drawn for.
- */
-fun assignsCta(def: WfDef): Boolean =
-    def.entry == WfEntry.normal && def.tasks.any { task -> task.ctaFilterFns().any { it.assigneeFacts.isNotEmpty() } }
-
 /** Whether [creation] builds a function from [usage]'s settings, as the resolution pass will ask it to. */
 private fun buildsFrom(cxt: KdrCxt, creation: WfFunctionCreation, usage: WfFunctionUsage): Boolean =
     try {
@@ -240,6 +245,8 @@ class CtaAssignment(
     val filterLabel: String?,
     /** The user it waits on, when a function assigned it to one (issue #1937). */
     val assignee: CtaAssignee? = null,
+    /** Who could be assigned it, when the function that set the filter has a pool of them (issue #1937). */
+    val pool: CtaPool? = null,
 ) {
     /**
      * Who it waits on in words, as one who reads [qualifies] sees it: the [filterLabel], unless the [assignee] no longer
@@ -260,6 +267,7 @@ class CtaAssignment(
                     data[WFS.ctaFallbackRule].toOptStr(), data[WFS.ctaFallbackLabel].toOptStr(),
                 )
             },
+            pool = data[WFS.ctaPoolFact].toOptStr()?.let { CtaPool(it, ctaPoolLabels(data)) },
         )
     }
 }
@@ -280,6 +288,13 @@ class CtaAssignee(
 )
 
 /**
+ * Who could be assigned a step (issue #1937): anyone holding [labels], the labels the user field requires as resolved for
+ * this form (`adjuster`, `region-northwest`), for whom the client's [fact] holds. What a step waits on while nobody is
+ * assigned, when its rule names the fact: every Northwest adjuster, rather than one rule case per region.
+ */
+class CtaPool(val fact: String, val labels: List<String>)
+
+/**
  * Whether user [userId] may still be a step's assignee (issue #1937): an active user holding every one of [labels], the
  * labels the user field naming them requires, as a save asks of a user newly named in one. A user disabled, or who has
  * lost one of them -- the label that let them save or approve the step, as a client usually sets it up -- no longer
@@ -290,32 +305,52 @@ fun assigneeQualifies(cxt: KdrCxt, userId: Long, labels: List<String>): Boolean 
     return user.enabled && user.labels.containsAll(labels)
 }
 
-/** [assigneeQualifies] for one request or one run, asked once per user and labels however many forms name them. */
+/**
+ * [assigneeQualifies] for one request or one run, asked once per user and labels however many forms name them, and
+ * whether the caller is in a step's pool ([inPool]), from their labels read once.
+ */
 class AssigneeChecks(private val cxt: KdrCxt) {
     private val answers = HashMap<Pair<Long, List<String>>, Boolean>()
+    // The caller's own user row, read once: its client and its labels. Null for a caller no user row stands behind.
+    private val caller: AuthUserRow? by lazy {
+        val profile = cxt.userProfile
+        if (!profile.isRowBacked) return@lazy null
+        UserService.getOrNull(cxt)?.queryByUserId(cxt, profile.userId)
+    }
 
     fun qualifies(userId: Long, labels: List<String>): Boolean =
         answers.getOrPut(userId to labels) { assigneeQualifies(cxt, userId, labels) }
+
+    /**
+     * Whether the caller is in [pool], the pool of a form of [client] (issue #1937): a user of that client, as only a
+     * caller whose own user row is of it is -- not an administrator of every client, nor a user of another client
+     * whose labels happen to be spelled the same -- holding every one of its labels, as one the field could name.
+     */
+    fun inPool(pool: CtaPool, client: String): Boolean =
+        caller?.takeIf { it.client == client }?.labels?.containsAll(pool.labels) ?: false
 }
 
 /**
- * Whether [cxt]'s caller passes [cta] (issue #1937), given [facts] as [passesCtaFilterRule] takes them: its filter rule,
- * with the [CtaAssignee.fact] held for the caller when they are its assignee -- or, once the assignee no longer
- * [qualifies], the fallback rule. What every surface judging a CTA asks, from stored state or worked out now; no CTA
- * passes everyone.
+ * Whether [cxt]'s caller passes [cta], the CTA of a form of [client] (issue #1937), given [facts] as
+ * [passesCtaFilterRule] takes them: its filter rule, with the [CtaAssignee.fact] held for the caller when they are its
+ * assignee -- or, once the assignee no longer qualifies ([AssigneeChecks.qualifies]), the fallback rule -- and the
+ * [CtaPool.fact] held for them when they are in its pool. What every surface judging a CTA asks, from stored state or
+ * worked out now; no CTA passes everyone.
  */
 fun passesCta(
     cxt: KdrCxt,
     registry: CFactRegistry,
+    client: String,
     cta: CtaAssignment?,
     facts: Set<String>,
-    qualifies: (userId: Long, labels: List<String>) -> Boolean = AssigneeChecks(cxt)::qualifies,
+    checks: AssigneeChecks = AssigneeChecks(cxt),
 ): Boolean {
-    val assignee = cta?.assignee ?: return passesCtaFilterRule(registry, cta?.filterRule, facts)
+    val held = cta?.pool?.takeIf { checks.inPool(it, client) }?.let { facts + it.fact } ?: facts
+    val assignee = cta?.assignee ?: return passesCtaFilterRule(registry, cta?.filterRule, held)
     return when {
-        !qualifies(assignee.userId, assignee.labels) -> passesCtaFilterRule(registry, assignee.fallbackRule, facts)
-        assignee.userId == cxt.userProfile.userId -> passesCtaFilterRule(registry, cta.filterRule, facts + assignee.fact)
-        else -> passesCtaFilterRule(registry, cta.filterRule, facts)
+        !checks.qualifies(assignee.userId, assignee.labels) -> passesCtaFilterRule(registry, assignee.fallbackRule, held)
+        assignee.userId == cxt.userProfile.userId -> passesCtaFilterRule(registry, cta.filterRule, held + assignee.fact)
+        else -> passesCtaFilterRule(registry, cta.filterRule, held)
     }
 }
 
@@ -349,8 +384,11 @@ fun ctaAssignment(
     step: WfApprovalStep? = null,
 ): CtaAssignment {
     val params = CtaFilterParams(entries, client)
-    task.ctaFilterFns().forEach { it.computeCtaFilter(cxt, params) }
-    val personFacts = personFactNames(registry.requestNames, task)
+    val fns = task.ctaFilterFns()
+    fns.forEach { it.computeCtaFilter(cxt, params) }
+    // Any filter may name a pool's fact (issue #1937), whether or not this form has a pool: with none (its region not yet
+    // set, say) the fact holds for nobody, and the filter is not dropped for naming it, which would open the step to all.
+    val personFacts = personFactNames(registry.requestNames, task) + fns.flatMap { it.poolFacts }
     // A filter set with a user assigned may name the assignee's fact as well (issue #1937); one set with nobody may not.
     fun checked(filter: String?, assigneeFact: String? = null): String? = filter?.takeIf {
         val named = personFacts + listOfNotNull(assigneeFact)
@@ -377,10 +415,13 @@ fun ctaAssignment(
     } ?: task.ctaKeyword
     val label = filter?.let { params.label }
     val fallback = assignee?.let { checked(it.fallbackRule) }
+    // Who could be assigned the step, beside the filter that may name them.
+    val pool = params.pool?.takeIf { filter != null }
     if (step == null) {
         return CtaAssignment(
             keyword, filterRule = filter, filterLabel = label,
             assignee = assignee?.let { CtaAssignee(it.userId, it.fact, it.labels, fallback, fallback?.let { _ -> it.fallbackLabel }) },
+            pool = pool,
         )
     }
     fun joined(f: String?) = f?.let { "($it),(${step.effectiveApproveWhen})" } ?: step.effectiveApproveWhen
@@ -389,5 +430,6 @@ fun ctaAssignment(
         assignee = assignee?.let {
             CtaAssignee(it.userId, it.fact, it.labels, joined(fallback), fallback?.let { _ -> it.fallbackLabel } ?: step.waiting)
         },
+        pool = pool,
     )
 }

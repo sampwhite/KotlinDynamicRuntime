@@ -4,7 +4,8 @@
 # The claims demo
 
 The claims demo, `claimsdemo`, is a small insurer's claims. A policyholder reports an incident, which is given a number
-as the report is filed, and adds photographs and a document as evidence. An adjuster assesses the claim. An adjuster
+as the report is filed, and adds photographs and a document as evidence. The claim is routed to one of two regions,
+and maybe to one adjuster there, and that adjuster, or any adjuster of the region, assesses it. An adjuster
 approves a payment of up to $5,000, and a claims manager approves a larger one. What was decided is kept in a register
 for the insurer's auditors. There is no code written just for the demo. Everything it does comes from its
 configuration.
@@ -15,7 +16,8 @@ dwell on what is new here:
 
 - **Numbers given as a form is saved,** with a prefix that changes each day, in [Numbering incidents](numbering.md).
 - **Files,** in [Evidence](evidence.md).
-- **Approval limits by role,** and a decision that cannot change once it is made, in [Settlement](settlement.md).
+- **Approval limits by role,** a claim given to one adjuster or to the adjusters of its region, and a decision that
+  cannot change once it is made, in [Settlement](settlement.md).
 
 ## The pages
 
@@ -25,7 +27,7 @@ dwell on what is new here:
 4. [Numbering incidents](numbering.md): the counter that numbers each incident, and why it does so as the report is
    filed.
 5. [Evidence](evidence.md): a workflow that collects files.
-6. [Settlement](settlement.md): the assessment, and who approves its outcome.
+6. [Settlement](settlement.md): the routing, the assessment, and who approves its outcome.
 7. [The claims register](register.md): the report an auditor reads.
 
 ## Try it
@@ -46,8 +48,8 @@ anyone can sign in to and look around. The demo is already there, ready to join.
 
 The claim appears in your forms list, under its incident's number. The demo is shared with everyone else who joins it,
 so other visitors can read what you report and assess it: make the incident up, and use no real person's details. You
-can also join as an adjuster or a claims manager, from the same card, to see the claims as they do. One person can hold
-all three roles, so you can take a claim of your own from its report to its settlement.
+can also join as an adjuster of either region or a claims manager, from the same card, to see the claims as they do.
+One person can hold all four roles, so you can take a claim of your own from its report to its settlement.
 
 ### On a test instance of your own
 
@@ -75,7 +77,7 @@ client in one bundle, and each workflow in a bundle of its own:
 | `reportIncident` | The workflow that creates a claim | [Reporting an incident](reporting.md) |
 | `incidentDetails` | The core details workflow, which corrects a report | [Reporting an incident](reporting.md#correcting-a-report) |
 | `evidence` | The workflow that collects files | [Evidence](evidence.md) |
-| `settlement` | The assessment and its approval | [Settlement](settlement.md) |
+| `settlement` | The routing, the assessment, and its approval | [Settlement](settlement.md) |
 | `register` | The claims register | [The claims register](register.md) |
 
 ## What a real insurer would add
@@ -98,8 +100,6 @@ approval, gives a reason, and the outcome then has to be approved again.
 
 Some of what an insurer would add is not configuration today:
 
-- **A claim assigned to one adjuster.** Every adjuster sees every new claim under **Waiting on you**, since nothing
-  records whose claim it is.
 - **Work sent back.** An approval can only be given. A claims manager cannot return an assessment to its adjuster with
   a note, and an adjuster cannot ask the policyholder for a missing document as a step that waits on the policyholder.
 - **Deadlines.** Nothing works out how long a claim has been open, so nothing can mark one as overdue, and the register
