@@ -683,6 +683,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; }
 .data-grid-problems { margin: 0; padding-left: 18px; color: #f87171; }
 .data-grid-problems .ant-btn { padding: 0; height: auto; color: #fca5a5 !important; white-space: normal; text-align: left; }
 .data-grid-empty { padding: 8px 12px; }
+/* A table's quick filter (issue #1964), above it: the box, and how many rows it shows beside it, wrapping on a phone. */
+.table-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.table-filter .ant-input-affix-wrapper, .table-filter > .ant-input { width: min(280px, 100%); }
 /* A row's number selects the row (issue #1989): a pointer, and the number brightened under it. */
 .op-table.data-grid td.data-grid-rownum-select { cursor: pointer; }
 .op-table.data-grid td.data-grid-rownum-select:hover { color: var(--accent-bright); }
