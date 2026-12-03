@@ -613,7 +613,10 @@ for both.
   keys taken from the browser, which would bookmark or reload the page) (`onGridKey`). In a cell's editor, Enter commits
   and moves down (adding a row on the last), Tab and Shift+Tab move across, Escape drops the edit (`onEditorKey`). A
   choice column edits with an antd `Select` (`virtual = false`,
-  `choiceEditor`; clearable when the column is optional), a yes-or-no column with the same `Select` over Yes and No (the
+  `choiceEditor`; clearable when the column is optional), an open one (`g-openOptions`, issue #1965) with the antd
+  `AutoComplete` a form's open choice uses (`openChoiceEditor`: every suggestion shown, anything typed kept, a key typed
+  starting it; Enter is the grid's unless a suggestion is arrowed to -- the box names one by `aria-activedescendant`
+  always, with index -1 for none, so an arrowed-to one is one whose element exists), a yes-or-no column with the same `Select` over Yes and No (the
   form's `friendlyBooleanOptions`, writing `true` or `false`), and a day column with an antd `DatePicker`, its calendar
   open, writing the CSV's `yyyy-MM-dd`, and a date-and-time column (issue #1958, `TableColumn.moment`) with the zoned
   picker (`momentEditor`: `zonedPickerValue`, its time, no Now), the grid naming the zone under itself (`entryZoneNote`,
@@ -663,6 +666,14 @@ for both.
   header is to its top (sticky cells in the header's opaque tint, the rule above them a shadow, since a collapsed
   table's border does not travel with a sticky cell), so a long table's summaries stay in view as it scrolls. The problem list still lists every problem; going to one in a hidden row, or a save refused over one,
   clears the filter (`showing`).
+- **Choice columns show they are lists** (issue #1965): a cell picked from a list -- a choice, closed or open, or a yes
+  or no (`TableColumn.picksFromList`) -- shows a muted caret at its right (`.data-grid-choice`, brighter on the cursor's
+  cell, gone while its editor is open), and a choice column's header names its choices under the pointer
+  (`choicesTitle`: "Choices: Meals, Travel", or "Suggestions: …; or type your own", the first 20 and how many more), in
+  the read-only table too. A **sourced** list (`g-optionsSource`) works in a column as on a form's field: the served
+  schema carries it filled in (`resolveOptionsSources` walks a table's row type and a list's items), and the grid edits
+  it from that list; like a form's, it takes no part in the server's validation. Several choices in one cell are
+  issue #2011.
 - **Resizable columns** (issue #1963, `ColumnWidths.kt`), in the grid and the read-only table alike: a grip on each
   header's right edge (`ColumnGrip`, given to `sortableHeader` with the table's `ColumnWidths`; always shown as a short
   divider bar, which grows to the header's height in the accent under the pointer or when focused) widens or narrows its

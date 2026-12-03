@@ -198,6 +198,18 @@ fun tableSummaryText(column: TableColumn, value: Any?): String {
     return "${combine.name.replaceFirstChar { it.uppercase() }} $shown"
 }
 
+/**
+ * What a choice column's header says under the pointer (issue #1965): its choices by label -- "Choices: Meals, Travel"
+ * for a closed list, "Suggestions: Meals, Travel; or type your own" for an open one -- the first [GRIDK.titleChoices]
+ * of them, and how many more. Null for a column with no list.
+ */
+fun choicesTitle(column: TableColumn): String? {
+    val options = column.type.options?.takeIf { it.isNotEmpty() } ?: return null
+    val named = options.take(GRIDK.titleChoices).joinToString(", ") { it.label }
+    val more = (options.size - GRIDK.titleChoices).takeIf { it > 0 }?.let { ", and $it more" }.orEmpty()
+    return if (column.closedChoices) "Choices: $named$more" else "Suggestions: $named$more; or type your own"
+}
+
 /** How many rows a table has, in words. */
 fun tableRowCountText(rows: Int): String = if (rows == 1) "1 row" else "$rows rows"
 

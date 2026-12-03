@@ -140,7 +140,9 @@ format means adding a helper and a predicate — not special-casing at each call
   name) or an inline object, bound like `items`; `g-fileMaxRows` is 1 to 5,000, and 1,000 unset
   (`tableRowLimit()`); `isDataTable()` says which file fields are tables. The parser holds the two together -- `csv`
   only alone and only with `g-fileRows`, either table keyword only on such a field -- and, once refs are bound, the row
-  type to 1 to 100 declared **scalar** columns: a string (choices allowed), an integer, a number, a boolean, a day
+  type to 1 to 100 declared **scalar** columns: a string (choices allowed -- closed, `openOptions()`, or
+  `optionsSource(...)`, issue #1965, which the served schema fills in for a column as for a field), an integer, a
+  number, a boolean, a day
   (`dayOnlyDate()`), or a date and time (`format = SFMT.dateTime`, issue #1958: stored in UTC with `Z`, a cell read only
   when it says its zone, shown and entered in the client's zone). A file, a derived, counted, secret, or
   `g-visibleWhen` column is refused, as is a name with spaces around it. The column's own `required`, bounds, choices,

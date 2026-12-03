@@ -985,6 +985,9 @@ private val GridRowView = memo(
                     if (col == props.activeCol) "data-grid-active" else null,
                     if (props.selFrom >= 0 && col in props.selFrom..props.selTo) "data-grid-selected" else null,
                     if (problem != null) "data-grid-invalid" else null,
+                    // A cell picked from a list -- a choice, or a yes or no -- shows a caret, so it reads as one before
+                    // it is opened (issue #1965); not while its editor, which has its own, is open.
+                    if (column.picksFromList && props.editing?.at?.col != col) "data-grid-choice" else null,
                 )
                 td {
                     key = col.toString().unsafeCast<Key>()
@@ -1065,6 +1068,12 @@ private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, hand
         choiceEditor(options, now, column.required, handlers)
         return
     }
+    // Suggestions with free entry (issue #1965), as a form's open choice is edited: typed or begun by a key alike, since
+    // its box takes the key typed.
+    if (options != null) {
+        openChoiceEditor(options, edit, handlers)
+        return
+    }
     input {
         className = ClassName("data-grid-input")
         value = edit.text
@@ -1072,6 +1081,39 @@ private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, hand
         onChange = { e -> handlers.editText(e.target.value) }
         onKeyDown = { e ->
             if (handlers.editorKey(e.key, e.shiftKey)) {
+                e.preventDefault()
+                e.stopPropagation()
+            }
+        }
+        onBlur = { handlers.commit() }
+    }
+}
+
+/**
+ * An open choice's editor (issue #1965, `g-openOptions`): antd's `AutoComplete`, as a form's open choice field is
+ * ([OpenChoiceField]) -- its suggestions all shown, whatever is typed, and its box the cell's text, so anything may be
+ * typed. A suggestion picked commits it. Enter, Tab, and Escape are the grid's, as in every editor -- except Enter on a
+ * suggestion arrowed to, which picks it. The box always names an active suggestion (`aria-activedescendant`), with an
+ * index of -1 when there is none, so a suggestion is arrowed to only when the element it names exists.
+ */
+private fun ChildrenBuilder.openChoiceEditor(options: List<SchOption>, edit: GridEdit, handlers: GridHandlers) {
+    AutoComplete {
+        this.options = optionsToJs(options)
+        value = edit.text
+        filterOption = false
+        defaultActiveFirstOption = false
+        asDynamic()["autoFocus"] = true
+        asDynamic()["defaultOpen"] = true
+        style = js("({ width: '100%' })")
+        onChange = { v -> handlers.editText((v as? String).orEmpty()) }
+        onSelect = { v -> handlers.choose(v?.toString().orEmpty()) }
+        onInputKeyDown = { e ->
+            val key = e.key as String
+            val active = (e.target.getAttribute("aria-activedescendant") as? String).orEmpty()
+            val arrowedTo = active.isNotEmpty() && e.target.getAttribute("aria-expanded") == "true" &&
+                kotlinx.browser.document.getElementById(active) != null
+            val grids = key == "Escape" || key == "Tab" || (key == "Enter" && !arrowedTo)
+            if (grids && handlers.editorKey(key, e.shiftKey == true)) {
                 e.preventDefault()
                 e.stopPropagation()
             }
@@ -1197,8 +1239,8 @@ internal fun ChildrenBuilder.sortableHeader(
         // The column's name, by which a grip finds the width each header is drawn at (issue #1963).
         asDynamic()[COLW.columnAttr] = column.name
         if (widths != null && widths.fixed) asDynamic()["style"] = widthStyle(widths.widths[column.name] ?: COLW.defaultWidth)
-        // A computed column (issue #1952) says what it is worked out from.
-        column.computed?.let { asDynamic()["title"] = "Worked out from: ${it.text}" }
+        // A computed column (issue #1952) says what it is worked out from, and a choice column its choices (issue #1965).
+        (column.computed?.let { "Worked out from: ${it.text}" } ?: choicesTitle(column))?.let { asDynamic()["title"] = it }
         asDynamic()["aria-sort"] = when {
             sorted == null -> "none"
             sorted.descending -> "descending"

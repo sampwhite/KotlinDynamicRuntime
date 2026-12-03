@@ -68,7 +68,10 @@ What the parser holds a table field to:
 - The row type, a `$ref` (bound like an array's `items`) or inline: an object of 1 to 100 declared properties, no union
   and no undeclared properties.
 - Each column a value a cell carries as text: a string (with choices or without), an integer, a number, a boolean, a
-  day, or a date and time (since #1958, below). Refused: a file, binary content, a derived or counted value, a secret,
+  day, or a date and time (since #1958, below). A string's choices may be closed, open (`g-openOptions`: suggestions a
+  cell may stray from), or sourced (`g-optionsSource`: a list the served schema fills in, as a form field's is), since
+  #1965; the grid edits an open one with suggestions, and shows every choice column as a list. One cell holds one value:
+  several choices in a cell is #2011. Refused: a file, binary content, a derived or counted value, a secret,
   a `g-visibleWhen` gate, and a name with spaces around it (a header is read without them, so it could never match).
 
 A client's alteration may lower `g-fileMaxRows`, never raise it, and narrows an inline row type by the usual rules --
