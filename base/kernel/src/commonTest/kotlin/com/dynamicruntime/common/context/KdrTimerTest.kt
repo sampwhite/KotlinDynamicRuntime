@@ -44,7 +44,7 @@ class KdrTimerTest {
         cxt.timed("after") {}
         // Had "failing" stayed open, "after" would be its child.
         assertEquals(listOf("failing", "after"), cxt.timer!!.root.children.keys.toList())
-        assertEquals(1, cxt.timer!!.root.children.getValue("failing").count)
+        assertEquals(1, cxt.timer.root.children.getValue("failing").count)
     }
 
     @Test

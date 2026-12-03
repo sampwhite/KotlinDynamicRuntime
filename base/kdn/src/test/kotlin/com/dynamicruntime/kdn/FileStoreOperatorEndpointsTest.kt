@@ -33,6 +33,7 @@ import java.nio.file.Files
  * a file's row, the file downloaded byte for byte, its record read alone -- and who may, which is the operator
  * section's answer. Response-schema validation is on in tests, so each answer is also held to its declared type.
  */
+@Suppress("BlockingMethodInNonBlockingContext")
 class FileStoreOperatorEndpointsTest : StringSpec({
     val cxt = TestInstances.default("fileStoreBrowser")
     val files = FileStoreService.get(cxt)

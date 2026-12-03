@@ -17,8 +17,6 @@ import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
-import com.dynamicruntime.kdn.Startup
-import com.dynamicruntime.sample.SampleComponent
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -77,7 +75,8 @@ class GedraPatchTest : StringSpec({
 
     fun nameEntry(name: String) = mapOf(GE.traitId to GT.name, GE.data to mapOf(GT.nameField to name))
 
-    var docId = ""
+    // Usual IntelliJ unnecessary suppression because IntelliJ doing incorrect deduction of whether docId can be modified.
+    @Suppress("CanBeVal") var docId = ""
 
     "a replace changes an entry and reports it applied" {
         docId = create(alice, nameEntry("Before"))

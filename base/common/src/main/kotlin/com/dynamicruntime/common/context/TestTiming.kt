@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * **One thread.** Work a test hands to another thread -- a request on a virtual thread, a background job -- is not in
  * its timer, and shows in the report as time the test's spans do not account for.
  */
+@Suppress("ConstPropertyName")
 object TestTiming {
     /** The test JVM's system property naming the directory each JVM writes its tests' lines to. */
     const val dirProperty = "kdr.testTimingDir"

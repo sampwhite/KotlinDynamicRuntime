@@ -145,7 +145,7 @@ class TestHttpClient(val instanceConfig: KdrInstanceConfig) {
 
     /**
      * Sends a file upload: a `multipart/form-data` request whose [parts] are the input fields — a
-     * [ContentData] for the file, any other value for an ordinary field travelling with it.
+     * [ContentData] for the file, any other value for an ordinary field traveling with it.
      *
      * There is no wire here to encode a multipart body onto, so the parts are handed to the handler already
      * decoded, in exactly the shape a real request's parts arrive in. That means this exercises the endpoint,
