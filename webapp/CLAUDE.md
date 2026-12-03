@@ -647,7 +647,8 @@ for both.
   order is no longer the sort's; undo brings both back. The guide names them through `${keys.alt}` (`GKEYS.alt`: Alt+
   or ⌥), and its Mac note now says only Option with ↑ or ↓ is a shortcut. Dragging a row is not built.
 - **Resizable columns** (issue #1963, `ColumnWidths.kt`), in the grid and the read-only table alike: a grip on each
-  header's right edge (`ColumnGrip`, given to `sortableHeader` with the table's `ColumnWidths`) widens or narrows its
+  header's right edge (`ColumnGrip`, given to `sortableHeader` with the table's `ColumnWidths`; always shown as a short
+  divider bar, which grows to the header's height in the accent under the pointer or when focused) widens or narrows its
   column when dragged, fits it to its widest cell when double-clicked (measured in each cell's font through a canvas,
   `fittedWidth`), and moves by 16 pixels with ← and → when focused (a `separator` with its width as `aria-valuenow`). No
   column goes narrower than its header's label or its footer's summary, which would otherwise spill into the next

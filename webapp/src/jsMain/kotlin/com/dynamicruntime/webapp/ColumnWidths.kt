@@ -49,8 +49,8 @@ object COLW {
     /** How far one arrow key press moves a grip. */
     const val keyStep = 16
 
-    /** The room a header keeps beside its label for the grip. */
-    const val gripRoom = 8
+    /** The room a header keeps beside its label for the grip, as wide as the grip (`.column-grip` in `app.css`). */
+    const val gripRoom = 10
 
     /** The body class held while a column is dragged: no text selection, and the resize cursor throughout. */
     const val resizingClass = "col-resizing"

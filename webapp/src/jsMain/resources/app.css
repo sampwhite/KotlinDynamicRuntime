@@ -657,11 +657,19 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 /* A sortable header (issue #1885): its label a link-styled button, the arrow beside it while sorted. */
 .op-table th.data-grid-sortable .ant-btn { padding: 0; height: auto; font-weight: 600; }
 .op-table th.data-grid-sortable .data-grid-sort-mark { font-size: 0.8em; }
-/* Resizable columns (issue #1963), in the grid and the read-only table: a grip on each header's right edge, shown under
-   the pointer and when focused. The grid's headers are already sticky, which places the grip as well as relative does. */
+/* Resizable columns (issue #1963), in the grid and the read-only table: a grip on each header's right edge, always shown
+   as a short divider bar (a spreadsheet's column edge), which grows to the header's height and the accent under the
+   pointer, when focused, and while dragged. The grid's headers are already sticky, which places the grip as well as
+   relative does. */
 .op-table th.column-resizable { position: relative; }
-.column-grip { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; touch-action: none; outline: none; }
-.column-grip:hover, .column-grip:focus-visible { background: var(--accent-bright); opacity: 0.6; }
+.column-grip { position: absolute; top: 0; right: 0; width: 10px; height: 100%; cursor: col-resize; touch-action: none; outline: none; }
+.column-grip::after {
+    content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; width: 2px; border-radius: 1px;
+    background: var(--text-muted); opacity: 0.55; transition: top 0.1s, bottom 0.1s, opacity 0.1s;
+}
+.column-grip:hover::after, .column-grip:focus-visible::after, body.col-resizing .column-grip:active::after {
+    top: 2px; bottom: 2px; background: var(--accent-bright); opacity: 1;
+}
 body.col-resizing { user-select: none; }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; }
 /* Laid out by the widths a person set: a cell keeps to its column, its text wrapping anywhere rather than spilling over.
