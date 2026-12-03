@@ -9,7 +9,8 @@ import java.util.Locale
  *
  * Read from the `jvm-<worker>.tsv` files `TestTiming` (base:common) writes into [dir], one line per test, its fields by
  * position: milliseconds, pause milliseconds, hash milliseconds, the milliseconds its top-level spans account for, the
- * spec, the test, and its spans, every level of them, as `TestTiming.tree` writes them. Written beside them twice:
+ * spec, the test, its flags (`setup` for a spec's setup rather than a test, `first` for the first of either its JVM
+ * started), and its spans, every level of them, as `TestTiming.tree` writes them. Written beside them twice:
  * `report.html`, to read, with each test's whole span tree folded under its row, and `report.md`, to search or paste,
  * whose table can hold the spans only as one line, and so shows three levels and cuts a long line short.
  */
@@ -28,10 +29,16 @@ object TestTimingReport {
         val timedMs = fields[3].toDouble()
         val spec = fields[4]
         val test = fields[5]
-        val tree = fields.getOrElse(6) { "" }
+        val flags = fields[6].split(',').filter { it.isNotEmpty() }.toSet()
+        val tree = fields.getOrElse(7) { "" }
         val spans = readTree(tree)
         val ownMs = ms - pauseMs - hashMs
         val untimedMs = ms - timedMs
+        val isSetup = "setup" in flags
+        val isFirst = "first" in flags
+
+        /** What the row is, beyond its name (a setup's is `TestTiming.setupName`): the first its JVM started. */
+        val notes: List<String> get() = listOfNotNull(if (isFirst) "first in its JVM" else null)
     }
 
     /** Ends each span in a line's tree, as `TestTiming.spanEnd` does. */
@@ -45,14 +52,18 @@ object TestTimingReport {
         val rows = dir.listFiles { f -> f.name.endsWith(".tsv") }.orEmpty()
             .flatMap { it.readLines() }
             .filter { it.isNotBlank() }
-            .map { Row(it.split('\t', limit = 7)) }
+            .map { Row(it.split('\t', limit = 8)) }
             .sortedByDescending { it.ownMs }
         if (rows.isEmpty()) return null
         val heading = "Test timing: $title"
-        val summary = "${rows.size} tests, ${sec(rows.sumOf { it.ms })} s in all, of which ${sec(rows.sumOf { it.pauseMs })} s " +
-            "pausing on purpose and ${sec(rows.sumOf { it.hashMs })} s hashing passwords. Ranked by each test's own " +
-            "time: its time less those two. Untimed is the time no top-level span accounts for: the test's own code, " +
-            "or work it handed to another thread."
+        val (setups, tests) = rows.partition { it.isSetup }
+        val summary = "${tests.size} tests, ${sec(tests.sumOf { it.ms })} s, and ${setups.size} spec setups, " +
+            "${sec(setups.sumOf { it.ms })} s: ${sec(rows.sumOf { it.ms })} s in all, of which ${sec(rows.sumOf { it.pauseMs })} s " +
+            "pausing on purpose and ${sec(rows.sumOf { it.hashMs })} s hashing passwords. Ranked by each one's own time: its " +
+            "time less those two. A spec's setup is what its body runs as the spec is built -- an instance booted, a client " +
+            "written -- which none of its tests is timed for. The first test and the first setup each JVM started also pay " +
+            "for what the JVM does once, loading classes and compiling hot code, so they are slower than their own work. " +
+            "Untimed is the time no top-level span accounts for: the code's own work, or work handed to another thread."
         File(dir, "report.md").writeText(markdown(heading, summary, rows))
         return File(dir, "report.html").also { it.writeText(html(heading, summary, rows)) }
     }
@@ -87,7 +98,7 @@ object TestTimingReport {
             val shown = if (spans.length > mdSpansShown) spans.take(mdSpansShown - 1) + "…" else spans
             val cells = listOf(
                 "${i + 1}", ms(row.ownMs), ms(row.ms), ms(row.pauseMs), ms(row.hashMs), ms(row.untimedMs),
-                mdCell("${row.spec}: ${row.test}"), mdCell(shown),
+                mdCell("${row.spec}: ${row.test}" + row.notes.joinToString("") { " ($it)" }), mdCell(shown),
             )
             appendLine(cells.joinToString(" | ", "| ", " |"))
         }
@@ -134,7 +145,8 @@ object TestTimingReport {
             for (value in listOf(row.ownMs, row.ms, row.pauseMs, row.hashMs, row.untimedMs)) {
                 append("<td class=\"num\">${ms(value)}</td>")
             }
-            append("<td class=\"test\"><span class=\"spec\">${esc(row.spec)}</span> ${esc(row.test)}</td><td class=\"spans\">")
+            val notes = row.notes.joinToString("") { " <span class=\"note\">${esc(it)}</span>" }
+            append("<td class=\"test\"><span class=\"spec\">${esc(row.spec)}</span> ${esc(row.test)}$notes</td><td class=\"spans\">")
             if (row.spans.isNotEmpty()) {
                 val top = row.spans.joinToString("; ") { "${it.name} ${it.ms}${it.runs}" }
                 append("<details data-tree=\"$i\"><summary>${esc(top)}</summary></details>")
@@ -171,6 +183,8 @@ object TestTimingReport {
         summary { cursor: pointer; }
         .ms { display: inline-block; min-width: 72px; text-align: right; margin-right: 8px; font-variant-numeric: tabular-nums; }
         .runs { color: var(--dim); }
+        .note { font-size: 12px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px;
+          white-space: nowrap; }
     """.trimIndent()
 
     private val script = """

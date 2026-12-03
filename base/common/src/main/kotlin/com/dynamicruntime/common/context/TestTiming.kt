@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.context
 
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Times each unit test, when the build asks with `-Pkdr.testTiming=true` (issue #2002).
@@ -13,6 +14,9 @@ import java.io.File
  *
  * When the test ends, the config hands the timer to [record], which writes one line for it to `jvm-<worker>.tsv` in
  * the directory the build names ([dirProperty]). The build merges the files into a ranked report.
+ *
+ * A spec's setup -- what its body runs as it is built, an instance booted or a client written for its tests -- is in
+ * none of its tests, so the config times building each spec too ([timedSetup]), as a line of its own.
  *
  * Off -- no directory named, as in every deployment -- [current] is null and nothing is timed or written: what a
  * context pays for it is one null check.
@@ -52,18 +56,56 @@ object TestTiming {
         }
     }
 
+    /** Marks a line as a spec's setup ([timedSetup]) rather than a test. */
+    const val setupFlag = "setup"
+
+    /**
+     * Marks the first test, or the first setup, this JVM started: one that pays for what the JVM does once -- loading
+     * classes, compiling hot code, a first connection -- and so is slower than its own work.
+     */
+    const val firstFlag = "first"
+
+    private val firstTest = AtomicBoolean()
+    private val firstSetup = AtomicBoolean()
+
+    /** Whether this is the first test, or the first setup when [setup], this JVM has started ([firstFlag]). */
+    fun claimFirst(setup: Boolean = false): Boolean = (if (setup) firstSetup else firstTest).compareAndSet(false, true)
+
+    /**
+     * Builds [spec] by [build] with a timer of its own on this thread, and records it as the spec's setup: the
+     * instances its body boots and the clients it writes, which none of its tests is timed for.
+     */
+    fun <T> timedSetup(spec: String, build: () -> T): T {
+        if (!isOn) return build()
+        val flags = if (claimFirst(setup = true)) setOf(setupFlag, firstFlag) else setOf(setupFlag)
+        val timer = KdrTimer()
+        val prior = threadTimer.get()
+        threadTimer.set(timer)
+        try {
+            return build()
+        } finally {
+            threadTimer.set(prior)
+            record(spec, setupName, timer, flags)
+        }
+    }
+
+    /** What a spec's setup line names as its test. */
+    const val setupName = "(setup)"
+
     /**
      * Writes [test] of [spec] as one line, tab-separated: its milliseconds; those in [SPAN.pause] spans and in
-     * [SPAN.passwordHash] spans; those its top-level spans account for; the spec; the test; and its spans, all of them,
-     * the largest first under each parent ([tree]). The build's report reads the fields by position.
+     * [SPAN.passwordHash] spans; those its top-level spans account for; the spec; the test; its [flags], comma-separated
+     * ([setupFlag], [firstFlag]); and its spans, all of them, the largest first under each parent ([tree]). The build's
+     * report reads the fields by position.
      */
-    fun record(spec: String, test: String, timer: KdrTimer) {
+    fun record(spec: String, test: String, timer: KdrTimer, flags: Set<String> = emptySet()) {
         val out = file ?: return
         val ms = timer.elapsedMs()
         val pauseMs = KdrTimer.ms(nanosNamed(timer.root, SPAN.pause))
         val hashMs = KdrTimer.ms(nanosNamed(timer.root, SPAN.passwordHash))
         val timedMs = KdrTimer.ms(timer.root.children.values.sumOf { it.nanos })
-        val line = listOf(ms, pauseMs, hashMs, timedMs, spec, test, tree(timer.root)).joinToString("\t") { field(it) }
+        val line = listOf(ms, pauseMs, hashMs, timedMs, spec, test, flags.joinToString(","), tree(timer.root))
+            .joinToString("\t") { field(it) }
         // Concurrent specs (`kdr.concurrentSpecs`) end tests on several threads at once.
         synchronized(this) { out.appendText(line + "\n") }
     }

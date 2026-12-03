@@ -419,8 +419,11 @@ Each test gets a timer of its own, which every context with none answers (`TestT
 calls, each request it sends (`request <method> <path>`), and any instance it boots (`boot <instance>`). The report ranks
 by a test's own time -- less its `pause` and `password.hash` spans, slow on purpose -- and gives each test's spans, the
 largest first. Its "Untimed" column is time no span accounts for: the test's own code, or work on another thread (a
-request on a virtual thread, a background job), which a timer, being a stack, cannot follow. A spec's setup outside its
-tests (a shared instance's boot) is in no test. A plain run clears the report, so one there is always the last run's.
+request on a virtual thread, a background job), which a timer, being a stack, cannot follow. A spec's setup -- what its
+body runs as it is built, an instance booted or a client written for its tests -- is in none of them, so it is timed as
+a row of its own, `<Spec>: (setup)`. The first test and the first setup each test JVM started are marked "first in its
+JVM": they also pay for what the JVM does once (loading classes, compiling hot code), so read their time with that in
+mind. A plain run clears the report, so one there is always the last run's.
 
 The HTML report sorts by any column, filters by a test's name, and folds each test's whole span tree under its row.
 Beside it, `report.md` has the same table, but a Markdown cell is one line, so its spans stop three levels down and a
