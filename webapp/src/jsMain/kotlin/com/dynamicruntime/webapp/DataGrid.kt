@@ -264,6 +264,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
     val apple = useMemo(*emptyArray<Any>()) { browserIsApple() }
     val guide = useMemo(gridCopy, apple) { gridGuideSections(gridCopy, apple) }
     var guideOpen by useState(false)
+    // The columns' widths (issue #1963): as the browser remembers them for a table of these columns, then as dragged.
+    val columnWidths = useColumnWidths(grid?.columns ?: emptyList())
     // A picked file (issue #1955) while it is read, and once read, while the grid asks what to do with its rows.
     var readingFile by useState(false)
     var pendingLoad by useState<GridPendingLoad?>(null)
@@ -687,12 +689,20 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 }
             }
             table {
-                className = ClassName("op-table data-grid")
+                // Laid out by the widths a person set (issue #1963), once there are any: as wide as they add up to, with
+                // the row numbers' column.
+                className = ClassName(if (columnWidths.fixed) "op-table data-grid columns-fixed" else "op-table data-grid")
+                if (columnWidths.fixed) asDynamic()["style"] = fixedTableStyle(columnWidths.tableWidth + COLW.rowNumberWidth)
                 thead {
                     tr {
-                        th { className = ClassName("data-grid-rownum"); +"#" }
+                        th {
+                            className = ClassName("data-grid-rownum")
+                            if (columnWidths.fixed) asDynamic()["style"] = widthStyle(COLW.rowNumberWidth)
+                            +"#"
+                        }
                         g.columns.forEachIndexed { col, column ->
-                            sortableHeader(column, column.label + if (column.required) " *" else "", g.sort?.takeIf { it.col == col }) {
+                            val label = column.label + if (column.required) " *" else ""
+                            sortableHeader(column, label, g.sort?.takeIf { it.col == col }, columnWidths) {
                                 change { it?.sortByHeader(col) }
                             }
                         }
@@ -1150,15 +1160,30 @@ object DAYF {
 
 /**
  * A column's header, sortable: its [label] on a link-styled button that asks for [onSort], with an arrow and
- * `aria-sort` while the rows are sorted by it ([sorted]). The grid's and the read-only table's alike.
+ * `aria-sort` while the rows are sorted by it ([sorted]). The grid's and the read-only table's alike. Given the table's
+ * [widths] (issue #1963), it carries a grip on its right edge that resizes the column ([ColumnGrip]), and is drawn at
+ * the width set for it once the table has any.
  */
-internal fun ChildrenBuilder.sortableHeader(column: TableColumn, label: String, sorted: GridSort?, onSort: () -> Unit) {
+internal fun ChildrenBuilder.sortableHeader(
+    column: TableColumn,
+    label: String,
+    sorted: GridSort?,
+    widths: ColumnWidths? = null,
+    onSort: () -> Unit,
+) {
     th {
         key = column.name.unsafeCast<Key>()
         className = ClassName(
-            listOfNotNull(if (column.numeric) "op-num" else null, "data-grid-sortable", if (column.isComputed) "table-computed" else null)
-                .joinToString(" "),
+            listOfNotNull(
+                if (column.numeric) "op-num" else null,
+                "data-grid-sortable",
+                if (column.isComputed) "table-computed" else null,
+                if (widths != null) "column-resizable" else null,
+            ).joinToString(" "),
         )
+        // The column's name, by which a grip finds the width each header is drawn at (issue #1963).
+        asDynamic()[COLW.columnAttr] = column.name
+        if (widths != null && widths.fixed) asDynamic()["style"] = widthStyle(widths.widths[column.name] ?: COLW.defaultWidth)
         // A computed column (issue #1952) says what it is worked out from.
         column.computed?.let { asDynamic()["title"] = "Worked out from: ${it.text}" }
         asDynamic()["aria-sort"] = when {
@@ -1189,6 +1214,12 @@ internal fun ChildrenBuilder.sortableHeader(column: TableColumn, label: String, 
                     sorted.descending -> " ▼"
                     else -> " ▲"
                 }
+            }
+        }
+        if (widths != null) {
+            ColumnGrip {
+                this.column = column
+                this.widths = widths
             }
         }
     }

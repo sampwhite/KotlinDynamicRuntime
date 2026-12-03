@@ -20,6 +20,8 @@
 Shift+click another to select the block between. Click a row's number to select the whole row, and Shift+click another
 row's number to select every row between. ${keys.home} and ${keys.end} go to a row's first and last cell, and
 ${keys.ctrl}${keys.home} and ${keys.ctrl}${keys.end} to the table's. ${keys.pageUp} and ${keys.pageDown} move 20 rows.
+Drag a column header's right edge to widen or narrow the column, or double-click it to fit the column to its widest
+cell; this browser remembers the widths.
 
 # +edit
 **Edit.** Type to replace the cell, or press ${keys.enter} or F2 to edit what it holds; double-clicking does the same.
