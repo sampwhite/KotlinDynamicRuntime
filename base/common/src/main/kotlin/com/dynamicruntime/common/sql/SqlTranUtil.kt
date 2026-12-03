@@ -9,7 +9,8 @@ import com.dynamicruntime.common.exception.SRC
 /**
  * Runs a database transaction with retries, capturing a retry pattern learned from real database behavior:
  * attempt to take a lock; if the lock row does not yet exist, insert it (outside a transaction, since some
- * databases handle inserts with uniqueness constraints poorly inside a transaction) and retry. Writing our
+ * databases handle inserts with uniqueness constraints poorly inside a transaction) and retry. A provider whose
+ * key is fresh ([SqlTranExecProvider.freshKey]) inserts the row first instead, since it has none. Writing our
  * own retry loop — rather than leaning on a third-party library — lets us handle these cases deliberately.
  *
  * Rewritten from the prior-art `SqlTranUtil`.
@@ -28,7 +29,9 @@ object SqlTranUtil {
         // withTran(lock/execute) share a single connection. A nested call reuses an existing session.
         sqlDb.withSession(cxt) {
             val didIt = booleanArrayOf(false)
-            var doInsert = false
+            // A key the caller just minted has no row to lock, so insert it first rather than fail a lock on it and
+            // then insert (issue #1997). Should the insert fail anyway, the fallback below goes on to take the lock.
+            var doInsert = provider.freshKey
             var didInsert = false
             sqlCxt.didInsert = false
 

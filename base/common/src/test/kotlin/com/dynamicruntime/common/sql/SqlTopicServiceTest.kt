@@ -68,6 +68,57 @@ class SqlTopicServiceTest : StringSpec({
     }
 
     /**
+     * A fresh key (issue #1997): the lock row is inserted first and not read back, so the transaction takes its lock once
+     * and commits once. Under a key whose row is already there -- a writer that beat this one to it -- the insert fails,
+     * and the fallback takes the lock on that row and reads it, so the work starts from what it holds.
+     */
+    "a fresh key inserts its lock row first, and one already there is locked and read instead" {
+        val tables = tableModule(cxt = KdrCxt.mkSimpleCxt("def"), namespace = "freshNs", topic = "fresh") {
+            table("FreshState", "Per-client transactional state") {
+                column("stateKey", "Key of the state row.")
+                column("counter", "A counter value.") { type = SCT.integer }
+                primaryKey("stateKey")
+                forClient()
+                withTransactions()
+            }
+        }
+        val cxt = bootCxt("freshKeyTest", tables)
+        val sqlCxt = SqlTopicService.mkSqlCxt(cxt, "fresh")
+        val topic = sqlCxt.sqlTopic.shouldNotBeNull()
+        fun counterOf(key: String): Any? {
+            var row: Map<String, Any?>? = null
+            sqlCxt.sqlDb.withSession(cxt) {
+                row = sqlCxt.sqlDb.queryOneStatement(cxt, topic.tranFor(null, "reread").queryLock, mapOf("stateKey" to key))
+            }
+            return row.shouldNotBeNull()["counter"]
+        }
+
+        val timer = cxt.startTimer()
+        SqlTopicTranProvider.executeTopicTran(sqlCxt, "fresh", null, mapOf("stateKey" to "f1"), freshKey = true) {
+            sqlCxt.didInsert shouldBe true
+            sqlCxt.tranData["counter"] = 1L
+        }
+        val tran = timer.root.children["tran fresh"].shouldNotBeNull()
+        tran.children["tran.insertLockRow"].shouldNotBeNull().count shouldBe 1
+        tran.children["tran.lock"].shouldNotBeNull().count shouldBe 1
+        tran.children["db.commit"].shouldNotBeNull().count shouldBe 1
+        tran.children.keys.filter { it.startsWith("sql q") } shouldBe emptyList()
+        counterOf("f1") shouldBe 1L
+        sqlCxt.tranData[PF.client] shouldBe CL.hub
+        sqlCxt.tranData[PF.lastTranId] shouldNotBe SqlTopicUtil.initialInsertTranId
+
+        // A row already there under the "fresh" key: the insert collides, and the work sees the stored counter.
+        var seen: Any? = null
+        SqlTopicTranProvider.executeTopicTran(sqlCxt, "beaten", null, mapOf("stateKey" to "f1"), freshKey = true) {
+            sqlCxt.didInsert shouldBe false
+            seen = sqlCxt.tranData["counter"]
+            sqlCxt.tranData["counter"] = 2L
+        }
+        seen shouldBe 1L
+        counterOf("f1") shouldBe 2L
+    }
+
+    /**
      * The data layer's write notification ([SqlWriteListener]). It exists so the SQL layer can publish what it
      * wrote without naming who cares -- the table caches subscribe to it, rather than `SqlDatabase` reaching
      * into the cache subsystem directly.

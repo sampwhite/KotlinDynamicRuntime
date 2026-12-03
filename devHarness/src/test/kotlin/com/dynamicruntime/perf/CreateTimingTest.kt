@@ -14,6 +14,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 
 /**
@@ -42,6 +43,12 @@ class CreateTimingTest : StringSpec({
             create.at("create.counterIds", "tran issueCounterId").children.keys shouldContain "sql uGedraCounters"
             val write = create.at("create.insert", "tran createGedra")
             write.children.keys shouldContainAll listOf("tran.lock", "sql iGedraData", "hook UniqueClaimHook", "hook CounterClaimHook")
+            // The new gedra's lock row is inserted first, so its lock is taken once, with one commit, and the row it
+            // just wrote is not read back (issue #1997).
+            write.at("tran.insertLockRow").count shouldBe 1
+            write.at("tran.lock").count shouldBe 1
+            write.at("db.commit").count shouldBe 1
+            write.children.keys shouldNotContain "sql qGedraDataTran"
             // The workflow's save answers with its result around the form; the plain create, with the form.
             val env = handler.rptResponseData?.jsonMap().orEmpty()
             val item = (env[EP.results].toJsonMapOrEmpty()[EP.item] ?: env[EP.item]).toJsonMapOrEmpty()

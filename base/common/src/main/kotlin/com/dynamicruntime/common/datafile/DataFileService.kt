@@ -204,7 +204,8 @@ object DataFileService {
             GDU.progress to mapOf(GDU.parts to emptyList<Any?>(), GDU.hashState to Sha256().toState()),
         )
         SqlTopicUtil.prepForStdExecute(txCxt, uploads, upload)
-        SqlTopicTranProvider.executeTopicTran(sqlCxt, tranBegin, null, mapOf(GD.gedraId to gedraId.fullId)) {
+        // A new file's id, so its lock row is inserted first, as a create's is (issue #1997).
+        SqlTopicTranProvider.executeTopicTran(sqlCxt, tranBegin, null, mapOf(GD.gedraId to gedraId.fullId), freshKey = true) {
             sqlCxt.sqlDb.executeStatement(txCxt, SqlTopicUtil.mkTableInsertStmt(sqlCxt, records), record)
             sqlCxt.sqlDb.executeStatement(txCxt, SqlTopicUtil.mkTableInsertStmt(sqlCxt, uploads), upload)
         }
