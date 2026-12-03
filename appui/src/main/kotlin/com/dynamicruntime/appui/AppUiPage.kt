@@ -9,7 +9,7 @@ package com.dynamicruntime.appui
  *  - the bundle `<script>` src and the stylesheet/icon `<link>` hrefs are built as absolute paths from the
  *    live app context root (`appRoot`, e.g. `/wa/webapp.js`) rather than the bare relative names the dev
  *    shell can use, and
- *  - the frontend bootstrap config is injected as `window.kdrCfg` (as the portal does), so the app can build
+ *  - the frontend bootstrap config is injected as `window.kdrCfg`, so the app can build
  *    backend URLs from the live context roots -- `Brand.kt` in the webapp does exactly that.
  *
  * The icon links mirror the dev shell's, and are the branding set's documented integration: an SVG icon for

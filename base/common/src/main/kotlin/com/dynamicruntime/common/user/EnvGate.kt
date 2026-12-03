@@ -27,6 +27,7 @@ import com.dynamicruntime.common.http.request.SECT
 import com.dynamicruntime.common.http.request.sectionOf
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.schema.PRES
+import com.dynamicruntime.common.site.MemberSites
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.sql.SecretsUtil
 import com.dynamicruntime.common.startup.hasClientCopy
@@ -61,7 +62,7 @@ object EGATE {
     val envGateEnvVar = EnvVarDef(
         "KDR_ENV_GATE", group = ENVGRP.application, defaultDoc = EnvGateMode.none.name,
         description = "Puts the whole deployment behind a Google sign-in (issue #1865): `${EnvGateMode.googleChallenge}` " +
-            "sends a visit to a page (the web app's or the portal's) without env access straight into Google's " +
+            "sends a visit to a page (the web app's or the content root's) without env access straight into Google's " +
             "sign-in, with no page of ours " +
             "first, and back to the page asked for; any other request without env access is refused. Only an " +
             "account on the admin domain (`KDR_ADMIN_EMAIL_DOMAIN`), where Google is authoritative for it, gets " +
@@ -160,6 +161,15 @@ object EGATE {
     const val sourceGate = "gate"
     const val sourceHealth = "health"
     const val sourceAllowList = "allowList"
+
+    /** A live member site's calls and pages (issue #2006); its [component] is the site's name. */
+    const val sourceSite = "site"
+
+    /** The method of an [EnvGate.AnonymousPath] that any method reaches: a member site's pages. */
+    const val anyMethod = "*"
+
+    /** Instance-config key holding the live member sites' calls, parsed, as the boot made them (issue #2006). */
+    const val siteCallsParsed = "envGateSiteCallsParsed"
 
     /**
      * The cookie holding a gate sign-in's env access: the address Google vouched for and when the access ends,
@@ -350,6 +360,13 @@ object EnvGate {
         allowed.firstNotNullOfOrNull { entryProblem(it, endpoints) }?.let { refuse(it) }
         // Parsed once, here: the gate reads it on every request without env access.
         config.put(EGATE.allowListParsed, allowed)
+        // The live member sites' calls (issue #2006), held to the endpoints as the allow list is, gate on or off: a
+        // site's typo is found on a developer's node, not first on a gated one.
+        val siteCalls = MemberSites.publicCalls(config)
+        for ((call, sites) in siteCalls) {
+            entryProblem(call, endpoints)?.let { refuse("Member site ${sites.joinToString(", ") {s ->  "'$s'" }}: $it") }
+        }
+        config.put(EGATE.siteCallsParsed, siteCalls)
         val explicitSimulate = config.get(EGATE.simulate) as? Boolean
         if (explicitSimulate == true) {
             val fenced = config.isTestInstance && (config.env == ENV.local || config.env == ENV.unit) &&
@@ -418,7 +435,7 @@ object EnvGate {
      * or the request is one the gate always lets through. Its own two paths are answered here whatever the caller
      * has: [EGATE.startPath] and [EGATE.callbackPath].
      *
-     * A page visit (a GET or HEAD under the web app's or the portal's root) goes to Google; any other request is refused
+     * A page visit (a GET or HEAD under the web app's root or the content root) goes to Google; any other request is refused
      * with the 401 the web app follows. Static resources are among the second: a page asks for them once it is let in. The
      * one exception is `embed.js` (`isEmbedScript`, issue #1977): a site's visitor loads it without ever signing in to
      * KDR, and it is public code, so the gate passes it to whoever asks.
@@ -449,7 +466,11 @@ object EnvGate {
         if (focus == ContextFocus.app && isEmbedScript(handler)) return false
         if (focus == ContextFocus.api && handler.section == EGATE.openSection) return false
         if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in allowList(config)) return false
-        // A page -- the web app's or the portal's, the documents among them -- is a visit a browser makes, so it goes to
+        // A live member site's calls, and the pages of the one the node serves under its content root (issue #2006):
+        // what a site's visitors use, who are not the deployment's people.
+        if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in siteCalls(config)) return false
+        if (focus == ContextFocus.content && MemberSites.pagesSite(config) != null) return false
+        // A page -- the web app's or the content root's, the documents among them -- is a visit a browser makes, so it goes to
         // Google; anything else is answered with the 401 a page's own code follows.
         if ((focus == ContextFocus.app || focus == ContextFocus.content) && (handler.method == "GET" || handler.method == "HEAD")) {
             start(cxt, handler, requestedPath(handler))
@@ -485,12 +506,12 @@ object EnvGate {
     /** The web app's root, `/wa`: where a sign-in returns when nothing valid was asked for. */
     private fun appRoot(config: KdrInstanceConfig): String = "/" + ((config.get(ACFG.appContextRoot) as? String) ?: ContextRoot.wa)
 
-    /** The portal's root, `/cp`. */
+    /** The content root, `/cp`. */
     private fun contentRoot(config: KdrInstanceConfig): String =
         "/" + ((config.get(ACFG.contentContextRoot) as? String) ?: ContextRoot.cp)
 
     /**
-     * Where a sign-in returns: [raw] when it is a same-origin path under the web app's root or the portal's -- the
+     * Where a sign-in returns: [raw] when it is a same-origin path under the web app's root or the content root -- the
      * pages a visit is sent to Google from -- else the web app's root. Replaced rather than refused, as the edge's
      * `EnvAuthReturn` does, since somebody signing in should land somewhere; never another site, so the gate cannot be
      * used to send anyone elsewhere.
@@ -744,8 +765,16 @@ object EnvGate {
         return raw.map { it.trim() }.filter { it.isNotEmpty() }.map(::normalizeEntry).toSet()
     }
 
-    /** An allow-list [entry] as `<METHOD> <path>`, the method upper-cased and one space between; throws when it is not. */
-    private fun normalizeEntry(entry: String): String {
+    /** The live member sites' calls ([EGATE.siteCallsParsed]), each with the sites that open it; empty before the boot parsed them. */
+    @Suppress("UNCHECKED_CAST")
+    private fun siteCalls(config: KdrInstanceConfig): Map<String, List<String>> =
+        config.get(EGATE.siteCallsParsed) as? Map<String, List<String>> ?: emptyMap()
+
+    /**
+     * An allow-list [entry] as `<METHOD> <path>`, the method upper-cased and one space between; throws when it is not. A
+     * member site's public calls (issue #2006) are read the same way.
+     */
+    fun normalizeEntry(entry: String): String {
         val parts = entry.trim().split(whitespace)
         val method = parts.first().uppercase()
         if (parts.size != 2 || HttpMethod.entries.none { it.name == method } || !parts[1].startsWith("/")) {
@@ -786,9 +815,9 @@ object EnvGate {
 
     /**
      * One path a gated node answers without env access (issue #1866): an endpoint's [method] and full [path], under
-     * the API root, and where it comes from ([EGATE.sourceGate], [EGATE.sourceHealth], [EGATE.sourceAllowList]) --
-     * for an allow-list entry flavors added, also the [component] or components that added it, comma-separated.
-     * Reads as `GET /kda/health`.
+     * the API root, and where it comes from ([EGATE.sourceGate], [EGATE.sourceHealth], [EGATE.sourceAllowList],
+     * [EGATE.sourceSite]) -- for an allow-list entry flavors added, also the [component] or components that added it,
+     * comma-separated, and for a member site's, the sites. Reads as `GET /kda/health`; a site's pages as `* /cp/` and every path under it.
      */
     data class AnonymousPath(val method: String, val path: String, val source: String, val component: String? = null) {
         override fun toString(): String = "$method $path"
@@ -796,7 +825,8 @@ object EnvGate {
 
     /**
      * Every path this node answers without env access, when its env gate is on (issue #1866): the gate's own paths -- its
-     * two endpoints, and `embed.js` (issue #1977) -- the `health` section's endpoints, and the allow list. Empty with the
+     * two endpoints, and `embed.js` (issue #1977) -- the `health` section's endpoints, the allow list, and the live member
+     * sites' calls, with the content root's pages when one of them serves its pages there (issue #2006). Empty with the
      * gate off, where the sections decide instead. Made from what the node actually loaded, so an endpoint a component
      * outside this repository adds shows here, where the generated endpoint reference never sees it. Sorted by path, then
      * method.
@@ -821,10 +851,17 @@ object EnvGate {
         val allowed = allowList(config).map {
             AnonymousPath(it.substringBefore(' '), api + it.substringAfter(' '), EGATE.sourceAllowList, addedBy[it])
         }
+        // A live member site's calls, and the pages of the one served under the content root (issue #2006).
+        val sites = siteCalls(config).map { (call, names) ->
+            AnonymousPath(call.substringBefore(' '), api + call.substringAfter(' '), EGATE.sourceSite, names.joinToString(", "))
+        } + listOfNotNull(
+            MemberSites.pagesSite(config)?.let { AnonymousPath(EGATE.anyMethod, "${contentRoot(config)}/*", EGATE.sourceSite, it.name) },
+        )
         return buildList {
             addAll(gatePaths)
             addAll(health)
             addAll(allowed)
+            addAll(sites)
         }.distinctBy { it.toString() }.sortedWith(compareBy({ it.path }, { it.method }))
     }
 

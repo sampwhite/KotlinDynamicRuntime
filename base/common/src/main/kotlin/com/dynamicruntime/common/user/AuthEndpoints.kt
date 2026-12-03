@@ -129,12 +129,14 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
             field(AFLD.personaSuffix, "A further user of the same address, client and persona; only an '${ROLE.allClients}' caller may name one.") {
                 maxLength = PERSONASUFFIX.maxLength
             }
+            siteFields()
         }, timingFloor = true, sessionOnly = true) { c, req ->
         val userId = authHandler(c).createInitialUser(
             c, req.getReqStr(AFLD.contactAddress).normalizeEmail(), req.getReqStr(AFLD.formAuthToken), req.getReqStr(AFLD.verifyCode),
             client = req.getOptStr(AFLD.client)?.trim()?.ifEmpty { null },
             persona = req.getOptStr(AFLD.persona)?.trim()?.ifEmpty { null },
             personaSuffix = req.getOptStr(AFLD.personaSuffix)?.trim() ?: "",
+            site = siteOf(req), acknowledged = req.getOptBool(AFLD.acknowledged) == true,
         )
         mapOf(AFLD.userId to userId)
     }
@@ -208,8 +210,12 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
             field(AFLD.loginId, "The user's username or email address.", required = true)
             field(AFLD.formAuthToken, "The form auth token.", required = true) { sensitive = true }
             field(AFLD.verifyCode, "The verification code.", required = true) { sensitive = true }
+            siteFields()
         }, timingFloor = true, sessionOnly = true) { c, req ->
-        authHandler(c).loginByCode(c, req.getReqStr(AFLD.loginId).normalizeLoginId(), req.getReqStr(AFLD.formAuthToken), req.getReqStr(AFLD.verifyCode))
+        authHandler(c).loginByCode(
+            c, req.getReqStr(AFLD.loginId).normalizeLoginId(), req.getReqStr(AFLD.formAuthToken), req.getReqStr(AFLD.verifyCode),
+            site = siteOf(req), acknowledged = req.getOptBool(AFLD.acknowledged) == true,
+        )
     }
 
     // Log in by password -- permitted only from a familiar (verified) device. On any failure the caller gets a
@@ -359,6 +365,23 @@ private fun claimKeyOf(req: Map<String, Any?>): ClaimKey = ClaimKey(
     req.getReqStr(AFLD.contactAddress).normalizeEmail(), req.getOptStr(AFLD.client), req.getOptStr(AFLD.persona),
     req.getOptStr(AFLD.personaSuffix)?.trim() ?: "",
 )
+
+/**
+ * The fields a member site's page adds to registering or signing in (issue #2006): the site, whose client the visitor
+ * joins, and their acknowledgment of a shared demo space.
+ */
+private fun InputFieldsBuilder.siteFields() {
+    field(AFLD.site, "The live member site the visitor comes from; they join its client.") { maxLength = siteNameMaxLength }
+    field(AFLD.acknowledged, "With a site whose client is a shared demo space: the visitor acknowledged that others see what they do.") {
+        type = SCT.boolean
+    }
+}
+
+/** The longest site name a request may give: more than any name a component would declare. */
+private const val siteNameMaxLength = 64
+
+/** The site a request's [siteFields] name, or null for none. */
+private fun siteOf(req: Map<String, Any?>): String? = req.getOptStr(AFLD.site)?.trim()?.ifEmpty { null }
 
 /** Resolves the [AuthFormHandler] (ensuring it is built). Shared with the profile endpoints (same package). */
 internal fun authHandler(cxt: KdrCxt): AuthFormHandler {

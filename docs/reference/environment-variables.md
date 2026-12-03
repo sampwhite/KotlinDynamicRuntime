@@ -103,7 +103,7 @@ On a public test deployment with **no edge** -- an ephemeral instance, whose dat
 
 **Default when unset:** none
 
-Puts the whole deployment behind a Google sign-in (issue #1865): `googleChallenge` sends a visit to a page (the web app's or the portal's) without env access straight into Google's sign-in, with no page of ours first, and back to the page asked for; any other request without env access is refused. Only an account on the admin domain (`KDR_ADMIN_EMAIL_DOMAIN`), where Google is authoritative for it, gets through. Its env access is kept apart from the user signed in, and with nobody signed in the sign-in signs the person in as their own user too. Google stands in for a VPN and SSO. `none` (the default) leaves the node as its sections say. Needs `KDR_GOOGLE_CLIENT_ID`, the client secret in the secrets file, and `KDR_PUBLIC_URL`. The `envGate` config option wins over this.
+Puts the whole deployment behind a Google sign-in (issue #1865): `googleChallenge` sends a visit to a page (the web app's or the content root's) without env access straight into Google's sign-in, with no page of ours first, and back to the page asked for; any other request without env access is refused. Only an account on the admin domain (`KDR_ADMIN_EMAIL_DOMAIN`), where Google is authoritative for it, gets through. Its env access is kept apart from the user signed in, and with nobody signed in the sign-in signs the person in as their own user too. Google stands in for a VPN and SSO. `none` (the default) leaves the node as its sections say. Needs `KDR_GOOGLE_CLIENT_ID`, the client secret in the secrets file, and `KDR_PUBLIC_URL`. The `envGate` config option wins over this.
 
 ### `KDR_FLAVOR_DIR`
 
@@ -182,6 +182,12 @@ The longest a client's administrator may make its people's sign-ins last, in hou
 **Default when unset:** 0
 
 How long a node being stopped waits for the requests in progress, and the mail they send in the background, to finish (issue #1921), having stopped accepting new ones. For a node with nothing in front of it to stop sending it requests first -- the lightweight node, behind Caddy -- where people may be part way through a request at every deploy. Keep it well under what stops the process outright (systemd's `TimeoutStopSec`, 90 seconds by default).
+
+### `KDR_SITES`
+
+**Default when unset:** unset: no site is live
+
+The member sites this deployment runs (issue #2006), by name, comma-separated: sites the loaded components declare, each naming the client its visitors join. A page of a live site names it when its visitor registers or signs in, and the visitor joins the site's client. On a node behind the env gate (`KDR_ENV_GATE`), a live site's calls pass without env access. At most one live site may serve pages, which the node serves under its content root (`/cp`); with none, `/cp` opens the web application. A flavor may set it.
 
 ### `KDR_TAGS`
 

@@ -31,13 +31,10 @@ class EdgeService : ServiceInitializer, ContentServer {
     /**
      * Binds this node as a content server, after refusing the boot if its roots are an application's.
      *
-     * Registered here rather than in `checkReady`, and the timing decides a race: content servers are offered
-     * a request in registration order, and `PortalService` registers in ITS `checkInit` -- so anything
-     * registering later loses the bare content root to the application's portal. Observed: `/ec` redirected
-     * to `/ec/portal`. EdgeComponent's earlier load priority is what puts this first.
-     *
-     * Ordering is the fix available today. The real one is role profiling: an edge has no business loading
-     * the portal at all, and then there is nothing to race.
+     * Registered here rather than in `checkReady`, as the application's content server registers in its own
+     * `checkInit`. Content servers are offered a request in registration order, so the two once raced for the bare
+     * content root: `/ec` redirected to the endpoint portal (since removed, issue #2006). Declaring the application's
+     * content server application-only ended the race (issue #433): an edge does not load it.
      */
     override fun checkInit(cxt: KdrCxt) {
         // Before anything that can fail for an unrelated reason: reaching RequestService must not be able to
@@ -101,7 +98,7 @@ class EdgeService : ServiceInitializer, ContentServer {
      * Takes over how this node decides who a caller is (issue #386).
      *
      * In `checkInit` because `RequestService` must exist to be reached -- the same point and the same way
-     * `PortalService` registers itself as a content server.
+     * `SiteContentService` registers itself as a content server.
      *
      * **A replacement, not an addition.** The session-cookie path it displaces must not also run here: once
      * the edge proxies, a browser holds `kdrAuth` for some backend reached *through* this host, and that

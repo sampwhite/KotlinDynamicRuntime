@@ -26,7 +26,7 @@ import kotlin.js.Promise
  */
 /**
  * The context roots this deployment actually serves, read from the bootstrap config the shell injects as
- * `window.kdrCfg` (see `AppUiPage` / `PortalPage`), falling back to the defaults.
+ * `window.kdrCfg` (see `AppUiPage`), falling back to the defaults.
  *
  * The roots are **configurable per instance** -- `ACFG.apiContextRoot` and friends -- and the server has always
  * injected them for exactly this reason. Hardcoding them here quietly made that untrue: a deployment that

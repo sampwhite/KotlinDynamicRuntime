@@ -159,7 +159,7 @@ class RequestService : ServiceInitializer {
     var appContextRoot: String = ContextRoot.wa
 
     /** The context root the bare site root redirects to (issue #1268); from [ACFG.landingFocus]. Bound in [onCreate]. */
-    var landingContextRoot: String = ContextRoot.cp
+    var landingContextRoot: String = ContextRoot.wa
 
     /** The context root under which immutable static content is served; from [ACFG.staticContextRoot]. Bound in [checkInit]. */
     var staticContextRoot: String = ContextRoot.st
@@ -336,11 +336,11 @@ class RequestService : ServiceInitializer {
         appContextRoot = (cxt.instanceConfig.get(ACFG.appContextRoot) as? String) ?: ContextRoot.wa
         staticContextRoot = (cxt.instanceConfig.get(ACFG.staticContextRoot) as? String) ?: ContextRoot.st
         landingContextRoot = when (val landing = cxt.instanceConfig.get(ACFG.landingFocus)) {
-            null, ContextFocus.content.name -> contentContextRoot
-            ContextFocus.app.name -> appContextRoot
+            null, ContextFocus.app.name -> appContextRoot
+            ContextFocus.content.name -> contentContextRoot
             else -> throw KdrException(
                 "Refusing to start: ${ACFG.landingFocus} is '$landing', which is neither " +
-                    "${ContextFocus.content} (the portal) nor ${ContextFocus.app} (the web application).",
+                    "${ContextFocus.app} (the web application) nor ${ContextFocus.content} (a member site's pages).",
             )
         }
         // Each configured root maps to the focus it targets; the leading segment of a request is matched here.
@@ -486,10 +486,10 @@ class RequestService : ServiceInitializer {
         val focus = contextRootFocus[handler.contextRoot]
         if (focus == null) {
             // A GET for the bare root ("/" or empty context root) is a browser landing on the site: send it to
-            // the landing root -- the content root, whose content server (the portal) serves the landing page, or
-            // the web application's, as [ACFG.landingFocus] says (issue #1268). Redirecting to a root -- rather
-            // than straight to a page -- keeps the dispatcher unaware of the portal or the application
-            // specifically. Any other unrecognized root stays a terse 404 (no decoding).
+            // the landing root -- the web application's, or the content root, where a live member site may serve
+            // its pages, as [ACFG.landingFocus] says (issues #1268, #2006). Redirecting to a root -- rather than
+            // straight to a page -- keeps the dispatcher unaware of what is served there. Any other unrecognized
+            // root stays a terse 404 (no decoding).
             if (handler.contextRoot.isEmpty() && handler.method.equals("GET", ignoreCase = true)) {
                 handler.sendRedirect("/$landingContextRoot")
                 return

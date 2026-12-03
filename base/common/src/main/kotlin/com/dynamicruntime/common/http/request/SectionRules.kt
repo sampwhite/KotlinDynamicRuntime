@@ -119,11 +119,11 @@ object SectionAccess {
     // is the thing a reader needs and the thing that stops a fixture squatting a name a real entity will want
     // -- `gedra` and `file` were both heading for exactly that collision.
     //
-    // `portal` is a content section, not an endpoint one: the endpoint explorer page `PortalService` serves under the
-    // content root. `content` and `site`, carried over from the original port, were dropped (issue #1610): nothing
-    // was served under either, and a section with no rules is served to anyone anyway.
+    // `content` and `site`, carried over from the original port, were dropped (issue #1610): nothing was served under
+    // either, and a section with no rules is served to anyone anyway. So was `portal` (issue #2006), with the endpoint
+    // explorer page it was the section of, which the web app's endpoint catalog replaced.
     val anonSections: List<String> = listOf(
-        "health", "schema", "portal", "auth", "app",
+        "health", "schema", "auth", "app",
         "fixture", "demo", "home", "logout",
     )
     // `gedra` is login-gated and nothing more: how far a caller reaches into stored gedras is a *scope*
@@ -248,8 +248,6 @@ object SectionAccess {
         "health" to "The node's health and identity, for a load balancer or a monitor.",
         "schema" to "The endpoint catalog, which lists what the caller may call with each endpoint's schema, and the " +
             "schema for schema.",
-        "portal" to "A page, not endpoints: under the content root (`/cp/portal`), a form for exploring and calling each " +
-            "endpoint the caller may call.",
         "auth" to "Signing in and registering, invitations, who the caller is, leaving a sandbox, and exchanging an API " +
             "key for an access token.",
         "app" to "The web application's configuration, and the switch a session turns its env auth off, on, or to debug with.",

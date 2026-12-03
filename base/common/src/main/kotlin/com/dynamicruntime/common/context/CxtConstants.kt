@@ -134,7 +134,7 @@ object ACFG {
      */
     const val apiContextRoot = "apiContextRoot"
 
-    /** The context root under which content (HTML/static, e.g., the portal) is served; defaults to `ContextRoot.cp`. */
+    /** The context root under which content (HTML/static, e.g., a member site's pages) is served; defaults to `ContextRoot.cp`. */
     const val contentContextRoot = "contentContextRoot"
 
     /** The context root under which the self-contained webapp is served; defaults to `ContextRoot.wa`. */
@@ -145,9 +145,9 @@ object ACFG {
 
     /**
      * Which kind of context root a browser landing on the bare site root (`/`) is sent to (issue #1268): a
-     * `ContextFocus` name, `content` (the default, the endpoint portal) or `app` (the web application). A kind
-     * rather than a path, so the redirect follows whatever roots the node configures. Another value refuses the
-     * start. The `reference` flavor sets `app`, so a public reference deployment opens on the application.
+     * `ContextFocus` name, `app` (the default, the web application) or `content` (the content root, where a live member
+     * site may serve its pages, issue #2006). A kind rather than a path, so the redirect follows whatever roots the node
+     * configures. Another value refuses the start.
      */
     const val landingFocus = "landingFocus"
 

@@ -168,8 +168,7 @@ talking to the same runtime API on `:7070`:
   ./gradlew :launch:run          # boots the server on :7070; the bundle is built and embedded as part of this
   ```
 
-  then open `http://localhost:7070/wa` — also reachable from the **Webapp** link in the endpoint portal at
-  `http://localhost:7070/cp/portal`. Because the page is served same-origin with the API, the webapp's
+  then open `http://localhost:7070/wa`, which is also where the site root, `http://localhost:7070/`, goes. Because the page is served same-origin with the API, the webapp's
   relative `/kda/...` calls reach the runtime directly (no CORS, no proxy). After a front-end change, rebuild
   (`./gradlew :launch:run` or `:appui:build`) and hard-reload the page — the embedded bundle is a build
   artifact, so there is no hot reload on this path.

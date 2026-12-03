@@ -17,7 +17,7 @@ object ContextRoot {
     /** The default API context root -- "Kotlin DynamicRuntime API". */
     const val kda = "kda"
 
-    /** The default content context root -- "content port" (serves HTML/static content, e.g. the portal). */
+    /** The default content context root -- "content port" (serves HTML/static content, e.g. a member site's pages). */
     const val cp = "cp"
 
     /** The default webapp context root -- "web app" (serves the self-contained Kotlin/JS front end). */
@@ -36,7 +36,7 @@ object ContextRoot {
  * it: [api] routes to JSON endpoints; every other focus routes to [ContentServer]s (with a friendly 404 when
  * none serves it). The value for the matched root is set on the request ([RequestHandler.focus]) so content
  * servers can decide whether a given request is theirs to serve. [app] is a content-style focus reserved for
- * the self-contained webapp host, kept distinct from [content] so its server and the portal's do not collide on
+ * the self-contained webapp host, kept distinct from [content] so its server and the content root's do not collide on
  * the bare-root request (both would otherwise match `appPath == "/"`).
  */
 @Suppress("EnumEntryName")

@@ -141,6 +141,18 @@ object AFLD {
 
     /** On the invitation preview: the invited address (the user's name rides under [name]). */
     const val email = "email"
+
+    /**
+     * On registration and sign-in by code (issue #2006): the member site the visitor comes from, whose client they
+     * join as they register or sign in.
+     */
+    const val site = "site"
+
+    /**
+     * Beside [site]: the visitor acknowledged that the site's client is a shared demo space, where other visitors see
+     * what they do. Joining such a client needs it the first time.
+     */
+    const val acknowledged = "acknowledged"
 }
 
 /** UI-config feature-flag keys for the auth and profile widget-groups. */
