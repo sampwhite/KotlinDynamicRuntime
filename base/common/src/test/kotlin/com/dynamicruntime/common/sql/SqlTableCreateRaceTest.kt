@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
  * second look at the catalog after a failed change. That was checked by hand against the multi-node harness's
  * database: six creators over 20 rounds, with the lock bypassed, failed 98 times before the change and never after.
  */
+@Suppress("BlockingMethodInNonBlockingContext")
 class SqlTableCreateRaceTest : StringSpec({
     "creators racing to set up the same tables all succeed" {
         val creators = 6
