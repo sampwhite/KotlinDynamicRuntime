@@ -283,7 +283,7 @@ object AuthApi {
      * Opens the caller's client's sandbox (issues #929, #931): the backend issues a fresh session as the person's
      * own user there, created on first use -- so, as after [switchUser], the caller then reloads the app.
      */
-    suspend fun openSandbox(): UserProfile = userFrom(Http.sendApi("POST", AEP.openSandbox, emptyMap<String, Any?>()))
+    suspend fun openSandbox(): UserProfile = userFrom(Http.sendApi("POST", AEP.openSandbox, emptyMap()))
 
     /** Chooses which of the person's users their address logs in as (issue #749); returns the refreshed list. */
     suspend fun setDefaultUser(userId: Long): List<UserChoice> =

@@ -364,7 +364,7 @@ object EnvGate {
         // site's typo is found on a developer's node, not first on a gated one.
         val siteCalls = MemberSites.publicCalls(config)
         for ((call, sites) in siteCalls) {
-            entryProblem(call, endpoints)?.let { refuse("Member site ${sites.joinToString(", ") { "'$it'" }}: $it") }
+            entryProblem(call, endpoints)?.let { refuse("Member site ${sites.joinToString(", ") {s ->  "'$s'" }}: $it") }
         }
         config.put(EGATE.siteCallsParsed, siteCalls)
         val explicitSimulate = config.get(EGATE.simulate) as? Boolean

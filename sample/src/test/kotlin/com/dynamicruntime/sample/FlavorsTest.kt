@@ -40,6 +40,7 @@ import java.nio.file.Files
  * directories so a workspace's own copy cannot reach the test. Private instances: they differ in flavor, flavor
  * directory, and `KDR_LOAD_SAMPLE`.
  */
+@Suppress("BlockingMethodInNonBlockingContext")
 class FlavorsTest : StringSpec({
     val noCopy = Files.createTempDirectory("flavorsNoCopy1736").toFile()
 
