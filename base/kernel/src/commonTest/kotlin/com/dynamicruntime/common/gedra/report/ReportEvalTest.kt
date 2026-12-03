@@ -270,6 +270,28 @@ class ReportEvalTest {
     }
 
     @Test
+    fun anAssignedStepWaitsOnItsFallbackOnceItsAssigneeNoLongerQualifies() {
+        // Assigned to user 7, who must hold `adjuster` (issue #1937); the fallback's label is stored beside.
+        val assigned = states().map { entry ->
+            val data = entry[GE.data] as Map<*, *>
+            if (entry[GE.traitId] != WFS.workflowState || data[WFD.workflowId] != "auditReview") return@map entry
+            state(
+                WFS.workflowState,
+                data.mapKeys { it.key.toString() } + mapOf(
+                    WFS.ctaFilterLabel to "Waiting on the assigned adjuster", WFS.ctaAssignee to 7L,
+                    WFS.ctaAssigneeLabels to listOf("adjuster"), WFS.ctaFallbackLabel to "Waiting on an adjuster",
+                ),
+            )
+        }
+        fun asked(qualifies: Boolean) = ReportSubject(meta, entries, assigned, owner, assigneeQualifies = { userId, labels ->
+            assertEquals(7L to listOf("adjuster"), userId to labels)
+            qualifies
+        }) { WfPhase.engageable }
+        assertEquals("Waiting on the assigned adjuster", value("workflow.auditReview.${RWF.ctaFilterLabel}", s = asked(true)))
+        assertEquals("Waiting on an adjuster", value("workflow.auditReview.${RWF.ctaFilterLabel}", s = asked(false)))
+    }
+
+    @Test
     fun everyVocabularyAttributeHasAReading() {
         // A name the parser accepts and the evaluator cannot read would be a silently blank column; with full state
         // every workflow and approval attribute has a value, and none throws -- a reversal's, with one standing.

@@ -472,11 +472,11 @@ private fun gedraStatesCacheTests() = stringSpec {
         cache.checkRefresh(cxt)
 
         // Present in the client index and reachable by its primary key (the gedra id).
-        GedraStatesCache.rowsForClient(cache, client).map { it.value[GD.gedraId].toOptStr() } shouldContain amy.fullId
+        GedraStatesCache.rowsForClient(cache, client).map { it.value.row[GD.gedraId].toOptStr() } shouldContain amy.fullId
         val row = cache.snapshot.get(cache.idOf(amy.fullId)).shouldNotBeNull()
-        row.value[PF.client] shouldBe client
-        row.value[PF.userId] shouldBe amyId
-        traitIds(row.value[GD.data].toJsonMapOrEmpty()[GD.entries].toJsonListOfMaps()) shouldContainExactlyInAnyOrder
+        row.value.row[PF.client] shouldBe client
+        row.value.row[PF.userId] shouldBe amyId
+        traitIds(row.value.row[GD.data].toJsonMapOrEmpty()[GD.entries].toJsonListOfMaps()) shouldContainExactlyInAnyOrder
             listOf(ST.traitPresenceByYear, ST.externalId)
     }
 

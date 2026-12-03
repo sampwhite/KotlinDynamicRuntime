@@ -2,8 +2,10 @@ package com.dynamicruntime.common.gedra.workflow
 
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptInstant
+import com.dynamicruntime.common.util.toOptLongOrNull
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.time.Instant
 
@@ -121,9 +123,11 @@ fun currentReversals(
  */
 fun newestWorkflowStamp(entries: List<Map<String, Any?>>, workflowId: String): Instant? {
     val engagement = engagementDataOf(entries, workflowId).orEmpty()
-    val stamps = listOfNotNull(engagement[WFS.lastEngagedAt].toOptInstant()) +
-        engagement[WFS.events].toJsonListOfMaps().mapNotNull { it[WFS.at].toOptInstant() } +
-        recordedApprovals(entries, workflowId).values.mapNotNull { it[WFS.approvedAt].toOptInstant() }
+    val stamps = buildList {
+        addAll(listOfNotNull(engagement[WFS.lastEngagedAt].toOptInstant()))
+        engagement[WFS.events].toJsonListOfMaps().mapNotNullTo(this) { it[WFS.at].toOptInstant() }
+        recordedApprovals(entries, workflowId).values.mapNotNullTo(this) { it[WFS.approvedAt].toOptInstant() }
+    }
     return stamps.maxOrNull()
 }
 
@@ -141,4 +145,36 @@ fun taskReversal(
 ): Map<String, Any?>? {
     val reversals = currentReversals(entries, workflowId, given)
     return keys.mapNotNull { reversals[it] }.maxByOrNull { it[WFS.at].toOptInstant() ?: Instant.DISTANT_PAST }
+}
+
+/**
+ * The users the steps of a form with state [entries] are assigned to (issue #1937): each engaged workflow's
+ * [WFS.ctaAssignee], in the order the state has them, once each. What the forms listing's Assigned to column names.
+ */
+fun ctaAssigneeIds(entries: List<Map<String, Any?>>): List<Long> {
+    val engaged = engagedWorkflowIds(entries).toSet()
+    return entries.asSequence()
+        .filter { it[GE.traitId].toOptStr() == WFS.workflowState }
+        .map { it[GE.data].toJsonMapOrEmpty() }
+        .filter { it[WFD.workflowId].toOptStr() in engaged }
+        .mapNotNull { it[WFS.ctaAssignee].toOptLongOrNull() }
+        .distinct()
+        .toList()
+}
+
+/** The labels workflow state [data]'s assignee must still hold (issue #1937), as [WFS.ctaAssigneeLabels] stores them. */
+fun ctaAssigneeLabels(data: Map<String, Any?>): List<String> = data[WFS.ctaAssigneeLabels].toJsonListOrEmpty().mapNotNull { it.toOptStr() }
+
+/**
+ * Who workflow state [data]'s call to action waits on, as a template (issue #1937): its [WFS.ctaFilterLabel], unless it is
+ * assigned to a user who no longer [qualifies] -- disabled, or without a label the field naming them requires -- when its
+ * [WFS.ctaFallbackLabel] says it.
+ */
+fun ctaWaitingLabel(data: Map<String, Any?>, qualifies: (userId: Long, labels: List<String>) -> Boolean): String? {
+    val assignee = data[WFS.ctaAssignee].toOptLongOrNull()
+    return if (assignee != null && !qualifies(assignee, ctaAssigneeLabels(data))) {
+        data[WFS.ctaFallbackLabel].toOptStr()
+    } else {
+        data[WFS.ctaFilterLabel].toOptStr()
+    }
 }

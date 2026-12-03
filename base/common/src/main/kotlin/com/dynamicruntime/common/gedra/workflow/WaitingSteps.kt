@@ -11,6 +11,7 @@ import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptLongOrNull
 import com.dynamicruntime.common.util.toOptStr
 
 /**
@@ -31,6 +32,12 @@ import com.dynamicruntime.common.util.toOptStr
  *  - **A task whose save names nobody** waits on the form's **owner**: its gate admits anyone who may see the form, an
  *    administrator of the whole client among them, who is not who the step is waiting for.
  *  - **A task that is neither** asks nothing of anyone.
+ *
+ * **A step assigned to a person** (issue #1937, a `ctaFilterByUser` function) waits on that person alone while they
+ * still qualify -- active, and holding the labels the field naming them requires -- whoever else its filter admits: an
+ * override for a manager lets them act, not puts the step on their list. A save naming nobody then waits on the assignee
+ * rather than the owner. Once the person is disabled, or loses one of those labels, it waits on whoever its fallback
+ * admits, by the rules above.
  *
  * And a save waits on nobody the owner-only rule ([OwnerOnly], issue #1433) keeps out -- an editor, on a form kept to its
  * owner, who is neither its owner nor a reviewer of its current work -- since its gate would refuse them. An approval
@@ -56,7 +63,9 @@ import com.dynamicruntime.common.util.toOptStr
  * ### Worked out once
  *
  * One instance per request and caller: the request's facts and viewer facts are worked out once per client, each form's
- * answer once (a page's row reads back what a filter found), and the caller's relation to a form once per owner. On a
+ * answer once (a page's row reads back what a filter found), the caller's relation to a form once per owner, and whether
+ * an assignee is active once per user. A row the states cache read whole comes with its assignees pulled out
+ * ([StepAssignees]), so a listing settles the rows assigned to others by comparing ids ([settled]) before any rule. On a
  * test instance that relation is a comparison; in production it turns on the owners' identities, which [readOwners]
  * reads for every row of a listing in **one batch** ([readIdentities]) rather than one lookup per owner.
  */
@@ -71,6 +80,36 @@ class WaitingSteps(
     private val byForm = HashMap<String, List<Map<String, Any?>>>()
     private val formFacts = HashMap<String, FormFacts>()
     private val weighed = HashMap<String, List<FormWorkflowWeight>>()
+    private val assigneeChecks = AssigneeChecks(cxt)
+
+    /**
+     * Whether the user [userId], a step's assignee (issue #1937), still qualifies: active, and holding [labels]. Asked
+     * once per user and labels ([AssigneeChecks]).
+     */
+    fun qualifies(userId: Long, labels: List<String>): Boolean = assigneeChecks.qualifies(userId, labels)
+
+    /**
+     * Whether [assignees], a row's pulled out of its stored state (issue #1937), settle that **no** step of the row waits
+     * on the caller: every step that could is assigned, each to a user who still qualifies and is not the caller. False
+     * when they settle nothing, so the row goes through the rule ([of]); never a different answer from it, only a cheaper
+     * one.
+     */
+    fun settled(assignees: StepAssignees?): Boolean {
+        if (assignees == null || assignees.unassigned) return false
+        val me = cxt.userProfile.userId
+        return assignees.ids.indices.all { i -> assignees.ids[i] != me && qualifies(assignees.ids[i], assignees.labels[i]) }
+    }
+
+    /** The user the step [data] stores is assigned to (issue #1937), when they still qualify: whom it waits on alone. */
+    private fun qualifiedAssignee(data: Map<String, Any?>): Long? =
+        data[WFS.ctaAssignee].toOptLongOrNull()?.takeIf { qualifies(it, ctaAssigneeLabels(data)) }
+
+    /**
+     * Whether the step [data] stores is assigned to someone other than the caller who still qualifies (issue #1937):
+     * then it waits on them alone, whoever else its filter admits.
+     */
+    private fun assignedElsewhere(data: Map<String, Any?>): Boolean =
+        qualifiedAssignee(data)?.let { it != cxt.userProfile.userId } == true
 
     /** What is worked out once per client: its workflows, its cfacts, the caller's request and viewer facts there. */
     private inner class ClientRules(val client: String) {
@@ -158,9 +197,11 @@ class WaitingSteps(
         return form.datas.mapNotNull { data ->
             val workflowId = data[WFD.workflowId].toOptStr()?.takeIf { it !in theirs } ?: return@mapNotNull null
             // A highlighted Start waiting on someone else (issue #1690) gives its first task's reason, as a current task does.
-            val task = (currentTask(form.rules, data) ?: startTask(form, data))
+            val current = currentTask(form.rules, data)
+            val task = (current ?: startTask(form, data))
                 ?.takeIf { it.approval != null || it.saves.isNotEmpty() } ?: return@mapNotNull null
-            val keptByFilter = !passesFilter(form.rules, form.callerFacts, task, data)
+            // A step assigned to someone else (issue #1937) is kept from the caller by its filter, as the person it names.
+            val keptByFilter = (current != null && assignedElsewhere(data)) || !passesFilter(form.rules, form.callerFacts, task, data)
             val waitsOn = when {
                 keptByFilter -> WfWaitsOn.filter
                 task.approval != null -> WfWaitsOn.approval
@@ -168,7 +209,7 @@ class WaitingSteps(
                 else -> WfWaitsOn.others
             }
             // The label as the form's client words it; one still needing the form's data is not one a listing can give.
-            val label = data[WFS.ctaFilterLabel].toOptStr()?.takeIf { keptByFilter }?.let(form.rules.resolve)
+            val label = CtaAssignment.ofState(data).effectiveLabel(::qualifies)?.takeIf { keptByFilter }?.let(form.rules.resolve)
                 ?.takeIf { it.isNotBlank() && !SingletonWorkflows.needsFormData(it) }
             linkedMapOf<String, Any?>(WFD.workflowId to workflowId, WCOL.waitsOn to waitsOn.name).apply {
                 label?.let { put(WFS.ctaFilterLabel, it) }
@@ -240,9 +281,12 @@ class WaitingSteps(
         return form.rules.registry.workflow(workflowId)?.def?.takeIf { it.highlightStart }?.tasks?.firstOrNull()
     }
 
-    /** Whether the caller passes [task]'s CTA filter rule as [data] stores it. */
+    /**
+     * Whether the caller passes [task]'s CTA as [data] stores it ([passesCta]): its filter rule, or the fallback once its
+     * assignee is disabled.
+     */
     private fun passesFilter(rules: ClientRules, callerFacts: Set<String>, task: WfTask, data: Map<String, Any?>): Boolean =
-        passesCtaFilterRule(rules.cfacts, data[WFS.ctaFilterRule].toOptStr(), callerFacts + rules.viewer.forTask(task))
+        passesCta(cxt, rules.cfacts, CtaAssignment.ofState(data), callerFacts + rules.viewer.forTask(task), ::qualifies)
 
     /** Whether the caller reviews [task], the current work: a reviewer by its functions who passes its filter rule. */
     private fun reviewsCurrentWork(rules: ClientRules, callerFacts: Set<String>, task: WfTask, data: Map<String, Any?>): Boolean =
@@ -258,6 +302,8 @@ class WaitingSteps(
         val task = current ?: startTask(form, data) ?: return null
         // Neither an approval nor a save: nothing for anyone to take.
         if (task.approval == null && task.saves.isEmpty()) return null
+        // Assigned to someone else (issue #1937): theirs alone, even where the filter would admit the caller too.
+        if (current != null && assignedElsewhere(data)) return null
         val callerFacts = form.callerFacts
         if (!passesFilter(rules, callerFacts, task, data)) return null
         // The CTA's task facts from state, as the singleton chips build them, passing its filter.
@@ -276,8 +322,8 @@ class WaitingSteps(
             // A save the owner-only rule refuses them.
             form.keptToOwner -> false
             saveWhen != null -> rules.cfacts.parse(saveWhen).matches(facts)
-            // A save that names nobody: the owner's step, not every reader's.
-            else -> RCF.isOwner in callerFacts
+            // A save that names nobody: the owner's step, not every reader's -- or the assignee's, when it names one.
+            else -> RCF.isOwner in callerFacts || (current != null && qualifiedAssignee(data) == cxt.userProfile.userId)
         }
         if (!theirs) return null
         val workflowId = data[WFD.workflowId].toOptStr() ?: return null
@@ -299,6 +345,41 @@ class WaitingSteps(
         fun ownerIdentities(cxt: KdrCxt, userIds: Collection<Long>): Map<Long, String?> =
             UserService.getOrNull(cxt)?.queryUsersByIds(cxt, userIds, ReadScope.unrestricted)?.mapValues { it.value.identityId }
                 ?: emptyMap()
+    }
+}
+
+/**
+ * The users a form's steps are assigned to (issue #1937), pulled out of its stored state once, when the states cache
+ * loads the row, so a listing asking whether any step waits on the caller compares integers before it reads a map: the
+ * [ids] of each workflow's assignee ([WFS.ctaAssignee]), with the [labels] each must still hold at the same position
+ * ([WFS.ctaAssigneeLabels]), and whether some step could wait on someone **unassigned** -- an engaged workflow's call to
+ * action with no assignee, or a Start a workflow may highlight (eligible, not yet engaged) -- which only the rule can
+ * judge ([WaitingSteps.settled]).
+ */
+class StepAssignees(val ids: LongArray, val labels: List<List<String>>, val unassigned: Boolean) {
+    companion object {
+        /** What [entries], a form's stored state entries, assign. */
+        fun of(entries: List<Map<String, Any?>>): StepAssignees {
+            val engaged = entries.filter { it[GE.traitId].toOptStr() == WFS.workflowEngagement }.map { it[GE.data].toJsonMapOrEmpty() }
+                .filter { it[WFS.engaged] == true }.mapNotNullTo(HashSet()) { it[WFD.workflowId].toOptStr() }
+            val ids = ArrayList<Long>()
+            val labels = ArrayList<List<String>>()
+            var unassigned = false
+            for (entry in entries) {
+                if (entry[GE.traitId].toOptStr() != WFS.workflowState) continue
+                val data = entry[GE.data].toJsonMapOrEmpty()
+                val assignee = data[WFS.ctaAssignee].toOptLongOrNull()
+                when {
+                    assignee != null -> {
+                        ids.add(assignee)
+                        labels.add(ctaAssigneeLabels(data))
+                    }
+                    data[WFS.ctaTask] != null -> unassigned = true
+                    data[WFS.eligible] == true && data[WFD.workflowId].toOptStr() !in engaged -> unassigned = true
+                }
+            }
+            return StepAssignees(ids.toLongArray(), labels, unassigned)
+        }
     }
 }
 

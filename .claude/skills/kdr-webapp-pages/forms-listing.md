@@ -327,6 +327,11 @@ approve gates apply, narrowed to the person the step names:
 - a save whose task names someone (`saveWhen`) waits on whoever that admits, and the filter;
 - a save that names nobody waits on the form's **owner**, not on every administrator its gate would admit;
 - a task with neither a save nor an approval waits on nobody;
+- a step **assigned to a person** (issue #1937, a `ctaFilterByUser` function, which stores `ctaAssignee` on the state)
+  waits on that person alone while they qualify -- active, and holding the labels the user field requires
+  (`ctaAssigneeLabels`) -- whoever else its filter admits: a manager the filter lets act by an override does not find it
+  here. Once the person is disabled, or loses one of those labels, it waits on whoever the stored fallback admits
+  (`ctaFallbackRule`), with no write to the form needed;
 - a workflow's **Start** (issue #1662) waits on whoever could act on its first task, by the same rules, when the
   workflow highlights it (`highlightStart`) and the form is eligible for it, not yet in it, and open to new forms. Such
   a step carries `startsWorkflow`, so its link (here, and on Home's card) engages the form first. It only routes: who
@@ -506,6 +511,20 @@ its kind and size, and an image or a `<video preload="metadata">` in place (`.da
   dispatching `change`, since the OS picker cannot be driven; a playable WebM comes from a canvas through
   `MediaRecorder`, where no ffmpeg is at hand. A network failure is simulated by wrapping `window.fetch`, which every
   request goes through (`fetchCompleted`).
+
+## The Assigned to column (issue #1937)
+
+When a workflow of a client on the listing assigns its steps to a person (a `ctaFilterByUser` function), the summary
+says so (`assignsSteps`) and the table draws an **Assigned to** column after Status, so it does not come and go as a
+search narrows. Each cell names the assignee of each engaged workflow's step, once each (`ctaAssigneeIds`, read from
+the row's states), by the names the row's read sent (`GDF.users`, which hold every user its user fields name), through
+`userNameText`: so a disabled assignee reads "(no longer active)" beside their name, and nobody assigned is a dash
+(`assigneeNamesText`). Whom the step of an assignee who no longer qualifies (disabled, or without a label the field
+requires) now waits on is the Workflows cell's to say, by its reasons.
+
+The states cache pulls each row's assignees out as it loads (`StepAssignees`), so `needsMe`, and a keyword search
+asking only `mine`, settle a row whose every step is assigned to someone else who still qualifies, by comparing ids
+(and asking once per user whether they still qualify) before any rule (`WaitingSteps.settled`).
 
 ## A user field names a person by their id, and shows their name (issue #1937)
 

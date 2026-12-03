@@ -10,6 +10,7 @@ import com.dynamicruntime.common.counter.CounterTokens
 import com.dynamicruntime.common.counter.counterFieldsOf
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.workflow.StepAssignees
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowRegistry
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
@@ -139,7 +140,7 @@ class GedraDataService : ServiceInitializer {
      * The in-memory `GedraDataStates` cache (issue #598), or null when the table-cache service is absent or caching is off (see
      * [GedraStatesCache]). Consulted first by [readState] and, like [dataCache], only ever saves a round trip.
      */
-    var statesCache: SqlTableCache<Map<String, Any?>>? = null
+    var statesCache: SqlTableCache<CachedStateRow>? = null
 
     override fun checkInit(cxt: KdrCxt) {
         gedraService = GedraService.get(cxt)
@@ -357,12 +358,15 @@ class GedraDataService : ServiceInitializer {
      * [cachedGedra] on the read half: [scope] is applied **per row** by [admitsRow], the state row carrying the
      * same ownership columns as a data row, so a caller can no more widen a state read than a data read.
      */
-    private fun cachedState(cxt: KdrCxt, gedraId: GedraId, scope: ReadScope): List<Map<String, Any?>>? {
+    private fun cachedState(cxt: KdrCxt, gedraId: GedraId, scope: ReadScope): List<Map<String, Any?>>? =
+        cachedStateRow(cxt, gedraId, scope)?.let { GedraStatesCache.stateEntriesOf(it.row) }
+
+    /** [cachedState]'s cached row whole, with what the cache pulled out of it as it loaded ([CachedStateRow]). */
+    private fun cachedStateRow(cxt: KdrCxt, gedraId: GedraId, scope: ReadScope): CachedStateRow? {
         val cache = statesCache ?: return null
         cache.checkRefresh(cxt)
         val row = cache.snapshot.get(cache.idOf(gedraId.fullId)) ?: return null
-        if (!admitsRow(scope, row.value)) return null
-        return row.value[GD.data].toJsonMapOrEmpty()[GD.entries].toJsonListOfMaps()
+        return row.value.takeIf { admitsRow(scope, it.row) }
     }
 
     /**
@@ -2178,8 +2182,22 @@ class GedraDataService : ServiceInitializer {
     ): List<Map<String, Any?>> {
         val test = stateFilter ?: return rows
         if (rows.isEmpty()) return rows
-        val stateRows = rows.map { GedraStateRow(gedraService.readId(it[GD.gedraId].toOptStr() ?: ""), it[PF.userId].toOptLong()) }
-        val states = readStates(cxt, stateRows.map { it.gedraId }, scope)
+        val ids = rows.map { gedraService.readId(it[GD.gedraId].toOptStr() ?: "") }
+        // Off the cache, each row's state comes with its assignees pulled out (issue #1937), for a filter to compare first.
+        val cached = if (statesCache != null && !cxt.hasDebugDiagnostic(GDBG.stateFromSql)) {
+            ids.associate { it.fullId to cachedStateRow(cxt, it, scope) }
+        } else {
+            null
+        }
+        val stateRows = rows.mapIndexed { i, row ->
+            GedraStateRow(ids[i], row[PF.userId].toOptLong(), cached?.get(ids[i].fullId)?.assignees)
+        }
+        @Suppress("IfThenToElvis")
+        val states = if (cached != null) {
+            cached.mapValues { (_, row) -> row?.let { GedraStatesCache.stateEntriesOf(it.row) }.orEmpty() }
+        } else {
+            readStates(cxt, ids, scope)
+        }
         test.prepare(stateRows)
         return rows.filterIndexed { i, _ -> test.keeps(stateRows[i], states[stateRows[i].gedraId.fullId].orEmpty()) }
     }
@@ -2393,8 +2411,11 @@ class GedraImportResult(val imported: List<GedraImportedDoc>, val discarded: Lis
     )
 }
 
-/** One stored row as a listing's state filter is handed it (issue #1597): its id, and the user who owns it (null when it names none). */
-class GedraStateRow(val gedraId: GedraId, val ownerUserId: Long?)
+/**
+ * One stored row as a listing's state filter is handed it (issue #1597): its id, the user who owns it (null when it names
+ * none), and the users its steps are assigned to (issue #1937), when its state came off the states cache.
+ */
+class GedraStateRow(val gedraId: GedraId, val ownerUserId: Long?, val assignees: StepAssignees? = null)
 
 /**
  * A listing's filter over each row's **state** (issues #695, #792): given the row -- its id, whose client says which

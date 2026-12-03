@@ -11,6 +11,7 @@ import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WfColumnCategory
 import com.dynamicruntime.common.gedra.workflow.WfPhase
 import com.dynamicruntime.common.gedra.workflow.approvalKey
+import com.dynamicruntime.common.gedra.workflow.ctaWaitingLabel
 import com.dynamicruntime.common.gedra.workflow.currentApprovals
 import com.dynamicruntime.common.gedra.workflow.engagementDataOf
 import com.dynamicruntime.common.gedra.workflow.formStatusOf
@@ -122,6 +123,11 @@ class ReportSubject(
      * every step is, by the last step's person and time.
      */
     val approvalSteps: (workflowId: String, taskId: String) -> List<String>? = { _, _ -> null },
+    /**
+     * Whether a step's assignee still qualifies (issue #1937): an active user holding the labels given. A step whose
+     * assignee no longer does waits on its fallback, and says so. Yes by default: a test, or a reader with no users.
+     */
+    val assigneeQualifies: (userId: Long, labels: List<String>) -> Boolean = { _, _ -> true },
     /** A workflow's phase now, or null for one this client does not have -- as `formWorkflowsOf` takes it. */
     val phaseOf: (workflowId: String) -> WfPhase?,
 ) {
@@ -299,13 +305,15 @@ private fun workflowValue(path: WorkflowPath, subject: ReportSubject): Any? {
 }
 
 /**
- * Who workflow [id]'s call to action waits on, as the form's client words it: the label stored with its CTA filter,
- * through [ReportSubject.copy]. Null when it has none, or when the label still needs the form's data, which a stored
- * label is never resolved against -- the forms list drops such a label too. *
+ * Who workflow [id]'s call to action waits on, as the form's client words it: the label stored with its CTA filter --
+ * or its fallback's, once a step's assignee no longer qualifies ([ctaWaitingLabel], issue #1937) -- through
+ * [ReportSubject.copy]. Null when it has none, or when the label still needs the form's data, which a stored label is
+ * never resolved against -- the forms list drops such a label too.
+ *
  * Theme: #TPLPS.
  */
 private fun ctaFilterLabelOf(subject: ReportSubject, id: String): String? =
-    workflowStateDataOf(subject.states, id)?.get(WFS.ctaFilterLabel).toOptStr()
+    workflowStateDataOf(subject.states, id)?.let { ctaWaitingLabel(it, subject.assigneeQualifies) }
         ?.let(subject.copy)?.takeIf { it.isNotBlank() && $$"${" !in it }
 
 private fun unreadAttribute(path: ReportPath): KdrException =

@@ -188,9 +188,14 @@ private fun ResolutionScope.checkCtaFilters(def: WfDef, task: WfTask, resolved: 
         val why = when {
             def.entry != WfEntry.normal -> "sets a call to action's filter, which only a normal workflow's task has"
             unknownTraits.isNotEmpty() -> "reads trait(s) ${unknownTraits.sorted()}, which the client does not have"
-            else -> ctaFn.possibleFilters.firstNotNullOfOrNull { filter ->
-                ctaFilterProblem(declaredCfacts, personFacts, filter)?.let { "can set the CTA filter '$filter', which $it" }
-            }
+            // A filter set with a user assigned may name the fact the function holds for them (issue #1937); one set with
+            // nobody may not, since it holds for nobody then -- nor may an approval step's rule, judged where nobody's
+            // assignment is known.
+            else -> ctaFn.possibleFilters.map { it to personFacts }
+                .plus(ctaFn.assignedFilters.map { it to personFacts + ctaFn.assigneeFacts })
+                .firstNotNullOfOrNull { (filter, named) ->
+                    ctaFilterProblem(declaredCfacts, named, filter)?.let { "can set the CTA filter '$filter', which $it" }
+                }
         } ?: return@filter true
         reportConfigProblem(
             cxt,

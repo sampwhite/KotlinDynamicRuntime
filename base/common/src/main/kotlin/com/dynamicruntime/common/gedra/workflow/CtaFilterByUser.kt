@@ -1,0 +1,241 @@
+package com.dynamicruntime.common.gedra.workflow
+
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.KdrCxtBase
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.traitDataTypeIn
+import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.parseSchemaTypes
+import com.dynamicruntime.common.schema.schemaDefs
+import com.dynamicruntime.common.user.UserFieldUsers
+import com.dynamicruntime.common.user.UserFields
+import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+
+/** The `ctaFilterByUser` function's name, its initialization-data fields, and its schema names (issue #1937). */
+@Suppress("ConstPropertyName")
+object CFU {
+    /** The `fn` discriminator this function is declared under. */
+    const val fn = "ctaFilterByUser"
+
+    /** The trait whose entry data is read. Any trait of the form, not only one the task collects. */
+    const val trait = "trait"
+
+    /** A dotted path into the trait entry's data, to a field naming a user (format `gedra-user`). */
+    const val valuePath = "valuePath"
+
+    /**
+     * The client's fact that holds for the user the field names, and for nobody else: `isAssignedAdjuster`. The client
+     * declares it, as it declares a fact a `userHasLabel` function gives, and the [filter] may name it.
+     */
+    const val fact = "fact"
+
+    /**
+     * The CTA filter while a user is assigned, a cfact expression naming only facts about the person and the [fact]:
+     * `isAssignedAdjuster|kdr:hasAdminLevel` keeps an override for a manager. Optional; the [fact] alone by default.
+     */
+    const val filter = "filter"
+
+    /** The filter's label, a template saying who the CTA waits on while a user is assigned. Optional. */
+    const val label = "label"
+
+    /**
+     * The `{filter, label?}` used when the field names nobody, or nobody who qualifies -- an active user holding the
+     * labels the field requires -- and, once the assigned user no longer qualifies, from then on without a write to the
+     * form. Required, so a step never waits on nobody. It may not name the [fact], which holds for nobody then.
+     */
+    const val otherwise = "otherwise"
+
+    /** The search keyword ([CTAK]) to set, whoever is assigned. Optional. */
+    const val keyword = "keyword"
+
+    /** The schema namespace and type names for this function's initialization data. */
+    const val namespace = "kdr.wffncfu"
+    const val initDataType = "CtaFilterByUser"
+    const val otherwiseType = "CFUOtherwise"
+}
+
+/**
+ * The `ctaFilter` function that assigns a step to a person (issue #1937): read a user field of the form (format
+ * `gedra-user`), and while the user it names **qualifies** -- active, and holding every label the field requires
+ * ([assigneeQualifies]) -- make the step wait on them: the [filter], in which the client's [fact] holds for that user
+ * alone, stored with the user's id and those labels ([CtaAssignee]). A list of users assigns the first who qualifies.
+ * With nobody named, or nobody who qualifies, [otherwise] decides, as it does for `ctaFilterByValue`; and since a user
+ * disabled, or who lost a label, after the form was last written cannot have changed what was stored, the fallback is
+ * stored beside the assignee and read in their place from then on ([passesCta]).
+ *
+ * The filter names a fact rather than the user, so a rule can still keep an override for someone else
+ * (`isAssignedAdjuster|kdr:hasAdminLevel`) -- the gates admit whoever it admits. Waiting on you is narrower: an assigned
+ * step waits on its assignee alone ([WaitingSteps]).
+ */
+class CtaFilterByUserFn(
+    override val priority: Int,
+    private val trait: String,
+    private val valuePath: String,
+    private val fact: String,
+    private val assigned: CtaFilterChoice,
+    private val otherwise: CtaFilterChoice,
+    private val keyword: String?,
+) : CtaFilterFn {
+    override val fn: String = CFU.fn
+
+    override val possibleFilters: List<String> = listOf(otherwise.filter)
+
+    override val assignedFilters: List<String> = listOf(assigned.filter)
+
+    override val readTraits: Set<String> = setOf(trait)
+
+    override val mayLabel: Boolean = assigned.label != null || otherwise.label != null
+
+    override val assigneeFacts: Set<String> = setOf(fact)
+
+    override fun computeCtaFilter(cxt: KdrCxt, params: CtaFilterParams) {
+        keyword?.let { params.setKeyword(it) }
+        val entry = params.entries.firstOrNull { it[GE.traitId].toOptStr() == trait }
+        // One user, or a list of them, as the field at the path holds them, each with the labels the field requires.
+        val union = GedraDataService.get(cxt).entryUnion(cxt, params.client, GedraDataType.formDoc)
+        val uses = entry?.let { e -> traitDataTypeIn(union, trait)?.let { UserFields.collect(it, e[GE.data]) } }
+            .orEmpty().filter { it.path.replace(listPosition, "") == valuePath }
+        // The first who qualifies is assigned: a user the field may still name, as a save asks of one newly named.
+        val users = UserService.getOrNull(cxt)
+        val use = uses.firstOrNull { use ->
+            val user = use.userId?.let { users?.activeUserById(cxt, it) }
+            user != null && UserFieldUsers.mayBeNamed(user, params.client, use.field.userLabels)
+        }
+        val userId = use?.userId
+        if (userId == null) {
+            params.setFilter(otherwise.filter, otherwise.label)
+        } else {
+            val assignee = CtaAssignee(userId, fact, use.field.userLabels, otherwise.filter, otherwise.label)
+            params.setFilter(assigned.filter, assigned.label, assignee)
+        }
+    }
+
+    private companion object {
+        /** A list position in a field's path (`reviewers[1]`), which the dotted [valuePath] does not have. */
+        val listPosition = Regex("""\[\d+]""")
+    }
+}
+
+/**
+ * Builds a [CtaFilterByUserFn] from a usage's initialization data (issue #1937), validating it against
+ * [initDataType] and throwing -- which the resolution pass turns into a config problem -- when it does not conform.
+ * Registered in `CommonComponent` through `SchemaCollector.addWorkflowFunction`.
+ */
+object CtaFilterByUserCreation : WfFunctionCreation {
+    override val fn: String = CFU.fn
+    override val event: WfEventType = WfEventType.ctaFilter
+
+    override fun create(cxt: KdrCxt, usage: WfFunctionUsage): WfFunction {
+        val m = validatedInitData(initDataType(cxt), usage, CFU.fn)
+        val fact = m[CFU.fact].toOptStr() ?: ""
+        // A core fact (`kdr:...`) means the same for every client and is never one person's on one form.
+        if (fact.contains(':')) {
+            throw KdrException.mkConv("Function '${CFU.fn}' names the fact '$fact', which is a core fact rather than the client's own.")
+        }
+        val otherwise = m[CFU.otherwise].toJsonMapOrEmpty()
+        return CtaFilterByUserFn(
+            priority = usage.priority,
+            trait = m[CFU.trait].toOptStr() ?: "",
+            valuePath = m[CFU.valuePath].toOptStr() ?: "",
+            fact = fact,
+            assigned = CtaFilterChoice(null, m[CFU.filter].toOptStr() ?: fact, m[CFU.label].toOptStr()),
+            otherwise = CtaFilterChoice(null, otherwise[CFU.filter].toOptStr() ?: "", otherwise[CFU.label].toOptStr()),
+            keyword = m[CFU.keyword].toOptStr(),
+        )
+    }
+
+    // The fact is the client's, so the client must declare it, as it declares what a userHasLabel function gives.
+    override fun emittedCfacts(usage: WfFunctionUsage): Set<String> = setOfNotNull(usage.initData[CFU.fact].toOptStr())
+
+    // Read off the usage as written: a keyword not on the list is refused when the usage is created, and lists nothing then.
+    override fun searchKeywords(usage: WfFunctionUsage): Set<String> =
+        setOfNotNull(usage.initData[CFU.keyword].toOptStr()?.takeIf { it in CTAK.all })
+
+    // Parsed once and kept: the schema is a constant of the runtime, matching the other function kinds.
+    private var parsed: SchType? = null
+
+    override val initDataTypeName: String = "${CFU.namespace}.${CFU.initDataType}"
+
+    override fun initDataDefs(cxt: KdrCxtBase): Map<String, Any?> = schemaDefs(cxt, CFU.namespace) {
+        type(CFU.otherwiseType) {
+            type = SCT.kObject
+            description = "The CTA filter set when the field names nobody, or nobody active."
+            property(CFU.filter, "The CTA filter: a cfact expression naming only facts about the person.", required = true)
+            property(CFU.label, "The filter's label: a template saying who the CTA waits on.")
+        }
+        type(CFU.initDataType) {
+            type = SCT.kObject
+            description = "Make a task's CTA wait on the user a field of the form names, and optionally set its search keyword."
+            property(WFD.fn, "The function discriminator; always '${CFU.fn}' here.", required = true) { const = CFU.fn }
+            property(WFD.priority, "Run order within the task's ctaFilter list.") { type = SCT.integer }
+            property(CFU.trait, "The trait whose entry data is read; any trait of the form.", required = true)
+            property(CFU.valuePath, "A dotted path into the trait entry's data, to a field naming a user.", required = true)
+            property(CFU.fact, "The client's fact holding for the assigned user alone, which the filter may name.", required = true)
+            property(CFU.filter, "The CTA filter while a user is assigned; the fact alone by default.")
+            property(CFU.label, "The filter's label: a template saying who the CTA waits on while a user is assigned.")
+            property(CFU.otherwise, "The filter when the field names nobody active.", required = true) {
+                ref(CFU.otherwiseType)
+            }
+            property(CFU.keyword, "The search keyword to set, whoever is assigned.") { CTAK.all.forEach { option(it) } }
+        }
+    }
+
+    private fun initDataType(cxt: KdrCxt): SchType =
+        parsed ?: parseSchemaTypes(initDataDefs(cxt)).getValue(initDataTypeName).also { parsed = it }
+}
+
+/**
+ * Authors a [CFU.fn] usage's initialization data (issue #1937), used inside a `task(...) { function(ctaFilterByUser
+ * { ... }) }` block. It emits the shape [CtaFilterByUserCreation] parses, so a code-built and a stored usage are alike.
+ */
+class CtaFilterByUserBuilder {
+    /** The trait whose entry data is read. */
+    var trait: String = ""
+
+    /** A dotted path into the trait entry's data, to a user field. */
+    var valuePath: String = ""
+
+    /** The client's fact holding for the assigned user alone. */
+    var fact: String = ""
+
+    /** The CTA filter while a user is assigned; unset, the [fact] alone. */
+    var filter: String? = null
+
+    /** The filter's label; unset sets none. */
+    var label: String? = null
+
+    /** The search keyword ([CTAK]) to set, whoever is assigned; unset sets none. */
+    var keyword: String? = null
+
+    /** Run order within the task's ctaFilter list; unset leaves it at the default. */
+    var priority: Int? = null
+
+    private var otherwise: Map<String, Any?>? = null
+
+    /** The filter (and its label) set when the field names nobody active. Required: see [CFU.otherwise]. */
+    fun otherwise(filter: String, label: String? = null) {
+        otherwise = buildMap { put(CFU.filter, filter); label?.let { put(CFU.label, it) } }
+    }
+
+    /** The usage's initialization data, ready for `function(...)`. */
+    fun build(): Map<String, Any?> = buildMap {
+        put(WFD.fn, CFU.fn)
+        priority?.let { put(WFD.priority, it) }
+        put(CFU.trait, trait)
+        put(CFU.valuePath, valuePath)
+        put(CFU.fact, fact)
+        filter?.let { put(CFU.filter, it) }
+        label?.let { put(CFU.label, it) }
+        otherwise?.let { put(CFU.otherwise, it) }
+        keyword?.let { put(CFU.keyword, it) }
+    }
+}
+
+/** Builds [CFU.fn] initialization data with [CtaFilterByUserBuilder]; see it. */
+fun ctaFilterByUser(build: CtaFilterByUserBuilder.() -> Unit): Map<String, Any?> = CtaFilterByUserBuilder().apply(build).build()

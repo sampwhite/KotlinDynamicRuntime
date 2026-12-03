@@ -192,7 +192,14 @@ later schema rejects" test.
     the **same task** emits, or `kdr:isOwner` -- and the function may read only traits the client has; the load reports anything else,
     which a unit test sees as a refused `reloadClient`. Both are stored with the CTA
     in the workflow's state (`WFS.ctaKeyword`, `WFS.ctaFilterRule`, `WFS.ctaFilterLabel`) and recomputed with it --
-    the filter as the **rule** it is, never whether anyone passes it.
+    the filter as the **rule** it is, never whether anyone passes it. To make a step wait on the user a form names
+    (issue #1937), `function(ctaFilterByUser { trait = "claim"; valuePath = "adjuster"; fact = "isAssignedAdjuster";
+    filter = "isAssignedAdjuster|kdr:hasAdminLevel"; otherwise("isAdjuster") })` reads a user field (`user(...)` in the
+    trait), holds the client's `fact` -- which the client must `cfact(...)` -- for that user alone, and stores the
+    user (`WFS.ctaAssignee`) and the labels the field requires (`WFS.ctaAssigneeLabels`) beside the rule; with nobody
+    named who is active and holds those labels, `otherwise` decides, and it is read in place of a user disabled, or
+    stripped of one of them, since. The `otherwise` filter may not name the `fact`, which holds for nobody then. A task restricting its save this way also needs its trait locked to it
+    (`lock(..., writableVia = ...)`), or the load refuses it. `AssignedStepTest` (kdn) is the reference.
     **The filter narrows who may act** (issue #1595): it is evaluated for each caller (`passesCtaFilterRule`) into the
     task fact `kdr:passesCtaFilter` (`WFC.passesCtaFilter`), absent on the CTA for a person failing it, and `kdr:reviewer`
     is left as the labels say. A person without it may neither save nor approve whatever `saveWhen` or `approveWhen`

@@ -26,6 +26,7 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.overseenClient
 import com.dynamicruntime.common.gedra.overseenClientField
 import com.dynamicruntime.common.gedra.toWireMap
+import com.dynamicruntime.common.gedra.workflow.AssigneeChecks
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.copyResolver
 import com.dynamicruntime.common.gedra.workflow.WfPhase
@@ -658,6 +659,9 @@ private class SubjectReader(val c: KdrCxt, val client: String, val scope: ReadSc
     // The client's copy, for a CTA filter's label read as a value (issue #1600); resolved only when a column asks.
     private val copy: (String) -> String by lazy { copyResolver(c, client) }
 
+    // Whether a step's assignee still qualifies (issue #1937), for that label: asked once per user for the whole run.
+    private val assignees = AssigneeChecks(c)
+
     private fun phaseOf(id: String): WfPhase? = phases.getOrPut(id) {
         workflows.workflow(id)?.def?.takeIf { it.entry == WfEntry.normal }?.let { WorkflowPhases.phaseAt(c, client, it, now) }
             ?.takeIf { it.exists }
@@ -687,6 +691,7 @@ private class SubjectReader(val c: KdrCxt, val client: String, val scope: ReadSc
                 copy = { text -> copy(text) },
                 phaseOf = ::phaseOf,
                 approvalSteps = ::approvalSteps,
+                assigneeQualifies = assignees::qualifies,
             )
         }
     }

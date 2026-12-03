@@ -187,6 +187,8 @@ class FormsListPage(
      * [workflowSummary], and null when the fetch did not ask for it, so the page keeps the count it has.
      */
     val yourTurnCount: Int? = null,
+    /** Whether a client on the listing assigns steps to people (issue #1937), so the page draws an Assigned to column. */
+    val assignsSteps: Boolean = false,
 )
 
 /**
