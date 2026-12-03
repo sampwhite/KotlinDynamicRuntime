@@ -54,8 +54,8 @@ object TestTiming {
 
     /**
      * Writes [test] of [spec] as one line, tab-separated: its milliseconds; those in [SPAN.pause] spans and in
-     * [SPAN.passwordHash] spans; those its top-level spans account for; the spec; the test; and its spans, three levels
-     * down, the largest first under each parent ([ranked]). The build's report reads the fields by position.
+     * [SPAN.passwordHash] spans; those its top-level spans account for; the spec; the test; and its spans, all of them,
+     * the largest first under each parent ([tree]). The build's report reads the fields by position.
      */
     fun record(spec: String, test: String, timer: KdrTimer) {
         val out = file ?: return
@@ -63,7 +63,7 @@ object TestTiming {
         val pauseMs = KdrTimer.ms(nanosNamed(timer.root, SPAN.pause))
         val hashMs = KdrTimer.ms(nanosNamed(timer.root, SPAN.passwordHash))
         val timedMs = KdrTimer.ms(timer.root.children.values.sumOf { it.nanos })
-        val line = listOf(ms, pauseMs, hashMs, timedMs, spec, test, ranked(timer.root, depth = 3)).joinToString("\t") { field(it) }
+        val line = listOf(ms, pauseMs, hashMs, timedMs, spec, test, tree(timer.root)).joinToString("\t") { field(it) }
         // Concurrent specs (`kdr.concurrentSpecs`) end tests on several threads at once.
         synchronized(this) { out.appendText(line + "\n") }
     }
@@ -73,16 +73,23 @@ object TestTiming {
         if (it.name == name || it.name.startsWith("$name ")) it.nanos else nanosNamed(it, name)
     }
 
+    /** Ends each span in [tree]; never in a name, which [tree] cleans of it. */
+    const val spanEnd = '\u001e'
+
     /**
-     * [span]'s children as [KdrTimer.summary] writes them, [depth] levels down, but the largest first under each parent:
-     * a report cuts a long line short, and what it keeps should be where the time went.
+     * The spans under [span] as one field, every level down: each written as its depth (0 for a top-level span), its
+     * count, its nanoseconds, and its name, space-separated, and ended by [spanEnd]; each followed by its children, the
+     * largest first, since a report shows that order, and one cut short keeps where the time went.
      */
-    fun ranked(span: KdrTimer.Span, depth: Int, separator: String = "; "): String =
-        span.children.values.sortedByDescending { it.nanos }.joinToString(separator) {
-            val runs = if (it.count > 1) " ×${it.count}" else ""
-            val own = "${it.name} ${KdrTimer.ms(it.nanos)}$runs"
-            if (depth <= 1 || it.children.isEmpty()) own else "$own (${ranked(it, depth - 1, ", ")})"
+    fun tree(span: KdrTimer.Span): String = buildString { writeTree(span, 0) }
+
+    private fun StringBuilder.writeTree(span: KdrTimer.Span, depth: Int) {
+        for (child in span.children.values.sortedByDescending { it.nanos }) {
+            val name = child.name.replace(spanEnd, ' ')
+            append(depth).append(' ').append(child.count).append(' ').append(child.nanos).append(' ').append(name).append(spanEnd)
+            writeTree(child, depth + 1)
         }
+    }
 
     private fun field(value: Any): String = value.toString().replace('\t', ' ').replace('\n', ' ')
 }

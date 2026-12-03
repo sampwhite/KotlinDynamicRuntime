@@ -406,7 +406,8 @@ curl -s -b "$JAR" -X POST 'http://localhost:7071/kda/admin/user/setName?_debug=t
 ```
 
 **Which tests are slow, and why?** `-Pkdr.testTiming=true` (issue #2002) times every test of a run, in the modules with
-a Kotest `ProjectConfig` (`base:common`, `base:kdn`, `sample`), and ranks them in `build/test-timing/test/report.md`:
+a Kotest `ProjectConfig` (`base:common`, `base:kdn`, `sample`), and ranks them in `build/test-timing/test/report.html`,
+whose address the run prints:
 
 ```bash
 ./gradlew :base:kdn:test -Pkdr.testTiming=true --rerun
@@ -418,6 +419,12 @@ by a test's own time -- less its `pause` and `password.hash` spans, slow on purp
 largest first. Its "Untimed" column is time no span accounts for: the test's own code, or work on another thread (a
 request on a virtual thread, a background job), which a timer, being a stack, cannot follow. A spec's setup outside its
 tests (a shared instance's boot) is in no test. A plain run clears the report, so one there is always the last run's.
+
+The HTML report sorts by any column, filters by a test's name, and folds each test's whole span tree under its row.
+Beside it, `report.md` has the same table, but a Markdown cell is one line, so its spans stop three levels down and a
+long line is cut short (`…`); it is there to search or paste. `./gradlew :base:kdn:testTimingReport` rewrites both from
+the run's `jvm-*.tsv` files without running the tests again. A report of a busy module is a few megabytes, too large for
+the Browser pane to open as a file: serve its directory (`python3 -m http.server`) and open it from there.
 
 ## Probing a running instance (`kdr-probe`)
 

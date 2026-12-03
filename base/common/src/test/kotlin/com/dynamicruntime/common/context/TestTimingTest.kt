@@ -31,12 +31,16 @@ class TestTimingTest : StringSpec({
         TestTiming.nanosNamed(t.root, "pau") shouldBe 0
     }
 
-    "the spans are written the largest first under each parent, to the depth asked" {
+    "every span is written, the largest first under each parent, its depth, count, and nanoseconds before its name" {
         val root = KdrTimer.Span("")
         fun KdrTimer.Span.ran(name: String, nanos: Long, count: Int = 1) = child(name).also { it.nanos = nanos; it.count = count }
         root.ran("small", 2_000, count = 2)
-        root.ran("big", 5_000).also { it.ran("b1", 1_000); it.ran("b2", 3_000) }
-        TestTiming.ranked(root, depth = 2) shouldBe "big 0.005 (b2 0.003, b1 0.001); small 0.002 ×2"
-        TestTiming.ranked(root, depth = 1) shouldBe "big 0.005; small 0.002 ×2"
+        root.ran("big", 5_000).also { big ->
+            big.ran("b1", 1_000)
+            big.ran("b2", 3_000).also { it.ran("deep ${TestTiming.spanEnd}name", 2_000) }
+        }
+        val end = TestTiming.spanEnd
+        // The end mark in a name is cleaned out, so a name never ends a span.
+        TestTiming.tree(root) shouldBe "0 1 5000 big${end}1 1 3000 b2${end}2 1 2000 deep  name${end}1 1 1000 b1${end}0 2 2000 small$end"
     }
 })
