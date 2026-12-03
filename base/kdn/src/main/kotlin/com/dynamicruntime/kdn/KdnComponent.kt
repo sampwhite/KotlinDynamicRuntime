@@ -16,10 +16,14 @@ import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.home.HCFG
 import com.dynamicruntime.common.naming.OWNR
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.site.MemberSites
+import com.dynamicruntime.common.site.SITE
+import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.startup.ServiceEntry
 import com.dynamicruntime.common.startup.service
+import com.dynamicruntime.common.uiblock.UiBlockSource
 import com.dynamicruntime.common.webasset.WebResourcesDef
 import com.dynamicruntime.common.webasset.WRES
 import com.dynamicruntime.common.webasset.webResources
@@ -30,6 +34,9 @@ import com.dynamicruntime.kdn.claimsdemo.claimsDemoSimulationSchema
 import com.dynamicruntime.kdn.confdemo.ConfDemo
 import com.dynamicruntime.kdn.grantsdemo.GrantsDemo
 import com.dynamicruntime.kdn.grantsdemo.GrantsDemoBootService
+import com.dynamicruntime.kdn.grantsdemo.GrantsSite
+import com.dynamicruntime.kdn.grantsdemo.grantsSite
+import com.dynamicruntime.kdn.grantsdemo.grantsSiteCard
 import com.dynamicruntime.kdn.grantsdemo.grantsDemoDocs
 import com.dynamicruntime.kdn.grantsdemo.grantsDemoSimulationSchema
 import com.dynamicruntime.kdn.confdemo.ConfDemoBootService
@@ -95,7 +102,16 @@ class KdnComponent : ComponentDefinition {
                 shownOn = "the conference demo's workflow pages, under the title", shownFor = ConfDemo.client,
             ) {
                 namespace(ConfDemo.client) { ConfDemo.workflows.forEach { key(it, "") } }
-            }
+            } +
+            // The words on the grants demo's member site's pages (issue #2007), which its client may reword.
+            fragmentFiles(GrantsSite.copyFile, shownOn = "the grants demo's member site's pages", shownFor = GrantsDemo.client)
+
+    /** The grants demo's member site (issue #2007), live where a deployment names it in `KDR_SITES`. */
+    override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(grantsSite())
+
+    /** The home page's card pointing a signed-out visitor to the grants demo's member site, where it is live (#2007). */
+    override fun uiBlocks(cxt: KdrCxt): List<UiBlockSource> =
+        if (GrantsSite.name in MemberSites.liveNames(cxt.instanceConfig)) listOf(grantsSiteCard(providerName)) else emptyList()
 
     /**
      * The conference demo's bundles, declared in code where the deployment says so (issue #1668, [ConfDemo.fromCodeKey]);
@@ -128,6 +144,8 @@ class KdnComponent : ComponentDefinition {
             set(GrantsDemo.provisionAtBootKey, true)
             // The claims demo (issue #1897), likewise.
             set(ClaimsDemo.provisionAtBootKey, true)
+            // The grants demo's member site (issue #2007), whose pages the node serves under `/cp`.
+            default(SITE.liveEnvVar, GrantsSite.name)
             // dynamicruntime.org's privacy policy and terms (issue #1711), which every page then links to, and its About
             // page (issue #1769), which the footer does.
             set(HCFG.privacyPolicyDoc, SitePolicies.privacyDocId)

@@ -1,0 +1,60 @@
+<!doctype html>
+<!--
+  The grants demo's member site (issue #2007): its welcome page. A plain page, as a small fund's own website would
+  write one: no build step, and nothing of KDR's but embed.js, whose script tag works as written. Served by a KDR node
+  under /cp, the tag marked data-kdr-pin is pinned to the node's own script; served by any other web server, it loads
+  the node's current script. Every element marked data-kdr-copy shows the fund's words from its copy file, and keeps
+  what is written here until then.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-kdr-copy="site.brand">Riverbend Community Fund</title>
+  <link rel="stylesheet" href="site.css">
+  <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
+  <script defer src="site.js"></script>
+</head>
+<body>
+<header class="site">
+  <div class="inner">
+    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <nav class="who"></nav>
+  </div>
+</header>
+
+<main>
+  <h1 data-kdr-copy="welcome.title">Grants for neighborhood projects</h1>
+  <div data-kdr-copy="welcome.intro">
+    <p>The <strong>Riverbend Community Fund</strong> gives small grants to neighborhood projects: a garden, a mural, a
+      repair café. Ask for up to $5,000, say what it pays for, and the fund's reviewers score your application.</p>
+    <p>Applying takes a few minutes. You sign up with your email address, name your project, and say how much you need.</p>
+  </div>
+
+  <div class="actions">
+    <a class="button" href="apply.html" data-kdr-copy="welcome.apply">Start an application</a>
+    <a class="button secondary" href="forms.html" data-kdr-copy="welcome.forms">See my applications</a>
+    <a class="button secondary" id="signInLink" href="sign-in.html" data-kdr-copy="welcome.signIn">Sign up or sign in</a>
+  </div>
+
+  <div class="note" data-kdr-copy="welcome.demo">
+    <p>This is a demonstration. Everyone who signs up here shares one demo fund, and other visitors who join it as
+      reviewers see the applications you make. Use a made-up project, never anything private.</p>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="inner" data-kdr-copy="site.staff">
+    <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
+  </div>
+</footer>
+
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    // Signed in already: no need to offer it.
+    if (await grantsSite.ready) grantsSite.$("signInLink").hidden = true;
+  });
+</script>
+</body>
+</html>

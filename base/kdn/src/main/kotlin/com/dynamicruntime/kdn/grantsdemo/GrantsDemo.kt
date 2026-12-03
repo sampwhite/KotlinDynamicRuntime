@@ -28,6 +28,7 @@ import com.dynamicruntime.common.gedra.workflow.CTKF
 import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
@@ -52,8 +53,9 @@ import com.dynamicruntime.common.util.toOptStr
  * `GrantsDemoDocsTest` holds the two to each other and to the notes: a key that gains a location fails it until the demo
  * rewords it and a page shows it, and a page that shows anything else fails it too.
  *
- * Its workflows are only what its words need something to name: a form to make, a step with a list, and a review. How a
- * client's workflows are written is the conference demo's subject, in `docs/demo-client/`.
+ * Its workflows are only what its words need something to name: a form to make, a step with a list, and a review, whose
+ * last step commits the decision (issue #2007). How a client's workflows are written is the conference demo's subject,
+ * in `docs/demo-client/`.
  *
  * Joinable on a reference deployment, as an applicant or a reviewer, and never as an administrator: a visitor who joins
  * sees the fund's words, and cannot change them for everyone else. A visitor who wants to try rewording makes a client of
@@ -94,6 +96,18 @@ object GrantsDemo {
     const val scoreTask = "score"
     const val saveScore = "saveScore"
 
+    /**
+     * The review's last step (issue #2007): an approval task that commits the reviewer's decision, approved or denied, so
+     * it is final and the applicant sees it. It approves that the decision stands, not the application.
+     */
+    const val commitTask = "commit"
+
+    /** The fact the commit sets: the decision is final. It finishes the review. */
+    const val decided = "decided"
+
+    /** The group of the demo's own facts. */
+    const val cfactGroup = "grantsDemo"
+
     /** The label a reviewer carries, which the review's task asks for. */
     const val reviewerLabel = "reviewer"
 
@@ -113,6 +127,11 @@ object GrantsDemo {
     const val scoreEntry = "ScoreEntry"
     const val scoreField = "score"
     const val notes = "notes"
+
+    /** The fund's decision on the application, beside its score: [approved] or [denied]. */
+    const val decisionField = "decision"
+    const val approved = "approved"
+    const val denied = "denied"
 
     const val applicationsReport = "applications"
 
@@ -140,6 +159,7 @@ fun grantsDemoDocs(): List<MarkdownDocDef> = listOf(
     grantsDemoDoc("process-words", "Grants demo: the words of the process", "What the forms list, a workflow's page, a form, " +
         "and a report call things."),
     grantsDemoDoc("mails", "Grants demo: the mails", "The mails the fund's people are sent, and how every mail closes and looks."),
+    grantsDemoDoc("member-site", "Grants demo: the member site", "The applicants' own pages, in the fund's words, beside the application."),
 )
 
 private fun grantsDemoDoc(name: String, label: String, description: String, listed: Boolean = false) =
@@ -183,6 +203,7 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 ),
             ),
         )
+        cfact(GrantsDemo.decided, GrantsDemo.cfactGroup, "True once a reviewer commits the decision on the application.")
 
         trait(GrantsDemo.requestEntry, GrantsDemo.request, setOf(GedraDataType.formDoc), "What an application asks the fund for.") {
             title = "Request"
@@ -225,6 +246,11 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 title = "Notes for the applicant"
                 longText = true
             }
+            property(GrantsDemo.decisionField, "Whether the fund gives the grant: final once the review commits it.", required = true) {
+                title = "Decision"
+                option(GrantsDemo.approved, "Approved")
+                option(GrantsDemo.denied, "Denied")
+            }
         }
 
         traitUsage(GT.name, "Project", $$"${name}", substring = true)
@@ -258,8 +284,22 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 trait(GrantsDemo.scoreTrait)
                 save(GrantsDemo.saveScore, "Save the score", WfSaveKind.edit)
                 function(userHasLabel { label = GrantsDemo.reviewerLabel })
-                saveWhen(WFC.reviewer)
+                // A reviewer saves it while it is the step to do, so the decision cannot change under its commit.
+                saveWhen("${WFC.reviewer},${WFC.isCta}")
             }
+            task(GrantsDemo.commitTask, "Commit the decision") {
+                comment = "Commits the decision, whichever it is: an approval of a denial is still a commit."
+                approval(
+                    GrantsDemo.decided,
+                    prompt = "Read the score and the decision, then commit it. Once you do, the applicant sees the decision.",
+                    button = "Commit the decision",
+                    showTraits = listOf(GT.name, GrantsDemo.request, GrantsDemo.scoreTrait),
+                )
+                function(userHasLabel { label = GrantsDemo.reviewerLabel })
+            }
+            singleton(WSC.finished, GrantsDemo.decided)
+            // With the score's save rule: once the score is saved, nobody changes it by any path but an administrator who
+            // overrides the lock and says why.
             lock(GrantsDemo.scoreTrait, writableVia = GrantsDemo.scoreTask, overrideWhen = CFACTS.hasAdminLevel)
         }
     }
@@ -275,6 +315,7 @@ fun grantsDemoReports(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.c
             column("status", "Status", "${ReportSource.meta.name}.${RMETA.formStatus}")
             column("review", "Review", "${ReportSource.workflow.name}.${GrantsDemo.reviewWorkflow}.${RWF.ctaKeyword}")
             column("score", "Score", "$form.${GrantsDemo.scoreTrait}.${GrantsDemo.scoreField}")
+            column("decision", "Decision", "$form.${GrantsDemo.scoreTrait}.${GrantsDemo.decisionField}")
         }
     }
 
@@ -326,7 +367,7 @@ fun grantsDemoFormsWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDem
                 key(HFRAG.wcWaiting, "Waiting its turn")
                 key(HFRAG.wcWaitingOnOwner, "With the applicant")
                 key(HFRAG.wcWaitingOnOthers, "With someone else")
-                key(HFRAG.wcWaitingForApproval, "Awaiting the fund's approval")
+                key(HFRAG.wcWaitingForApproval, "Awaiting the fund's decision")
                 key(HFRAG.wcYourTurnGroup, "Yours to do")
                 key(HFRAG.wcAvailableGroup, "Ready to begin")
                 key(HFRAG.wcWaitingGroup, "With others")

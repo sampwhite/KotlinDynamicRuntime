@@ -1,5 +1,6 @@
 package com.dynamicruntime.embed
 
+import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.gedra.GDF
@@ -14,7 +15,8 @@ import com.dynamicruntime.webapp.queryString
 
 /**
  * What `window.kdr` does (issue #1977), in Kotlin: registering and signing in a site's visitor by an emailed code, who is
- * signed in, signing out, and creating a form through a client's creation workflow. Every call goes through the web app's
+ * signed in, signing out, creating a form through a client's creation workflow, and, from issue #2007, the visitor's own
+ * forms and a member site's copy. Every call goes through the web app's
  * own HTTP layer and auth calls (`webapp:core`), so the embed and the web app talk to the backend one way, and a call's
  * failure is the web app's: the server's message, with its status.
  *
@@ -94,6 +96,40 @@ object EmbedApi {
     /** Signs the visitor out. */
     suspend fun signOut() {
         AuthApi.logout()
+    }
+
+    /**
+     * A page of the visitor's own forms in [client] (issue #2007), most recently written first: what the forms list
+     * shows them, as [EmbedForms.pageOf] shapes it. A visitor who is an editor or an administrator there sees the
+     * client's, as the web app's forms list does. With [withApprovals], each form says which approval tasks it has been
+     * given.
+     */
+    suspend fun myForms(client: String, limit: Int?, offset: Int?, withApprovals: Boolean = false): Map<String, Any?> {
+        val params = mapOf(EP.limit to limit, EP.offset to offset, GDF.withStates to (if (withApprovals) true else null))
+        val query = queryString(params.filterValues { it != null })
+        return EmbedForms.pageOf(Http.getApi(clientPath(GEP.formDocs, client) + query))
+    }
+
+    /**
+     * The visitor's form [id] in [client] (issue #2007), as [EmbedForms.formOf] shapes it; one they may not see is a 404.
+     * With [withApprovals], a second call reads the form's state, so the form says which approval tasks it has been given.
+     */
+    suspend fun getForm(client: String, id: String, withApprovals: Boolean = false): Map<String, Any?> {
+        val query = queryString(mapOf(GDF.gedraId to id))
+        val form = Http.getApi(clientPath(GEP.formDoc, client) + query)
+        return EmbedForms.itemOf(form, if (withApprovals) Http.getApi(clientPath(GEP.formDocStates, client) + query) else null)
+    }
+
+    /**
+     * The member site's copy file [file] (issue #2007), in the words of the client the site's visitors join: each
+     * namespace to its keys' Markdown. Only on a member site's page ([site]), which says whose words they are.
+     */
+    suspend fun copy(file: String): Map<String, Map<String, String>> {
+        val site = site ?: error("Copy is a member site's: name the site on the script tag (data-kdr-site).")
+        val answer = Http.getApi(EMBED.siteCopyPath + queryString(mapOf(EMBED.siteParam to site, EMBED.fileParam to file)))
+        return answer[EP.results].toJsonMapOrEmpty()[EMBED.copy].toJsonMapOrEmpty().mapValues { (_, keys) ->
+            keys.toJsonMapOrEmpty().mapValues { (_, words) -> words?.toString().orEmpty() }
+        }
     }
 
     /**

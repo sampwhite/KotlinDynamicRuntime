@@ -255,10 +255,17 @@ fun docKeyByPath(links: List<HomeLink>): Map<String, String> =
 private const val docAppRoot = "/wa/"
 
 /**
+ * How copy links to the content root (issue #2007), where a member site's pages are served: `/cp/`, put under the live
+ * content root as [docAppRoot] is under the app's. So the home page can send a visitor to the site.
+ */
+private const val docContentRoot = "/cp/"
+
+/**
  * A link resolver for rendering the document at [currentSourcePath], to hand to [Markdown] (issue #492): its
  * interior relative links become in-app document links (`/wa/docs/<id>`, via [docHref] so the format cannot drift
  * from what [routeParams] reads) or links into the source repo, per the kernel's [resolveDocLink], and a link to a
- * page of the app ([docAppRoot]) is put under the app's live root. With a null [sourceRepoBase] a non-document
+ * page of the app ([docAppRoot]) is put under the app's live root, and one to the content root ([docContentRoot]) under
+ * its live root (issue #2007). With a null [sourceRepoBase] a non-document
  * relative link resolves to empty, which the renderer draws as its text (issue #1380). A link to the path an image a
  * component ships is kept at becomes that image's address in [imageAddressByPath] (issue #1463), so a document's plain
  * `![alt](images/x.svg)` draws in the app as it does on GitHub. Pure over its inputs; covered by `jsNodeTest`.
@@ -274,6 +281,8 @@ fun docLinkResolver(
         val url = raw.trim()
         if (url.startsWith(docAppRoot)) {
             appRootPrefix() + url.substring(docAppRoot.length - 1)
+        } else if (url.startsWith(docContentRoot)) {
+            contentRootPrefix() + url.substring(docContentRoot.length - 1)
         } else {
             resolveDocLink(raw, currentSourcePath, byPath, sourceRepoBase, imageAddressByPath) { key, section -> docHref(key, section) }
         }

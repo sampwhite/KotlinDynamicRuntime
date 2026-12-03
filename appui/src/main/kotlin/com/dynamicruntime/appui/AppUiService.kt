@@ -2,17 +2,18 @@ package com.dynamicruntime.appui
 
 import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.content.ContentResources
-import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.http.request.ContentData
 import com.dynamicruntime.common.http.request.ContentServer
 import com.dynamicruntime.common.http.request.ContextFocus
-import com.dynamicruntime.common.http.request.ContextRoot
 import com.dynamicruntime.common.http.request.LogRequest
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.RequestService
 import com.dynamicruntime.common.logging.LogStartup
+import com.dynamicruntime.common.site.EmbedPin
+import com.dynamicruntime.common.site.EmbedScripts
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.user.INVITE
 import com.dynamicruntime.common.endpoint.EP
@@ -22,8 +23,6 @@ import com.dynamicruntime.common.filestore.StoredFile
 import com.dynamicruntime.common.webasset.WAS
 import com.dynamicruntime.common.webasset.SiteLinkPreview
 import com.dynamicruntime.common.webasset.WRES
-import java.security.MessageDigest
-import java.util.Base64
 
 /**
  * Webapp host paths, resource locations, and MIME types. Kept short and referenced qualified, per the code
@@ -62,7 +61,7 @@ object AUI {
     const val embedMapPath = "/${EMBED.scriptFile}.map"
 
     /** Classpath location the build embeds the script at, when the workspace builds the `embed` module. */
-    const val embedResource = "/webapp/${EMBED.scriptFile}"
+    const val embedResource = EmbedScripts.resource
 
     /** Classpath location of the script's sourcemap. */
     const val embedMapResource = "/webapp/${EMBED.scriptFile}.map"
@@ -73,7 +72,7 @@ object AUI {
      */
     const val embedTestPath = "/embed-test.html"
 
-    /** Classpath location of the test page, whose script tag's `{{src}}` and `{{integrity}}` the node fills in. */
+    /** Classpath location of the test page, whose script tag marked `data-kdr-pin` the node pins ([EmbedPin]). */
     const val embedTestResource = "/webapp/embed-test.html"
 
     /** Application path of the webapp's stylesheet, e.g., reached at `/wa/app.css`; declared by [AppUiPage].
@@ -296,7 +295,11 @@ class AppUiService : ServiceInitializer, ContentServer {
         return when (bareAppPath) {
             AUI.bundlePath -> serveTextResource(cxt, handler, AUI.bundleResource, AUI.jsMimeType, suppliedHash)
             AUI.bundleMapPath -> serveTextResource(cxt, handler, AUI.bundleMapResource, AUI.jsonMimeType, suppliedHash)
-            AUI.embedPath -> serveTextResource(cxt, handler, AUI.embedResource, AUI.jsMimeType, suppliedHash)
+            AUI.embedPath -> if (suppliedHash.isEmpty()) {
+                serveRevalidated(cxt, handler, AUI.embedResource, AUI.jsMimeType)
+            } else {
+                serveTextResource(cxt, handler, AUI.embedResource, AUI.jsMimeType, suppliedHash)
+            }
             AUI.embedMapPath -> serveTextResource(cxt, handler, AUI.embedMapResource, AUI.jsonMimeType, suppliedHash)
             AUI.embedTestPath -> serveEmbedTestPage(cxt, handler)
             AUI.stylesheetPath -> serveTextResource(cxt, handler, AUI.stylesheetResource, AUI.cssMimeType, suppliedHash)
@@ -346,31 +349,33 @@ class AppUiService : ServiceInitializer, ContentServer {
      * browser runs only the script the page was written for. Null when this node's build left the script out (a
      * workspace without the `embed` module).
      */
-    fun embedScript(cxt: KdrCxt): Map<String, String>? {
-        val integrity = embedIntegrity ?: return null
-        val root = (cxt.instanceConfig.get(ACFG.appContextRoot) as? String) ?: ContextRoot.wa
-        return mapOf(EMBED.src to "/$root/${versionedName(cxt, EMBED.scriptFile)}", EMBED.integrity to integrity)
-    }
+    fun embedScript(cxt: KdrCxt): Map<String, String>? =
+        EmbedScripts.of(cxt)?.let { mapOf(EMBED.src to it.src, EMBED.integrity to it.integrity) }
 
     /**
-     * Serves the embed's test page ([AUI.embedTestPath]) with its script tag naming this node's `embed.js` and its
-     * integrity hash, on a test instance; elsewhere, and on a node without the script, passes on, to the 404.
+     * Serves the embed's test page ([AUI.embedTestPath]) with its script tag pinned to this node's `embed.js` and its
+     * integrity hash ([EmbedPin]), on a test instance; elsewhere, and on a node without the script, passes on, to the 404.
      */
     private fun serveEmbedTestPage(cxt: KdrCxt, handler: RequestHandler): Boolean {
         if (!cxt.instanceConfig.isTestInstance) return false
-        val script = embedScript(cxt) ?: return false
+        val script = EmbedScripts.of(cxt) ?: return false
         val page = readResource(cxt, handler, AUI.embedTestResource)?.toString(Charsets.UTF_8) ?: return false
         handler.setResponseHeader("Cache-Control", ContentResources.noStore)
-        val html = page.replace("{{src}}", script.getValue(EMBED.src)).replace("{{integrity}}", script.getValue(EMBED.integrity))
-        handler.sendStringResponse(html, EXC.ok, AUI.htmlMimeType)
+        handler.sendStringResponse(EmbedPin.pin(page, script, null).html, EXC.ok, AUI.htmlMimeType)
         return true
     }
 
-    /** The script's integrity hash, `sha384-` and the base64 of its SHA-384 digest; read once, since a build fixes it. */
-    private val embedIntegrity: String? by lazy {
-        this::class.java.getResourceAsStream(AUI.embedResource)?.use { it.readBytes() }?.let { bytes ->
-            "sha384-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-384").digest(bytes))
-        }
+    /**
+     * Serves a script at its bare address, without the content hash (issue #2007): a page another web server serves names
+     * `embed.js` so, to have whatever this node's current one is. It may be kept, but is asked about before each use
+     * (`no-cache`), by its `ETag`, the content hash its hashed address names, and a browser holding it is answered with a
+     * 304. So a node's upgrade reaches the page at once, at the cost of a small request per page.
+     */
+    private fun serveRevalidated(cxt: KdrCxt, handler: RequestHandler, resourcePath: String, mimeType: String): Boolean {
+        val body = readResource(cxt, handler, resourcePath) ?: return false
+        handler.setResponseHeader("Cache-Control", AUI.shellCacheControl)
+        handler.sendContentResponse(ContentData(body.toString(Charsets.UTF_8), mimeType, hash = assetHash(resourcePath)), EXC.ok)
+        return true
     }
 
     /** A memoized CRC32-hex hash of an embedded resource's bytes (issue #137), or null when it is absent.

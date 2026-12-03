@@ -1,0 +1,122 @@
+<!doctype html>
+<!--
+  The grants demo's member site (issue #2007): signing up or signing in by an emailed code. The page names its site on
+  its script tag (data-kdr-site), so a visitor who signs up joins the fund's client as an applicant, and one who has a
+  user elsewhere on the deployment is given one here as they sign in. The fund is a shared demo, so the first time a
+  person joins it they acknowledge that other visitors see what they do.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign up or sign in · Riverbend Community Fund</title>
+  <link rel="stylesheet" href="site.css">
+  <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
+  <script defer src="site.js"></script>
+</head>
+<body>
+<header class="site">
+  <div class="inner">
+    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <nav class="who"></nav>
+  </div>
+</header>
+
+<main>
+  <h1 data-kdr-copy="signIn.title">Sign up or sign in</h1>
+  <p data-kdr-copy="signIn.intro">We send a code to your email address. Type it in here, and you are signed in. No
+    password to remember.</p>
+
+  <form id="signInForm" novalidate>
+    <div class="tabs" role="group">
+      <button type="button" id="newTab" aria-pressed="true" data-kdr-copy="signIn.newHere">I am new here</button>
+      <button type="button" id="returningTab" aria-pressed="false" data-kdr-copy="signIn.returning">I have applied before</button>
+    </div>
+
+    <label for="email">Email address</label>
+    <input id="email" type="email" autocomplete="email" required>
+
+    <div id="nameRow">
+      <label for="name">Your name</label>
+      <input id="name" type="text" autocomplete="name">
+    </div>
+
+    <label class="check"><input id="acknowledged" type="checkbox">
+      <span data-kdr-copy="signIn.acknowledge">I understand this is a shared demo, where other visitors see the
+        applications I make.</span></label>
+
+    <div class="actions">
+      <button class="primary" type="button" id="sendCode" data-kdr-copy="signIn.sendCode">Email me a code</button>
+    </div>
+
+    <div id="codeRow" hidden>
+      <p data-kdr-copy="signIn.codeSent">We sent a code to your address. It can take a minute to arrive.</p>
+      <label for="code">Code</label>
+      <input id="code" autocomplete="one-time-code" inputmode="numeric">
+      <div class="actions">
+        <button class="primary" type="submit" id="signUp" data-kdr-copy="signIn.signUp">Sign up</button>
+        <button class="primary" type="submit" id="signIn" hidden data-kdr-copy="signIn.signInButton">Sign in</button>
+      </div>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </form>
+</main>
+
+<footer class="site">
+  <div class="inner" data-kdr-copy="site.staff">
+    <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
+  </div>
+</footer>
+
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    const { $, showError } = grantsSite;
+    let returning = false;
+
+    function choose(isReturning) {
+      returning = isReturning;
+      $("newTab").setAttribute("aria-pressed", String(!returning));
+      $("returningTab").setAttribute("aria-pressed", String(returning));
+      $("nameRow").hidden = returning;
+      $("signUp").hidden = returning;
+      $("signIn").hidden = !returning;
+      $("codeRow").hidden = true;
+      showError("error", null);
+    }
+    $("newTab").onclick = () => choose(false);
+    $("returningTab").onclick = () => choose(true);
+
+    const email = () => $("email").value.trim();
+
+    $("sendCode").onclick = async () => {
+      showError("error", null);
+      if (!email()) return showError("error", { message: "Type your email address first." });
+      try {
+        await (returning ? kdr.sendSignInCode(email()) : kdr.sendCode(email()));
+        $("codeRow").hidden = false;
+        $("code").focus();
+      } catch (e) {
+        showError("error", e);
+      }
+    };
+
+    $("signInForm").onsubmit = async event => {
+      event.preventDefault();
+      showError("error", null);
+      const acknowledged = $("acknowledged").checked;
+      try {
+        if (returning) {
+          await kdr.signIn(email(), $("code").value, { acknowledged });
+        } else {
+          await kdr.register(email(), $("code").value, { name: $("name").value, acknowledged });
+        }
+        location.href = "forms.html";
+      } catch (e) {
+        showError("error", e);
+      }
+    };
+  });
+</script>
+</body>
+</html>

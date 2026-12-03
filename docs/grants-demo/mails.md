@@ -131,3 +131,5 @@ A code for registering is still the platform's, since whoever registers is not y
 **Copy** panel shows the `mail` file with **Preview this mail** beside each mail's name. The preview is drawn by the
 code that sends the mail, with a made-up address and code: its subject, its HTML part as a mail client draws it, and its
 text part. For a client with a sandbox, where a change to its copy is saved as a draft, the preview shows the draft.
+
+Next: [The member site](member-site.md).

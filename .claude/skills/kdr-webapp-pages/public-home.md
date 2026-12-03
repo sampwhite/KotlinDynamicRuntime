@@ -234,6 +234,11 @@ none of its own.
   that does nothing reads as broken. `homeCardJumpLinks` adds no link to such a card, and the copy should not write one,
   since the row draws the copy as written. A card with the flag but no page keeps its link; one without the flag draws
   as before.
+- **A member site's card** (`grantsSite`, issue #2007), for a visitor who has not signed in, points to the grants
+  demo's member site under `/cp/`. kdn contributes it only on a node where `KDR_SITES` makes that site live (the
+  `reference` flavor does), so it needs no cfact of its own. A copy link to `/cp/...` is put under the live content root
+  (`docContentRoot` in `HomeApi.docLinkResolver`, `contentRootPrefix()`), like `/wa/...` under the app's, rather than
+  read as a repository path and sent to GitHub.
 - **The Register page says what the address is for, where it is typed** (issue #1698): the auth file's `register.intro`,
   empty in core, drawn above the form as the Log in page draws `login.intro`. The `reference` flavor repeats the card's
   promise there, since both Register buttons on the home page come straight to the form.

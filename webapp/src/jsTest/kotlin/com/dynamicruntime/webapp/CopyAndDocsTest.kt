@@ -179,6 +179,16 @@ class DocLinkResolverTest {
     }
 
     @Test
+    fun aLinkToTheContentRootIsPutUnderTheLiveContentRoot() {
+        // Issue #2007: copy sends a visitor to a member site's pages under `/cp`. Under Node nothing names the root, so
+        // the default is kept.
+        val resolve = docLinkResolver("README.md", links, base)
+        assertEquals("/cp/", resolve("/cp/"))
+        assertEquals("/cp/apply.html", resolve("/cp/apply.html"))
+        assertEquals("$base/cpx.md", resolve("/cpx.md"))
+    }
+
+    @Test
     fun resolverCarriesASectionIntoTheInAppLink() {
         // Issue #1136: the heading a link names reaches the documents page, which scrolls to it.
         val resolve = docLinkResolver("README.md", links, base)

@@ -27,7 +27,7 @@ Here is the whole `formsWords` bundle:
           "waiting": "Waiting its turn",
           "waitingOnOwner": "With the applicant",
           "waitingOnOthers": "With someone else",
-          "waitingForApproval": "Awaiting the fund's approval",
+          "waitingForApproval": "Awaiting the fund's decision",
           "yourTurnGroup": "Yours to do",
           "availableGroup": "Ready to begin",
           "waitingGroup": "With others",
@@ -80,7 +80,7 @@ All of it is in the `home` file, in five of its namespaces:
 | Forms: a workflow in the workflow column that waits on someone else, when nothing says why. | `home: workflowCell.waiting` | Waiting | Waiting its turn |
 | Forms: a workflow in the workflow column waiting on the form's owner, who is not you. | `home: workflowCell.waitingOnOwner` | Waiting on the owner | With the applicant |
 | Forms: a workflow in the workflow column waiting on the people its step names, who do not include you. | `home: workflowCell.waitingOnOthers` | Waiting on someone else | With someone else |
-| Forms: a workflow in the workflow column waiting on an approval you may not give. | `home: workflowCell.waitingForApproval` | Waiting for approval | Awaiting the fund's approval |
+| Forms: a workflow in the workflow column waiting on an approval you may not give. | `home: workflowCell.waitingForApproval` | Waiting for approval | Awaiting the fund's decision |
 | Forms: the heading over the workflows that are your turn, in a cell's list and as the column of them in the split layout. | `home: workflowCell.yourTurnGroup` | Your turn | Yours to do |
 | Forms: the heading over the workflows you could start, in a cell's list. | `home: workflowCell.availableGroup` | Available | Ready to begin |
 | Forms: the heading over the workflows waiting on someone else, in a cell's list. | `home: workflowCell.waitingGroup` | Waiting | With others |
@@ -137,6 +137,9 @@ Then join as a reviewer, from the same card on the home page, and open the forms
    **Budget** step, which is the applicant's, says **With the applicant**.
 2. Choose **Begin**: the review opens, ready for a score. Back in the list, the link says **Score**.
 3. Open **Filters**: **Needs a score** narrows the list to the applications waiting for one.
+4. Choose **Score**, give a score, notes for the applicant, and a **Decision**, and choose **Save the score**. The review
+   moves on to its last step, **Commit the decision**. Until a reviewer commits it, the applicant's workflow column says
+   **Awaiting the fund's decision**.
 
 On a test instance of your own, sign in as the demo's administrator and open **Reports**: the **Applications** report's
 **Review** column says **Needs a score** for each application waiting for one.

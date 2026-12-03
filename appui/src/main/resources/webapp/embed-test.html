@@ -2,7 +2,7 @@
 <!--
   The embed's test page (issue #1977): a plain page, as a site built on its own stack would write one, that loads
   embed.js, registers or signs a visitor in by an emailed code, and submits a form from its own markup. Served only by a
-  test instance, at /wa/embed-test.html, with the script tag filled in by the node.
+  test instance, at /wa/embed-test.html, with its script tag pinned by the node to its embed.js (data-kdr-pin).
 
   The form is the sample's acme creation workflow (`createForm`: an expense report, required, and a questionnaire).
   A node without the sample answers it with the server's refusal, which the page shows as any failure. A visitor
@@ -29,7 +29,7 @@
     form[aria-busy=true] { opacity: .6; }
     #log { background: #f4f4f4; padding: .5rem; white-space: pre-wrap; font-size: 13px; }
   </style>
-  <script defer src="{{src}}" integrity="{{integrity}}" crossorigin="anonymous"></script>
+  <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-pin></script>
 </head>
 <body>
 <h1>embed.js test page</h1>
