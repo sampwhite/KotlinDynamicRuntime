@@ -18,6 +18,7 @@ import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.traitDataTypeName
 import com.dynamicruntime.common.gedra.report.RMETA
 import com.dynamicruntime.common.gedra.report.RWF
 import com.dynamicruntime.common.gedra.report.ReportCombine
@@ -28,6 +29,7 @@ import com.dynamicruntime.common.gedra.workflow.CTKF
 import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
@@ -36,6 +38,8 @@ import com.dynamicruntime.common.mail.MCOPY
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SLLA
+import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.schema.SchLayoutBuilder
 import com.dynamicruntime.common.schema.layout
 import com.dynamicruntime.common.simulation.SimulationReport
 import com.dynamicruntime.common.simulation.Simulations
@@ -52,8 +56,9 @@ import com.dynamicruntime.common.util.toOptStr
  * `GrantsDemoDocsTest` holds the two to each other and to the notes: a key that gains a location fails it until the demo
  * rewords it and a page shows it, and a page that shows anything else fails it too.
  *
- * Its workflows are only what its words need something to name: a form to make, a step with a list, and a review. How a
- * client's workflows are written is the conference demo's subject, in `docs/demo-client/`.
+ * Its workflows are only what its words need something to name: a form to make, its core details, a step with a list,
+ * and a review, whose last step commits the decision (issue #2007). How a client's workflows are written is the
+ * conference demo's subject, in `docs/demo-client/`.
  *
  * Joinable on a reference deployment, as an applicant or a reviewer, and never as an administrator: a visitor who joins
  * sees the fund's words, and cannot change them for everyone else. A visitor who wants to try rewording makes a client of
@@ -86,6 +91,14 @@ object GrantsDemo {
     const val nameTask = "name"
     const val createSave = "create"
 
+    /**
+     * The core details workflow: everything an application holds, in one place, so each value can be found and seen. Only
+     * the project and the amount are required there; the budget and the score are required by workflows of their own.
+     */
+    const val detailsWorkflow = "details"
+    const val detailsTask = "application"
+    const val saveDetails = "saveDetails"
+
     const val budgetWorkflow = "budget"
     const val listTask = "list"
     const val saveBudget = "saveBudget"
@@ -93,6 +106,18 @@ object GrantsDemo {
     const val reviewWorkflow = "review"
     const val scoreTask = "score"
     const val saveScore = "saveScore"
+
+    /**
+     * The review's last step (issue #2007): an approval task that commits the reviewer's decision, approved or denied, so
+     * it is final and the applicant sees it. It approves that the decision stands, not the application.
+     */
+    const val commitTask = "commit"
+
+    /** The fact the commit sets: the decision is final. It finishes the review. */
+    const val decided = "decided"
+
+    /** The group of the demo's own facts. */
+    const val cfactGroup = "grantsDemo"
 
     /** The label a reviewer carries, which the review's task asks for. */
     const val reviewerLabel = "reviewer"
@@ -113,6 +138,11 @@ object GrantsDemo {
     const val scoreEntry = "ScoreEntry"
     const val scoreField = "score"
     const val notes = "notes"
+
+    /** The fund's decision on the application, beside its score: [approved] or [denied]. */
+    const val decisionField = "decision"
+    const val approved = "approved"
+    const val denied = "denied"
 
     const val applicationsReport = "applications"
 
@@ -140,6 +170,7 @@ fun grantsDemoDocs(): List<MarkdownDocDef> = listOf(
     grantsDemoDoc("process-words", "Grants demo: the words of the process", "What the forms list, a workflow's page, a form, " +
         "and a report call things."),
     grantsDemoDoc("mails", "Grants demo: the mails", "The mails the fund's people are sent, and how every mail closes and looks."),
+    grantsDemoDoc("member-site", "Grants demo: the member site", "The applicants' own pages, in the fund's words, beside the application."),
 )
 
 private fun grantsDemoDoc(name: String, label: String, description: String, listed: Boolean = false) =
@@ -183,6 +214,7 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 ),
             ),
         )
+        cfact(GrantsDemo.decided, GrantsDemo.cfactGroup, "True once a reviewer commits the decision on the application.")
 
         trait(GrantsDemo.requestEntry, GrantsDemo.request, setOf(GedraDataType.formDoc), "What an application asks the fund for.") {
             title = "Request"
@@ -225,13 +257,20 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 title = "Notes for the applicant"
                 longText = true
             }
+            // Not required here: the review requires it, in its own layout, so the core details workflow can show an
+            // application with no score yet.
+            property(GrantsDemo.decisionField, "Whether the fund gives the grant: final once the review commits it.") {
+                title = "Decision"
+                option(GrantsDemo.approved, "Approved")
+                option(GrantsDemo.denied, "Denied")
+            }
         }
 
         traitUsage(GT.name, "Project", $$"${name}", substring = true)
         traitUsage(GrantsDemo.request, "Amount", $$"${amount}")
     }
 
-/** The `workflows` bundle: making an application, its budget, and a reviewer's score. */
+/** The `workflows` bundle: making an application, its core details, its budget, and a reviewer's score. */
 fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.client): GedraConfig =
     gedraConfig(cxt, GrantsDemo.workflowsConfig, clientNamespace(client), client) {
         workflow(GrantsDemo.applyWorkflow, WfEntry.creation) {
@@ -242,8 +281,28 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 save(GrantsDemo.createSave, "Create the application", WfSaveKind.create)
             }
         }
+        workflow(GrantsDemo.detailsWorkflow, WfEntry.coreDetails) {
+            comment = "Everything an application holds, in one place. Only the project and the amount are required here: " +
+                "the budget and the score are required by the workflows that ask for them."
+            label = "Your application"
+            task(GrantsDemo.detailsTask, "The application") {
+                comment = "A score is shown read-only to whoever may not save it, once its review has begun."
+                trait(GT.name)
+                trait(GrantsDemo.request)
+                trait(GrantsDemo.budget, required = false)
+                trait(GrantsDemo.scoreTrait, required = false)
+                save(GrantsDemo.saveDetails, "Save", WfSaveKind.edit)
+            }
+        }
         workflow(GrantsDemo.budgetWorkflow, WfEntry.normal) {
             label = "Budget"
+            alterType(
+                "${clientNamespace(client)}.${traitDataTypeName(GrantsDemo.budgetEntry)}",
+                mapOf(
+                    SCH.layout to SchLayoutBuilder(null, comment = "A budget has at least one line, still as a grid.")
+                        .apply { field(GrantsDemo.lines, required = true, listAs = SLLA.grid) }.build(),
+                ),
+            )
             task(GrantsDemo.listTask, "List what the grant pays for") {
                 trait(GrantsDemo.budget)
                 save(GrantsDemo.saveBudget, "Save the budget", WfSaveKind.edit)
@@ -251,6 +310,13 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
         }
         workflow(GrantsDemo.reviewWorkflow, WfEntry.normal) {
             label = "Review"
+            alterType(
+                "${clientNamespace(client)}.${traitDataTypeName(GrantsDemo.scoreEntry)}",
+                mapOf(
+                    SCH.layout to SchLayoutBuilder(null, comment = "A score is saved with its decision.")
+                        .apply { field(GrantsDemo.decisionField, required = true) }.build(),
+                ),
+            )
             // Its Begin is highlighted for a reviewer, who may act on its task.
             highlightStart = true
             task(GrantsDemo.scoreTask, "Score the application") {
@@ -258,8 +324,22 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 trait(GrantsDemo.scoreTrait)
                 save(GrantsDemo.saveScore, "Save the score", WfSaveKind.edit)
                 function(userHasLabel { label = GrantsDemo.reviewerLabel })
-                saveWhen(WFC.reviewer)
+                // A reviewer saves it while it is the step to do, so the decision cannot change under its commit.
+                saveWhen("${WFC.reviewer},${WFC.isCta}")
             }
+            task(GrantsDemo.commitTask, "Commit the decision") {
+                comment = "Commits the decision, whichever it is: an approval of a denial is still a commit."
+                approval(
+                    GrantsDemo.decided,
+                    prompt = "Read the score and the decision, then commit it. Once you do, the applicant sees the decision.",
+                    button = "Commit the decision",
+                    showTraits = listOf(GT.name, GrantsDemo.request, GrantsDemo.scoreTrait),
+                )
+                function(userHasLabel { label = GrantsDemo.reviewerLabel })
+            }
+            singleton(WSC.finished, GrantsDemo.decided)
+            // With the score's save rule: once the score is saved, nobody changes it by any path but an administrator who
+            // overrides the lock and says why.
             lock(GrantsDemo.scoreTrait, writableVia = GrantsDemo.scoreTask, overrideWhen = CFACTS.hasAdminLevel)
         }
     }
@@ -275,6 +355,7 @@ fun grantsDemoReports(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.c
             column("status", "Status", "${ReportSource.meta.name}.${RMETA.formStatus}")
             column("review", "Review", "${ReportSource.workflow.name}.${GrantsDemo.reviewWorkflow}.${RWF.ctaKeyword}")
             column("score", "Score", "$form.${GrantsDemo.scoreTrait}.${GrantsDemo.scoreField}")
+            column("decision", "Decision", "$form.${GrantsDemo.scoreTrait}.${GrantsDemo.decisionField}")
         }
     }
 
@@ -326,7 +407,7 @@ fun grantsDemoFormsWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDem
                 key(HFRAG.wcWaiting, "Waiting its turn")
                 key(HFRAG.wcWaitingOnOwner, "With the applicant")
                 key(HFRAG.wcWaitingOnOthers, "With someone else")
-                key(HFRAG.wcWaitingForApproval, "Awaiting the fund's approval")
+                key(HFRAG.wcWaitingForApproval, "Awaiting the fund's decision")
                 key(HFRAG.wcYourTurnGroup, "Yours to do")
                 key(HFRAG.wcAvailableGroup, "Ready to begin")
                 key(HFRAG.wcWaitingGroup, "With others")

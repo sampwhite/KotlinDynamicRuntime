@@ -25,6 +25,13 @@ private fun acknowledgedIn(options: Map<String, Any?>, call: String): Boolean {
     return value as? Boolean ?: error("$call's '${EMBED.acknowledgedOption}' is true or false; it was given $value.")
 }
 
+/** The whole number option [key] of [call]'s options, or null when not given. */
+private fun countIn(options: Map<String, Any?>, key: String, call: String): Int? {
+    val value = options[key] ?: return null
+    val n = value as? Number ?: error("$call's '$key' is a number; it was given $value.")
+    return n.toInt().takeIf { it >= 0 && it.toDouble() == n.toDouble() } ?: error("$call's '$key' is a whole number of 0 or more; it was given $value.")
+}
+
 /**
  * `window.kdr` (issue #1977): the embed's only entry point, the calls a site's code makes. Each returns a Promise but
  * `attachForms`, which picks up the forms a page added after the script loaded (`EmbedDom`).
@@ -34,6 +41,9 @@ private fun acknowledgedIn(options: Map<String, Any?>, call: String): Boolean {
  * const me = await kdr.register("pat@example.com", codeTheyTyped, { name: "Pat Lee", acknowledged: true });
  * await kdr.createForm({ client: "acme", workflow: "create", task: "start", save: "create",
  *     traits: { "kdr:name": { name: "Our grant program" }, inquiry: { useCase: "..." } } });
+ * const page = await kdr.myForms({ client: "acme" });
+ * const form = await kdr.getForm({ client: "acme", id: page.forms[0].id });
+ * await kdr.fillCopy("grantsSite"); // a member site's page: its client's words into each data-kdr-copy element
  * ```
  */
 private fun facade(): dynamic {
@@ -67,6 +77,23 @@ private fun facade(): dynamic {
             EmbedApi.createForm(client, workflow, task, save, traits)
         }
     }
+    kdr.myForms = { request: dynamic ->
+        call {
+            val r = EmbedJs.optionsOf(request)
+            val client = r["client"] as? String ?: error("myForms needs 'client'.")
+            EmbedApi.myForms(client, countIn(r, "limit", "myForms"), countIn(r, "offset", "myForms"), r["withApprovals"] == true)
+        }
+    }
+    kdr.getForm = { request: dynamic ->
+        call {
+            val r = EmbedJs.optionsOf(request)
+            val client = r["client"] as? String ?: error("getForm needs 'client'.")
+            val id = r["id"] as? String ?: error("getForm needs 'id', the form's id as myForms gives it.")
+            EmbedApi.getForm(client, id, r["withApprovals"] == true)
+        }
+    }
+    kdr.copy = { file: String -> call { EmbedApi.copy(file) } }
+    kdr.fillCopy = { file: String -> call { EmbedCopy.fill(EmbedApi.copy(file)) } }
     kdr.checkForm = { form: dynamic ->
         call {
             val element = form as? HTMLFormElement ?: error("checkForm needs a form element.")

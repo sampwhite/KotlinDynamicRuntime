@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.site
 
+import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.ENVGRP
 import com.dynamicruntime.common.context.EnvVarDef
@@ -42,8 +43,9 @@ object SITE {
     val namePattern = Regex("[a-z][A-Za-z0-9]*")
 
     /**
-     * The calls a site's pages make to register and sign a visitor in, and to say who is signed in, as `embed.js` makes
-     * them: what every live site opens on a node behind the env gate, besides its own [SiteDef.publicCalls].
+     * The calls a site's pages make to register and sign a visitor in, to say who is signed in, and to read the site's
+     * copy (issue #2007), as `embed.js` makes them: what every live site opens on a node behind the env gate, besides its
+     * own [SiteDef.publicCalls].
      */
     val authCalls: List<String> = listOf(
         "GET ${AEP.createToken}",
@@ -54,6 +56,7 @@ object SITE {
         "POST ${AEP.loginByCode}",
         "GET ${AEP.selfInfo}",
         "GET ${AEP.logout}",
+        "GET ${EMBED.siteCopyPath}",
     )
 }
 
@@ -118,6 +121,13 @@ object MemberSites {
     @Suppress("UNCHECKED_CAST")
     fun live(config: KdrInstanceConfig): List<DeclaredSite> = config.get(SITE.liveKey) as? List<DeclaredSite> ?: emptyList()
 
+    /**
+     * The names `KDR_SITES` gives, as written and before they are checked: for a component deciding what it contributes
+     * by whether one of its sites is live, which it does before the live sites are resolved.
+     */
+    fun liveNames(config: KdrInstanceConfig): List<String> =
+        config.getEnvVar(SITE.liveEnvVar).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
     /** The live site whose pages the node serves under its content root, or null when none serves any. */
     fun pagesSite(config: KdrInstanceConfig): SiteDef? = live(config).firstOrNull { it.def.pages != null }?.def
 
@@ -177,8 +187,7 @@ object MemberSites {
                 }
             }
         }
-        val names = config.getEnvVar(SITE.liveEnvVar).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        val live = names.map { name ->
+        val live = liveNames(config).map { name ->
             byName[name] ?: refuse(
                 "'$name' (${SITE.liveEnvVar}) is not a site any loaded component declares. " +
                     "The declared sites are ${byName.keys.joinToString(", ").ifEmpty { "none" }}.",

@@ -29,6 +29,15 @@ fun appRootPrefix(): String {
 }
 
 /**
+ * The content root as a URL prefix (issue #2007), where a member site's pages are served: the page's own, or `/cp`
+ * where nothing was injected, since the dev server serves no content root to stand in for.
+ */
+fun contentRootPrefix(): String {
+    val root = js("(typeof window !== 'undefined' && window.kdrCfg && window.kdrCfg.contextRoots && window.kdrCfg.contextRoots.content) || ''") as String
+    return "/" + root.ifEmpty { "cp" }
+}
+
+/**
  * A flat value the page injected into `window.kdrCfg`, or "" when there is none (a dev shell injects nothing).
  * Module-visible so the frontend has one place the bootstrap-lookup + empty-fallback semantics live, rather
  * than a hand-rolled `js("... || ''")` per reader.

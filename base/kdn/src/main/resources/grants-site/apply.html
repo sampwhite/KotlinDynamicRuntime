@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+  The grants demo's member site (issue #2007): starting an application, as a form from the page's own markup. embed.js
+  picks up the form marked data-kdr-form, checks what the visitor types against the client's workflow, and creates the
+  application through it (the `apply` workflow's `name` task and `create` save): the project's name and the amount.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Start an application · Riverbend Community Fund</title>
+  <link rel="stylesheet" href="site.css">
+  <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
+  <script defer src="site.js"></script>
+</head>
+<body>
+<header class="site">
+  <div class="inner">
+    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <nav class="who"></nav>
+  </div>
+</header>
+
+<main>
+  <h1 data-kdr-copy="apply.title">Start an application</h1>
+  <p data-kdr-copy="apply.intro">Name your project and say how much you need. You add the budget, what the grant pays
+    for, once it is started.</p>
+
+  <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="apply.signInFirst">Sign in first, so the
+    application is yours.</a></p>
+
+  <form id="apply" data-kdr-form="apply" data-kdr-client="grantsdemo" novalidate>
+    <label for="project">Project</label>
+    <input id="project" name="kdr:name.name" type="text">
+    <p class="error" data-kdr-error-for="kdr:name.name"></p>
+
+    <label for="amount">Amount requested (dollars)</label>
+    <input id="amount" name="request.amount" inputmode="numeric">
+    <p class="error" data-kdr-error-for="request.amount"></p>
+
+    <p class="error" data-kdr-error></p>
+    <div class="actions">
+      <button class="primary" type="submit" data-kdr-copy="apply.submit">Start the application</button>
+    </div>
+  </form>
+
+  <div class="panel" id="saved" hidden>
+    <p data-kdr-copy="apply.saved">Your application is started. You will find it under your applications.</p>
+    <p><a id="savedLink" href="forms.html">See it</a></p>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="inner" data-kdr-copy="site.staff">
+    <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
+  </div>
+</footer>
+
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    const { $ } = grantsSite;
+    if (!(await grantsSite.ready)) $("signInFirst").hidden = false;
+    $("apply").addEventListener("kdr:saved", e => {
+      $("apply").hidden = true;
+      $("savedLink").href = "form.html?id=" + encodeURIComponent(e.detail.item.gedraId);
+      $("saved").hidden = false;
+    });
+  });
+</script>
+</body>
+</html>

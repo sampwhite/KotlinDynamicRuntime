@@ -113,7 +113,9 @@ import com.dynamicruntime.common.schema.ComputeValueCreation
 import com.dynamicruntime.common.simulation.DesignDemo
 import com.dynamicruntime.common.simulation.DesignDemoBootService
 import com.dynamicruntime.common.simulation.simulationSchema
+import com.dynamicruntime.common.site.SITEDBG
 import com.dynamicruntime.common.site.SiteContentService
+import com.dynamicruntime.common.site.siteCopySchema
 import com.dynamicruntime.common.sql.SQLDBG
 import com.dynamicruntime.common.sql.SqlTopicService
 import com.dynamicruntime.common.sql.cache.SqlTableCacheService
@@ -269,6 +271,8 @@ class CommonComponent : ComponentDefinition {
         // API keys (issue #1402): a person's own and an administrator's, over the auth topic's AuthApiKeys table.
         collector.addModule(apiKeySchema(cxt), appOnly)
         collector.addModule(accessTokenSchema(cxt), appOnly)
+        // A live member site's copy in its client's words (issue #2007), for the site's pages.
+        collector.addModule(siteCopySchema(cxt), appOnly)
         collector.addTables(authTables(cxt), appOnly)
         // Profile (issue #70): the login-gated profile page endpoints (its own widget-group namespace).
         collector.addModule(profileSchema(cxt), appOnly)
@@ -438,6 +442,7 @@ class CommonComponent : ComponentDefinition {
         GDBG.explainScope,
         GDBG.dataFromSql,
         GDBG.stateFromSql,
+        SITEDBG.rawPages,
     )
 
     /** The deployment flavors core owns (issue #1221). */

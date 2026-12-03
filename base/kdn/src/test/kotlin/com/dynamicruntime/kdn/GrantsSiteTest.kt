@@ -1,0 +1,266 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.app.EMBED
+import com.dynamicruntime.common.content.UIC
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.HttpMethod
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.workflow.CDF
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WSC
+import com.dynamicruntime.common.gedra.workflow.WSF
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.currentApprovals
+import com.dynamicruntime.common.home.HCARD
+import com.dynamicruntime.common.home.HEP
+import com.dynamicruntime.common.home.HFLD
+import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.http.request.RequestHandler
+import com.dynamicruntime.common.http.request.TestHttpClient
+import com.dynamicruntime.common.node.NodeService
+import com.dynamicruntime.common.site.EmbedScripts
+import com.dynamicruntime.common.site.SITEDBG
+import com.dynamicruntime.common.user.AEP
+import com.dynamicruntime.common.user.AFLD
+import com.dynamicruntime.common.user.PERSONA
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOrEmpty
+import com.dynamicruntime.common.util.toJsonMap
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+import com.dynamicruntime.kdn.grantsdemo.GrantsDemo
+import com.dynamicruntime.kdn.grantsdemo.GrantsSite
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+
+/**
+ * The grants demo's member site (issue #2007), as the `reference` flavor serves it: its pages under `/cp`, pinned to this
+ * node's `embed.js` or served as written, each revalidated by its `ETag`; the copy its pages fill themselves with; a
+ * visitor who signs up from it joining the demo as an applicant; and the home page's card pointing to it. On the shared
+ * reference instance, which provisions the demo; `embed.js` is a placeholder on this module's test classpath.
+ */
+class GrantsSiteTest : StringSpec({
+
+    val cxt = TestInstances.reference("grantsSite")
+
+    fun browser(): TestHttpClient = TestHttpClient(cxt.instanceConfig)
+    fun results(h: RequestHandler): Map<String, Any?> = h.rptResponseData?.jsonMap()?.get(EP.results)?.toJsonMap() ?: emptyMap()
+    fun header(h: RequestHandler, name: String): String? = h.rptResponseHeaders[name.lowercase()]?.firstOrNull()
+
+    val script = EmbedScripts.of(cxt).shouldNotBeNull()
+    fun approval(gid: String) =
+        mapOf(GDF.gedraId to gid, GDF.workflowId to GrantsDemo.reviewWorkflow, GDF.taskId to GrantsDemo.commitTask)
+
+    // --- the pages ----------------------------------------------------------------------------------------------------
+
+    "the site's pages are served under the content root, pinned to this node's embed.js" {
+        val page = browser().sendGetRequestRaw("/cp/")
+        page.rptStatusCode shouldBe 200
+        page.rptResponseMimeType shouldBe "text/html; charset=utf-8"
+        val html = page.rptResponseData.orEmpty()
+        html shouldContain "Riverbend Community Fund"
+        html shouldContain "src=\"${script.src}\""
+        html shouldContain "integrity=\"${script.integrity}\""
+        html shouldNotContain "src=\"/wa/${EMBED.scriptFile}\""
+        // The rest of the tag is as written: its site, and the pin marker, which the browser ignores.
+        html shouldContain "data-kdr-site=\"${GrantsSite.name}\""
+        for (file in listOf("sign-in.html", "apply.html", "forms.html", "form.html")) {
+            browser().sendGetRequestRaw("/cp/$file").rptResponseData.orEmpty() shouldContain "integrity=\"${script.integrity}\""
+        }
+    }
+
+    "with _debug=rawSitePages a page is served as written, loading the script by its bare address" {
+        val raw = browser().sendGetRequestRaw("/cp/apply.html", mapOf("_debug" to SITEDBG.rawPages.name))
+        raw.rptStatusCode shouldBe 200
+        val html = raw.rptResponseData.orEmpty()
+        html shouldContain "src=\"/wa/${EMBED.scriptFile}\""
+        html shouldNotContain "integrity="
+        // Exactly the file the component ships.
+        html shouldBe GrantsSiteTest::class.java.getResource("/${GrantsSite.resourceDir}/apply.html")!!.readText()
+    }
+
+    "every file is revalidated by its ETag, and a current copy is answered with no body" {
+        for (path in listOf("/cp/", "/cp/site.css", "/cp/site.js")) {
+            val c = browser()
+            val first = c.sendGetRequestRaw(path)
+            first.rptStatusCode shouldBe 200
+            header(first, "Cache-Control") shouldBe "no-cache"
+            val etag = header(first, "ETag").shouldNotBeNull()
+            c.setHeader("If-None-Match", etag)
+            c.sendGetRequestRaw(path).rptStatusCode shouldBe 304
+        }
+        // A pinned page and the same page as written are different bytes, so different tags.
+        val pinned = header(browser().sendGetRequestRaw("/cp/index.html"), "ETag")
+        val raw = header(browser().sendGetRequestRaw("/cp/index.html", mapOf("_debug" to SITEDBG.rawPages.name)), "ETag")
+        pinned.shouldNotBeNull() shouldNotBe raw
+    }
+
+    "the content root without its slash is sent to the address with one, which the pages' links are written against" {
+        val root = browser().sendGetRequestRaw("/cp")
+        root.rptStatusCode shouldBe 303
+        header(root, "Location") shouldBe "/cp/"
+        browser().sendGetRequestRaw("/cp/site.css").rptResponseMimeType shouldBe "text/css; charset=utf-8"
+    }
+
+    "a path naming no file of the site, or one it may not serve, is not found" {
+        for (path in listOf("/cp/nosuch.html", "/cp/nosuch", "/cp/../grants-site/index.html", "/cp/.hidden", "/cp/index.")) {
+            browser().sendGetRequestRaw(path).rptStatusCode shouldBe 404
+        }
+    }
+
+    // --- the copy -----------------------------------------------------------------------------------------------------
+
+    "the site's copy is answered in its client, for a visitor who is not signed in" {
+        val copy = browser().sendGetRequest(EMBED.siteCopyPath, mapOf(EMBED.siteParam to GrantsSite.name, EMBED.fileParam to GrantsSite.copyFile))
+        copy.rptStatusCode shouldBe 200
+        val answer = results(copy)
+        answer[EMBED.client] shouldBe GrantsDemo.client
+        val words = answer[EMBED.copy].toJsonMapOrEmpty()
+        words["welcome"].toJsonMapOrEmpty()["title"] shouldBe "Grants for neighborhood projects"
+        words["signIn"].toJsonMapOrEmpty().keys shouldContain "acknowledge"
+    }
+
+    "no copy for a file the client has none of, nor for a site this deployment does not run" {
+        fun ask(site: String, file: String) = browser().sendGetRequest(EMBED.siteCopyPath, mapOf(EMBED.siteParam to site, EMBED.fileParam to file))
+        ask(GrantsSite.name, "noSuchCopy").rptStatusCode shouldBe 404
+        ask("nosuchsite", GrantsSite.copyFile).rptStatusCode shouldBe 400
+    }
+
+    // --- joining ------------------------------------------------------------------------------------------------------
+
+    "a visitor who signs up from the site joins the demo as an applicant" {
+        val c = browser()
+        val address = "applicant@grantssite2007.test"
+        val token = results(c.sendGetRequest(AEP.createToken))[AFLD.formAuthToken] as String
+        c.sendEditRequest(
+            AEP.newContactSendVerify, null,
+            mapOf(AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to token), HttpMethod.POST,
+        )
+        val code = NodeService.get(cxt).computeVerifyCode(token, address)
+        val created = c.sendEditRequest(
+            AEP.createInitial, null,
+            mapOf(
+                AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to token, AFLD.verifyCode to code,
+                AFLD.site to GrantsSite.name, AFLD.acknowledged to true,
+            ),
+            HttpMethod.PUT,
+        )
+        created.rptStatusCode shouldBe 200
+        c.sendEditRequest(
+            AEP.setLoginData, null,
+            mapOf(AFLD.userId to results(created)[AFLD.userId], AFLD.formAuthToken to token, AFLD.verifyCode to code), HttpMethod.PUT,
+        ).rptStatusCode shouldBe 200
+        val me = results(c.sendGetRequest(AEP.selfInfo))
+        me["client"] shouldBe GrantsDemo.client
+        val row = UserService.get(cxt).queryByUserId(cxt, me["userId"] as Long).shouldNotBeNull()
+        row.persona shouldBe PERSONA.member
+        row.joinedAs shouldBe GrantsDemo.applicantRole
+    }
+
+    // --- a decision --------------------------------------------------------------------------------------------------
+
+    "a reviewer's decision is committed by the review's last step, a denial as much as an approval, and the listing says so" {
+        val applicant = TestUser.create(cxt, "decision@grantssite2007.test", userClient = GrantsDemo.client)
+        // As the demo provisions them: an editor with the reviewer label.
+        val reviewer = TestUser.create(
+            cxt, "reviewer@${GrantsDemo.client}.example", capabilities = listOf(ROLE.editor), userClient = GrantsDemo.client,
+        )
+        fun entry(traitId: String, vararg data: Pair<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to mapOf(*data))
+        val gid = applicant.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to GrantsDemo.applyWorkflow, GDF.taskId to GrantsDemo.nameTask, GDF.saveId to GrantsDemo.createSave,
+                GDF.entries to listOf(
+                    entry(GT.name, GT.nameField to "Decided garden"), entry(GrantsDemo.request, GrantsDemo.amount to 800),
+                ),
+            ),
+        )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
+        fun score(decision: String) = mapOf(
+            WFD.workflowId to GrantsDemo.reviewWorkflow, GDF.taskId to GrantsDemo.scoreTask, GDF.saveId to GrantsDemo.saveScore,
+            GDF.gedraId to gid,
+            GDF.entries to listOf(entry(GrantsDemo.scoreTrait, GrantsDemo.scoreField to 4, GrantsDemo.decisionField to decision)),
+        )
+        fun states(): List<Map<String, Any?>> =
+            applicant.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }[GDF.states].toJsonListOfMaps()
+        fun committed(): Boolean = GrantsDemo.commitTask in currentApprovals(states(), GrantsDemo.reviewWorkflow)
+
+        reviewer.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to GrantsDemo.reviewWorkflow))
+        reviewer.postData(GEP.workflowSave, score(GrantsDemo.denied))
+        committed() shouldBe false
+        // Saved, the score is no longer the step to do, so it cannot change under its commit.
+        reviewer.expectError(EXC.notAuthorized, GEP.workflowSave, score(GrantsDemo.approved))
+
+        // An approval of a denial: the step commits the decision, whichever it is.
+        applicant.expectError(EXC.notAuthorized, GEP.workflowApprove, approval(gid))
+        reviewer.postData(GEP.workflowApprove, approval(gid))
+        committed() shouldBe true
+        // And the review is finished: the form has no core details workflow, so this is its only word on that.
+        states().single { it[GE.traitId] == GT.cfacts }[GE.data].toJsonMapOrEmpty()[GT.facts].toJsonListOrEmpty() shouldContain WSC.finished
+    }
+
+    "the core details workflow saves an application with no score, and the review is what requires its decision" {
+        val applicant = TestUser.create(cxt, "details@grantssite2007.test", userClient = GrantsDemo.client)
+        val reviewer = TestUser.create(
+            cxt, "reviewer@${GrantsDemo.client}.example", capabilities = listOf(ROLE.editor), userClient = GrantsDemo.client,
+        )
+        fun entry(traitId: String, vararg data: Pair<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to mapOf(*data))
+        val project = entry(GT.name, GT.nameField to "Seed library")
+        val gid = applicant.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to GrantsDemo.applyWorkflow, GDF.taskId to GrantsDemo.nameTask, GDF.saveId to GrantsDemo.createSave,
+                GDF.entries to listOf(project, entry(GrantsDemo.request, GrantsDemo.amount to 400)),
+            ),
+        )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
+        // As the page saves it: an empty entry for each section left alone.
+        val saved = applicant.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to GrantsDemo.detailsWorkflow, GDF.taskId to GrantsDemo.detailsTask, GDF.saveId to GrantsDemo.saveDetails,
+                GDF.gedraId to gid,
+                GDF.entries to listOf(
+                    project, entry(GrantsDemo.request, GrantsDemo.amount to 450), entry(GrantsDemo.budget), entry(GrantsDemo.scoreTrait),
+                ),
+            ),
+        )
+        saved[WSF.saved] shouldBe true
+        // An empty section does not do another workflow's step: each workflow requires what its own step asks for.
+        fun valid(user: TestUser, workflow: String, task: String): Any? =
+            user.getData(GEP.workflowView, mapOf(WFD.workflowId to workflow, GDF.gedraId to gid))[WFD.tasks].toJsonListOfMaps()
+                .single { it[WFD.id] == task }[WVF.status].toJsonMapOrEmpty()[CDF.valid]
+        valid(applicant, GrantsDemo.budgetWorkflow, GrantsDemo.listTask) shouldBe false
+
+        reviewer.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to GrantsDemo.reviewWorkflow))
+        valid(reviewer, GrantsDemo.reviewWorkflow, GrantsDemo.scoreTask) shouldBe false
+        // The review's layout requires the decision the trait leaves optional.
+        reviewer.expectError(
+            EXC.badInput, GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to GrantsDemo.reviewWorkflow, GDF.taskId to GrantsDemo.scoreTask, GDF.saveId to GrantsDemo.saveScore,
+                GDF.gedraId to gid, GDF.entries to listOf(entry(GrantsDemo.scoreTrait, GrantsDemo.scoreField to 3)),
+            ),
+        )[EP.errorMessage].toString() shouldContain GrantsDemo.decisionField
+    }
+
+    // --- the home page ------------------------------------------------------------------------------------------------
+
+    "a signed-out visitor's home page points to the site where it is served, and only there" {
+        fun cardIds(c: TestHttpClient): List<Any?> =
+            results(c.sendGetRequest(HEP.homeUiConfig))[UIC.state].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps().map { it[HFLD.id] }
+        cardIds(browser()) shouldContain GrantsSite.homeCard
+        cardIds(TestHttpClient(TestInstances.default("grantsSiteElsewhere").instanceConfig)) shouldNotContain GrantsSite.homeCard
+    }
+})

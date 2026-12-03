@@ -49,6 +49,20 @@ Put them in your page's script tag:
 Both change with each build of the script, so update the tag when you update the node. The script defines one global,
 `window.kdr`, adds no CSS, and changes nothing on the page until your code calls it.
 
+**A page you do not update with each build** can load the script by its bare address instead. The node serves it with
+`Cache-Control: no-cache` and an `ETag`, so the browser asks each time whether its copy is still current, and fetches
+the script again only when the node has a new one. Such a tag has no `integrity`, since the bytes change with each build
+and a hash written into the page would then stop the script from running:
+
+```html
+<script defer src="/wa/embed.js" crossorigin="anonymous"></script>
+```
+
+**A page the node serves itself**, a member site's page under `/cp`, can have both. Mark the bare tag `data-kdr-pin`, and
+the node pins it as it serves the page: it replaces the `src` with the hashed address and adds the integrity hash. The
+same page served by any other web server keeps the bare tag, and works all the same.
+[Member sites](member-sites.md#pages-the-node-serves) says more.
+
 **On a node behind the env gate,** which sends anyone without env access to a Google sign-in, the gate lets the script
 through to everyone. Each endpoint your page calls must be open to a visitor to your site, who has no env access: on
 the deployment's allow list (`envGateAllowList`), or, for the page of a [member site](#a-page-of-a-member-site), among
@@ -63,6 +77,9 @@ the site's calls. The calls below use these:
 | `me` | `GET /auth/self/info` |
 | `signOut` | `GET /logout` |
 | `createForm` | `POST /gedra/<client>/workflow/save` |
+| `myForms` | `GET /gedra/<client>/formDocs` |
+| `getForm` | `GET /gedra/<client>/formDoc`, and with `withApprovals`, `GET /gedra/<client>/formDoc/states` |
+| `copy`, `fillCopy` | `GET /app/site/copy` |
 | A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info` when the form names no client |
 
 ## A page of a member site
@@ -87,8 +104,37 @@ await kdr.signIn(email, code, { acknowledged: true });
 
 Without it, joining such a client is refused with a message saying why.
 
-On a node behind the env gate, a live site's registering and signing in calls are open to its visitors, and so are the
-calls the site declares. A page that makes any other call still needs it on the allow list.
+On a node behind the env gate, a live site's registering and signing in calls are open to its visitors, and so are its
+copy (below) and the calls the site declares. A page that makes any other call still needs it on the allow list.
+
+### The client's words on the page
+
+A member site's page can show its client's own words, which the client's administrators reword without touching the
+page. Mark each element with `data-kdr-copy`, naming a key of a fragment file the client has as `namespace.key`, and call
+`fillCopy` with the file's name:
+
+```html
+<h1 data-kdr-copy="welcome.title">Grants for neighborhood projects</h1>
+<div data-kdr-copy="welcome.intro">
+  <p>The fund gives small grants to neighborhood projects.</p>
+</div>
+```
+
+```js
+await kdr.fillCopy("grantsSite");
+```
+
+Each element keeps what your page wrote until the words arrive, and for good when the client has no words under its
+key, so the page reads well either way. The words are Markdown, and the element decides how much of it they may use:
+
+| Element | Its words become |
+|---|---|
+| A block: `div`, `section`, `article`, `main`, `aside`, `header`, `footer`, `li`, `td`, or `blockquote` | Markdown blocks: paragraphs, lists, and headings. |
+| `title`, `option`, or `textarea` | Plain text. |
+| Any other, such as a heading, `p`, `span`, `a`, or `button` | One line of Markdown: emphasis and links, but no paragraphs. |
+
+The words are the client's even for a visitor who is not signed in, because the page names its site. So `fillCopy`, and
+`copy`, which answers the words without placing them, need `data-kdr-site` on the script tag.
 
 ## A form from your page's own markup
 
@@ -200,6 +246,10 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.signIn(email, code, { acknowledged })` | Signs the visitor in with the code `sendSignInCode` mailed. Resolves as `me` does. On a [member site's page](#a-page-of-a-member-site), signs them in as their user in the site's client, which they get when they have none. |
 | `kdr.me()` | Who is signed in: `authId` (`anonymous` when nobody is), and the `client` and `userId` of whoever is. |
 | `kdr.signOut()` | Signs the visitor out. |
+| `kdr.myForms({ client, limit, offset, withApprovals })` | A page of the forms the visitor sees in a client, most recently changed first: their own, or, for one who is an editor or administrator there, the client's, as the web application's forms list shows them. Resolves with `forms`, `total`, and `hasMore`. Each form has its `id`, `client`, `createdAt`, `updatedAt`, `traits` (its trait data, by trait id), and `columns`, the forms list's columns, each a `label` and the form's `value`. With `withApprovals: true`, each also has `approvals`: every approval step given in a workflow the form is in, as its `workflow`, `task`, and `approvedAt`, counting only those of the form's current time through that workflow, as the web application does. |
+| `kdr.getForm({ client, id, withApprovals })` | One form, by the `id` that `myForms` gives, shaped as `myForms` shapes each, with its `approvals` when `withApprovals` is true. A form the visitor may not see is refused, with `status` 404. |
+| `kdr.copy(file)` | A [member site's page](#the-clients-words-on-the-page) only: the client's words in its fragment file `file`, each namespace to its keys' Markdown. |
+| `kdr.fillCopy(file)` | A member site's page only: puts the words of `file` into each element marked `data-kdr-copy`. Resolves with how many it filled. |
 | `kdr.createForm({ client, workflow, task, save, traits })` | Creates a form through a client's creation workflow: its id, the task and save that create, and the data of each trait the save collects, by trait id. Resolves with the save's answer: `saved` says whether the form was created, `item` is the form when it was (its id is `item.gedraId`), and, when it was not, `unmetTraits` lists the traits it still needs. |
 | `kdr.checkForm(form)` | Checks a form your markup gives (above) without sending it, and shows its problems on the page. Resolves with `valid`, `problems` (each a `name` and a `message`), and the development report's `missing` and `unknown`. |
 | `kdr.attachForms()` | Picks up the forms with `data-kdr-form` your page added since the script loaded. |

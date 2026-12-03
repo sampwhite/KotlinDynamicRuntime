@@ -64,6 +64,7 @@ Anyone may call these, signed in or not.
 |---|---|---|---|
 | GET | `/app/embed/script` |  | Where embed.js is, and its integrity hash, for a site's page to load it (issue #1977). |
 | POST | `/app/envAuth` |  | Set this session's env-auth state: off (suppress), on (restore), or debug (issue #517). |
+| GET | `/app/site/copy` |  | A live member site's copy (issue #2007): a fragment file in the words of the client the site's visitors join, for the site's pages to show. |
 | GET | `/app/ui/config` |  | Returns deployment-wide app config visible to the entire frontend. |
 
 ## `auth`

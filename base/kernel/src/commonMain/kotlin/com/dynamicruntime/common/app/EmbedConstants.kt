@@ -35,4 +35,32 @@ object EMBED {
 
     /** The option of `register` and `signIn` saying the visitor acknowledged a shared demo space, as a site's page asks. */
     const val acknowledgedOption = "acknowledged"
+
+    /**
+     * The attribute marking the script tag a node pins as it serves a member site's page (issue #2007): its `src`
+     * replaced by the script's hashed address, and its `integrity` added. Served unmodified, the tag loads the bare
+     * script, which revalidates by its `ETag`, so the page works either way.
+     */
+    const val pinAttribute = "data-kdr-pin"
+
+    /**
+     * The attribute naming the copy an element shows (issue #2007), `namespace.key` of the file a page's `fillCopy`
+     * names: the member site's client's words. The element keeps what the page wrote when the key has none.
+     */
+    const val copyAttribute = "data-kdr-copy"
+
+    /** The endpoint answering a live member site's copy, a fragment file in its client's words (issue #2007). */
+    const val siteCopyPath = "/app/site/copy"
+
+    /** [siteCopyPath]'s parameter naming the site. */
+    const val siteParam = "site"
+
+    /** [siteCopyPath]'s parameter naming the fragment file. */
+    const val fileParam = "file"
+
+    /** [siteCopyPath]'s answer: the file's `namespace -> key -> value`. */
+    const val copy = "copy"
+
+    /** [siteCopyPath]'s answer: the client whose words they are. */
+    const val client = "client"
 }

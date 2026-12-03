@@ -82,6 +82,18 @@ class AppUiHttpTest : StringSpec({
         served.rptResponseData shouldBe bytes.toString(Charsets.UTF_8)
     }
 
+    "embed.js at its bare address is revalidated by its ETag, for a page whose tag was not pinned (issue #2007)" {
+        val c = client("appEmbedBare")
+        val bare = c.sendGetRequestRaw("/wa/${EMBED.scriptFile}")
+        bare.rptStatusCode shouldBe 200
+        bare.rptResponseHeaders["cache-control"]?.firstOrNull() shouldBe "no-cache"
+        val etag = bare.rptResponseHeaders["etag"]?.firstOrNull().shouldNotBeNull()
+        bare.rptResponseData shouldBe resourceBytes(AUI.embedResource).toString(Charsets.UTF_8)
+        // A browser holding the current copy is told so, with no body.
+        c.setHeader("If-None-Match", etag)
+        c.sendGetRequestRaw("/wa/${EMBED.scriptFile}").rptStatusCode shouldBe 304
+    }
+
     "the embed's test page is served by a test instance, naming this node's script and its integrity hash (issue #1977)" {
         val c = client("appEmbedTest")
         val info = c.sendGetRequest(EMBED.scriptInfoPath).rptResponseData!!.jsonMap()!![EP.results].toJsonMapOrEmpty()
@@ -89,7 +101,10 @@ class AppUiHttpTest : StringSpec({
         page.rptStatusCode shouldBe 200
         page.rptResponseMimeType shouldBe "text/html; charset=utf-8"
         val html = page.rptResponseData!!
-        html shouldContain "src=\"${info[EMBED.src]}\" integrity=\"${info[EMBED.integrity]}\""
+        // The page's tag is marked data-kdr-pin, so it is served pinned to this node's script (issue #2007).
+        html shouldContain "src=\"${info[EMBED.src]}\""
+        html shouldContain "integrity=\"${info[EMBED.integrity]}\""
+        html shouldNotContain "src=\"/wa/${EMBED.scriptFile}\""
         html shouldContain "data-kdr-form="
         html shouldNotContain "{{"
         // Not a page a real deployment serves.

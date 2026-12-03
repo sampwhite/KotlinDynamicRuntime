@@ -1,9 +1,9 @@
 # Grants demo
 
 The grants demo is a small community fund's grant program. People apply for a grant and say what it pays for, and the
-fund's reviewers score each application. What sets the demo apart is its words. It rewords every piece of copy a client
-is likely to reword, so its home page, its forms list, and its mails speak the fund's language rather than the
-platform's. The fund is the Riverbend Community Fund, which is made up.
+fund's reviewers score and decide each application. What sets the demo apart is its words. It rewords every piece of
+copy a client is likely to reword, so its home page, its forms list, and its mails speak the fund's language rather
+than the platform's. The fund is the Riverbend Community Fund, which is made up.
 
 Each page that follows takes one theme. It says why a client would reword that part of the app, shows the JSON the demo
 stores to do it, lists each piece of copy in a table (where you see it, the words the platform ships, and the demo's
@@ -17,6 +17,7 @@ client's workflows are written is the subject of the [conference demo](../demo-c
 3. [The words of the process](process-words.md): what the forms list, a workflow's page, a form, and a report call
    things.
 4. [The mails](mails.md): the mails the fund's people are sent, and how every mail closes and looks.
+5. [The member site](member-site.md): the applicants' own pages, in the fund's words, beside the application.
 
 ## Try it
 

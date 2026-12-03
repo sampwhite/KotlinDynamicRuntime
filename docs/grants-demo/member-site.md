@@ -1,0 +1,108 @@
+[← The mails](mails.md) · [Contents](README.md#the-pages)
+
+# The member site
+
+The pages before this one reword the application the fund's people use. An applicant, though, needs far less of it than
+a reviewer or the fund's administrator does. They start an application and follow it, they are the people least
+practiced at using the application, and they usually reach the fund from its own website. So the demo also gives its
+applicants a site of their own: a few plain pages in the fund's words, with a link or two where the application has
+menus.
+
+A site like this is a [member site](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/member-sites.md):
+its pages are a business's own, and they use
+[`embed.js`](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md) to sign their visitors in
+and to make their forms. A visitor who signs up on one of its pages joins the demo as an applicant, as one who joins
+from the application's home page does.
+
+## The pages
+
+The site has five pages, each plain HTML with no build step:
+
+| Page | What it does |
+| --- | --- |
+| `index.html` | Welcomes the visitor, says what the fund is for, and links to the other pages. |
+| `sign-in.html` | Signs the visitor up, or signs them in, with a code mailed to their address. |
+| `apply.html` | Starts an application: its own form, in its own markup, which `embed.js` checks and sends to the demo's `apply` workflow. |
+| `forms.html` | Lists the visitor's applications, in the columns the forms list shows, and the fund's decision on each. |
+| `form.html` | Shows one application, with the fund's decision and the reviewer's notes once the decision is final. |
+
+They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share. A node
+serves them at `/cp/` when the deployment makes the site live, which a public reference site does. The same files work
+from any other web server, as the [member sites
+page](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/member-sites.md#pages-the-node-serves) explains.
+
+Each page loads the script with one tag, which names the site, so that a visitor who signs up joins the fund:
+
+```html
+<script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
+```
+
+## Its words
+
+The words on the site's pages are the demo's own, in a copy file of their own, `grantsSite`, rather than a rewording of
+the platform's. Each element that shows a piece of it names its key, and keeps what the page wrote until the words
+arrive:
+
+```html
+<h1 data-kdr-copy="welcome.title">Grants for neighborhood projects</h1>
+```
+
+When a page loads, it calls `kdr.fillCopy("grantsSite")`, which puts the fund's words into each such element. The file
+has a namespace for each page (`welcome`, `signIn`, `apply`, `forms`, and `form`), one, `site`, for the header and
+footer every page shares, and one, `decision`, for the words of the fund's decision. The [embed
+guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-clients-words-on-the-page)
+says how much Markdown each kind of element shows.
+
+**The words are the client's, so its administrator can reword them** without touching the pages. On a test instance of
+your own, sign in as the demo's administrator, open **My client** from the menu, and choose `grantsSite` in its **Copy**
+panel, or type some of the site's words into its **Find** box. The next visitor to the site reads the new words.
+
+**The site links to the application, and the application to the site.** Every page's footer sends the fund's staff and
+reviewers to the application at `/wa/`, and an application's page says that its budget is added there. The
+application's home page, for a visitor who is not signed in, has a card pointing to the site, on a deployment that
+serves it.
+
+## The fund's decision
+
+A reviewer's score has a **Decision**, approved or denied, beside the score and the notes. The review's last step,
+**Commit the decision**, makes it final: it is an approval step, but what it approves is that the decision stands,
+whichever it is, so committing a denial is as much a commit as committing an approval. Committing finishes the review.
+The reviewer saves the score while it is the review's next step, so once it is saved it cannot change under its commit,
+except by the fund's administrator, who overrides the lock on it and says why.
+
+The site shows the decision only once it is committed. Its pages ask for each application with its approvals
+(`withApprovals: true`, which the [embed
+guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-calls)
+describes), and show the decision when the review's `commit` step is among them, and **Under review** until then. The
+decision is in the application's data from the moment the reviewer saves it, so it is the page that waits, not the
+data: a page of your own that shows a decision should wait for its commit the same way.
+
+## What you see
+
+Open the home page signed out, and choose **Riverbend Community Fund grants** on the card **A member site: the grants
+demo**. The site's welcome page opens.
+
+1. Choose **Sign up or sign in**, type your email address and your name, check the box that says you understand the
+   demo is shared, and choose **Email me a code**. Type the code you are mailed, and choose **Sign up**.
+2. **My applications** opens, empty. Choose **Start an application**, name a project, say how much it needs, and choose
+   **Start the application**.
+3. Choose **See it**, and the application's page shows what you typed, and **Under review** for its decision. **Back
+   to my applications** lists it.
+
+Then join as a reviewer, from the card on the application's home page, and open the forms list there.
+
+1. Choose **Begin** in the application's **To score** column, give a score, choose a **Decision**, and choose **Save
+   the score**.
+2. The review moves on to its last step, **Commit the decision**, which shows what you saved. Read it, and choose
+   **Commit the decision**.
+3. Back on the site, signed in as the applicant, **My applications** shows the decision, and the application's page
+   shows it with the reviewer's notes.
+
+- **On a public reference site,** the card is on the home page of anyone not signed in. If you already joined the demo
+  from the application, choose **I have applied before** on the sign-in page instead.
+- **On a test instance of your own,** start it with `KDR_SITES=grants`, run the **grants-demo** simulation, and log out.
+  A test instance sends no mail: open `/kda/fixture/simulatedEmails` in another tab, and the code is in the newest mail
+  to your address.
+
+The site's pages are where an applicant starts. Adding a budget, and following an application's steps, are still the
+application's, signed in with the same address.

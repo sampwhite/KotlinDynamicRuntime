@@ -43,7 +43,8 @@ import io.kotest.matchers.string.shouldContain
 /**
  * Member sites (issue #2006): which declared sites a deployment makes live, the boot refusing a site declared badly,
  * the content root serving the live site's pages, and a visitor who registers or signs in through a site joining its
- * client as the site says.
+ * client as the site says. Its sites are a fixture's own, named apart from the grants demo's `grants`, which kdn declares
+ * on every boot.
  */
 class MemberSitesTest : StringSpec({
 
@@ -60,7 +61,7 @@ class MemberSitesTest : StringSpec({
         }
     }
     val grantsSite = SiteDef(
-        "grants", grantsClient, "Applicants to the grants program.",
+        "applicants", grantsClient, "Applicants to the grants program.",
         member = SiteMember(userLabels = listOf(applicantLabel), role = applicantRole),
         publicCalls = listOf("GET /gedra/$grantsClient/workflow/view"), pages = pages,
     )
@@ -74,7 +75,7 @@ class MemberSitesTest : StringSpec({
 
     // One instance for the visitor cases, each with its own addresses; the sites' clients are made once, after the boot,
     // as a demo's client is.
-    val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite), "grants, shared")
+    val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite), "applicants, shared")
 
     fun createClient(client: String, joinRoles: List<ClientJoinRole> = emptyList()) {
         val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
@@ -141,17 +142,17 @@ class MemberSitesTest : StringSpec({
 
     "the live sites are the ones KDR_SITES names, among those the components declare" {
         val live = MemberSites.live(cxt.instanceConfig).map { it.def.name }
-        live shouldBe listOf("grants", "shared")
-        MemberSites.pagesSite(cxt.instanceConfig)?.name shouldBe "grants"
+        live shouldBe listOf("applicants", "shared")
+        MemberSites.pagesSite(cxt.instanceConfig)?.name shouldBe "applicants"
     }
 
     "the boot refuses a site it cannot run" {
         fun refusal(instance: String, sites: List<SiteDef>, live: String? = null): String =
             shouldThrow<KdrException> { boot(instance, sites, live) }.message.orEmpty()
 
-        refusal("msUnknown2006", listOf(grantsSite), "grants,nosuch") shouldContain "'nosuch'"
+        refusal("msUnknown2006", listOf(grantsSite), "applicants,nosuch") shouldContain "'nosuch'"
         val twoPages = SiteDef("other", "msother2006", "A second site with pages.", pages = pages)
-        refusal("msTwoPages2006", listOf(grantsSite, twoPages), "grants,other") shouldContain "both serve pages"
+        refusal("msTwoPages2006", listOf(grantsSite, twoPages), "applicants,other") shouldContain "both serve pages"
         refusal("msAdminRole2006", listOf(SiteDef("x", "msx2006", "x", member = SiteMember(role = "admin")))) shouldContain
             "no visitor may give themselves"
         refusal("msAdminPersona2006", listOf(SiteDef("x", "msx2006", "x", member = SiteMember(persona = PERSONA.admin)))) shouldContain
@@ -194,7 +195,7 @@ class MemberSitesTest : StringSpec({
 
     "registering through a site makes the visitor its member, in its client" {
         val client = browser()
-        register(client, "reg@ms2006.test", "grants").rptStatusCode shouldBe 200
+        register(client, "reg@ms2006.test", "applicants").rptStatusCode shouldBe 200
         me(client)["client"] shouldBe grantsClient
         val row = userOf(client)
         row.persona shouldBe PERSONA.member
@@ -212,14 +213,14 @@ class MemberSitesTest : StringSpec({
         UserService.get(cxt).updateUser(cxt, first)
         client.sendGetRequest(AEP.logout)
 
-        signIn(client, "join@ms2006.test", "grants").rptStatusCode shouldBe 200
+        signIn(client, "join@ms2006.test", "applicants").rptStatusCode shouldBe 200
         me(client)["client"] shouldBe grantsClient
         val joined = userOf(client)
         joined.labels shouldContain applicantLabel
         joined.name shouldBe "Jo Applicant"
         // A second sign-in through the site finds the same user.
         client.sendGetRequest(AEP.logout)
-        signIn(client, "join@ms2006.test", "grants").rptStatusCode shouldBe 200
+        signIn(client, "join@ms2006.test", "applicants").rptStatusCode shouldBe 200
         userOf(client).userId shouldBe joined.userId
     }
 
@@ -227,13 +228,13 @@ class MemberSitesTest : StringSpec({
         val client = browser()
         register(client, "off@ms2006.test", null).rptStatusCode shouldBe 200
         client.sendGetRequest(AEP.logout)
-        signIn(client, "off@ms2006.test", "grants").rptStatusCode shouldBe 200
+        signIn(client, "off@ms2006.test", "applicants").rptStatusCode shouldBe 200
         val member = userOf(client)
         member.enabled = false
         UserService.get(cxt).updateUser(cxt, member)
         client.sendGetRequest(AEP.logout)
         // Their user in public still signs in, but through the site the disabled member is not brought back.
-        val refused = signIn(client, "off@ms2006.test", "grants")
+        val refused = signIn(client, "off@ms2006.test", "applicants")
         refused.rptStatusCode shouldBe EXC.badInput
         message(refused) shouldContain "disabled"
         signIn(client, "off@ms2006.test", null).rptStatusCode shouldBe 200

@@ -294,15 +294,17 @@ checks with are always the node's own. A customer building their own application
 such as Vite) would rather treat it as a library. Options, not a design; a component that builds and delivers the
 application is only one of them:
 
-- **A thin npm package**: TypeScript types for `window.kdr`, a loader that asks the node for its script and integrity
-  hash (`GET /app/embed/script`) and adds the tag, and perhaps React hooks over the calls. The Kotlin code stays served
+- **A thin npm package**: TypeScript types for `window.kdr`, a loader that adds the script's tag, and perhaps React hooks
+  over the calls. The loader names the bare `/wa/embed.js`, which revalidates (issue #2007), or the hashed address and
+  integrity hash the application's build recorded from `GET /app/embed/script`. Asking the node for the hash at run time
+  would protect nothing: whoever could change the script could change the hash served beside it. The Kotlin code stays served
   by the node rather than bundled into the application, so the two cannot drift apart. The types could later be
   generated from the facade (`@JsExport`).
 - **Development against a local node** through the dev server's proxy for KDR's context roots, so the application and
   the API share an origin and the session cookie works as it does in production.
 - **Delivering the built application**, from least to most KDR involvement: the customer's own proxy serves it beside
-  KDR's context roots; the node serves a directory of built files under `/cp`, falling back to `index.html` for the
-  application's own routes; or a component packages the build on its classpath, with a Gradle task running the npm
+  KDR's context roots; the node serves the built files under `/cp`, as it serves a member site's static pages
+  (`StaticSitePages`, issue #2007), but falling back to `index.html` for the application's own routes; or a component packages the build on its classpath, with a Gradle task running the npm
   build.
 
 ## When one node must serve more than one member site
@@ -1495,6 +1497,18 @@ form's approval records as `kdr:isOwner` is read from its owner, so a step could
 An approval step (issue #1702) is a button and a record. A signature would be a step of another kind (`kind: sign`),
 kept on the same record under the same key, with whatever a signature adds (what was signed, how the signer was
 proven). Built when a client needs a signature.
+
+## When a client wants a mail sent as a step is approved
+
+An approval changes nothing outside the form: giving one records it, and may finish the workflow, but sends nothing. A
+process often has a side effect at that moment, such as the applicant mailed a committed decision (the grants demo's
+commit, issue #2007, which the applicant learns of only by looking), or the next person told that a form waits on them.
+Sending from inside the approval's transaction would mail a decision whose write then rolls back, and would lose a mail
+the server could not send. So it goes through an outbox: the approval writes, in its own transaction, a row saying what
+to send, and a job sends it once that transaction has committed, marks it sent, and retries one that fails. The gedra
+transaction root (`GedraTables.kt`) and `GedraWriteHook` already name an outbox as where such work belongs. An approval
+task would then name the mail to send (a fragment of the client's copy) and to whom (the form's owner, say), and the
+same outbox would serve a save that needs a side effect.
 
 ## When a task's text has to name the person who gave an earlier step
 
