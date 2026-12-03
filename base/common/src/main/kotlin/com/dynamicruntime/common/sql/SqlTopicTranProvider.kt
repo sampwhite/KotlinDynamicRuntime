@@ -19,6 +19,7 @@ class SqlTopicTranProvider(
     tranId: String?,
     /** Which lock table to take; null means the topic's only one (see [SqlTopic.tranFor]). */
     tranTableName: String?,
+    override val freshKey: Boolean,
     val tranExecute: () -> Unit,
 ) : SqlTranExecProvider {
     val cxt = sqlCxt.cxt
@@ -52,6 +53,21 @@ class SqlTopicTranProvider(
     }
 
     override fun execute() {
+        // A row this transaction inserted under a fresh key holds exactly what tranData does: the insert wrote it from
+        // tranData, and no other writer can name the key to change it before our lock. So it is not read back (issue
+        // #1997). A row found already there, under any key, is read.
+        if (!(freshKey && sqlCxt.didInsert)) absorbLockRow()
+
+        tranExecute()
+
+        if (!sqlCxt.tranAlreadyDone) {
+            sqlCxt.tranData[PF.lastTranId] = tranId
+            SqlTopicUtil.prepForStdExecute(cxt, tranTable, sqlCxt.tranData)
+            sqlDb.executeStatement(cxt, tran.updateLock, sqlCxt.tranData)
+        }
+    }
+
+    private fun absorbLockRow() {
         val curRow = sqlDb.queryOneStatement(cxt, tran.queryLock, sqlCxt.tranData)
             ?: throw KdrException("Data not present for ${tran.queryLock.name} after initiating transaction.")
 
@@ -60,14 +76,6 @@ class SqlTopicTranProvider(
             if (k != PF.lastTranId && k != PF.touchedAt) {
                 sqlCxt.tranData[k] = v
             }
-        }
-
-        tranExecute()
-
-        if (!sqlCxt.tranAlreadyDone) {
-            sqlCxt.tranData[PF.lastTranId] = tranId
-            SqlTopicUtil.prepForStdExecute(cxt, tranTable, sqlCxt.tranData)
-            sqlDb.executeStatement(cxt, tran.updateLock, sqlCxt.tranData)
         }
     }
 
@@ -88,10 +96,15 @@ class SqlTopicTranProvider(
              * picking one (issue #435).
              */
             tranTableName: String? = null,
+            /**
+             * True when the caller has just minted the lock row's key ([SqlTranExecProvider.freshKey]): the row is
+             * inserted first, and not read back once inserted (issue #1997).
+             */
+            freshKey: Boolean = false,
             tranExecute: () -> Unit,
         ) {
             sqlCxt.tranData = LinkedHashMap(tranData)
-            val provider = SqlTopicTranProvider(sqlCxt, tranName, tranId, tranTableName, tranExecute)
+            val provider = SqlTopicTranProvider(sqlCxt, tranName, tranId, tranTableName, freshKey, tranExecute)
             SqlTranUtil.doTran(sqlCxt, tranName, provider)
         }
 

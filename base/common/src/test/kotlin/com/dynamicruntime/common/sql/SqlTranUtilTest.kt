@@ -10,6 +10,7 @@ import com.dynamicruntime.common.job.jobTables
 import com.dynamicruntime.common.job.jobTopic
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
 
 /**
  * The topic-transaction retry loop (`SqlTranUtil.doTran`), driven by a scripted provider so a race between
@@ -47,5 +48,44 @@ class SqlTranUtilTest : StringSpec({
         }
         SqlTranUtil.doTran(sqlCxt(), "raceTest", provider)
         calls shouldContainExactly listOf("lock", "insert", "lock", "execute")
+    }
+
+    /** A provider whose lock succeeds once its row exists, with an insert that a concurrent writer may beat. */
+    class FreshProvider(private val beaten: Boolean) : SqlTranExecProvider {
+        val calls = mutableListOf<String>()
+        override val freshKey = true
+
+        override fun lock(): Boolean {
+            calls.add("lock")
+            return true
+        }
+
+        override fun insert() {
+            calls.add("insert")
+            if (beaten) {
+                throw KdrException("duplicate key value violates unique constraint", null, EXC.internalError, SRC.database, ACT.general)
+            }
+        }
+
+        override fun execute() {
+            calls.add("execute")
+        }
+    }
+
+    "a fresh key inserts its lock row first, so its lock is taken on the first attempt" {
+        // Issue #1997: a new gedra's id names no row, so a lock tried first could only fail.
+        val provider = FreshProvider(beaten = false)
+        val sqlCxt = sqlCxt()
+        SqlTranUtil.doTran(sqlCxt, "freshTest", provider)
+        provider.calls shouldContainExactly listOf("insert", "lock", "execute")
+        sqlCxt.didInsert shouldBe true
+    }
+
+    "a fresh key's insert beaten by a concurrent writer falls back to taking the lock" {
+        val provider = FreshProvider(beaten = true)
+        val sqlCxt = sqlCxt()
+        SqlTranUtil.doTran(sqlCxt, "freshRaceTest", provider)
+        provider.calls shouldContainExactly listOf("insert", "lock", "execute")
+        sqlCxt.didInsert shouldBe false
     }
 })

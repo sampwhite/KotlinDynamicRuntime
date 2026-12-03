@@ -721,7 +721,8 @@ class GedraDataService : ServiceInitializer {
         SqlTopicUtil.prepForStdExecute(txCxt, table, data)
         // Extracted from the stamped map, so a deriver reads exactly what is stored, and this is also returned.
         val row = GedraDataRow.extract(gedraService, data)
-        SqlTopicTranProvider.executeTopicTran(sqlCxt, tranCreate, null, mapOf(GD.gedraId to gedraId.fullId)) {
+        // The id was minted above, so its lock row is inserted first rather than after a lock that cannot succeed.
+        SqlTopicTranProvider.executeTopicTran(sqlCxt, tranCreate, null, mapOf(GD.gedraId to gedraId.fullId), freshKey = true) {
             sqlCxt.sqlDb.executeStatement(txCxt, stmt, data)
             // The post-write hooks (issue #675), run on the SAME GedraDataTran lock so whatever they write commits
             // with the data. The built-in one records this form's initial derived state -- a core details workflow's
