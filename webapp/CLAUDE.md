@@ -646,6 +646,23 @@ for both.
   them. Past either end nothing changes, and the buttons are off there. The header's sort arrow is cleared, since the
   order is no longer the sort's; undo brings both back. The guide names them through `${keys.alt}` (`GKEYS.alt`: Alt+
   or ⌥), and its Mac note now says only Option with ↑ or ↓ is a shortcut. Dragging a row is not built.
+- **A quick filter** (issue #1964): above a table of more than `GRIDK.filterFromRows` (10) rows -- or any while a
+  filter is set -- a box (`tableFilterBox`, the grid's and the read-only table's alike) shows only the rows with a cell
+  holding its text as the table shows it (`rowMatchesFilter`: a choice's label, Yes or No, a moment in the zone), case
+  ignored, with "12 of 180 rows shown · totals are of all 180" beside it (`filterCountText`): **the footer sums every
+  row**, as a save stores them. Escape or its ✕ clears it. In the grid it is a view kept on the state (`GridState.filter`,
+  `filtered`: the ids of the rows shown), never a recorded change: undo and redo keep it (`keepingFilterOf`), and a
+  load, Reset table, or a save clears it. **The rows are picked when the text is typed** (`withFilter`), so an edit
+  never hides the row being edited, and **every row added since shows** (Add row, a duplicate's copies, a paste's new
+  rows). The keys move among the shown rows (`stepRow`, `shownRows`), and **a change reaches the shown rows of the
+  selection only** (`selectedRows`): clear, fill, copy, Remove, and Duplicate never touch a hidden row, and a paste
+  fills the shown rows from the cursor on, then adds rows. Moving rows is off while filtering, since it would pass
+  hidden rows. An editor's Enter moves down to the next shown row, and adds a row only on the table's last row, which
+  the filter may hide: on the last row shown it stays put. An undo or redo shows the row it returns the cursor to.
+  **The footer is pinned** to the bottom of the table's scroll box, in the grid and the read-only table alike, as the
+  header is to its top (sticky cells in the header's opaque tint, the rule above them a shadow, since a collapsed
+  table's border does not travel with a sticky cell), so a long table's summaries stay in view as it scrolls. The problem list still lists every problem; going to one in a hidden row, or a save refused over one,
+  clears the filter (`showing`).
 - **Resizable columns** (issue #1963, `ColumnWidths.kt`), in the grid and the read-only table alike: a grip on each
   header's right edge (`ColumnGrip`, given to `sortableHeader` with the table's `ColumnWidths`; always shown as a short
   divider bar, which grows to the header's height in the accent under the pointer or when focused) widens or narrows its

@@ -74,6 +74,8 @@ import kotlin.js.Promise
  *   rows as a block after them, the copies selected; what did not fit is said.
  * - **Move rows** (issue #1962, [GridState.moveRows]): Alt+↑ and Alt+↓ (⌥↑, ⌥↓), or the bar's arrows, move the selected
  *   rows a place, the selection with them.
+ * - **A quick filter** (issue #1964, [GridState.withFilter]) above a long grid shows only the rows holding its text; the
+ *   keys and row changes reach the shown rows only, and the footer still sums every row.
  * - **A row's number selects the row** (issue #1989, [GridState.clickRowNumber]), and Shift+click the rows between; and
  *   **Keyboard and shortcuts** in the bar opens a guide to the keys under the grid (`GridGuide.kt`), its words the
  *   `grid` page file's.
@@ -425,7 +427,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
             else -> {
                 val problem = g.problems(1).firstOrNull()
                 if (problem != null) {
-                    setGrid(problem.cell?.let { g.moveTo(it) } ?: g)
+                    // A problem in a row the quick filter hides (issue #1964) clears the filter, so the cell is seen.
+                    setGrid(problem.cell?.let { cell -> g.showing(cell).moveTo(cell) } ?: g)
                     focusBox()
                     TableFlush.Refused("${props.label ?: props.path}: ${problem.message}")
                 } else {
@@ -611,6 +614,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
         }
         val selection = g.selection
         val activeId = g.active?.let { cellId(gridId, g, it) }
+        // The quick filter (issue #1964): a view, so it is shown rather than recorded as a change undo takes back.
+        tableFilterBox(g.filter, g.shownRows.size, g.rows.size) { text -> show(latest.current?.withFilter(text)) }
         div {
             ref = box
             className = ClassName("data-grid-box")
@@ -637,7 +642,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         val step = current?.let { history.current!!.step(move, it) }
                         if (step != null) {
                             history.current = step.history
-                            show(step.state)
+                            // The quick filter (issue #1964) is a view, not a change: undo and redo keep it as it is.
+                            show(step.state.keepingFilterOf(current))
                             note = null
                             if (refused != null) setRefused(null)
                         }
@@ -710,6 +716,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 }
                 tbody {
                     g.rows.forEachIndexed { index, row ->
+                        // A row the quick filter hides is not drawn; its number keeps its place in the table.
+                        if (!g.isShown(index)) return@forEachIndexed
                         GridRowView {
                             key = row.id.toString().unsafeCast<Key>()
                             this.row = row
@@ -729,11 +737,13 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 gridFooter(g, combines) { name, combine -> combines = combines + (name to combine) }
             }
             if (g.rows.isEmpty()) div { className = ClassName("type-hint data-grid-empty"); +"No rows yet. Add one, or paste rows from a spreadsheet." }
+            else if (g.shownRows.isEmpty()) div { className = ClassName("type-hint data-grid-empty"); +"No rows match the filter." }
         }
         div {
             className = ClassName("data-grid-bar")
-            // How many rows the selection touches: what Duplicate and Remove act on.
-            val selectedRows = selection?.let { it.bottom - it.top + 1 } ?: 0
+            // How many rows the selection touches: what Duplicate and Remove act on -- the shown ones, under a quick filter
+            // (issue #1964), so the button never counts a hidden row it will not touch.
+            val selectedRows = selection?.let { g.selectedRows(it).size } ?: 0
             Button {
                 size = "small"
                 disabled = !g.canAddRow
@@ -753,11 +763,13 @@ private val GridEditor = FC<GridEditorProps> { props ->
                 +(if (selectedRows > 1) "Duplicate $selectedRows rows" else "Duplicate row")
             }
             // The selected rows a place up or down (issue #1962), as Alt+↑ and Alt+↓ do; off at either end.
-            moveRowsButton(-1, selection != null && selection.top > 0, apple) { delta ->
+            // Off under a quick filter (issue #1964), which a move would pass rows hidden by.
+            val unfiltered = g.filtered == null
+            moveRowsButton(-1, unfiltered && selection != null && selection.top > 0, apple) { delta ->
                 change { it?.moveRows(delta) }
                 focusBox()
             }
-            moveRowsButton(1, selection != null && selection.bottom < g.rows.size - 1, apple) { delta ->
+            moveRowsButton(1, unfiltered && selection != null && selection.bottom < g.rows.size - 1, apple) { delta ->
                 change { it?.moveRows(delta) }
                 focusBox()
             }
@@ -859,7 +871,8 @@ private val GridEditor = FC<GridEditorProps> { props ->
                             type = "link"
                             size = "small"
                             onClick = {
-                                problem.cell?.let { cell -> change { it?.moveTo(cell) } }
+                                // One in a row the quick filter hides (issue #1964) clears the filter, so the cell is seen.
+                                problem.cell?.let { cell -> change { it?.showing(cell)?.moveTo(cell) } }
                                 focusBox()
                             }
                             +problem.message

@@ -21,7 +21,8 @@ Shift+click another to select the block between. Click a row's number to select 
 row's number to select every row between. ${keys.home} and ${keys.end} go to a row's first and last cell, and
 ${keys.ctrl}${keys.home} and ${keys.ctrl}${keys.end} to the table's. ${keys.pageUp} and ${keys.pageDown} move 20 rows.
 Drag a column header's right edge to widen or narrow the column, or double-click it to fit the column to its widest
-cell; this browser remembers the widths.
+cell; this browser remembers the widths. A table of more than ten rows has a **Filter rows** box above it: it shows only
+the rows holding what you type, and changes, copies, and fills then reach those rows only. Escape clears it.
 
 # +edit
 **Edit.** Type to replace the cell, or press ${keys.enter} or F2 to edit what it holds; double-clicking does the same.

@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import react.FC
 import react.Key
 import react.Props
+import react.ChildrenBuilder
 import react.dom.html.ReactHTML.div
 import react.dom.html.ReactHTML.span
 import react.dom.html.ReactHTML.table
@@ -302,13 +303,52 @@ private external interface GridTableProps : Props {
     var grid: GridState
 }
 
-/** A grid's rows read-only: sortable, each column summed up in the footer, and how many rows there are. */
+/**
+ * A table's quick filter (issue #1964), above it: a box whose text shows only the rows holding it ([rowMatchesFilter]),
+ * cleared by its ✕ or Escape, with how many rows are shown beside it while it filters ([filterCountText]). Offered on a
+ * table of more than [GRIDK.filterFromRows] rows, and on any while a filter is set, so a table cut short can be shown
+ * whole again.
+ */
+fun ChildrenBuilder.tableFilterBox(text: String, shown: Int, total: Int, onText: (String) -> Unit) {
+    if (total <= GRIDK.filterFromRows && text.isEmpty()) return
+    div {
+        className = ClassName("table-filter")
+        Input {
+            value = text
+            placeholder = "Filter rows"
+            allowClear = true
+            asDynamic()["size"] = "small"
+            asDynamic()["aria-label"] = "Filter rows"
+            onChange = { e -> onText((e.target.value as? String).orEmpty()) }
+            asDynamic()["onKeyDown"] = { e: dynamic ->
+                if (e.key == "Escape" && text.isNotEmpty()) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onText("")
+                }
+            }
+        }
+        filterCountText(shown, total, text.isNotBlank())?.let {
+            span {
+                className = ClassName("type-hint")
+                asDynamic()["role"] = "status"
+                +it
+            }
+        }
+    }
+}
+
+/** A grid's rows read-only: sortable, filtered, each column summed up in the footer, and how many rows there are. */
 private val GridTable = FC<GridTableProps> { props ->
     val grid = props.grid
     val footer = useMemo(grid) { grid.summaries() }
     // A sort here orders what is shown and nothing else: the stored rows are as they are.
     var sort by useState<GridSort?>(null)
-    val shownRows = useMemo(grid, sort) { sort?.let { s -> grid.sortBy(s.col, s.descending).rows } ?: grid.rows }
+    // And a quick filter (issue #1964) narrows what is shown, the footer still summing every row.
+    var filter by useState("")
+    val sortedRows = useMemo(grid, sort) { sort?.let { s -> grid.sortBy(s.col, s.descending).rows } ?: grid.rows }
+    val shownRows = useMemo(sortedRows, filter) { sortedRows.filter { rowMatchesFilter(it.cells, grid.columns, filter) } }
+    tableFilterBox(filter, shownRows.size, grid.rows.size) { filter = it }
     // The columns' widths (issue #1963), shared with a grid of the same columns through the browser.
     val widths = useColumnWidths(grid.columns)
     div {
@@ -359,5 +399,6 @@ private val GridTable = FC<GridTableProps> { props ->
             }
         }
     }
+    if (shownRows.isEmpty() && grid.rows.isNotEmpty()) div { className = ClassName("type-hint"); +"No rows match the filter." }
     div { className = ClassName("type-hint"); +tableRowCountText(grid.rows.size) }
 }

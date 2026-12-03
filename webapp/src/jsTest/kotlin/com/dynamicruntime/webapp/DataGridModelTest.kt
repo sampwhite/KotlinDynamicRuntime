@@ -1100,4 +1100,124 @@ class DataGridModelTest {
         // Without Alt, the arrows move the cursor, as before.
         assertEquals(GridCell(0, 0), at.onGridKey("ArrowUp", shift = false, ctrl = false)!!.active)
     }
+
+    /** Five lines, two of them taxis, for the quick filter's tests (issue #1964). */
+    private fun claim(maxRows: Int = 10): GridState = grid(
+        "day,category,amount\r\n2026-11-02,meal,1\r\n2026-11-03,taxi,2\r\n2026-11-04,meal,3\r\n2026-11-05,taxi,4\r\n2026-11-06,meal,5\r\n",
+        maxRows = maxRows,
+    )
+
+    @Test
+    fun aQuickFilterShowsTheRowsHoldingItsTextAsShownAndStaysPutThroughAnEdit() {
+        val g = claim().moveTo(GridCell(0, 1))
+        // Matched against a cell as the table shows it, case ignored: the choice's label "Taxi", not its value alone.
+        val taxis = g.withFilter("TAX")
+        assertEquals(listOf(1, 3), taxis.shownRows)
+        assertEquals("TAX", taxis.filter)
+        // The rows are as they were, and the cursor goes to the first shown row, in its column.
+        assertTrue(taxis.rows === g.rows)
+        assertEquals(GridCell(1, 1), taxis.active)
+        // An edit that stops a row matching never hides it: the filter picked its rows when it was typed.
+        val edited = taxis.setCells(mapOf(GridCell(1, 1) to "meal"))
+        assertEquals(listOf(1, 3), edited.shownRows)
+        // A new filter picks again; blank text shows every row, the cursor kept.
+        assertEquals(listOf(3), edited.withFilter("taxi").shownRows)
+        val cleared = taxis.withFilter("  ")
+        assertNull(cleared.filtered)
+        assertEquals(GridCell(1, 1), cleared.active)
+        // Nothing matching: no row shown, and no cursor.
+        val none = g.withFilter("hotel")
+        assertEquals(emptyList(), none.shownRows)
+        assertNull(none.active)
+        assertNull(none.selection)
+        assertEquals("2 of 5 rows shown · totals are of all 5", filterCountText(2, 5, filtering = true))
+        assertNull(filterCountText(5, 5, filtering = false))
+    }
+
+    @Test
+    fun underAFilterTheKeysMoveAmongTheShownRows() {
+        val taxis = claim().withFilter("taxi")
+        assertEquals(GridCell(3, 0), taxis.moveTo(GridCell(1, 0)).onGridKey("ArrowDown", shift = false, ctrl = false)!!.active)
+        assertEquals(GridCell(3, 0), taxis.moveTo(GridCell(3, 0)).onGridKey("ArrowDown", shift = false, ctrl = false)!!.active)
+        assertEquals(GridCell(1, 0), taxis.moveTo(GridCell(3, 0)).onGridKey("PageUp", shift = false, ctrl = false)!!.active)
+        assertEquals(GridCell(1, 0), taxis.moveTo(GridCell(3, 2)).onGridKey("Home", shift = false, ctrl = true)!!.active)
+        assertEquals(GridCell(3, taxis.columns.size - 1), taxis.moveTo(GridCell(1, 0)).onGridKey("End", shift = false, ctrl = true)!!.active)
+        // Shift stretches the selection over the shown rows; the hidden row between is in the block, but reached by nothing.
+        assertEquals(GridBlock(1, 0, 3, 0), taxis.moveTo(GridCell(1, 0)).extend(1, 0).selection)
+        // Enter in an editor moves down to the next shown row.
+        assertEquals(GridCell(3, 1), taxis.moveTo(GridCell(1, 1)).startEdit("x").onEditorKey("Enter", shift = false)!!.active)
+    }
+
+    @Test
+    fun underAFilterRowChangesReachTheShownRowsOnly() {
+        val taxis = claim().withFilter("taxi")
+        val block = taxis.moveTo(GridCell(1, 0)).extendTo(GridCell(3, 2))
+        // Clear: the hidden meal between keeps its cells.
+        val cleared = block.clear()
+        assertEquals(listOf("", "2026-11-04", ""), cleared.column(0).subList(1, 4))
+        // Copy: the shown rows only.
+        assertEquals("2026-11-03\ttaxi\t2\r\n2026-11-05\ttaxi\t4\r\n", block.copyText())
+        // Fill down: from the first shown row into the other shown ones.
+        assertEquals(listOf("2026-11-03", "2026-11-04", "2026-11-03"), block.fillDown().column(0).subList(1, 4))
+        // One row: from the shown row above, not the hidden one.
+        assertEquals("2026-11-03", taxis.moveTo(GridCell(3, 0)).fillDown().text(GridCell(3, 0)))
+        // Remove: the hidden meal stays.
+        val removed = block.removeRows()
+        assertEquals(listOf("2026-11-02", "2026-11-04", "2026-11-06"), removed.column(0))
+        assertEquals(emptyList(), removed.shownRows)
+        // Duplicate: the shown rows' copies, after the last of them, shown and selected.
+        val duplicated = block.duplicateRows().state
+        assertEquals(listOf("2026-11-03", "2026-11-04", "2026-11-05", "2026-11-03", "2026-11-05"), duplicated.column(0).subList(1, 6))
+        assertEquals(listOf(1, 3, 4, 5), duplicated.shownRows)
+        assertEquals(GridBlock(4, 0, 5, 2), duplicated.selection)
+        // Move: off while filtering.
+        assertTrue(taxis.moveTo(GridCell(3, 0)).moveRows(-1).rows === taxis.rows)
+        // A row added shows, though it matches nothing.
+        val added = taxis.moveTo(GridCell(3, 0)).addRow()
+        assertEquals(listOf(1, 3, 4), added.shownRows)
+    }
+
+    @Test
+    fun underAFilterAPasteFillsTheShownRowsThenAddsRows() {
+        val taxis = claim().withFilter("taxi").moveTo(GridCell(1, 2))
+        val pasted = taxis.paste("10\n20\n30\n")
+        // Rows 2 and 4 (the shown ones), then a new row for the line left over; the hidden meals untouched.
+        assertEquals(listOf("1", "10", "3", "20", "5", "30"), pasted.state.column(2))
+        assertEquals(listOf(1, 3, 5), pasted.state.shownRows)
+        assertEquals(0, pasted.droppedRows)
+        // The field's limit holds: no room for a new row, and the line left over is counted.
+        val full = claim(maxRows = 5).withFilter("taxi").moveTo(GridCell(1, 2)).paste("10\n20\n30\n")
+        assertEquals(1, full.droppedRows)
+        assertEquals(listOf("1", "10", "3", "20", "5"), full.state.column(2))
+    }
+
+    @Test
+    fun theFilterIsAViewNotAChangeUndoKeepsItAndALoadOrASaveClearsIt() {
+        val g = claim()
+        // Undo of a change made under the filter keeps the filter as it is now.
+        val before = g.withFilter("taxi").moveTo(GridCell(1, 1))
+        val recorded = Recorded(before).then { it.setCells(mapOf(GridCell(1, 1) to "meal")) }
+        val undone = recorded.undo()!!.state.keepingFilterOf(recorded.state)
+        assertEquals("taxi", undone.filter)
+        assertEquals(listOf(1, 3), undone.shownRows)
+        // An undo that returns the cursor to a row the filter hides shows that row: a change made before the filter was
+        // set, on a meal, undone under a filter on taxis, leaves the cursor -- and the next key -- on a row that is seen.
+        val unfiltered = Recorded(g.moveTo(GridCell(0, 2))).then { it.setCells(mapOf(GridCell(0, 2) to "9")) }
+        val filteredNow = unfiltered.state.withFilter("taxi")
+        assertEquals(listOf(1, 3), filteredNow.shownRows)
+        val back = unfiltered.undo()!!.state.keepingFilterOf(filteredNow)
+        assertEquals(GridCell(0, 2), back.active)
+        assertEquals("1", back.text(GridCell(0, 2)))
+        assertTrue(back.isShown(0))
+        assertEquals(listOf(0, 1, 3), back.shownRows)
+        // A filter set or changed is not recorded: there is nothing to undo.
+        assertTrue(GridHistory().record(g, g.withFilter("taxi")).past.isEmpty())
+        // Seeing a cell in a hidden row clears the filter; one in a shown row keeps it.
+        assertNull(before.showing(GridCell(0, 0)).filtered)
+        assertEquals(listOf(1, 3), before.showing(GridCell(3, 0)).shownRows)
+        // A save's new base has no filter.
+        assertNull(before.savedAs("gd.df.c.2").filtered)
+        // Summaries are of every row, whatever is shown.
+        assertEquals(g.summaries(), before.summaries())
+    }
 }

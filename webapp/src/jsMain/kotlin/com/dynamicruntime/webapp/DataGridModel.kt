@@ -119,6 +119,13 @@ class GridState(
      * from a spreadsheet set to it, or typed, is read by ([localeNumberText]). Null reads plain numbers only.
      */
     val numberMarks: NumberMarks? = null,
+    /** The quick filter's text as typed (issue #1964), empty with none. */
+    val filter: String = "",
+    /**
+     * The ids of the rows the quick filter shows (issue #1964), null with no filter: those that matched [filter] when it
+     * was typed ([withFilter]), and every row added since. An edit never hides a row; a new filter picks again.
+     */
+    val filtered: Set<Int>? = null,
 ) {
     fun copy(
         rows: List<GridRow> = this.rows,
@@ -128,7 +135,17 @@ class GridState(
         dirty: Boolean = this.dirty,
         nextId: Int = this.nextId,
         sort: GridSort? = this.sort,
-    ): GridState = GridState(rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId, sort, zone, numberMarks)
+        filter: String = this.filter,
+        filtered: Set<Int>? = this.filtered,
+    ): GridState = GridState(
+        rowType, columns, rows, active, anchor, editing, dirty, baseFileId, maxRows, nextId, sort, zone, numberMarks, filter, filtered,
+    )
+
+    /** Whether row [r] is shown: every row with no filter, else those the filter picked and those added since. */
+    fun isShown(r: Int): Boolean = filtered == null || rows.getOrNull(r)?.let { it.id in filtered } == true
+
+    /** The indices of the rows shown, in order: all of them with no filter ([isShown]). */
+    val shownRows: List<Int> by lazy { if (filtered == null) rows.indices.toList() else rows.indices.filter { rows[it].id in filtered } }
 
     /** The selected block: from [anchor] to [active], or just [active]; null while there is no cell. */
     val selection: GridBlock?
@@ -246,10 +263,26 @@ private fun GridState.clamp(cell: GridCell): GridCell? {
     return GridCell(cell.row.coerceIn(0, rows.size - 1), cell.col.coerceIn(0, columns.size - 1))
 }
 
-/** The cursor moved by [dRow] rows and [dCol] columns, held to the grid, the selection collapsed to it. */
+/**
+ * The row [delta] shown rows from [row] (issue #1964): up or down past the rows a quick filter hides, held to the first
+ * and last shown. With no filter, simply [row] plus [delta], which the caller holds to the grid.
+ */
+fun GridState.stepRow(row: Int, delta: Int): Int {
+    if (filtered == null) return row + delta
+    val shown = shownRows
+    if (shown.isEmpty()) return row
+    // From a row the filter hides -- none is the cursor's, but a problem's may be -- the next shown one stands in.
+    val at = shown.indexOf(row).takeIf { it >= 0 } ?: shown.indexOfFirst { it > row }.takeIf { it >= 0 } ?: (shown.size - 1)
+    return shown[(at + delta).coerceIn(0, shown.size - 1)]
+}
+
+/** The selected rows a change reaches (issue #1964): every row of [block] with no filter, else only the shown ones. */
+fun GridState.selectedRows(block: GridBlock): List<Int> = (block.top..block.bottom).filter { isShown(it) }
+
+/** The cursor moved by [dRow] rows -- shown rows, under a filter ([stepRow]) -- and [dCol] columns, the selection collapsed. */
 fun GridState.move(dRow: Int, dCol: Int): GridState {
     val from = active ?: return this
-    val to = clamp(GridCell(from.row + dRow, from.col + dCol))
+    val to = clamp(GridCell(stepRow(from.row, dRow), from.col + dCol))
     return copy(active = to, anchor = to, editing = null)
 }
 
@@ -262,7 +295,7 @@ fun GridState.moveTo(cell: GridCell): GridState {
 /** The selection stretched by moving the cursor [dRow] rows and [dCol] columns, the anchor where it was. */
 fun GridState.extend(dRow: Int, dCol: Int): GridState {
     val from = active ?: return this
-    return copy(active = clamp(GridCell(from.row + dRow, from.col + dCol)), anchor = anchor ?: from, editing = null)
+    return copy(active = clamp(GridCell(stepRow(from.row, dRow), from.col + dCol)), anchor = anchor ?: from, editing = null)
 }
 
 /** The selection stretched to [cell], from the anchor. */
@@ -301,13 +334,13 @@ fun GridState.commitEdit(dRow: Int = 0, dCol: Int = 0, addRowAtEnd: Boolean = fa
     if (addRowAtEnd && pastEnd && changed.canAddRow) {
         return changed.addRow(after = edit.at.row).moveTo(GridCell(edit.at.row + 1, edit.at.col))
     }
-    return changed.moveTo(GridCell(edit.at.row + dRow, edit.at.col + dCol))
+    return changed.moveTo(GridCell(changed.stepRow(edit.at.row, dRow), edit.at.col + dCol))
 }
 
 /** Every selected cell emptied. */
 fun GridState.clear(): GridState {
     val block = selection ?: return this
-    val cells = (block.top..block.bottom).flatMap { r -> (block.left..block.right).map { c -> GridCell(r, c) to "" } }.toMap()
+    val cells = selectedRows(block).flatMap { r -> (block.left..block.right).map { c -> GridCell(r, c) to "" } }.toMap()
     return setCells(cells).copy(editing = null)
 }
 
@@ -324,12 +357,15 @@ fun GridState.clear(): GridState {
 fun GridState.fillDown(): GridState {
     val g = committed()
     val block = g.selection ?: return g
+    // Under a quick filter (issue #1964), the shown rows only: the row above is the shown one above.
+    val rows = g.selectedRows(block)
+    if (rows.isEmpty()) return g
     // One row: from the row above, when there is one.
-    val from = if (block.top == block.bottom) block.top - 1 else block.top
-    if (from < 0) return g
+    val from = if (rows.size == 1) g.stepRow(rows[0], -1).takeIf { it != rows[0] && it >= 0 } ?: return g else rows[0]
+    val targets = if (rows.size == 1) rows else rows.drop(1)
     val cells = (block.left..block.right).flatMap { c ->
         val top = g.text(GridCell(from, c))
-        (from + 1..block.bottom).map { r -> GridCell(r, c) to top }
+        targets.map { r -> GridCell(r, c) to top }
     }.toMap()
     return g.setCells(cells, localeNumbers = false)
 }
@@ -345,7 +381,7 @@ fun GridState.fillRight(): GridState {
     // One column: from the column to the left, when there is one.
     val from = if (block.left == block.right) block.left - 1 else block.left
     if (from < 0) return g
-    val cells = (block.top..block.bottom).flatMap { r ->
+    val cells = g.selectedRows(block).flatMap { r ->
         val first = g.text(GridCell(r, from))
         (from + 1..block.right).map { c -> GridCell(r, c) to first }
     }.toMap()
@@ -524,15 +560,24 @@ fun GridState.addRow(after: Int? = null): GridState {
     val row = gridRow(nextId, List(columns.size) { "" }, rowType, columns)
     val next = rows.toMutableList().apply { add(at, row) }
     val cell = if (columns.isEmpty()) null else GridCell(at, active?.col ?: 0)
-    return copy(rows = next, active = cell, anchor = cell, editing = null, dirty = true, nextId = nextId + 1)
+    // A row added under a quick filter shows (issue #1964), though it matches nothing yet.
+    return copy(
+        rows = next, active = cell, anchor = cell, editing = null, dirty = true, nextId = nextId + 1, filtered = filtered?.plus(nextId),
+    )
 }
 
 /** The selected rows removed -- every row the selection touches -- and the cursor kept where it was, or the row above. */
 fun GridState.removeRows(): GridState {
     val block = selection ?: return this
-    val next = rows.filterIndexed { r, _ -> r !in block.top..block.bottom }
+    // Under a quick filter (issue #1964), the shown rows of the selection only: a hidden row is never removed unseen.
+    val removed = selectedRows(block).toSet()
+    if (removed.isEmpty()) return this
+    val next = rows.filterIndexed { r, _ -> r !in removed }
     val kept = copy(rows = next, editing = null, dirty = true)
-    val cell = if (next.isEmpty() || columns.isEmpty()) null else GridCell(minOf(block.top, next.size - 1), block.left)
+    // The cursor on the shown row now where the first removed was, else the last shown one; none when none is shown.
+    val shown = kept.shownRows
+    val row = shown.firstOrNull { it >= block.top } ?: shown.lastOrNull()
+    val cell = if (row == null || columns.isEmpty()) null else GridCell(row, block.left)
     return kept.copy(active = cell, anchor = cell)
 }
 
@@ -552,13 +597,16 @@ class GridDuplicate(val state: GridState, val droppedRows: Int)
 fun GridState.duplicateRows(): GridDuplicate {
     val g = committed()
     val block = g.selection ?: return GridDuplicate(g, 0)
-    val selected = g.rows.subList(block.top, block.bottom + 1)
+    // Under a quick filter (issue #1964), the shown rows of the selection only, the copies after the last of them.
+    val selectedAt = g.selectedRows(block)
+    if (selectedAt.isEmpty()) return GridDuplicate(g, 0)
+    val selected = selectedAt.map { g.rows[it] }
     val fits = selected.take((g.maxRows - g.rows.size).coerceAtLeast(0))
     val dropped = selected.size - fits.size
     if (fits.isEmpty()) return GridDuplicate(g, dropped)
     val copies = fits.mapIndexed { i, row -> gridRow(g.nextId + i, row.cells, g.rowType, g.columns) }
-    val next = g.rows.toMutableList().apply { addAll(block.bottom + 1, copies) }
-    val first = block.bottom + 1
+    val first = selectedAt.last() + 1
+    val next = g.rows.toMutableList().apply { addAll(first, copies) }
     val state = g.copy(
         rows = next,
         active = GridCell(first, block.left),
@@ -567,6 +615,8 @@ fun GridState.duplicateRows(): GridDuplicate {
         dirty = true,
         nextId = g.nextId + copies.size,
         sort = if (copies.size > 1) null else g.sort,
+        // The copies show under a quick filter, as every row added does.
+        filtered = g.filtered?.plus(copies.map { it.id }),
     )
     return GridDuplicate(state, dropped)
 }
@@ -575,11 +625,14 @@ fun GridState.duplicateRows(): GridDuplicate {
  * The selected rows moved [delta] places (issue #1962, Alt+↑ and Alt+↓): every row the selection touches, as a block,
  * the rows it passes closing up behind it -- so lines are put in the order a person wants without sorting by a column.
  * The cursor and the selection go with the rows. A move past either end changes nothing (an open edit is still
- * committed). The header's sort arrow ([GridState.sort]) is cleared, since the order is no longer that sort's; undo
- * brings both back.
+ * committed), and so does any move while a quick filter hides rows (issue #1964), since it would pass rows not shown.
+ * The header's sort arrow ([GridState.sort]) is cleared, since the order is no longer that sort's; undo brings both
+ * back.
  */
 fun GridState.moveRows(delta: Int): GridState {
     val g = committed()
+    // Off under a quick filter (issue #1964): a move would pass rows the person cannot see.
+    if (g.filtered != null) return g
     val block = g.selection ?: return g
     if (delta == 0 || block.top + delta < 0 || block.bottom + delta >= g.rows.size) return g
     val moving = g.rows.subList(block.top, block.bottom + 1)
@@ -628,14 +681,16 @@ fun GridState.paste(text: String, plainNumbers: Boolean = false): GridPaste {
     val lines = parsed.rows.let { if (it.isNotEmpty() && isHeaderRow(it.first(), columns, start.col)) it.drop(1) else it }
     if (lines.isEmpty()) return GridPaste(this, 0)
     var state = this
-    // Rows enough for the paste, as many as the grid may hold.
-    while (state.rows.size < start.row + lines.size && state.canAddRow) {
+    // The rows pasted into: the shown rows from the cursor's on -- every row, with no quick filter (issue #1964) -- then
+    // rows added at the end for the lines left over, as many as the grid may hold.
+    val targets = state.shownRows.filter { it >= start.row }.toMutableList()
+    while (targets.size < lines.size && state.canAddRow) {
         state = state.addRow(after = state.rows.size - 1)
+        targets.add(state.rows.size - 1)
     }
     val changes = LinkedHashMap<GridCell, String>()
     lines.forEachIndexed { i, cells ->
-        val r = start.row + i
-        if (r >= state.rows.size) return@forEachIndexed
+        val r = targets.getOrNull(i) ?: return@forEachIndexed
         cells.forEachIndexed { j, cell ->
             val c = start.col + j
             if (c < columns.size) changes[GridCell(r, c)] = cell
@@ -646,9 +701,9 @@ fun GridState.paste(text: String, plainNumbers: Boolean = false): GridPaste {
     val skipped = lines.flatMap { cells ->
         cells.withIndex().mapNotNull { (j, cell) -> columns.getOrNull(start.col + j)?.takeIf { it.isComputed && cell.isNotBlank() } }
     }.distinct().map { it.label }
-    val lastRow = minOf(start.row + lines.size, pasted.rows.size) - 1
+    val lastRow = targets.getOrNull(minOf(lines.size, targets.size) - 1) ?: return GridPaste(pasted, lines.size, skippedComputed = skipped)
     val lastCol = minOf(start.col + lines.maxOf { it.size }, columns.size) - 1
-    val dropped = (start.row + lines.size - pasted.rows.size).coerceAtLeast(0)
+    val dropped = (lines.size - targets.size).coerceAtLeast(0)
     return GridPaste(pasted.copy(active = GridCell(lastRow, lastCol), anchor = start), dropped, skippedComputed = skipped)
 }
 
@@ -728,7 +783,8 @@ fun GridState.loadFile(parsed: CsvParsed, mode: GridLoadMode): GridFileLoad {
     val active = anchor?.let { GridCell(first + added.size - 1, columns.size - 1) }
     val loaded = g.copy(
         rows = kept + added, active = active, anchor = anchor, editing = null, dirty = true, nextId = g.nextId + added.size,
-        sort = null,
+        // A file's rows are not the filter's to hide (issue #1964): a load clears it, so all of them are seen.
+        sort = null, filter = "", filtered = null,
     )
     return GridFileLoad(loaded, dropped, cut = parsed.cutShort)
 }
@@ -807,7 +863,7 @@ fun pasteSkippedText(labels: List<String>): String? = when (labels.size) {
 /** The selected block's text, tab-separated, as a spreadsheet takes a paste: what Copy puts on the clipboard. */
 fun GridState.copyText(): String {
     val block = selection ?: return ""
-    val lines = (block.top..block.bottom).map { r -> (block.left..block.right).map { c -> text(GridCell(r, c)) } }
+    val lines = selectedRows(block).map { r -> (block.left..block.right).map { c -> text(GridCell(r, c)) } }
     return Csv.write(lines, CSVT.tab, bom = false)
 }
 
@@ -908,7 +964,69 @@ object GRIDK {
 
     /** How long a wall clock is to the minute, `yyyy-MM-ddTHH:mm` (issue #1958): what a picker's box shows. */
     const val wallMinuteLength = 16
+
+    /** How many rows a table has before it offers its quick filter (issue #1964): a filter is for a long table. */
+    const val filterFromRows = 10
 }
+
+/**
+ * Whether [cells], a row's cells under [columns], match a quick filter's [needle] (issue #1964): any cell whose text as
+ * the table shows it ([tableCellText] -- a choice's label, Yes or No, a moment in the client's zone) holds the needle,
+ * case ignored. An empty needle matches every row.
+ */
+fun rowMatchesFilter(cells: List<String>, columns: List<TableColumn>, needle: String): Boolean {
+    val wanted = needle.trim().lowercase()
+    if (wanted.isEmpty()) return true
+    return cells.indices.any { c -> columns.getOrNull(c)?.let { tableCellText(cells[c], it).lowercase().contains(wanted) } == true }
+}
+
+/**
+ * The grid with a quick filter of [text] (issue #1964): the rows it shows are picked now -- those that match
+ * ([rowMatchesFilter]) -- and stay picked until the text changes, so an edit never hides the row being edited; rows
+ * added later show as well. It is a view, not a change: the rows are as they were, and nothing is recorded to undo.
+ * The cursor stays on a shown row (the first, when its own is hidden, and none when nothing matches). Blank text
+ * clears the filter, the cursor kept, or on the first cell when it had none.
+ */
+fun GridState.withFilter(text: String): GridState {
+    val g = committed()
+    if (text.isBlank()) {
+        val cell = g.active ?: if (g.rows.isEmpty() || g.columns.isEmpty()) null else GridCell(0, 0)
+        return g.copy(filter = "", filtered = null, active = cell, anchor = if (cell == g.active) g.anchor else cell)
+    }
+    val ids = g.rows.filter { rowMatchesFilter(it.cells, g.columns, text) }.map { it.id }.toSet()
+    val picked = g.copy(filter = text, filtered = ids)
+    val at = g.active
+    if (at != null && picked.isShown(at.row)) return picked.copy(anchor = g.anchor?.takeIf { picked.isShown(it.row) } ?: at)
+    val first = picked.shownRows.firstOrNull()
+    val cell = if (first == null || g.columns.isEmpty()) null else GridCell(first, at?.col ?: 0)
+    return picked.copy(active = cell, anchor = cell)
+}
+
+/** The grid with [cell] in view (issue #1964): as it is, unless the quick filter hides its row, when the filter is cleared. */
+fun GridState.showing(cell: GridCell): GridState = if (isShown(cell.row)) this else withFilter("")
+
+/**
+ * [this] -- a state undo or redo brings back -- under [current]'s quick filter (issue #1964): the filter is a view, not
+ * part of a change, so stepping through changes keeps it as it is. The rows it shows are [current]'s, and those
+ * [this] has that [current] does not -- a row a redo brings back -- show too, as a row added does; and so do the rows
+ * of the cursor and anchor it returns to, which the change was made at: an undo never leaves the cursor, and the next
+ * key typed, on a row nobody can see.
+ */
+fun GridState.keepingFilterOf(current: GridState): GridState {
+    val shown = current.filtered ?: return copy(filter = "", filtered = null)
+    val known = current.rows.map { it.id }.toSet()
+    val added = rows.map { it.id }.filter { it !in known }
+    val atCursor = listOfNotNull(active, anchor).mapNotNull { rows.getOrNull(it.row)?.id }
+    return copy(filter = current.filter, filtered = shown + added + atCursor)
+}
+
+/**
+ * What a table under a quick filter (issue #1964) says of its rows: how many of them are shown, and that its footer's
+ * summaries are of every row, which a save stores -- "12 of 180 rows shown · totals are of all 180". Null with no
+ * filter.
+ */
+fun filterCountText(shown: Int, total: Int, filtering: Boolean): String? =
+    if (!filtering) null else "$shown of $total rows shown · totals are of all $total"
 
 /** This grid, its field's table saved as [fileId]: the new base, with nothing unsaved. */
 fun GridState.savedAs(fileId: String): GridState =
@@ -960,10 +1078,11 @@ fun GridState.onGridKey(key: String, shift: Boolean, ctrl: Boolean, alt: Boolean
         "ArrowDown" -> if (movesRows) moveRows(1) else if (shift) extend(1, 0) else move(1, 0)
         "ArrowLeft" -> if (movesRows) null else if (shift) extend(0, -1) else move(0, -1)
         "ArrowRight" -> if (movesRows) null else if (shift) extend(0, 1) else move(0, 1)
-        "Home" -> go(if (ctrl) GridCell(0, 0) else GridCell(at.row, 0))
-        "End" -> go(if (ctrl) GridCell(rows.size - 1, columns.size - 1) else GridCell(at.row, columns.size - 1))
-        "PageUp" -> go(GridCell(at.row - GRIDK.pageRows, at.col))
-        "PageDown" -> go(GridCell(at.row + GRIDK.pageRows, at.col))
+        // The first and last shown rows, and a page of shown rows, under a quick filter (issue #1964).
+        "Home" -> go(if (ctrl) GridCell(shownRows.firstOrNull() ?: 0, 0) else GridCell(at.row, 0))
+        "End" -> go(if (ctrl) GridCell(shownRows.lastOrNull() ?: (rows.size - 1), columns.size - 1) else GridCell(at.row, columns.size - 1))
+        "PageUp" -> go(GridCell(stepRow(at.row, -GRIDK.pageRows), at.col))
+        "PageDown" -> go(GridCell(stepRow(at.row, GRIDK.pageRows), at.col))
         "Enter", "F2" -> startEdit()
         "Delete", "Backspace" -> clear()
         " " -> if (columns.getOrNull(at.col)?.kind == ReportKind.boolean) toggleBoolean() else startEdit(key)

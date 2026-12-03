@@ -312,4 +312,6 @@ whose cells do not fit are loaded marked, to fix before the save. **Keyboard and
 the grid's keys and buttons under it (issue #1989), with how to duplicate a row; its words are copy, the `grid` page
 file's, its keys named for the platform (⌘ and Return on a Mac). A header's right edge is dragged to resize its column,
 or double-clicked to fit it, in the grid and the read-only table alike (issue #1963), the widths kept in the browser for
-a table of the same columns. Outside a page that can save a form, a table field is a file field, a CSV uploaded whole.
+a table of the same columns. A table of more than ten rows offers a quick filter above it (issue #1964), showing the rows
+that hold its text, the footer still summing every row; in the grid the keys and row changes then reach the shown rows
+only. Outside a page that can save a form, a table field is a file field, a CSV uploaded whole.
