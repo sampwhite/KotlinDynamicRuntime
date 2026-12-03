@@ -24,6 +24,15 @@ object VCL {
     /** The claimed value as its key: a counter's period and count, or a hash of a normalized value. */
     const val valueKey = "valueKey"
 
+    /**
+     * The form that shares the value with its holder, or [notShared] for the holder itself (issue #1998). Only a unique
+     * field's claims share: those of forms that held one value before it had to be unique (see `UniqueClaims`).
+     */
+    const val sharedBy = "sharedBy"
+
+    /** The [sharedBy] of a value's holder, and of every claim that does not share. */
+    const val notShared = "-"
+
     /** The value as the gedra holds it, for a message naming it. */
     const val claimedValue = "claimedValue"
 
@@ -53,12 +62,14 @@ fun valueClaimTables(cxt: KdrCxt): List<KdrTable> = tableModule(cxt, namespace =
         column(VCL.claimKind, "What the claim is of, such as 'counter:receipt'.", required = true)
         column(VCL.scopeKey, "What the value is unique within, beside the client; '-' for the client alone.", required = true)
         column(VCL.valueKey, "The claimed value as its key.", required = true)
+        column(VCL.sharedBy, "The gedra sharing the value with its holder; '-' for the holder itself.", required = true)
         column(VCL.claimedValue, "The value, as the gedra holds it.", required = true)
         column(VCL.gedraId, "The gedra that holds it.", required = true)
         column(VCL.traitId, "The trait whose entry holds it.", required = true)
         column(VCL.fieldName, "The field of the entry's data that holds it.", required = true)
         forClient()
-        primaryKey(PF.client, VCL.claimKind, VCL.scopeKey, VCL.valueKey)
+        // A value's holders are found by equality on the first four (issue #1998), and [VCL.sharedBy] keeps one plain holder.
+        primaryKey(PF.client, VCL.claimKind, VCL.scopeKey, VCL.valueKey, VCL.sharedBy)
         index(VCL.gedraId)
     }
 }
@@ -73,12 +84,15 @@ data class ValueClaim(
     val gedraId: String,
     val traitId: String,
     val field: String,
+    /** The gedra sharing the value with its holder ([VCL.sharedBy]); [VCL.notShared] for a claim of its own. */
+    val sharedBy: String = VCL.notShared,
 ) {
     /** The order a write claims its values in, so two writes claiming the same values never wait on each other in a cycle. */
-    val sortKey: String get() = listOf(claimKind, scopeKey, valueKey).joinToString("\u0000")
+    val sortKey: String get() = listOf(claimKind, scopeKey, valueKey, sharedBy).joinToString("\u0000")
 
-    fun keyMap(): Map<String, Any?> =
-        mapOf(PF.client to client, VCL.claimKind to claimKind, VCL.scopeKey to scopeKey, VCL.valueKey to valueKey)
+    fun keyMap(): Map<String, Any?> = mapOf(
+        PF.client to client, VCL.claimKind to claimKind, VCL.scopeKey to scopeKey, VCL.valueKey to valueKey, VCL.sharedBy to sharedBy,
+    )
 }
 
 /** Claims values for a gedra, inside its write transaction (issue #1849). */
