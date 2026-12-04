@@ -297,16 +297,7 @@ form[aria-busy=true] { opacity: .6; }
 
 [hidden] { display: none !important; }
 
-table.forms { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); }
-table.forms th, table.forms td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-table.forms th { font: bold 13px/1.3 var(--sans); color: var(--muted); }
-
-dl.form { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; }
-dl.form dt { font-weight: bold; margin-top: .6rem; }
-dl.form dt:first-child { margin-top: 0; }
-dl.form dd { margin: .15rem 0 0; }
-
-/* ---------- A page with a head band: the apply page, and those to come ---------- */
+/* ---------- A page with a head band: applying, and the applications ---------- */
 
 main.page { max-width: none; padding: 0 0 1rem; }
 .inner.narrow { max-width: 46rem; }
@@ -386,7 +377,11 @@ label.kind input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: 
 label.kind svg { width: 3.4rem; height: 3.4rem; transition: transform .25s ease; }
 label.kind:hover { border-color: var(--moss); }
 label.kind:hover svg { transform: rotate(-5deg) scale(1.06); }
-label.kind:has(input:checked) { border-color: var(--moss-deep); background: var(--moss-pale); box-shadow: inset 0 0 0 1px var(--moss-deep); }
+label.kind:has(input:checked) {
+  border-color: var(--moss-deep);
+  background: var(--moss-pale);
+  box-shadow: inset 0 0 0 1px var(--moss-deep);
+}
 label.kind:has(input:focus-visible) { outline: 3px solid var(--ochre); outline-offset: 2px; }
 .kinds:has([aria-invalid=true]) label.kind { border-color: var(--danger); }
 
@@ -422,6 +417,142 @@ label.kind:has(input:focus-visible) { outline: 3px solid var(--ochre); outline-o
 @media (max-width: 30rem) {
   .kinds { grid-template-columns: repeat(2, 1fr); }
   fieldset.step { padding: .3rem .9rem .9rem; }
+}
+
+/* ---------- The applications: a card each, and the stones it has crossed ---------- */
+
+.apps { display: grid; gap: 1.2rem; }
+article.app {
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--paper-deep);
+  padding: 1rem 1.25rem 1.1rem;
+}
+.appHead { display: flex; gap: 1rem; align-items: center; }
+.appHead svg { width: 3.4rem; height: 3.4rem; flex: none; }
+.appHead h2 { margin: 0; font-size: 1.3rem; }
+.appHead h2 a { color: var(--ink); text-decoration-color: var(--ochre); text-underline-offset: 3px; }
+.appHead h2 a:hover { color: var(--river-deep); }
+.appHead p { margin: .1rem 0 0; font: 600 13px/1.3 var(--sans); color: var(--moss-deep); text-transform: uppercase; letter-spacing: .04em; }
+p.facts { margin: .7rem 0 .2rem; font: 14px/1.4 var(--sans); color: var(--muted); }
+
+/* The stones: a thin stream behind four of them, the ones crossed filled, the one it is on ringed in ochre. */
+ol.track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  list-style: none;
+  margin: .9rem 0 0;
+  padding: 0;
+}
+ol.track::before {
+  content: "";
+  position: absolute;
+  left: 12.5%;
+  right: 12.5%;
+  top: 1.35rem;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--river-pale), #b9d3de);
+}
+ol.track li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .35rem;
+  text-align: center;
+  font: 600 13px/1.25 var(--sans);
+  color: var(--muted);
+}
+ol.track .stone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid var(--line);
+}
+ol.track .stone svg { width: 2rem; height: 2rem; }
+ol.track li.ahead .stone svg { opacity: .35; filter: grayscale(1); }
+ol.track li.done { color: var(--ink); }
+ol.track li.done .stone { background: var(--moss-pale); border-color: var(--moss-deep); }
+ol.track li.done .stone::after {
+  content: "\2713";
+  position: absolute;
+  top: -.3rem;
+  right: -.4rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--moss-deep);
+  color: #fff;
+  font: 700 11px/1.1rem var(--sans);
+}
+ol.track li.current { color: var(--ink); }
+ol.track li.current .stone {
+  background: var(--ochre-pale);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 4px var(--ochre);
+  animation: bob 2.6s ease-in-out infinite;
+}
+ol.track li.approved .stone { background: var(--moss); border-color: var(--moss-deep); }
+ol.track li.approved { color: var(--moss-deep); }
+ol.track li.denied .stone { background: #f3dcd2; border-color: var(--clay); }
+ol.track li.denied .stone::after { background: var(--clay); }
+ol.track li.denied { color: var(--clay); }
+
+@keyframes bob { 50% { transform: translateY(-3px); } }
+
+.emptyState { display: flex; gap: 1rem; align-items: center; padding: 1.2rem 1.25rem; border: 2px dashed var(--line); border-radius: 14px; }
+.emptyState svg { width: 4rem; height: 4rem; flex: none; }
+.emptyState p { margin: 0; font-size: 1.1rem; }
+
+/* One application's page: its kind's drawing in the head band, and its panels. */
+.formHead { display: flex; gap: 1.2rem; align-items: center; }
+.formHead > svg { width: 5.5rem; height: 5.5rem; flex: none; }
+.formHead .kicker {
+  margin: 0 0 .2rem;
+  font: 600 13px/1.3 var(--sans);
+  color: var(--moss-deep);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.formHead h1 { margin-bottom: .2rem; }
+
+main.page .panel { border-radius: 14px; padding: 1.1rem 1.25rem; margin: 0 0 1.4rem; }
+main.page .panel h2 { margin: 0 0 .6rem; font-size: 1.25rem; }
+main.page .panel h3 { margin: 1rem 0 .3rem; font-size: 1.05rem; }
+.panel.standing ol.track { margin-top: .4rem; }
+.panel.decided.approved { border: 2px solid var(--moss-deep); background: var(--moss-pale); }
+.panel.decided.denied { border: 2px solid var(--clay); background: #f8e9e2; }
+.panel.decided h2 { font-size: 1.5rem; }
+.panel.decided h3 { margin-top: .4rem; }
+
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.2rem; align-items: baseline; margin: 0; }
+dl.facts dt { font: 600 14px/1.5 var(--sans); color: var(--muted); }
+dl.facts dd { margin: 0; }
+p.case { white-space: pre-line; margin: 0; }
+
+table.budget { width: 100%; border-collapse: collapse; margin: 0 0 .8rem; font-family: var(--sans); font-size: 15px; }
+table.budget td, table.budget th { padding: .45rem .2rem; border-bottom: 1px solid var(--line); text-align: left; }
+table.budget td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+table.budget tfoot th, table.budget tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  ol.track li.current .stone { animation: none; }
+}
+
+@media (max-width: 30rem) {
+  ol.track li { font-size: 12px; }
+  ol.track .stone { width: 2.4rem; height: 2.4rem; }
+  ol.track .stone svg { width: 1.7rem; height: 1.7rem; }
+  ol.track::before { top: 1.15rem; }
+  .formHead > svg { width: 4rem; height: 4rem; }
+  article.app { padding: .9rem .9rem 1rem; }
 }
 
 /* ---------- Footer ---------- */

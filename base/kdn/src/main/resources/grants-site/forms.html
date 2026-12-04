@@ -1,14 +1,16 @@
 <!doctype html>
 <!--
-  The grants demo's member site (issue #2007): the visitor's own applications, a plain list (`kdr.myForms`), each in the
-  columns the fund's forms list shows, linking to the application's own page, with the fund's decision once a reviewer
-  has committed it (asked for with the forms' approvals).
+  The grants demo's member site (issues #2007 and #2022): the visitor's own applications (`kdr.myForms`), the newest
+  first, each a card: its kind's drawing, its project linking to the application's own page, what it asks for, and the
+  stones it has crossed, with the fund's decision on the last once a reviewer has committed it (asked for with the
+  forms' approvals).
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My applications · Riverbend Community Fund</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
   <script defer src="site.js"></script>
@@ -16,31 +18,44 @@
 <body>
 <header class="site">
   <div class="inner">
-    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
-      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <a class="brand" href="index.html">
+      <svg class="mark" aria-hidden="true"><use href="art.svg#mark"/></svg>
+      <span><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+        <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></span></a>
     <nav class="who"></nav>
   </div>
 </header>
 
-<main>
-  <h1 data-kdr-copy="forms.title">My applications</h1>
-  <p data-kdr-copy="forms.intro">Each application you started, the newest first.</p>
+<main class="page">
+  <section class="pageHead">
+    <div class="inner">
+      <h1 data-kdr-copy="forms.title">My applications</h1>
+      <p data-kdr-copy="forms.intro">Each application you started, the newest first, and the stone it is on.</p>
+    </div>
+  </section>
 
-  <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="forms.signInFirst">Sign in to see your
-    applications.</a></p>
-  <p id="empty" hidden data-kdr-copy="forms.empty">You have not started an application yet.</p>
-  <table class="forms" id="list" hidden>
-    <thead><tr id="heads"></tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <p class="error" id="error" role="alert"></p>
+  <div class="inner">
+    <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="forms.signInFirst">Sign in to see your
+      applications.</a></p>
 
-  <div class="actions">
-    <a class="button" href="apply.html" data-kdr-copy="welcome.apply">Start an application</a>
+    <div class="emptyState" id="empty" hidden>
+      <svg aria-hidden="true"><use href="art.svg#stepApply"/></svg>
+      <p data-kdr-copy="forms.empty">You have not started an application yet.</p>
+    </div>
+
+    <div class="apps" id="list" hidden></div>
+    <p class="error" id="error" role="alert"></p>
+
+    <div class="actions">
+      <a class="button" href="apply.html" data-kdr-copy="welcome.apply">Start an application</a>
+    </div>
   </div>
 </main>
 
 <footer class="site">
+  <svg class="wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 C150 6 300 36 450 22 C600 8 750 34 900 20 C1020 9 1110 26 1200 18 V40 H0 Z"/>
+  </svg>
   <div class="inner" data-kdr-copy="site.staff">
     <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
   </div>
@@ -48,8 +63,9 @@
 
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
-    const { $, showError, client, decisionOf, copyElement, decisionElement, refillCopy } = grantsSite;
-    if (!(await grantsSite.ready)) {
+    const site = grantsSite;
+    const { $, client } = site;
+    if (!(await site.ready)) {
       $("signInFirst").hidden = false;
       return;
     }
@@ -59,38 +75,37 @@
         $("empty").hidden = false;
         return;
       }
-      // The fund's own forms-list columns, from the first form: each form has the same ones.
-      const columns = page.forms[0].columns.map(c => c.label);
-      for (const label of [...columns, "Started"]) {
-        const th = document.createElement("th");
-        th.textContent = label;
-        $("heads").append(th);
-      }
-      $("heads").append(copyElement("th", "decision.heading", "Decision"));
       for (const form of page.forms) {
-        const tr = document.createElement("tr");
-        form.columns.forEach((column, i) => {
-          const td = document.createElement("td");
-          if (i === 0) {
-            const a = document.createElement("a");
-            a.href = "form.html?id=" + encodeURIComponent(form.id);
-            a.textContent = column.value || "(untitled)";
-            td.append(a);
-          } else {
-            td.textContent = column.value;
-          }
-          tr.append(td);
-        });
-        const started = document.createElement("td");
-        started.textContent = new Date(form.createdAt).toLocaleDateString();
-        tr.append(started);
-        tr.append(decisionElement("td", decisionOf(form)));
-        $("rows").append(tr);
+        const kind = site.kindOf(form);
+        const card = document.createElement("article");
+        card.className = "app";
+
+        const head = document.createElement("div");
+        head.className = "appHead";
+        const words = document.createElement("div");
+        const title = document.createElement("h2");
+        const link = document.createElement("a");
+        link.href = "form.html?id=" + encodeURIComponent(form.id);
+        link.textContent = site.traitOf(form, "kdr:name").name || "(untitled)";
+        title.append(link);
+        words.append(title, site.kindElement("p", kind));
+        head.append(site.artElement(kind), words);
+
+        // What it asks for, and when it was started.
+        const facts = document.createElement("p");
+        facts.className = "facts";
+        const amount = site.traitOf(form, "request").amount;
+        const where = site.neighborhoods[site.traitOf(form, "proposal").neighborhood];
+        facts.textContent = [site.dollars(amount), where, new Date(form.createdAt).toLocaleDateString()]
+          .filter(Boolean).join(" · ");
+
+        card.append(head, facts, site.trackElement(form));
+        $("list").append(card);
       }
       $("list").hidden = false;
-      refillCopy();
+      site.refillCopy();
     } catch (e) {
-      showError("error", e);
+      site.showError("error", e);
     }
   });
 </script>

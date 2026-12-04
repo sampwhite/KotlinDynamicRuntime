@@ -128,22 +128,27 @@ each one is on.
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @forms
 # +title My applications
-# +intro Each application you started, the newest first.
+# +intro Each application you started, the newest first, and the stone it is on.
 # +empty You have not started an application yet.
 # +signInFirst Sign in to see your applications.
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @form
 # +title Your application
-# +back Back to my applications
+# +standing Where it stands
+# +details What you asked for
+# +amount Amount requested
+# +serves People it serves
+# +started Started
+# +case Why it matters
+# +budget Budget
+# +total Total
 # +notes Notes from the reviewer
 # +next
-The fund's reviewers score each application. To add your budget, or to see where your application stands, use
-[the fund's application](/wa/), signed in with the same email address.
+To add or change your budget, use [the fund's application](/wa/), signed in with the same email address.
+# +back Back to my applications
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @decision
-# +heading Decision
 # +approved Approved
 # +denied Denied
-# +pending Under review

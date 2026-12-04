@@ -1,14 +1,16 @@
 <!doctype html>
 <!--
-  The grants demo's member site (issue #2007): one of the visitor's applications (`kdr.getForm`), by the id in the
-  address, `form.html?id=...`: what the fund's forms list shows of it, when it was started, and the fund's decision, with
-  the reviewer's notes, once a reviewer has committed it (asked for with the form's approvals).
+  The grants demo's member site (issues #2007 and #2022): one of the visitor's applications (`kdr.getForm`), by the id in
+  the address, `form.html?id=...`. Its project under its kind's drawing; the stones it has crossed; what it asks for and
+  why; its budget's lines, once it has some; and the fund's decision, with the reviewer's notes, once a reviewer has
+  committed it (asked for with the form's approvals).
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Your application · Riverbend Community Fund</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
   <script defer src="site.js"></script>
@@ -16,26 +18,73 @@
 <body>
 <header class="site">
   <div class="inner">
-    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
-      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <a class="brand" href="index.html">
+      <svg class="mark" aria-hidden="true"><use href="art.svg#mark"/></svg>
+      <span><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+        <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></span></a>
     <nav class="who"></nav>
   </div>
 </header>
 
-<main>
-  <h1 data-kdr-copy="form.title">Your application</h1>
-  <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="forms.signInFirst">Sign in to see your
-    applications.</a></p>
-  <dl class="form" id="form" hidden></dl>
-  <p class="error" id="error" role="alert"></p>
-  <div data-kdr-copy="form.next">
-    <p>The fund's reviewers score each application. To add your budget, or to see where your application stands, use
-      <a href="/wa/">the fund's application</a>, signed in with the same email address.</p>
+<main class="page">
+  <section class="pageHead">
+    <div class="inner narrow formHead">
+      <span id="kindArt"></span>
+      <div>
+        <p class="kicker" id="kind"></p>
+        <h1 id="project" data-kdr-copy="form.title">Your application</h1>
+        <p id="where"></p>
+      </div>
+    </div>
+  </section>
+
+  <div class="inner narrow">
+    <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="forms.signInFirst">Sign in to see your
+      applications.</a></p>
+    <p class="error" id="error" role="alert"></p>
+
+    <div id="form" hidden>
+      <section class="panel standing">
+        <h2 data-kdr-copy="form.standing">Where it stands</h2>
+        <div id="track"></div>
+      </section>
+
+      <section class="panel decided" id="decision" hidden>
+        <h2 id="decisionWords"></h2>
+        <div id="notes" hidden>
+          <h3 data-kdr-copy="form.notes">Notes from the reviewer</h3>
+          <p id="notesText"></p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 data-kdr-copy="form.details">What you asked for</h2>
+        <dl class="facts" id="facts"></dl>
+        <h3 data-kdr-copy="form.case">Why it matters</h3>
+        <p class="case" id="case"></p>
+      </section>
+
+      <section class="panel" id="budget">
+        <h2 data-kdr-copy="form.budget">Budget</h2>
+        <table class="budget" id="budgetTable" hidden>
+          <tbody id="budgetRows"></tbody>
+          <tfoot><tr><th scope="row" data-kdr-copy="form.total">Total</th><td id="budgetTotal"></td></tr></tfoot>
+        </table>
+        <div data-kdr-copy="form.next">
+          <p>To add or change your budget, use <a href="/wa/">the fund's application</a>, signed in with the same email
+            address.</p>
+        </div>
+      </section>
+    </div>
+
+    <p><a href="forms.html" data-kdr-copy="form.back">Back to my applications</a></p>
   </div>
-  <p><a href="forms.html" data-kdr-copy="form.back">Back to my applications</a></p>
 </main>
 
 <footer class="site">
+  <svg class="wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 C150 6 300 36 450 22 C600 8 750 34 900 20 C1020 9 1110 26 1200 18 V40 H0 Z"/>
+  </svg>
   <div class="inner" data-kdr-copy="site.staff">
     <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
   </div>
@@ -43,36 +92,79 @@
 
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
-    const { $, showError, client, decisionOf, copyElement, decisionElement, refillCopy } = grantsSite;
-    if (!(await grantsSite.ready)) {
+    const site = grantsSite;
+    const { $, client } = site;
+    if (!(await site.ready)) {
       $("signInFirst").hidden = false;
       return;
     }
     const id = new URLSearchParams(location.search).get("id");
-    if (!id) return showError("error", { message: "No application is named in this address." });
+    if (!id) return site.showError("error", { message: "No application is named in this address." });
     try {
       const form = await kdr.getForm({ client, id, withApprovals: true });
-      const rows = [...form.columns, { label: "Started", value: new Date(form.createdAt).toLocaleString() }];
-      for (const row of rows) {
-        const dt = document.createElement("dt");
-        dt.textContent = row.label;
-        const dd = document.createElement("dd");
-        dd.textContent = row.value || "—";
-        $("form").append(dt, dd);
-      }
+      const proposal = site.traitOf(form, "proposal");
+      const kind = site.kindOf(form);
+
+      // The head: the kind's drawing and words, the project, and where it is.
+      const name = site.traitOf(form, "kdr:name").name || "(untitled)";
+      $("project").removeAttribute("data-kdr-copy");
+      $("project").textContent = name;
+      document.title = name + " · Riverbend Community Fund";
+      $("kindArt").replaceWith(site.artElement(kind, "kindArt"));
+      $("kind").replaceWith(Object.assign(site.kindElement("p", kind), { className: "kicker" }));
+      $("where").textContent = site.neighborhoods[proposal.neighborhood] || "";
+
+      $("track").append(site.trackElement(form));
+
       // The decision, and the reviewer's notes with it: the applicant reads both once the decision is committed.
-      const decision = decisionOf(form);
-      $("form").append(copyElement("dt", "decision.heading", "Decision"), decisionElement("dd", decision));
-      const notes = decision && form.traits.score.notes;
-      if (notes) {
-        const dd = document.createElement("dd");
-        dd.textContent = notes;
-        $("form").append(copyElement("dt", "form.notes", "Notes from the reviewer"), dd);
+      const decision = site.decisionOf(form);
+      if (decision) {
+        $("decision").classList.add(decision);
+        $("decisionWords").append(site.decisionElement("span", decision));
+        const notes = site.traitOf(form, "score").notes;
+        if (notes) {
+          $("notesText").textContent = notes;
+          $("notes").hidden = false;
+        }
+        $("decision").hidden = false;
       }
+
+      // What it asks for, and why.
+      const facts = [
+        ["form.amount", "Amount requested", site.dollars(site.traitOf(form, "request").amount)],
+        ["form.serves", "People it serves", proposal.serves ? "About " + Number(proposal.serves).toLocaleString("en-US") : ""],
+        ["form.started", "Started", new Date(form.createdAt).toLocaleDateString()],
+      ];
+      for (const [key, label, value] of facts) {
+        if (!value) continue;
+        const dd = document.createElement("dd");
+        dd.textContent = value;
+        $("facts").append(site.copyElement("dt", key, label), dd);
+      }
+      $("case").textContent = proposal.whyItMatters || "—";
+
+      // The budget's lines, and their total, once it has some.
+      const lines = site.traitOf(form, "budget").lines || [];
+      if (lines.length) {
+        let total = 0;
+        for (const line of lines) {
+          const tr = document.createElement("tr");
+          const item = document.createElement("td");
+          item.textContent = line.item || "";
+          const cost = document.createElement("td");
+          cost.textContent = site.dollars(line.cost);
+          total += Number(line.cost) || 0;
+          tr.append(item, cost);
+          $("budgetRows").append(tr);
+        }
+        $("budgetTotal").textContent = site.dollars(total);
+        $("budgetTable").hidden = false;
+      }
+
       $("form").hidden = false;
-      refillCopy();
+      site.refillCopy();
     } catch (e) {
-      showError("error", e);
+      site.showError("error", e);
     }
   });
 </script>

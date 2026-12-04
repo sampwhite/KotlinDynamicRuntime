@@ -23,8 +23,8 @@ The site has five pages, each plain HTML with no build step:
 | `index.html` | Welcomes the visitor, says what the fund is for, and links to the other pages. |
 | `sign-in.html` | Signs the visitor up, or signs them in, with a code mailed to their address. |
 | `apply.html` | Starts an application: its own form, in its own markup, which `embed.js` checks and sends to the demo's `apply` workflow. |
-| `forms.html` | Lists the visitor's applications, in the columns the forms list shows, and the fund's decision on each. |
-| `form.html` | Shows one application, with the fund's decision and the reviewer's notes once the decision is final. |
+| `forms.html` | Lists the visitor's applications, each with its kind of project, and the steps it has taken toward the fund's decision. |
+| `form.html` | Shows one application: where it stands, what it asks for and why, its budget, and the fund's decision with the reviewer's notes once the decision is final. |
 
 They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share. A node
 serves them at `/cp/` when the deployment makes the site live, which a public reference site does. The same files work
@@ -75,9 +75,9 @@ except by the fund's administrator, who overrides the lock on it and says why.
 The site shows the decision only once it is committed. Its pages ask for each application with its approvals
 (`withApprovals: true`, which the [embed
 guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-calls)
-describes), and show the decision when the review's `commit` step is among them, and **Under review** until then. The
-decision is in the application's data from the moment the reviewer saves it, so it is the page that waits, not the
-data: a page of your own that shows a decision should wait for its commit the same way.
+describes), and show the decision when the review's `commit` step is among them. Until then, its last step, **Decided**,
+is still ahead. The decision is in the application's data from the moment the reviewer saves it, so it is the page that
+waits, not the data: a page of your own that shows a decision should wait for its commit the same way.
 
 ## What you see
 
@@ -89,8 +89,8 @@ demo**. The site's welcome page opens.
 2. **My applications** opens, empty. Choose **Start an application**, name a project, choose its kind from the cards
    under **Kind of project**, say how much it needs, and say **Why it matters**. Choose **Start the application**. Leave
    out the kind or the case, and the page says that each is required.
-3. Choose **See it**, and the application's page shows what you typed, and **Under review** for its decision. **Back
-   to my applications** lists it.
+3. Choose **See it**. The application's page shows what you typed, and under **Where it stands**, that it is on its
+   **Budget** step. **Back to my applications** lists it, with the same steps.
 
 Then join as a reviewer, from the card on the application's home page, and open the forms list there.
 
@@ -98,8 +98,8 @@ Then join as a reviewer, from the card on the application's home page, and open 
    the score**.
 2. The review moves on to its last step, **Commit the decision**, which shows what you saved. Read it, and choose
    **Commit the decision**.
-3. Back on the site, signed in as the applicant, **My applications** shows the decision, and the application's page
-   shows it with the reviewer's notes.
+3. Back on the site, signed in as the applicant, **My applications** shows the decision on the application's last
+   step, and the application's page shows it with the reviewer's notes.
 
 - **On a public reference site,** the card is on the home page of anyone not signed in. If you already joined the demo
   from the application, choose **I have applied before** on the sign-in page instead.

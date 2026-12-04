@@ -37,11 +37,107 @@
     return el;
   }
 
-  /** The decision's words: its copy key under `decision`, and what the page shows until the words arrive. */
+  /** A decision's words, `approved` or `denied`: its copy key under `decision`, and what the page shows until they arrive. */
   function decisionElement(tag, decision) {
-    if (decision === "approved") return copyElement(tag, "decision.approved", "Approved");
-    if (decision === "denied") return copyElement(tag, "decision.denied", "Denied");
-    return copyElement(tag, "decision.pending", "Under review");
+    return decision === "approved"
+      ? copyElement(tag, "decision.approved", "Approved")
+      : copyElement(tag, "decision.denied", "Denied");
+  }
+
+  /**
+   * The kinds of project, by the value the application holds, with what a page shows until the fund's words arrive (the
+   * copy's `types` namespace). Each value names its drawing in art.svg too.
+   */
+  const kinds = {
+    garden: "Gardens and green space",
+    art: "Public art",
+    repair: "Repair and reuse",
+    gathering: "Gathering spaces",
+    learning: "Youth and learning",
+    other: "Something else",
+  };
+
+  /** Riverbend's neighborhoods, by the value the application holds: names, so not the copy's. */
+  const neighborhoods = {
+    hollisFlats: "Hollis Flats",
+    millLane: "Mill Lane",
+    ferryPoint: "Ferry Point",
+    upperWeir: "Upper Weir",
+    coopersBend: "Cooper's Bend",
+    oldOrchard: "Old Orchard",
+  };
+
+  /** A trait's data on [form], or an empty object when it has none. */
+  function traitOf(form, traitId) {
+    return (form.traits && form.traits[traitId]) || {};
+  }
+
+  /** The kind of project [form] is, as its value: one the site knows, or `other`. */
+  function kindOf(form) {
+    const kind = traitOf(form, "proposal").projectType;
+    return kinds[kind] ? kind : "other";
+  }
+
+  /** The words for the kind [kind], as an element [tag] showing its copy key. */
+  function kindElement(tag, kind) {
+    return copyElement(tag, "types." + kind, kinds[kind] || kinds.other);
+  }
+
+  /** A drawing from art.svg, by its id, decorative: a label beside it says what it is. */
+  function artElement(id, className) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    if (className) svg.setAttribute("class", className);
+    const use = document.createElementNS(ns, "use");
+    use.setAttribute("href", "art.svg#" + id);
+    svg.append(use);
+    return svg;
+  }
+
+  /** Whole dollars, as the fund writes them: `$1,800`. */
+  function dollars(amount) {
+    const n = Number(amount);
+    return Number.isFinite(n) ? "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "";
+  }
+
+  /** The steps an application crosses, as the welcome page's stones show them: copy key, words, and drawing. */
+  const steps = [
+    ["applied", "Apply", "stepApply"],
+    ["budget", "Budget", "stepBudget"],
+    ["review", "Under review", "stepReview"],
+    ["decided", "Decided", "stepDecided"],
+  ];
+
+  /**
+   * Where [form] stands among the [steps]: which are done, and the one it is on (`current`, or -1 once decided). It is
+   * applied once it exists; its budget is done once it has a line; its review, and the decision, once a reviewer has
+   * committed the decision. Until its budget has a line, that is the step it is on, though a reviewer may begin sooner.
+   */
+  function standingOf(form) {
+    const hasBudget = (traitOf(form, "budget").lines || []).length > 0;
+    const decision = decisionOf(form);
+    const done = [true, hasBudget, !!decision, !!decision];
+    return { done, current: decision ? -1 : hasBudget ? 2 : 1, decision };
+  }
+
+  /** The stones of [form]'s application, each done, the one it is on, or ahead; the last says the decision once made. */
+  function trackElement(form) {
+    const { done, current, decision } = standingOf(form);
+    const ol = document.createElement("ol");
+    ol.className = "track";
+    steps.forEach(([key, words, art], i) => {
+      const li = document.createElement("li");
+      li.className = done[i] ? "done" : i === current ? "current" : "ahead";
+      if (i === current) li.setAttribute("aria-current", "step");
+      if (i === 3 && decision) li.classList.add(decision);
+      const stone = document.createElement("span");
+      stone.className = "stone";
+      stone.append(artElement(art));
+      li.append(stone, i === 3 && decision ? decisionElement("span", decision) : copyElement("span", "journey." + key, words));
+      ol.append(li);
+    });
+    return ol;
   }
 
   /** Fills the fund's words into what a page drew after it loaded. */
@@ -132,5 +228,6 @@
 
   window.grantsSite = {
     client, $, showError, messageOf, member, drawWho, ready, decisionOf, copyElement, decisionElement, refillCopy,
+    kinds, neighborhoods, traitOf, kindOf, kindElement, artElement, dollars, standingOf, trackElement,
   };
 })();
