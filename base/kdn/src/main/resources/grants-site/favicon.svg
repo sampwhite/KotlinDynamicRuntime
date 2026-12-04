@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The grants demo's member site (issue #2022): the fund's mark as the browser tab's icon, as art.svg#mark draws it. -->
+  <circle cx="32" cy="32" r="29" fill="#f7f1e3"/>
+  <circle cx="44" cy="21" r="7" fill="#e9b85a"/>
+  <path d="M6 36 C16 30 22 42 32 36 S48 30 58 36 L58 44 C50 52 40 58 32 58 S12 52 6 44 Z" fill="#3f7ea6"/>
+  <path d="M10 44 C18 39 24 48 32 44 S46 39 54 44" fill="none" stroke="#bfe0ec" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="29" fill="none" stroke="#233128" stroke-width="2.4"/>
+</svg>

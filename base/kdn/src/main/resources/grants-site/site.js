@@ -1,6 +1,7 @@
 /*
- * What every page of the grants demo's member site shares (issue #2007): the fund's words from its copy file, and who is
- * signed in, in the header. Plain JavaScript over embed.js's `window.kdr`, which loads before it (both are `defer`).
+ * What every page of the grants demo's member site shares (issues #2007 and #2022): the fund's words from its copy file,
+ * who is signed in, in the header, and its sections rising into view. Plain JavaScript over embed.js's `window.kdr`,
+ * which loads before it (both are `defer`).
  *
  * Each page's own script waits for `grantsSite.ready`, which settles once the page knows who is signed in.
  */
@@ -90,6 +91,31 @@
       nav.append(link);
     }
   }
+
+  /**
+   * Sections marked `reveal` rise into place as they scroll into view: asked for here, so a page without this script
+   * shows them all at once, and never for a visitor whose system asks for reduced motion, whose drawings stand still too.
+   */
+  function revealOnScroll() {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      for (const svg of document.querySelectorAll("svg")) if (svg.pauseAnimations) svg.pauseAnimations();
+      return;
+    }
+    const sections = document.querySelectorAll(".reveal");
+    if (!sections.length || !("IntersectionObserver" in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("shown");
+        seen.unobserve(entry.target);
+      }
+    }, { rootMargin: "0px 0px -8% 0px" });
+    document.documentElement.classList.add("reveals");
+    sections.forEach(el => seen.observe(el));
+  }
+
+  revealOnScroll();
 
   const ready = (async () => {
     // The fund's own words, where its administrators changed them; a page keeps its own while they load, or if they fail.

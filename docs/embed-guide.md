@@ -114,7 +114,7 @@ page. Mark each element with `data-kdr-copy`, naming a key of a fragment file th
 `fillCopy` with the file's name:
 
 ```html
-<h1 data-kdr-copy="welcome.title">Grants for neighborhood projects</h1>
+<h1 data-kdr-copy="welcome.title">Small grants for the places we share</h1>
 <div data-kdr-copy="welcome.intro">
   <p>The fund gives small grants to neighborhood projects.</p>
 </div>

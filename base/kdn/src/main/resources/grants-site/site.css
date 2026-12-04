@@ -1,93 +1,269 @@
 /*
- * The grants demo's member site (issue #2007): the look of a small fund's own website, deliberately not the web
- * application's, since a business's site has its own. Plain CSS, no build step.
+ * The grants demo's member site (issues #2007 and #2022): the look of a small fund's own website, deliberately not the
+ * web application's, since a business's site has its own. Plain CSS, no build step, and no fonts or images from
+ * anywhere but the site: a system serif, and the drawings in art.svg.
+ *
+ * The palette is the river town's: river blue, moss, ochre, and clay on cream paper, outlined in ink.
  */
 :root {
-  --ink: #1f2a24;
-  --muted: #5b6b62;
-  --paper: #fbfaf6;
-  --card: #ffffff;
-  --line: #dcd8cc;
-  --accent: #2f6b4f;
-  --accent-ink: #ffffff;
+  --ink: #233128;
+  --muted: #56655c;
+  --paper: #f7f1e3;
+  --paper-deep: #efe6d2;
+  --card: #fffdf7;
+  --line: #e0d5bc;
+  --river: #3f7ea6;
+  --river-deep: #1f4f6e;
+  --river-pale: #dcebf1;
+  --moss: #6f9a5e;
+  --moss-deep: #3f6b3a;
+  --moss-pale: #e4ecd8;
+  --ochre: #e9b85a;
+  --ochre-pale: #fbefd2;
+  --clay: #a4502f;
+  --accent: var(--clay);
+  --accent-ink: #fffdf7;
   --warn: #8a5a00;
-  --warn-bg: #fff6e0;
   --danger: #a12a2a;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font: 16px/1.55 Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  font: 17px/1.6 var(--serif);
   color: var(--ink);
   background: var(--paper);
 }
 
-header.site {
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
-}
+a { color: var(--river-deep); }
 
-header.site .inner, main, footer.site .inner {
-  max-width: 44rem;
+h1, h2, h3 { line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+h1 { font-size: clamp(2rem, 1.3rem + 3vw, 3.3rem); margin: 0 0 .8rem; }
+h2 { font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.2rem); margin: 0 0 .8rem; }
+h3 { font-size: 1.15rem; margin: .6rem 0 .3rem; }
+
+.inner, main {
+  max-width: 64rem;
   margin: 0 auto;
   padding: 0 1rem;
+}
+
+/* ---------- Header ---------- */
+
+header.site {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 1;
 }
 
 header.site .inner {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: .25rem 1rem;
-  padding-top: .9rem;
-  padding-bottom: .9rem;
+  gap: .4rem 1rem;
+  padding-top: .7rem;
+  padding-bottom: .7rem;
 }
 
-.brand { font-size: 1.25rem; font-weight: bold; color: var(--accent); text-decoration: none; }
-.tagline { display: block; font-size: .85rem; color: var(--muted); font-weight: normal; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  font-size: 1.2rem;
+  font-weight: bold;
+  color: var(--ink);
+  text-decoration: none;
+}
+.brand .mark { width: 2.6rem; height: 2.6rem; flex: none; }
+.tagline { display: block; font-size: .82rem; color: var(--muted); font-weight: normal; font-style: italic; }
 
-nav.who { font: 14px/1.4 system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif; color: var(--muted); }
-nav.who a, nav.who button { color: var(--accent); }
+nav.who { font: 14px/1.4 var(--sans); color: var(--muted); }
+nav.who a, nav.who button { color: var(--river-deep); }
 nav.who button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
 
-main { padding-top: 1.5rem; padding-bottom: 2rem; }
-
-h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 .75rem; }
-
-a { color: var(--accent); }
+/* ---------- Buttons and notes ---------- */
 
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.5rem 0; }
 
 .button, button.primary {
   display: inline-block;
-  font: 15px/1.2 system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif;
-  padding: .7rem 1.1rem;
-  border-radius: 6px;
-  border: 1px solid var(--accent);
+  font: 600 15px/1.2 var(--sans);
+  padding: .8rem 1.25rem;
+  border-radius: 999px;
+  border: 2px solid var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
   text-decoration: none;
   cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease;
 }
+.button:hover, button.primary:hover { transform: translateY(-1px); box-shadow: 0 4px 0 rgba(35, 49, 40, .15); }
+.button:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--ochre); outline-offset: 2px; }
 
-.button.secondary { background: var(--card); color: var(--accent); }
+.button.secondary { background: var(--card); color: var(--ink); border-color: var(--ink); }
 
 .note {
-  background: var(--warn-bg);
-  border-left: 4px solid var(--warn);
-  padding: .6rem .9rem;
+  background: var(--ochre-pale);
+  border-left: 5px solid var(--ochre);
+  border-radius: 0 8px 8px 0;
+  padding: .6rem 1rem;
   margin: 1rem 0;
   font-size: .95rem;
 }
-
 .note p { margin: .3rem 0; }
+
+/* ---------- The welcome page ---------- */
+
+main.welcome { max-width: none; padding: 0; }
+main.welcome section { padding: 3.5rem 0; overflow-x: clip; }
+
+.hero {
+  padding: 0 !important;
+  background: linear-gradient(#fbf6ea 0%, #f3ecd8 55%, #e9efd9 100%);
+  overflow: hidden;
+}
+.hero-words { padding-top: 3rem; padding-bottom: .5rem; max-width: 64rem; }
+.hero-words > * { max-width: 40rem; }
+.kicker {
+  font: 600 13px/1.4 var(--sans);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--moss-deep);
+  margin: 0 0 .7rem;
+}
+.lede { font-size: 1.12rem; }
+.lede p { margin: .5rem 0; }
+
+.scene { display: block; width: 100%; height: clamp(220px, 30vw, 380px); margin-top: -1rem; }
+
+.mission { background: var(--moss); color: #fbfdf6; padding-top: 2.5rem !important; }
+.mission h2 { color: #fffdf7; }
+.mission .split { display: grid; grid-template-columns: 3fr 2fr; gap: 2rem 3rem; align-items: start; }
+.mission .split p { margin: 0 0 .8rem; }
+.stats p {
+  margin: 0 0 1rem;
+  padding: .2rem 0 .8rem;
+  border-bottom: 1px dashed rgba(255, 253, 247, .45);
+}
+.stats strong { display: block; font-size: 2.2rem; line-height: 1.1; color: var(--ochre-pale); }
+.stats span { font: 14px/1.4 var(--sans); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; margin-top: 1.5rem; }
+
+.type, .story {
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  padding: 1.2rem 1.25rem 1rem;
+  box-shadow: 5px 5px 0 var(--paper-deep);
+}
+.type svg, .story svg { width: 4.5rem; height: 4.5rem; display: block; }
+.type svg { transition: transform .3s ease; }
+.type:hover svg { transform: rotate(-6deg) scale(1.06); }
+.type p { margin: 0; color: var(--muted); }
+
+.journey { background: var(--river-pale); }
+ol.stones {
+  list-style: none;
+  margin: 2rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5rem;
+  position: relative;
+}
+/* The stream the stones cross, flowing left to right. */
+ol.stones::before {
+  content: "";
+  position: absolute;
+  left: -2rem;
+  right: -2rem;
+  top: 2.4rem;
+  height: 2.4rem;
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(100deg, transparent 0 34px, rgba(255, 255, 255, .55) 34px 46px, transparent 46px 92px),
+    linear-gradient(var(--river), var(--river-deep));
+  background-size: 184px 100%, 100% 100%;
+  animation: stream 6s linear infinite;
+}
+ol.stones li { position: relative; text-align: center; }
+.stone {
+  display: grid;
+  place-items: center;
+  width: 7.2rem;
+  height: 5.6rem;
+  margin: 0 auto;
+  border-radius: 48% 52% 46% 54% / 56% 50% 50% 44%;
+  background: #cfc8b4;
+  border: 2px solid var(--ink);
+  box-shadow: inset -6px -6px 0 #b4ac95;
+}
+.stone svg { width: 3.6rem; height: 3.6rem; }
+ol.stones p { margin: 0; font-size: .95rem; color: var(--muted); }
+
+.story svg { width: 5rem; height: 5rem; padding: .55rem; border-radius: 50%; background: var(--moss-pale); }
+.stories .meta { font: 600 13px/1.4 var(--sans); color: var(--clay); margin: 0 0 .5rem; letter-spacing: .04em; }
+.story p { margin: .4rem 0; }
+
+.lookFor { background: var(--paper-deep); }
+.leaves ul { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 2rem; }
+.leaves li { position: relative; padding-left: 2rem; }
+/* A leaf for each point. */
+.leaves li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: .35rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  background: var(--moss);
+  border: 2px solid var(--ink);
+  border-radius: 0 80% 0 80%;
+}
+
+.closing { text-align: center; }
+.closing .actions { justify-content: center; }
+.closing .note { text-align: left; max-width: 40rem; margin: 2rem auto 0; }
+
+/* Sections rise into place as they scroll in, only once site.js has asked for it (and never with reduced motion). */
+.reveals .reveal { opacity: 0; transform: translateY(1.6rem); transition: opacity .7s ease, transform .7s ease; }
+.reveals .reveal.shown { opacity: 1; transform: none; }
+.reveals .cards .reveal:nth-child(3n+2) { transition-delay: .1s; }
+.reveals .cards .reveal:nth-child(3n) { transition-delay: .2s; }
+
+/* The river's water and the clouds above it. */
+.flow use { animation: flow 3.2s linear infinite; }
+.flow use:nth-child(2) { animation-duration: 4.4s; }
+.flow use:nth-child(3) { animation-duration: 5.6s; }
+.drift { animation: drift 60s ease-in-out infinite alternate; }
+.drift.slow { animation-duration: 90s; }
+.sun { animation: glow 6s ease-in-out infinite alternate; transform-origin: 1010px 92px; }
+
+@keyframes flow { to { stroke-dashoffset: -160; } }
+@keyframes drift { to { transform: translateX(90px); } }
+@keyframes glow { to { transform: scale(1.12); opacity: .25; } }
+@keyframes stream { to { background-position: 184px 0, 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .flow use, .drift, .sun, ol.stones::before { animation: none; }
+  .leafBoat { display: none; }
+  .button, .type svg { transition: none; }
+}
+
+/* ---------- The other pages: forms, tables, and details ---------- */
+
+main:not(.welcome) { max-width: 44rem; padding-top: 1.5rem; padding-bottom: 2.5rem; }
 
 form, .panel {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 1rem 1.1rem;
   margin: 1rem 0;
 }
@@ -95,12 +271,13 @@ form, .panel {
 label { display: block; margin: .8rem 0 .3rem; font-weight: bold; }
 label.check { font-weight: normal; display: flex; gap: .5rem; align-items: flex-start; }
 
-input[type=email], input[type=text], input:not([type]), input[inputmode] {
+input[type=email], input[type=text], input:not([type]), input[inputmode], select, textarea {
   width: 100%;
   font: inherit;
   padding: .5rem .6rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border: 1px solid #c9bc9c;
+  border-radius: 6px;
+  background: #fff;
 }
 
 [aria-invalid=true] { border-color: var(--danger) !important; }
@@ -111,23 +288,62 @@ form[aria-busy=true] { opacity: .6; }
 
 .tabs { display: flex; gap: .5rem; margin-bottom: .5rem; }
 .tabs button { flex: 1; padding: .55rem; font: inherit; border: 1px solid var(--line); background: var(--paper); cursor: pointer; border-radius: 6px; }
-.tabs button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tabs button[aria-pressed=true] { background: var(--river-deep); color: #fff; border-color: var(--river-deep); }
 
 [hidden] { display: none !important; }
 
 table.forms { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); }
 table.forms th, table.forms td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-table.forms th { font: bold 13px/1.3 system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif; color: var(--muted); }
+table.forms th { font: bold 13px/1.3 var(--sans); color: var(--muted); }
 
-dl.form { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; }
+dl.form { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; }
 dl.form dt { font-weight: bold; margin-top: .6rem; }
 dl.form dt:first-child { margin-top: 0; }
 dl.form dd { margin: .15rem 0 0; }
 
-footer.site { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
-footer.site .inner { padding-top: 1rem; padding-bottom: 2rem; }
+/* ---------- Footer ---------- */
+
+footer.site { background: var(--river-deep); color: #e6eff3; font-size: .95rem; margin-top: 2rem; position: relative; }
+footer.site .wave { position: absolute; left: 0; bottom: 100%; width: 100%; height: 2.5rem; display: block; fill: var(--river-deep); }
+footer.site .inner { padding-top: 1.2rem; padding-bottom: 2.2rem; }
+footer.site a { color: var(--ochre); }
+main.welcome + footer.site { margin-top: 2.5rem; }
+
+/* ---------- Narrow screens ---------- */
+
+@media (max-width: 48rem) {
+  .mission .split { grid-template-columns: 1fr; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+  .stats p { border-bottom: 0; }
+  .stats strong { font-size: 1.6rem; }
+  .leaves ul { grid-template-columns: 1fr; }
+
+  /* The stream turns to run down the page, with the stones along it. */
+  ol.stones { grid-template-columns: 1fr; gap: 1.2rem; }
+  ol.stones::before {
+    left: 2.6rem;
+    right: auto;
+    top: -1rem;
+    bottom: -1rem;
+    width: 2rem;
+    height: auto;
+    background:
+      repeating-linear-gradient(10deg, transparent 0 34px, rgba(255, 255, 255, .55) 34px 46px, transparent 46px 92px),
+      linear-gradient(90deg, var(--river), var(--river-deep));
+    background-size: 100% 184px, 100% 100%;
+    animation-name: streamDown;
+  }
+  ol.stones li { display: grid; grid-template-columns: 6.2rem 1fr; column-gap: 1rem; text-align: left; align-items: center; }
+  ol.stones li .stone { grid-row: span 2; width: 6rem; height: 4.8rem; }
+  ol.stones li h3 { margin: 0; align-self: end; }
+  ol.stones li p { align-self: start; }
+}
+
+@keyframes streamDown { to { background-position: 0 184px, 0 0; } }
 
 @media (max-width: 30rem) {
-  h1 { font-size: 1.5rem; }
+  body { font-size: 16px; }
   .actions .button { flex: 1 1 100%; text-align: center; }
+  .stats strong { font-size: 1.3rem; }
+  main.welcome section { padding: 2.5rem 0; }
 }

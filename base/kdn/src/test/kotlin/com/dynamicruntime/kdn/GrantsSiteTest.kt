@@ -129,7 +129,7 @@ class GrantsSiteTest : StringSpec({
         val answer = results(copy)
         answer[EMBED.client] shouldBe GrantsDemo.client
         val words = answer[EMBED.copy].toJsonMapOrEmpty()
-        words["welcome"].toJsonMapOrEmpty()["title"] shouldBe "Grants for neighborhood projects"
+        words["welcome"].toJsonMapOrEmpty()["title"] shouldBe "Small grants for the places we share"
         words["signIn"].toJsonMapOrEmpty().keys shouldContain "acknowledge"
     }
 
@@ -262,5 +262,14 @@ class GrantsSiteTest : StringSpec({
             results(c.sendGetRequest(HEP.homeUiConfig))[UIC.state].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps().map { it[HFLD.id] }
         cardIds(browser()) shouldContain GrantsSite.homeCard
         cardIds(TestHttpClient(TestInstances.default("grantsSiteElsewhere").instanceConfig)) shouldNotContain GrantsSite.homeCard
+    }
+
+    "the demo's own home page points its people to the site, and no other client's does" {
+        fun cardIds(user: TestUser): List<Any?> =
+            user.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps().map { it[HFLD.id] }
+        val member = TestUser.create(cxt, "home@grantssite2022.test", userClient = GrantsDemo.client)
+        cardIds(member) shouldContain GrantsSite.clientHomeCard
+        cardIds(member) shouldNotContain GrantsSite.homeCard
+        cardIds(TestUser.create(cxt, "home@public2022.test")) shouldNotContain GrantsSite.clientHomeCard
     }
 })

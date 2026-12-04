@@ -44,7 +44,7 @@ the platform's. Each element that shows a piece of it names its key, and keeps w
 arrive:
 
 ```html
-<h1 data-kdr-copy="welcome.title">Grants for neighborhood projects</h1>
+<h1 data-kdr-copy="welcome.title">Small grants for the places we share</h1>
 ```
 
 When a page loads, it calls `kdr.fillCopy("grantsSite")`, which puts the fund's words into each such element. The file
@@ -59,8 +59,9 @@ panel, or type some of the site's words into its **Find** box. The next visitor 
 
 **The site links to the application, and the application to the site.** Every page's footer sends the fund's staff and
 reviewers to the application at `/wa/`, and an application's page says that its budget is added there. The
-application's home page, for a visitor who is not signed in, has a card pointing to the site, on a deployment that
-serves it.
+application's home page has a card pointing to the site, on a deployment that serves it. A visitor who is not signed
+in sees one, and so does everyone in the demo itself (its staff, its reviewers, and an applicant who joined through the
+application), whose card invites them to see what an applicant sees.
 
 ## The fund's decision
 

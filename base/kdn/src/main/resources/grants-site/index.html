@@ -1,16 +1,21 @@
 <!doctype html>
 <!--
-  The grants demo's member site (issue #2007): its welcome page. A plain page, as a small fund's own website would
-  write one: no build step, and nothing of KDR's but embed.js, whose script tag works as written. Served by a KDR node
-  under /cp, the tag marked data-kdr-pin is pinned to the node's own script; served by any other web server, it loads
-  the node's current script. Every element marked data-kdr-copy shows the fund's words from its copy file, and keeps
-  what is written here until then.
+  The grants demo's member site (issues #2007 and #2022): its welcome page. A plain page, as a small fund's own website
+  would write one: no build step, and nothing of KDR's but embed.js, whose script tag works as written. Served by a KDR
+  node under /cp, the tag marked data-kdr-pin is pinned to the node's own script; served by any other web server, it
+  loads the node's current script. Every element marked data-kdr-copy shows the fund's words from its copy file, and
+  keeps what is written here until then.
+
+  The page is the site's art direction: a river town drawn inline, its water moving, and the fund's illustrations from
+  art.svg beside its words. Nothing on it is fetched from anywhere but this site, and nothing moves for a visitor who
+  asks their system for reduced motion.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-kdr-copy="site.brand">Riverbend Community Fund</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
   <script defer src="site.js"></script>
@@ -18,33 +23,253 @@
 <body>
 <header class="site">
   <div class="inner">
-    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
-      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <a class="brand" href="index.html">
+      <svg class="mark" aria-hidden="true"><use href="art.svg#mark"/></svg>
+      <span><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+        <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></span></a>
     <nav class="who"></nav>
   </div>
 </header>
 
-<main>
-  <h1 data-kdr-copy="welcome.title">Grants for neighborhood projects</h1>
-  <div data-kdr-copy="welcome.intro">
-    <p>The <strong>Riverbend Community Fund</strong> gives small grants to neighborhood projects: a garden, a mural, a
-      repair café. Ask for up to $5,000, say what it pays for, and the fund's reviewers score your application.</p>
-    <p>Applying takes a few minutes. You sign up with your email address, name your project, and say how much you need.</p>
-  </div>
+<main class="welcome">
+  <section class="hero">
+    <div class="inner hero-words">
+      <p class="kicker" data-kdr-copy="welcome.kicker">Neighbors helping neighbors, since the river first flooded</p>
+      <h1 data-kdr-copy="welcome.title">Small grants for the places we share</h1>
+      <div class="lede" data-kdr-copy="welcome.intro">
+        <p>The <strong>Riverbend Community Fund</strong> gives small grants to neighborhood projects: a garden, a mural,
+          a repair café. Ask for up to $5,000, say what it pays for, and the fund's reviewers score your application.</p>
+        <p>Applying takes a few minutes. You sign up with your email address, name your project, and say how much you
+          need.</p>
+      </div>
+      <div class="actions">
+        <a class="button" href="apply.html" data-kdr-copy="welcome.apply">Start an application</a>
+        <a class="button secondary" href="forms.html" data-kdr-copy="welcome.forms">See my applications</a>
+        <a class="button secondary" id="signInLink" href="sign-in.html" data-kdr-copy="welcome.signIn">Sign up or sign
+          in</a>
+      </div>
+    </div>
 
-  <div class="actions">
-    <a class="button" href="apply.html" data-kdr-copy="welcome.apply">Start an application</a>
-    <a class="button secondary" href="forms.html" data-kdr-copy="welcome.forms">See my applications</a>
-    <a class="button secondary" id="signInLink" href="sign-in.html" data-kdr-copy="welcome.signIn">Sign up or sign in</a>
-  </div>
+    <!-- The town by the river: hills, the projects the fund has paid for on the near bank, and the water moving past. -->
+    <svg class="scene" viewBox="0 0 1200 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#5b97bd"/>
+          <stop offset="1" stop-color="#2f6a8f"/>
+        </linearGradient>
+        <path id="current" d="M-40 283 C180 278 320 310 520 307 C720 304 820 323 1000 323 C1100 322 1160 320 1240 319"/>
+      </defs>
 
-  <div class="note" data-kdr-copy="welcome.demo">
-    <p>This is a demonstration. Everyone who signs up here shares one demo fund, and other visitors who join it as
-      reviewers see the applications you make. Use a made-up project, never anything private.</p>
-  </div>
+      <circle class="sun" cx="1010" cy="92" r="62" fill="#f2d38b" opacity=".45"/>
+      <circle cx="1010" cy="92" r="40" fill="#e9b85a"/>
+
+      <g class="drift slow" fill="#fffdf7" opacity=".9">
+        <ellipse cx="190" cy="70" rx="60" ry="16"/><ellipse cx="225" cy="58" rx="34" ry="18"/>
+      </g>
+      <g class="drift" fill="#fffdf7" opacity=".8">
+        <ellipse cx="720" cy="46" rx="48" ry="12"/><ellipse cx="748" cy="37" rx="26" ry="14"/>
+      </g>
+
+      <path d="M0 196 C150 150 300 172 450 160 C600 148 700 118 850 138 C1000 158 1100 128 1200 150 V360 H0 Z" fill="#bccfa4"/>
+      <g fill="#8fb07a">
+        <circle cx="120" cy="178" r="16"/><circle cx="146" cy="184" r="11"/><circle cx="610" cy="150" r="14"/>
+        <circle cx="1090" cy="150" r="15"/><circle cx="1114" cy="158" r="10"/>
+      </g>
+      <path d="M0 246 C200 222 400 240 600 230 C800 220 1000 240 1200 226 V360 H0 Z" fill="#9fbd86"/>
+
+      <!-- The near bank: a garden, a mural wall, a bench under its tree, and the repair café's awning. -->
+      <use href="art.svg#garden" x="214" y="150" width="120" height="120"/>
+      <use href="art.svg#art" x="414" y="152" width="120" height="120"/>
+      <use href="art.svg#gathering" x="610" y="142" width="128" height="128"/>
+      <g transform="translate(828 140) scale(1.25)">
+        <path d="M6 30 L60 6 L114 30 Z" fill="#b5603c" stroke="#233128" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="12" y="30" width="96" height="70" fill="#efe6d2" stroke="#233128" stroke-width="2"/>
+        <rect x="44" y="64" width="24" height="36" fill="#5b6b62" stroke="#233128" stroke-width="2"/>
+        <rect x="76" y="62" width="22" height="20" fill="#bfe0ec" stroke="#233128" stroke-width="2"/>
+        <path d="M4 44 H116 V54 C109 62 102 62 95 54 C88 62 81 62 74 54 C67 62 60 62 53 54 C46 62 39 62 32 54
+                 C25 62 18 62 11 54 C8 58 6 58 4 54 Z" fill="#e9b85a" stroke="#233128" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M25 44 V56 M46 44 V56 M67 44 V56 M88 44 V56 M109 44 V56" stroke="#fffdf7" stroke-width="6" opacity=".7"/>
+        <use href="art.svg#repair" x="16" y="64" width="24" height="24"/>
+      </g>
+
+      <path d="M-20 262 C180 250 320 286 520 282 C720 278 820 300 1000 296 C1100 294 1160 300 1220 298
+               L1220 342 C1140 346 1060 354 960 352 C760 348 680 332 500 334 C300 336 160 308 -20 302 Z" fill="url(#water)"/>
+      <g class="flow" fill="none" stroke="#d7ecf3" stroke-linecap="round">
+        <use href="#current" stroke-width="3" stroke-dasharray="26 54" opacity=".8"/>
+        <use href="#current" stroke-width="2" stroke-dasharray="12 70" transform="translate(0 12)" opacity=".6"/>
+        <use href="#current" stroke-width="2" stroke-dasharray="18 60" transform="translate(0 -10)" opacity=".5"/>
+      </g>
+      <!-- A leaf on the current, carried downstream. -->
+      <path class="leafBoat" d="M-9 0 C-5 -7 5 -7 9 0 C5 7 -5 7 -9 0 Z M-8 0 H6" fill="#e9b85a" stroke="#233128"
+            stroke-width="1.6">
+        <animateMotion dur="34s" repeatCount="indefinite" rotate="auto"><mpath href="#current"/></animateMotion>
+      </path>
+
+      <path d="M-20 302 C160 308 300 336 500 334 C680 332 760 348 960 352 C1060 354 1140 346 1220 342 V360 H-20 Z"
+            fill="#6f9a5e"/>
+    </svg>
+  </section>
+
+  <section class="mission">
+    <div class="inner reveal">
+      <h2 data-kdr-copy="welcome.missionTitle">Why small grants</h2>
+      <div class="split">
+        <div data-kdr-copy="welcome.mission">
+          <p>A few hundred dollars buys seed for a whole block, paint for a wall the town walks past every day, or the
+            tools to fix what would otherwise go to the dump. Big funders rarely bother with sums that small. We think
+            that is exactly where a neighborhood changes.</p>
+          <p>The fund is run by neighbors, for neighbors. Reviewers live here too, read every application, and decide
+            within weeks, not seasons.</p>
+        </div>
+        <div class="stats">
+          <p><strong data-kdr-copy="welcome.statProjects">27</strong>
+            <span data-kdr-copy="welcome.statProjectsLabel">projects funded last year</span></p>
+          <p><strong data-kdr-copy="welcome.statAverage">$1,900</strong>
+            <span data-kdr-copy="welcome.statAverageLabel">the average grant</span></p>
+          <p><strong data-kdr-copy="welcome.statWeeks">3 weeks</strong>
+            <span data-kdr-copy="welcome.statWeeksLabel">from applying to a decision</span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="types">
+    <div class="inner">
+      <h2 class="reveal" data-kdr-copy="welcome.typesTitle">What the fund pays for</h2>
+      <p class="reveal" data-kdr-copy="welcome.typesIntro">Six kinds of project, and room for the one nobody has
+        thought of yet. You choose one when you apply.</p>
+      <div class="cards">
+        <article class="type reveal">
+          <svg aria-hidden="true"><use href="art.svg#garden"/></svg>
+          <h3 data-kdr-copy="types.garden">Gardens and green space</h3>
+          <p data-kdr-copy="types.gardenAbout">Raised beds, street trees, a seed library, a pocket meadow.</p>
+        </article>
+        <article class="type reveal">
+          <svg aria-hidden="true"><use href="art.svg#art"/></svg>
+          <h3 data-kdr-copy="types.art">Public art</h3>
+          <p data-kdr-copy="types.artAbout">Murals, mosaics, painted crossings, a sculpture by the water.</p>
+        </article>
+        <article class="type reveal">
+          <svg aria-hidden="true"><use href="art.svg#repair"/></svg>
+          <h3 data-kdr-copy="types.repair">Repair and reuse</h3>
+          <p data-kdr-copy="types.repairAbout">Fix-it cafés, tool libraries, swap days, anything kept out of the dump.</p>
+        </article>
+        <article class="type reveal">
+          <svg aria-hidden="true"><use href="art.svg#gathering"/></svg>
+          <h3 data-kdr-copy="types.gathering">Gathering spaces</h3>
+          <p data-kdr-copy="types.gatheringAbout">Benches, shade, a stage for the block party, a little free pantry.</p>
+        </article>
+        <article class="type reveal">
+          <svg aria-hidden="true"><use href="art.svg#learning"/></svg>
+          <h3 data-kdr-copy="types.learning">Youth and learning</h3>
+          <p data-kdr-copy="types.learningAbout">After-school clubs, story walks, a kite day, lessons on the river.</p>
+        </article>
+        <article class="type reveal">
+          <svg aria-hidden="true"><use href="art.svg#other"/></svg>
+          <h3 data-kdr-copy="types.other">Something else</h3>
+          <p data-kdr-copy="types.otherAbout">If it makes Riverbend better to live in, tell us about it.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="journey">
+    <div class="inner">
+      <h2 class="reveal" data-kdr-copy="journey.title">How applying works</h2>
+      <p class="reveal" data-kdr-copy="journey.intro">Four stones across the stream. Each application crosses them in
+        order, and your applications page shows which stone each one is on.</p>
+      <ol class="stones reveal">
+        <li>
+          <span class="stone"><svg aria-hidden="true"><use href="art.svg#stepApply"/></svg></span>
+          <h3 data-kdr-copy="journey.applied">Apply</h3>
+          <p data-kdr-copy="journey.appliedAbout">Name the project, choose its kind, and make its case.</p>
+        </li>
+        <li>
+          <span class="stone"><svg aria-hidden="true"><use href="art.svg#stepBudget"/></svg></span>
+          <h3 data-kdr-copy="journey.budget">Budget</h3>
+          <p data-kdr-copy="journey.budgetAbout">List what the grant pays for, line by line.</p>
+        </li>
+        <li>
+          <span class="stone"><svg aria-hidden="true"><use href="art.svg#stepReview"/></svg></span>
+          <h3 data-kdr-copy="journey.review">Under review</h3>
+          <p data-kdr-copy="journey.reviewAbout">A reviewer reads it, scores it, and writes you notes.</p>
+        </li>
+        <li>
+          <span class="stone"><svg aria-hidden="true"><use href="art.svg#stepDecided"/></svg></span>
+          <h3 data-kdr-copy="journey.decided">Decided</h3>
+          <p data-kdr-copy="journey.decidedAbout">The fund commits its decision, and you see it here.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="stories">
+    <div class="inner">
+      <h2 class="reveal" data-kdr-copy="welcome.storiesTitle">Funded last spring</h2>
+      <div class="cards">
+        <article class="story reveal">
+          <svg aria-hidden="true"><use href="art.svg#garden"/></svg>
+          <h3 data-kdr-copy="welcome.story1Title">The Hollis Flats seed library</h3>
+          <p class="meta" data-kdr-copy="welcome.story1Meta">Hollis Flats · $1,200</p>
+          <div data-kdr-copy="welcome.story1">
+            <p>A shelf of seed packets in the laundromat, refilled every fall from the gardens they grew. Forty families
+              borrowed from it in its first season.</p>
+          </div>
+        </article>
+        <article class="story reveal">
+          <svg aria-hidden="true"><use href="art.svg#art"/></svg>
+          <h3 data-kdr-copy="welcome.story2Title">The Mill Lane flood wall</h3>
+          <p class="meta" data-kdr-copy="welcome.story2Meta">Mill Lane · $3,400</p>
+          <div data-kdr-copy="welcome.story2">
+            <p>Sixty feet of gray concrete, now the river as the oldest neighbors remember it, painted by the high school's
+              art club over two weekends.</p>
+          </div>
+        </article>
+        <article class="story reveal">
+          <svg aria-hidden="true"><use href="art.svg#repair"/></svg>
+          <h3 data-kdr-copy="welcome.story3Title">Second Tuesday Fix-It</h3>
+          <p class="meta" data-kdr-copy="welcome.story3Meta">Ferry Point · $850</p>
+          <div data-kdr-copy="welcome.story3">
+            <p>Volunteers with soldering irons and sewing machines, once a month at the library. Three hundred things
+              mended so far, and one very old toaster.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="lookFor">
+    <div class="inner reveal">
+      <h2 data-kdr-copy="welcome.lookForTitle">What reviewers look for</h2>
+      <div class="leaves" data-kdr-copy="welcome.lookFor">
+        <ul>
+          <li><strong>Who it serves.</strong> Say who will use it, and roughly how many.</li>
+          <li><strong>A budget that adds up.</strong> Each line something the grant pays for, nothing padded.</li>
+          <li><strong>Neighbors behind it.</strong> A project people asked for beats one dreamed up alone.</li>
+          <li><strong>Something that lasts.</strong> What is still there, or still happening, a year from now.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing">
+    <div class="inner reveal">
+      <h2 data-kdr-copy="welcome.closingTitle">Have an idea for your street?</h2>
+      <div class="actions">
+        <a class="button" href="apply.html" data-kdr-copy="welcome.apply">Start an application</a>
+      </div>
+      <div class="note" data-kdr-copy="welcome.demo">
+        <p>This is a demonstration. Everyone who signs up here shares one demo fund, and other visitors who join it as
+          reviewers see the applications you make. Use a made-up project, never anything private.</p>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer class="site">
+  <svg class="wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 C150 6 300 36 450 22 C600 8 750 34 900 20 C1020 9 1110 26 1200 18 V40 H0 Z"/>
+  </svg>
   <div class="inner" data-kdr-copy="site.staff">
     <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
   </div>

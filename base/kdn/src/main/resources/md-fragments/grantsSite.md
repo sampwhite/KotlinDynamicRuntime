@@ -15,7 +15,8 @@ Do you work for the fund, or review applications? Use [the fund's application](/
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @welcome
-# +title Grants for neighborhood projects
+# +kicker Neighbors helping neighbors, since the river first flooded
+# +title Small grants for the places we share
 # +intro
 The **Riverbend Community Fund** gives small grants to neighborhood projects: a garden, a mural, a repair café. Ask for
 up to $5,000, say what it pays for, and the fund's reviewers score your application.
@@ -24,9 +25,78 @@ Applying takes a few minutes. You sign up with your email address, name your pro
 # +apply Start an application
 # +forms See my applications
 # +signIn Sign up or sign in
+# +missionTitle Why small grants
+# +mission
+A few hundred dollars buys seed for a whole block, paint for a wall the town walks past every day, or the tools to fix
+what would otherwise go to the dump. Big funders rarely bother with sums that small. We think that is exactly where a
+neighborhood changes.
+
+The fund is run by neighbors, for neighbors. Reviewers live here too, read every application, and decide within weeks,
+not seasons.
+# +statProjects 27
+# +statProjectsLabel projects funded last year
+# +statAverage $1,900
+# +statAverageLabel the average grant
+# +statWeeks 3 weeks
+# +statWeeksLabel from applying to a decision
+# +typesTitle What the fund pays for
+# +typesIntro Six kinds of project, and room for the one nobody has thought of yet. You choose one when you apply.
+# +storiesTitle Funded last spring
+# +story1Title The Hollis Flats seed library
+# +story1Meta Hollis Flats · $1,200
+# +story1
+A shelf of seed packets in the laundromat, refilled every fall from the gardens they grew. Forty families borrowed from
+it in its first season.
+# +story2Title The Mill Lane flood wall
+# +story2Meta Mill Lane · $3,400
+# +story2
+Sixty feet of gray concrete, now the river as the oldest neighbors remember it, painted by the high school's art club
+over two weekends.
+# +story3Title Second Tuesday Fix-It
+# +story3Meta Ferry Point · $850
+# +story3
+Volunteers with soldering irons and sewing machines, once a month at the library. Three hundred things mended so far,
+and one very old toaster.
+# +lookForTitle What reviewers look for
+# +lookFor
+- **Who it serves.** Say who will use it, and roughly how many.
+- **A budget that adds up.** Each line something the grant pays for, nothing padded.
+- **Neighbors behind it.** A project people asked for beats one dreamed up alone.
+- **Something that lasts.** What is still there, or still happening, a year from now.
+# +closingTitle Have an idea for your street?
 # +demo
 This is a demonstration. Everyone who signs up here shares one demo fund, and other visitors who join it as reviewers
 see the applications you make. Use a made-up project, never anything private.
+
+/-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
+# @types
+# +garden Gardens and green space
+# +gardenAbout Raised beds, street trees, a seed library, a pocket meadow.
+# +art Public art
+# +artAbout Murals, mosaics, painted crossings, a sculpture by the water.
+# +repair Repair and reuse
+# +repairAbout Fix-it cafés, tool libraries, swap days, anything kept out of the dump.
+# +gathering Gathering spaces
+# +gatheringAbout Benches, shade, a stage for the block party, a little free pantry.
+# +learning Youth and learning
+# +learningAbout After-school clubs, story walks, a kite day, lessons on the river.
+# +other Something else
+# +otherAbout If it makes Riverbend better to live in, tell us about it.
+
+/-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
+# @journey
+# +title How applying works
+# +intro
+Four stones across the stream. Each application crosses them in order, and your applications page shows which stone
+each one is on.
+# +applied Apply
+# +appliedAbout Name the project, choose its kind, and make its case.
+# +budget Budget
+# +budgetAbout List what the grant pays for, line by line.
+# +review Under review
+# +reviewAbout A reviewer reads it, scores it, and writes you notes.
+# +decided Decided
+# +decidedAbout The fund commits its decision, and you see it here.
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @signIn

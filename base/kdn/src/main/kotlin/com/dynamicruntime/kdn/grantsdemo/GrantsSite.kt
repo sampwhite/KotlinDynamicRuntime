@@ -37,6 +37,9 @@ object GrantsSite {
 
     /** The home page's card for a signed-out visitor, pointing to the site. */
     const val homeCard = "grantsSite"
+
+    /** The grants demo's own home page's card (issue #2022), pointing its people to the site their applicants use. */
+    const val clientHomeCard = "grantsSiteOwn"
 }
 
 /**
@@ -75,6 +78,26 @@ fun grantsSiteCard(origin: String): UiBlockSource = uiBlockOverlay(HCARD.block, 
             cfactExpression = "${CFACTS.anonymous},${CFACTS.app}",
             // Just after the invitation to register (an order of a twentieth of a step), which is what a visitor here is
             // most likely to want.
+            displayOrder = UIB.orderStep * 3 / 40,
+        )
+    }
+}
+
+/**
+ * The grants demo's own home page's card pointing its people to the member site (issue #2022): its staff and reviewers,
+ * to see what an applicant sees, and an applicant who joined through the application, to find the fund's own pages. An
+ * overlay for the demo's client alone, which kdn contributes, as it does [grantsSiteCard], only where the site is live.
+ */
+fun grantsSiteClientCard(origin: String): UiBlockSource = uiBlockOverlay(HCARD.block, origin = origin, client = GrantsDemo.client) {
+    items(HCARD.cards) {
+        homeCard(
+            GrantsSite.clientHomeCard, "The applicants' site",
+            "The fund's applicants have a site of their own, [Riverbend Community Fund grants](/cp/), in the fund's " +
+                "words: they sign up there, apply for a grant, and follow their applications to a decision. Open it to " +
+                "see what they see. Its words are the `${GrantsSite.copyFile}` copy, which an administrator rewords on " +
+                "the client's **Copy** panel.",
+            jumpLabel = "The applicants' site",
+            cfactExpression = CFACTS.app,
             displayOrder = UIB.orderStep * 3 / 40,
         )
     }
