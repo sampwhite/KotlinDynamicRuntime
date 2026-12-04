@@ -150,6 +150,12 @@ class AuthFormHandler(
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
         requireSignInOpen(cxt, loginId)
         val user = userService.queryByLoginId(cxt, loginId)
+        // A username whose user is at example.com, asked for by a caller who may not use that domain (issue #1992), is
+        // answered as an unknown one: refusing it here, after the lookup, would say which usernames are developers'.
+        if (user != null && AddressRules.exampleRefused(cxt, user.primaryId)) {
+            requireSendAllowed(cxt, loginId)
+            return
+        }
         if (user == null) {
             // Answer exactly as the success path does, rather than a 404 that would confirm the address has no
             // account (issue #275). The old `noAccount` error made this a free membership oracle: ask for a
@@ -187,8 +193,8 @@ class AuthFormHandler(
     /**
      * Refuses the sign-in flows for [address] to a caller who may not use it: on a public test deployment
      * ([PublicTestDeployment.requireSignInOpen], issue #1150), and as an `example.com` address without env auth
-     * ([AddressRules.requireExampleAllowed], issue #1992). Every code send and every completed sign-in asks it, so
-     * both rules reach a new sign-in path that goes through either.
+     * ([AddressRules.requireExampleAllowed], issue #1992). Every code send asks it, so both rules reach a new path
+     * that sends one; [completeLogin] asks the two separately, since a session change skips the second.
      *
      * Theme: #ENVAT.
      */
@@ -1124,7 +1130,11 @@ class AuthFormHandler(
     ): Map<String, Any?> {
         // Every login completes here, so a public test deployment refuses a caller without env auth here (issue
         // #1150) -- by code, password, Google, claim or invitation alike -- as the user's own address decides.
-        requireSignInOpen(cxt, row.primaryId)
+        PublicTestDeployment.requireSignInOpen(cxt, row.primaryId)
+        // So is an example.com address without env auth (issue #1992) -- but only at a sign-in. A session change moves
+        // a person already admitted between their own users, and a developer previewing with env auth suppressed is
+        // not refused a switch.
+        if (!sessionChange) AddressRules.requireExampleAllowed(cxt, row.primaryId)
         if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
         // A user whose client is not carried here -- retired (issue #1111), or not enabled in this environment --
         // does not get in: everything they would reach is scoped by that client.

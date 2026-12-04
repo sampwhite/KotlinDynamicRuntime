@@ -82,8 +82,9 @@ object ACFG {
 
     /**
      * When true, only a caller with env auth may sign in, register, or be sent a code as an address at
-     * `example.com` (issue #1992). Unset defaults on wherever that domain is controlled and env auth is not assumed:
-     * every environment but `local`, `unit`, and `prod`. Resolved through `AddressRules.exampleNeedsEnvAuth`.
+     * `example.com` (issue #1992). Unset defaults on in every environment but `local` (a developer's own requests are
+     * env-authed there), `unit` (the suite signs in as example addresses throughout), and `prod` (the domain is not
+     * controlled there, so it grants nothing). Resolved through `AddressRules.exampleNeedsEnvAuth`.
      */
     const val exampleNeedsEnvAuth = "exampleNeedsEnvAuth"
 

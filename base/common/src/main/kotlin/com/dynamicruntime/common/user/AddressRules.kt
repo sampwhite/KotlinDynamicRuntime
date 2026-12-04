@@ -115,11 +115,21 @@ object AddressRules {
      * Theme: #ENVAT.
      */
     fun requireExampleAllowed(cxt: KdrCxt, address: String) {
-        if (cxt.isEnvAuthEffective || !exampleNeedsEnvAuth(cxt.instanceConfig)) return
-        val domain = domainOf(address) ?: return
-        if (matches(domain, ADR.exampleDomain)) {
-            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.exampleNeedsTestAccess), code = EXC.notAuthorized)
+        if (exampleRefused(cxt, address)) {
+            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.exampleNeedsEnvAuth), code = EXC.notAuthorized)
         }
+    }
+
+    /**
+     * Whether [requireExampleAllowed] would refuse [address] to the caller of [cxt]: for a flow that must answer a
+     * refused address as it answers an unknown one, so the answer says nothing of which login ids have accounts.
+     *
+     * Theme: #ENVAT.
+     */
+    fun exampleRefused(cxt: KdrCxt, address: String): Boolean {
+        if (cxt.isEnvAuthEffective || !exampleNeedsEnvAuth(cxt.instanceConfig)) return false
+        val domain = domainOf(address) ?: return false
+        return matches(domain, ADR.exampleDomain)
     }
 
     /**
