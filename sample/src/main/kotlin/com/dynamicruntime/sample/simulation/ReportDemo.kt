@@ -93,7 +93,7 @@ fun reportDemoAcmeEntries(n: Int): List<Map<String, Any?>> = buildList {
         mapOf(
             GE.traitId to ST.expenseReport,
             GE.data to mapOf(
-                ST.year to ReportDemo.years[(n * 3) % ReportDemo.years.size],
+                ST.hasExpenses to true, ST.year to ReportDemo.years[(n * 3) % ReportDemo.years.size],
                 ST.perItemAmount to 5.0 + (n % 6) * 7.5,
                 ST.itemCount to (1 + n % 4).toLong(),
             ),

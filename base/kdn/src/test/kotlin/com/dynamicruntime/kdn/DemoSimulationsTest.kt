@@ -16,6 +16,7 @@ import com.dynamicruntime.common.gedra.DSV
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GedraConfigLoadService
 import com.dynamicruntime.common.gedra.GedraConfigService
@@ -163,6 +164,7 @@ private fun designDemoLogisticsTests() = stringSpec {
             WFD.workflowId to DesignDemo.requestWorkflow, GDF.taskId to DesignDemo.describeTask, GDF.saveId to DesignDemo.submitSave,
             GDF.entries to listOf(
                 mapOf(GE.traitId to DesignDemo.eventRequest, GE.data to mapOf(DesignDemo.title to "Offsite", DesignDemo.attendees to 30, DesignDemo.venue to "office")),
+                mapOf(GE.traitId to GT.name, GE.data to mapOf(GT.nameField to "Offsite")),
             ),
         ),
     )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!

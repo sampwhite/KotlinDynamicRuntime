@@ -99,8 +99,8 @@ fun clientCatalogSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, CLD.catalogN
     // endpoints (app-only) reference it by its qualified name.
     type(CLD.configIssueTypeName) {
         type = SCT.kObject
-        description = "A problem found in a client's configuration and forgiven: what was wrong, what was dropped, " +
-            "and where the offending definition came from."
+        description = "A problem found in a client's configuration and forgiven, or a warning about it: what was wrong, " +
+            "what was dropped or kept, and where the definition came from."
         property(GCI.message, "What is wrong.", required = true)
         property(GCI.degradedTo, "What was dropped, and what kept, so the node could carry on.", required = true)
         property(GCI.client, "The client holding the offending definition (`global` for a component's own).")
@@ -110,6 +110,11 @@ fun clientCatalogSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, CLD.catalogN
         property(GCI.origin, "Where the offending definition came from: code, or stored configuration.", required = true) {
             options(GedraConfigOrigin.entries)
         }
+        property(
+            GCI.warning,
+            "True when this is a warning: the definition was kept as written, though it very likely does not do what was " +
+                "meant. Absent on a problem that was forgiven.",
+        ) { type = SCT.boolean }
     }
 
     type(CLD.definitionTypeName) {
@@ -339,7 +344,8 @@ private fun storedDefinitionOf(cxt: KdrCxt, clientId: String): Pair<String, Map<
  * Theme: #CFGFG.
  */
 private fun droppedClientDefinitionOf(cxt: KdrCxt, clientId: String): Map<String, Any?> {
-    val issues = ClientConfigIssues.get(cxt).issuesFor(clientId)
+    // A warning (issue #1948) dropped nothing, so it says nothing about why a client is absent.
+    val issues = ClientConfigIssues.get(cxt).issuesFor(clientId).filterNot { it.warning }
     // Known but not enabled here is an ordinary absence, not a dropped definition.
     if (issues.isEmpty() || ClientService.get(cxt).known(clientId) != null) {
         throw KdrException("No present client '$clientId'.", code = EXC.notFound)

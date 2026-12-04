@@ -17,7 +17,10 @@ import com.dynamicruntime.common.gedra.GedraConfigIssue
 import com.dynamicruntime.common.gedra.checkMode
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.gedra.issue
+import com.dynamicruntime.common.gedra.optionalTraitKept
+import com.dynamicruntime.common.gedra.optionalTraitWarning
 import com.dynamicruntime.common.gedra.reportConfigProblem
+import com.dynamicruntime.common.gedra.requiredOutsideGate
 import com.dynamicruntime.common.gedra.supportedTraits
 import com.dynamicruntime.common.startup.BootCheckMode
 import com.dynamicruntime.common.uiblock.UIB
@@ -369,6 +372,18 @@ fun buildWorkflowRegistries(
                     issues,
                 )
                 return false
+            }
+            // An optional trait whose data requires a field outside a gate (issue #1948): the task's form sends an entry
+            // for it and checks it, so it is required in practice. Warned about, and kept.
+            schemaStore?.let { storeOf ->
+                val traits by lazy { configs.traitsFor(scope ?: GID.globalClient).associateBy { it.traitId } }
+                for (ref in task.traits.filter { !it.required }) {
+                    val fields = requiredOutsideGate(traits[ref.traitId], storeOf(scope)).ifEmpty { continue }
+                    val message = optionalTraitWarning("Workflow '${w.ref}'", ref.traitId, " in task '${task.id}'", fields)
+                    reportConfigProblem(
+                        cxt, w.bundle.issue(message, optionalTraitKept, GCEL.workflow, w.def.workflowId, warning = true), issues,
+                    )
+                }
             }
             // An approval task (issue #787): the cfact an approval emits must be one this scope declares -- an
             // approval that emitted an unknown name could gate nothing -- and its copy rides the label check.

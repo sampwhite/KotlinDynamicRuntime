@@ -70,7 +70,9 @@ class ClientsOverviewEndpointTest : StringSpec({
         val owner = TestUser.create(cxt, "overview-owner@acme.test", userClient = SC.acme)
         val create = clientPath(GEP.formDocCreate, SC.acme)
         repeat(2) {
-            owner.postItem(create, mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026L)))))
+            owner.postItem(create, mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+                ST.hasExpenses to true, ST.year to 2026L,
+            )))))
         }
         admin.postData(UADEP.userCreate, mapOf(ADF.primaryId to "overview-invited@acme.test", ADF.client to SC.acme))
 

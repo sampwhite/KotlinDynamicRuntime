@@ -87,7 +87,7 @@ class TraitUsageTest : StringSpec({
         // A globex form with no name entry (an expense report instead): the Name column is present but blank.
         globex.postItem(
             clientPath(GEP.formDocCreate, SC.globex),
-            mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)))),
+            mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)))),
         )
         val rows = globex.getItems(clientPath(GEP.formDocs, SC.globex))
         val noName = rows.first { r -> r[GDF.entries].toJsonListOfMaps().none { it[GE.traitId] == GT.name } }

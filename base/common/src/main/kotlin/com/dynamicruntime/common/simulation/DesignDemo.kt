@@ -226,7 +226,7 @@ fun designDemoConfig(cxt: KdrCxtBase = LiteCxt(), client: String = DesignDemo.cl
             label = "Request an event"
             task(DesignDemo.describeTask, "Describe the event") {
                 trait(DesignDemo.eventRequest)
-                trait(GT.name, required = false)
+                trait(GT.name)
                 save(DesignDemo.submitSave, "Submit the request")
             }
         }
@@ -246,7 +246,7 @@ fun designDemoConfig(cxt: KdrCxtBase = LiteCxt(), client: String = DesignDemo.cl
             )
             task(DesignDemo.detailsTask, "Event details") {
                 trait(DesignDemo.eventRequest)
-                trait(GT.name, required = false)
+                trait(GT.name)
                 save("saveDetails", "Save the details", WfSaveKind.edit)
             }
         }

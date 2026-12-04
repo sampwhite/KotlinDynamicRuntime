@@ -513,6 +513,7 @@ private fun acmeClient(cxt: KdrCxt): GedraConfig =
         workflow(SW.createForm, WfEntry.creation) {
             // The page's title (issue #719), from the same fragment file as the task labels.
             label = "%{@t(\"${SF.acmeWf}.${SW.createForm}.label\")}"
+            alterType(expenseReportDataType, expenseAnswerRequired())
             task(SW.identify, "%{@t(\"${SF.acmeWf}.${SW.identify}.label\")}") {
                 trait(ST.expenseReport)
                 trait(ST.questionnaire, required = false)
@@ -530,6 +531,7 @@ private fun acmeClient(cxt: KdrCxt): GedraConfig =
         // the same `acmeWf` backend fragment file, so the core details workflow's own labels ride the label boot check too.
         workflow(SW.reviewForm, WfEntry.coreDetails) {
             label = "%{@t(\"${SF.acmeWf}.${SW.reviewForm}.label\")}"
+            alterType(expenseReportDataType, expenseAnswerRequired())
             // The review task -- both of the creation workflow's traits in one panel (issue #710), so the core details workflow
             // edits the same data the creation form collected rather than splitting it across two tasks. Same
             // trait pair and layout order as `createForm.identify`, with an `edit` save.

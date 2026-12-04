@@ -73,7 +73,8 @@ core's `kdr.*` included).
 it is given (after the namespace/owner guards), so a test can store a deliberately flawed config to exercise the
 forgiving load. The **endpoints** -- bundle write, patch, import, publish and the published-only toggle -- pass
 `trial = true`: a trial reload of the client with the change in place refuses it (400) when it finds a problem the
-client did not already have. A test writing through the endpoints therefore needs a sound config -- which is the
+client did not already have. A warning (`GedraConfigIssue.warning`, issue #1948) is not refused: it comes back with the
+reload's issues. A test writing through the endpoints therefore needs a sound config -- which is the
 point.
 
 The trial judges the change **together with the client's other stored configs**, so several bundles written to one

@@ -80,7 +80,7 @@ private fun reportTypedEndpointTests() = stringSpec {
     fun audit(auditor: String) = mapOf(GE.traitId to SC.siteAudit, GE.data to mapOf(SC.auditor to auditor, SC.findings to "closed"))
     fun expense(year: Long, perItem: Double = 10.0, count: Long = 2) = mapOf(
         GE.traitId to ST.expenseReport,
-        GE.data to mapOf(ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count),
+        GE.data to mapOf(ST.hasExpenses to true, ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count),
     )
 
     fun create(user: TestUser, client: String, vararg entries: Map<String, Any?>): String =

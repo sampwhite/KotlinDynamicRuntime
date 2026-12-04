@@ -44,7 +44,7 @@ class FormsWorkflowColumnTest : StringSpec({
     fun newForm(user: TestUser, coreDetailsDone: Boolean): String {
         val audit = listOf(mapOf(GE.traitId to SC.siteAudit, GE.data to mapOf(SC.auditor to "A Person", SC.findings to "seen")))
         val coreDetails = listOf(
-            mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)),
+            mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)),
             mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")),
         )
         return user.postItem(create,

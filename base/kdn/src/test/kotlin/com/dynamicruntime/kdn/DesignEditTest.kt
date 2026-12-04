@@ -14,6 +14,7 @@ import com.dynamicruntime.common.gedra.DesignRefusal
 import com.dynamicruntime.common.gedra.DesignView
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraConfigType
@@ -456,7 +457,10 @@ class DesignEditTest : StringSpec({
         val save = clientPath(GEP.workflowSave, client)
         fun request(vararg data: Pair<String, Any?>) = mapOf(
             WFD.workflowId to DesignDemo.requestWorkflow, GDF.taskId to DesignDemo.describeTask, GDF.saveId to DesignDemo.submitSave,
-            GDF.entries to listOf(mapOf("traitId" to DesignDemo.eventRequest, "data" to mapOf(DesignDemo.title to "Picnic", *data))),
+            GDF.entries to listOf(
+                mapOf("traitId" to DesignDemo.eventRequest, "data" to mapOf(DesignDemo.title to "Picnic", *data)),
+                mapOf("traitId" to GT.name, "data" to mapOf(GT.nameField to "Picnic")),
+            ),
         )
         edit(dataType, DesignDemo.catering, mapOf(SL.required to true))
         edit(dataType, DesignDemo.venue, mapOf(SL.label to "Venue", SL.choices to listOf(mapOf(SL.value to "office"), mapOf(SL.value to "hotel", SL.label to "A conference hotel"))))

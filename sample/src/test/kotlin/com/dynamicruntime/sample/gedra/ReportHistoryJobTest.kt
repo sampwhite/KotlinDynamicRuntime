@@ -52,7 +52,9 @@ class ReportHistoryJobTest : StringSpec({
 
     // A form, so a snapshot has a group to hold.
     GedraDataService.get(cxt).createGedra(
-        acme(), GedraDataType.formDoc, listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2024))),
+        acme(), GedraDataType.formDoc, listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+            ST.hasExpenses to true, ST.year to 2024,
+        ))),
     )
 
     fun launch(name: String, dryRun: Boolean = false, clients: List<String> = listOf(SC.acme)): JobLaunchResult =

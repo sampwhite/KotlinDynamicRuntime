@@ -60,7 +60,7 @@ class UsageSearchTest : StringSpec({
 
     fun postExpense(user: TestUser, year: Int) = user.postItem(
         clientPath(GEP.formDocCreate, SC.acme),
-        mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to year)))),
+        mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to year)))),
     )
 
     fun postYearly(user: TestUser, year: Int, note: String) = user.postItem(

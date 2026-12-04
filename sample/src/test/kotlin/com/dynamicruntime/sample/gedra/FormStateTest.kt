@@ -222,7 +222,9 @@ private fun gedraStateDerivationTests() = stringSpec {
     fun asUser(client: String, userId: Long): KdrCxt = cxt.mkSubContext("gderiv", client).also { it.userId = userId }
 
     /** An expenseReport data entry -- acme includes the trait, and it carries the `year` the derivation reads. */
-    fun expense(year: Int): Map<String, Any?> = mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to year))
+    fun expense(year: Int): Map<String, Any?> = mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+        ST.hasExpenses to true, ST.year to year,
+    ))
 
     fun traitIds(entries: List<Map<String, Any?>>): List<String?> = entries.map { it[GE.traitId].toOptStr() }
 
@@ -238,7 +240,7 @@ private fun gedraStateDerivationTests() = stringSpec {
     fun staleAfterEdit(acme: KdrCxt, scope: ReadScope): Pair<GedraId, GedraDataRow> {
         val gid = service().createGedra(acme, GedraDataType.formDoc, listOf(expense(2024))).gedraId
         val stale = checkNotNull(service().queryGedra(acme, gid.fullId, GedraDataType.formDoc, scope))
-        val edit = GedraEdit(GedraEditAction.addOrReplace, ST.expenseReport, data = mapOf(ST.year to 2025))
+        val edit = GedraEdit(GedraEditAction.addOrReplace, ST.expenseReport, data = mapOf(ST.hasExpenses to true, ST.year to 2025))
         service().patchGedras(acme, mapOf(GedraDataType.formDoc to listOf(GedraPatchTarget(gid, listOf(edit)))), scope)
         derivedYears(service().readState(acme, gid, scope)) shouldContainExactly listOf(2025L)
         return gid to stale
@@ -577,7 +579,7 @@ private fun workflowStateFoundationTests() = stringSpec {
     // What acme's review core details workflow requires (an expense report and the owner's details), so a form carrying
     // these has the `coreDetailsComplete` cfact -- which is what `auditReview`'s eligibility asks for (issue #783).
     fun coreDetailsEntries() = listOf(
-        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)),
+        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)),
         mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")),
     )
 

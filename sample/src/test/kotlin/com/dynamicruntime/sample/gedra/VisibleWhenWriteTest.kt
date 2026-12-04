@@ -42,7 +42,7 @@ class VisibleWhenWriteTest : StringSpec({
     val admin = TestUser.create(cxt, "gate-admin@acme.test", userClient = SC.acme, level = ROLE.admin)
 
     fun expense(vararg extra: Pair<String, Any?>) =
-        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf<String, Any?>(ST.year to 2026L) + extra)
+        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf<String, Any?>(ST.hasExpenses to true, ST.year to 2026L) + extra)
 
     fun expenseData(gid: String): Map<String, Any?> =
         owner.getItem(get, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
@@ -68,7 +68,7 @@ class VisibleWhenWriteTest : StringSpec({
     /** An owner's form holding a note an administrator wrote. */
     fun formWithNote(note: String): String {
         val gid = owner.postItem(create, mapOf(GDF.entries to listOf(expense())))[GDF.gedraId].toOptStr()!!
-        admin.postItems(patch, patchBody(gid, mapOf(ST.year to 2026L, ST.reviewerNote to note)))
+        admin.postItems(patch, patchBody(gid, mapOf(ST.hasExpenses to true, ST.year to 2026L, ST.reviewerNote to note)))
         expenseData(gid)[ST.reviewerNote] shouldBe note
         return gid
     }
@@ -85,7 +85,7 @@ class VisibleWhenWriteTest : StringSpec({
 
     "a replace that leaves the gated field out keeps the stored value -- the core details form hides it" {
         val gid = formWithNote("Checked by admin")
-        owner.postItems(patch, patchBody(gid, mapOf(ST.year to 2026L, ST.itemCount to 3L)))
+        owner.postItems(patch, patchBody(gid, mapOf(ST.hasExpenses to true, ST.year to 2026L, ST.itemCount to 3L)))
         expenseData(gid).let {
             it[ST.itemCount] shouldBe 3L
             it[ST.reviewerNote] shouldBe "Checked by admin"
@@ -95,7 +95,9 @@ class VisibleWhenWriteTest : StringSpec({
     "a merge, and a raw editor sending the stored value back unchanged, both keep it" {
         val gid = formWithNote("Keep me")
         owner.postItems(patch, patchBody(gid, mapOf(ST.perItemAmount to 12.5), GedraEditAction.addOrMerge))
-        owner.postItems(patch, patchBody(gid, mapOf(ST.year to 2026L, ST.itemCount to 2L, ST.reviewerNote to "Keep me")))
+        owner.postItems(patch, patchBody(gid, mapOf(
+            ST.hasExpenses to true, ST.year to 2026L, ST.itemCount to 2L, ST.reviewerNote to "Keep me",
+        )))
         expenseData(gid).let {
             it[ST.itemCount] shouldBe 2L
             it[ST.reviewerNote] shouldBe "Keep me"
@@ -104,7 +106,9 @@ class VisibleWhenWriteTest : StringSpec({
 
     "changing the gated field is refused, nothing of that patch is stored, and a null cannot clear it" {
         val gid = formWithNote("Original")
-        refused(owner, patch, patchBody(gid, mapOf(ST.year to 2026L, ST.itemCount to 9L, ST.reviewerNote to "Rewritten")))
+        refused(owner, patch, patchBody(gid, mapOf(
+            ST.hasExpenses to true, ST.year to 2026L, ST.itemCount to 9L, ST.reviewerNote to "Rewritten",
+        )))
             .shouldContain("'${ST.reviewerNote}'")
         // Null is absent, as to the validator: sending it is leaving the field out, so the stored note stays.
         owner.postItems(patch, patchBody(gid, mapOf(ST.reviewerNote to null), GedraEditAction.addOrMerge))
@@ -113,7 +117,7 @@ class VisibleWhenWriteTest : StringSpec({
             it[ST.itemCount] shouldBe null
         }
         // An administrator passes the gate, so their change lands.
-        admin.postItems(patch, patchBody(gid, mapOf(ST.year to 2026L, ST.reviewerNote to "Revised")))
+        admin.postItems(patch, patchBody(gid, mapOf(ST.hasExpenses to true, ST.year to 2026L, ST.reviewerNote to "Revised")))
         expenseData(gid)[ST.reviewerNote] shouldBe "Revised"
     }
 
@@ -124,12 +128,12 @@ class VisibleWhenWriteTest : StringSpec({
             GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to data)),
         )
         // The core details form hides the note, so its save leaves it out.
-        owner.postData(save, coreDetailsSave(mapOf(ST.year to 2026L, ST.itemCount to 4L)))[WSF.saved] shouldBe true
+        owner.postData(save, coreDetailsSave(mapOf(ST.hasExpenses to true, ST.year to 2026L, ST.itemCount to 4L)))[WSF.saved] shouldBe true
         expenseData(gid).let {
             it[ST.itemCount] shouldBe 4L
             it[ST.reviewerNote] shouldBe "Seen"
         }
-        refused(owner, save, coreDetailsSave(mapOf(ST.year to 2026L, ST.reviewerNote to "Approved myself")))
+        refused(owner, save, coreDetailsSave(mapOf(ST.hasExpenses to true, ST.year to 2026L, ST.reviewerNote to "Approved myself")))
         expenseData(gid)[ST.reviewerNote] shouldBe "Seen"
     }
 

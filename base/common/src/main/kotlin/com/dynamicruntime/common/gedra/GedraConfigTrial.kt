@@ -84,7 +84,8 @@ object GedraConfigTrial {
             addAll(fileRefBaseline(cxt, client, withSandbox = !published))
         }
         val candidate = candidate(cxt, client, replacing, published) ?: return
-        var found = candidate.issues.filterNot { issue -> baseline.any { it.sameAs(issue) } }
+        // A warning (issue #1948) refuses nothing: the write stores, and its reload says the warning with the client's issues.
+        var found = candidate.issues.filterNot { issue -> issue.warning || baseline.any { it.sameAs(issue) } }
         if (found.isNotEmpty() && !published && before != null) {
             val unrun = unrunBaseline(cxt, client, before)
             found = found.filterNot { issue -> unrun.any { it.sameAs(issue) } }
@@ -136,7 +137,7 @@ object GedraConfigTrial {
     private fun GedraConfigIssue.asOwners(client: String, sandbox: String): GedraConfigIssue {
         val asOwners = storedConfigId?.let { GedraId.parseOrNull(it) }?.takeIf { it.client == sandbox }
             ?.let { GedraId.of(it.kind, client, it.baseId, it.suffix).fullId }
-        return GedraConfigIssue(message, degradedTo, client, asOwners ?: storedConfigId, elementKind, elementId, judgedAs)
+        return GedraConfigIssue(message, degradedTo, client, asOwners ?: storedConfigId, elementKind, elementId, judgedAs, warning)
     }
 
     /**

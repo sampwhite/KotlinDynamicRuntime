@@ -59,6 +59,7 @@ fun templateClient(cxt: KdrCxt): GedraConfig =
 
         workflow(STPL.expenseReview, WfEntry.normal) {
             label = "Expense review"
+            alterType(expenseReportDataType, expenseAnswerRequired())
             task(STPL.review, "The expenses") {
                 trait(ST.expenseReport)
                 save(STPL.saveReview, "Save the expenses", WfSaveKind.edit)

@@ -18,4 +18,7 @@ object GCI {
 
     /** `source` or `stored` -- a [GedraConfigOrigin] name. */
     const val origin = "origin"
+
+    /** True on a warning (issue #1948): kept as written, nothing dropped. Absent on a problem that was forgiven. */
+    const val warning = "warning"
 }

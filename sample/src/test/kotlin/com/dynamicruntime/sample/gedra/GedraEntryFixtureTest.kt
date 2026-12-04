@@ -185,7 +185,7 @@ class GedraEntryFixtureTest : StringSpec({
                     entry("My Expense Form"),
                     mapOf(
                         GE.traitId to ST.expenseReport,
-                        GE.data to mapOf(ST.year to 2024, ST.perItemAmount to 10, ST.itemCount to 3),
+                        GE.data to mapOf(ST.hasExpenses to true, ST.year to 2024, ST.perItemAmount to 10, ST.itemCount to 3),
                     ),
                     mapOf(
                         GE.traitId to ST.managerApproval,
@@ -209,7 +209,7 @@ class GedraEntryFixtureTest : StringSpec({
             emptyMap(),
             mapOf<String, Any?>(
                 GFX.entries to listOf(
-                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 1999)),
+                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 1999)),
                 ),
             ),
             HttpMethod.POST,
@@ -233,7 +233,7 @@ class GedraEntryFixtureTest : StringSpec({
                     mapOf(
                         GE.traitId to ST.expenseReport,
                         GE.data to mapOf(
-                            ST.year to 2024, ST.perItemAmount to 10, ST.itemCount to 3,
+                            ST.hasExpenses to true, ST.year to 2024, ST.perItemAmount to 10, ST.itemCount to 3,
                             ST.totalAmount to 999999,
                         ),
                     ),
