@@ -125,7 +125,8 @@ still read "form" there.
 
 Join the demo as an applicant (see [Try it](README.md#try-it)), and open your forms from the menu.
 
-1. Choose **Create a form**, type a project's name and an amount, and choose **Create the application**.
+1. Choose **Create a form**, and type a project's name and an amount. Under **Proposal**, choose its **Kind of
+   project** and say **Why it matters** (both required here), and choose **Create the application**.
 2. In the forms list, the application's workflow column offers **Begin** on its **Budget** step, and says its
    **Review** is **With someone else**. On a narrow screen the column folds to counts: **1 ready to begin · 1 with
    others**.

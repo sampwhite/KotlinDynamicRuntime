@@ -36,7 +36,12 @@ body {
   font: 17px/1.6 var(--serif);
   color: var(--ink);
   background: var(--paper);
+  /* The footer at the foot of the window, however short the page. */
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
 }
+body > main { flex: 1 0 auto; width: 100%; }
 
 a { color: var(--river-deep); }
 
@@ -300,6 +305,124 @@ dl.form { background: var(--card); border: 1px solid var(--line); border-radius:
 dl.form dt { font-weight: bold; margin-top: .6rem; }
 dl.form dt:first-child { margin-top: 0; }
 dl.form dd { margin: .15rem 0 0; }
+
+/* ---------- A page with a head band: the apply page, and those to come ---------- */
+
+main.page { max-width: none; padding: 0 0 1rem; }
+.inner.narrow { max-width: 46rem; }
+
+.pageHead {
+  background: linear-gradient(#fbf6ea, #e9efd9);
+  border-bottom: 4px solid var(--moss);
+  padding: 2.2rem 0 1.6rem;
+  margin-bottom: 1.5rem;
+}
+.pageHead h1 { font-size: clamp(1.8rem, 1.3rem + 2vw, 2.6rem); margin-bottom: .4rem; }
+.pageHead p { margin: 0; font-size: 1.08rem; color: var(--muted); max-width: 38rem; }
+
+form.application { background: none; border: 0; padding: 0; margin: 0; }
+
+fieldset.step {
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--paper-deep);
+  padding: .4rem 1.25rem 1rem;
+  margin: 0 0 1.5rem;
+  min-width: 0;
+}
+fieldset.step legend {
+  font-size: 1.25rem;
+  font-weight: bold;
+  padding: 0 .5rem;
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+.num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--river);
+  color: #fff;
+  font: 700 15px/1 var(--sans);
+}
+
+p.label { display: block; margin: 1rem 0 .4rem; font-weight: bold; }
+.hint { color: var(--muted); margin: .4rem 0 .6rem; font-size: .97rem; }
+.visuallyHidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+textarea { resize: vertical; line-height: 1.5; }
+input:focus, select:focus, textarea:focus { outline: 3px solid var(--ochre); outline-offset: 1px; border-color: var(--ink); }
+
+/* The kinds of project: radio buttons drawn as cards, the chosen one in moss. */
+.kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; }
+label.kind {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .35rem;
+  margin: 0;
+  padding: .8rem .5rem .7rem;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font: 600 14px/1.25 var(--sans);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+label.kind input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+label.kind svg { width: 3.4rem; height: 3.4rem; transition: transform .25s ease; }
+label.kind:hover { border-color: var(--moss); }
+label.kind:hover svg { transform: rotate(-5deg) scale(1.06); }
+label.kind:has(input:checked) { border-color: var(--moss-deep); background: var(--moss-pale); box-shadow: inset 0 0 0 1px var(--moss-deep); }
+label.kind:has(input:focus-visible) { outline: 3px solid var(--ochre); outline-offset: 2px; }
+.kinds:has([aria-invalid=true]) label.kind { border-color: var(--danger); }
+
+/* The amount's gauge: how much of the most the fund gives is asked for. */
+.gauge {
+  position: relative;
+  height: .9rem;
+  margin: .6rem 0 .2rem;
+  border-radius: 999px;
+  background: var(--river-pale);
+  border: 1px solid #b9d3de;
+  overflow: hidden;
+}
+.gauge .fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--river), var(--river-deep));
+  transition: width .35s ease;
+}
+.gauge.over .fill { background: var(--danger); }
+.gaugeText { margin: 0; font: 13px/1.4 var(--sans); color: var(--muted); }
+
+.panel.saved { display: flex; gap: 1rem; align-items: center; border: 2px solid var(--moss-deep); background: var(--moss-pale); }
+.panel.saved svg { width: 4.5rem; height: 4.5rem; flex: none; }
+.panel.saved p { margin: .3rem 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  label.kind, label.kind svg, .gauge .fill { transition: none; }
+}
+
+@media (max-width: 30rem) {
+  .kinds { grid-template-columns: repeat(2, 1fr); }
+  fieldset.step { padding: .3rem .9rem .9rem; }
+}
 
 /* ---------- Footer ---------- */
 

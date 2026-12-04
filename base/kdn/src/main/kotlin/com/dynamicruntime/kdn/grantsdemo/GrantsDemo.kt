@@ -57,8 +57,9 @@ import com.dynamicruntime.common.util.toOptStr
  * rewords it and a page shows it, and a page that shows anything else fails it too.
  *
  * Its workflows are only what its words need something to name: a form to make, its core details, a step with a list,
- * and a review, whose last step commits the decision (issue #2007). How a client's workflows are written is the
- * conference demo's subject, in `docs/demo-client/`.
+ * and a review, whose last step commits the decision (issue #2007). An application's proposal, its kind of project and
+ * the case for it, is there for its member site to ask and show (issue #2022). How a client's workflows are written is
+ * the conference demo's subject, in `docs/demo-client/`.
  *
  * Joinable on a reference deployment, as an applicant or a reviewer, and never as an administrator: a visitor who joins
  * sees the fund's words, and cannot change them for everyone else. A visitor who wants to try rewording makes a client of
@@ -128,6 +129,40 @@ object GrantsDemo {
     const val request = "request"
     const val requestEntry = "RequestEntry"
     const val amount = "amount"
+
+    /**
+     * What the project is (issue #2022): its kind, where it is, about how many people it serves, and the applicant's case
+     * for it. Starting an application asks for the kind and the case; the rest is the applicant's to add.
+     */
+    const val proposal = "proposal"
+    const val proposalEntry = "ProposalEntry"
+    const val projectType = "projectType"
+    const val neighborhood = "neighborhood"
+    const val serves = "serves"
+    const val whyItMatters = "whyItMatters"
+
+    /**
+     * The kinds of project the fund pays for, as values and their labels. The member site draws each by its value (its
+     * art has a drawing with the value as its id), and its own copy says what each covers.
+     */
+    val projectTypes: List<Pair<String, String>> = listOf(
+        "garden" to "Gardens and green space",
+        "art" to "Public art",
+        "repair" to "Repair and reuse",
+        "gathering" to "Gathering spaces",
+        "learning" to "Youth and learning",
+        "other" to "Something else",
+    )
+
+    /** Riverbend's neighborhoods, made up for the demo, as values and their labels. */
+    val neighborhoods: List<Pair<String, String>> = listOf(
+        "hollisFlats" to "Hollis Flats",
+        "millLane" to "Mill Lane",
+        "ferryPoint" to "Ferry Point",
+        "upperWeir" to "Upper Weir",
+        "coopersBend" to "Cooper's Bend",
+        "oldOrchard" to "Old Orchard",
+    )
 
     const val budget = "budget"
     const val budgetEntry = "BudgetEntry"
@@ -225,6 +260,31 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 maximum = 5000
             }
         }
+        trait(
+            GrantsDemo.proposalEntry, GrantsDemo.proposal, setOf(GedraDataType.formDoc),
+            "What the project is, where, for whom, and why it matters.",
+        ) {
+            title = "Proposal"
+            // None required here: starting an application requires the kind and the case, in its own layout, so the core
+            // details workflow can save an application whatever it is missing.
+            property(GrantsDemo.projectType, "The kind of project, one of those the fund pays for.") {
+                title = "Kind of project"
+                for ((value, label) in GrantsDemo.projectTypes) option(value, label)
+            }
+            property(GrantsDemo.neighborhood, "The neighborhood the project is in.") {
+                title = "Neighborhood"
+                for ((value, label) in GrantsDemo.neighborhoods) option(value, label)
+            }
+            property(GrantsDemo.serves, "About how many people the project serves.") {
+                title = "People it serves"
+                type = SCT.integer
+                minimum = 1
+            }
+            property(GrantsDemo.whyItMatters, "The applicant's case: why the project matters, and to whom.") {
+                title = "Why it matters"
+                longText = true
+            }
+        }
         type(GrantsDemo.budgetLineType) {
             type = SCT.kObject
             property("item", "What the money pays for.", required = true) { title = "Item" }
@@ -268,6 +328,7 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
 
         traitUsage(GT.name, "Project", $$"${name}", substring = true)
         traitUsage(GrantsDemo.request, "Amount", $$"${amount}")
+        traitUsage(GrantsDemo.proposal, "Kind", $$"${projectType}", columnId = GrantsDemo.projectType)
     }
 
 /** The `workflows` bundle: making an application, its core details, its budget, and a reviewer's score. */
@@ -275,9 +336,20 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
     gedraConfig(cxt, GrantsDemo.workflowsConfig, clientNamespace(client), client) {
         workflow(GrantsDemo.applyWorkflow, WfEntry.creation) {
             label = "Start an application"
+            alterType(
+                "${clientNamespace(client)}.${traitDataTypeName(GrantsDemo.proposalEntry)}",
+                mapOf(
+                    SCH.layout to SchLayoutBuilder(null, comment = "An application starts with its kind and its case.")
+                        .apply {
+                            field(GrantsDemo.projectType, required = true)
+                            field(GrantsDemo.whyItMatters, required = true)
+                        }.build(),
+                ),
+            )
             task(GrantsDemo.nameTask, "Name your project") {
                 trait(GT.name)
                 trait(GrantsDemo.request)
+                trait(GrantsDemo.proposal)
                 save(GrantsDemo.createSave, "Create the application", WfSaveKind.create)
             }
         }
@@ -289,6 +361,7 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 comment = "A score is shown read-only to whoever may not save it, once its review has begun."
                 trait(GT.name)
                 trait(GrantsDemo.request)
+                trait(GrantsDemo.proposal)
                 trait(GrantsDemo.budget, required = false)
                 trait(GrantsDemo.scoreTrait, required = false)
                 save(GrantsDemo.saveDetails, "Save", WfSaveKind.edit)
@@ -333,7 +406,7 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                     GrantsDemo.decided,
                     prompt = "Read the score and the decision, then commit it. Once you do, the applicant sees the decision.",
                     button = "Commit the decision",
-                    showTraits = listOf(GT.name, GrantsDemo.request, GrantsDemo.scoreTrait),
+                    showTraits = listOf(GT.name, GrantsDemo.request, GrantsDemo.proposal, GrantsDemo.scoreTrait),
                 )
                 function(userHasLabel { label = GrantsDemo.reviewerLabel })
             }
@@ -352,6 +425,8 @@ fun grantsDemoReports(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.c
             description = "Every application, with what it asks for and where its review stands."
             column("project", "Project", "$form.${GT.name}.${GT.nameField}")
             column("amount", "Amount requested", "$form.${GrantsDemo.request}.${GrantsDemo.amount}", rollup = ReportCombine.sum)
+            column("kind", "Kind", "$form.${GrantsDemo.proposal}.${GrantsDemo.projectType}")
+            column("neighborhood", "Neighborhood", "$form.${GrantsDemo.proposal}.${GrantsDemo.neighborhood}")
             column("status", "Status", "${ReportSource.meta.name}.${RMETA.formStatus}")
             column("review", "Review", "${ReportSource.workflow.name}.${GrantsDemo.reviewWorkflow}.${RWF.ctaKeyword}")
             column("score", "Score", "$form.${GrantsDemo.scoreTrait}.${GrantsDemo.scoreField}")

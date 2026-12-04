@@ -94,8 +94,7 @@ fun grantsSiteClientCard(origin: String): UiBlockSource = uiBlockOverlay(HCARD.b
             GrantsSite.clientHomeCard, "The applicants' site",
             "The fund's applicants have a site of their own, [Riverbend Community Fund grants](/cp/), in the fund's " +
                 "words: they sign up there, apply for a grant, and follow their applications to a decision. Open it to " +
-                "see what they see. Its words are the `${GrantsSite.copyFile}` copy, which an administrator rewords on " +
-                "the client's **Copy** panel.",
+                "see what they see.",
             jumpLabel = "The applicants' site",
             cfactExpression = CFACTS.app,
             displayOrder = UIB.orderStep * 3 / 40,

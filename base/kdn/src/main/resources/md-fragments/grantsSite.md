@@ -113,9 +113,16 @@ each one is on.
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @apply
 # +title Start an application
-# +intro Name your project and say how much you need. You add the budget, what the grant pays for, once it is started.
+# +intro Tell the fund about your project. You add its budget, what the grant pays for, once it is started.
+# +projectHeading The project
+# +chooseOne Choose one
+# +needsHeading What it needs
+# +gauge The fund gives up to $5,000.
+# +caseHeading Why it matters
+# +caseHint Who will use it, what it changes, and who is behind it. Reviewers read every word.
 # +submit Start the application
 # +saved Your application is started. You will find it under your applications.
+# +seeIt See it
 # +signInFirst Sign in first, so the application is yours.
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/

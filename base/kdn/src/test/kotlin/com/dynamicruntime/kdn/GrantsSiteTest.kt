@@ -3,12 +3,14 @@ package com.dynamicruntime.kdn
 import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.content.UIC
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.ListingColumn
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WSC
@@ -185,6 +187,7 @@ class GrantsSiteTest : StringSpec({
                 WFD.workflowId to GrantsDemo.applyWorkflow, GDF.taskId to GrantsDemo.nameTask, GDF.saveId to GrantsDemo.createSave,
                 GDF.entries to listOf(
                     entry(GT.name, GT.nameField to "Decided garden"), entry(GrantsDemo.request, GrantsDemo.amount to 800),
+                    entry(GrantsDemo.proposal, GrantsDemo.projectType to "garden", GrantsDemo.whyItMatters to "Shade and beans."),
                 ),
             ),
         )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
@@ -222,7 +225,10 @@ class GrantsSiteTest : StringSpec({
             GEP.workflowSave,
             mapOf(
                 WFD.workflowId to GrantsDemo.applyWorkflow, GDF.taskId to GrantsDemo.nameTask, GDF.saveId to GrantsDemo.createSave,
-                GDF.entries to listOf(project, entry(GrantsDemo.request, GrantsDemo.amount to 400)),
+                GDF.entries to listOf(
+                    project, entry(GrantsDemo.request, GrantsDemo.amount to 400),
+                    entry(GrantsDemo.proposal, GrantsDemo.projectType to "garden", GrantsDemo.whyItMatters to "Seeds for all."),
+                ),
             ),
         )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
         // As the page saves it: an empty entry for each section left alone.
@@ -253,6 +259,42 @@ class GrantsSiteTest : StringSpec({
                 GDF.gedraId to gid, GDF.entries to listOf(entry(GrantsDemo.scoreTrait, GrantsDemo.scoreField to 3)),
             ),
         )[EP.errorMessage].toString() shouldContain GrantsDemo.decisionField
+    }
+
+    // --- the application's questions ---------------------------------------------------------------------------------
+
+    "starting an application asks for its kind and its case, and the forms list shows its kind by its label" {
+        val applicant = TestUser.create(cxt, "proposal@grantssite2022.test", userClient = GrantsDemo.client)
+        fun entry(traitId: String, vararg data: Pair<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to mapOf(*data))
+        fun apply(vararg proposal: Pair<String, Any?>) = mapOf(
+            WFD.workflowId to GrantsDemo.applyWorkflow, GDF.taskId to GrantsDemo.nameTask, GDF.saveId to GrantsDemo.createSave,
+            GDF.entries to listOf(
+                entry(GT.name, GT.nameField to "Ferry Point benches"), entry(GrantsDemo.request, GrantsDemo.amount to 1200),
+                entry(GrantsDemo.proposal, *proposal),
+            ),
+        )
+        // Without its case, then without its kind: refused, naming what is missing.
+        applicant.expectError(EXC.badInput, GEP.workflowSave, apply(GrantsDemo.projectType to "gathering"))[EP.errorMessage]
+            .toString() shouldContain GrantsDemo.whyItMatters
+        applicant.expectError(EXC.badInput, GEP.workflowSave, apply(GrantsDemo.whyItMatters to "Somewhere to sit."))[EP.errorMessage]
+            .toString() shouldContain GrantsDemo.projectType
+        // A kind the fund does not pay for is not one of the choices.
+        applicant.expectError(
+            EXC.badInput, GEP.workflowSave, apply(GrantsDemo.projectType to "racetrack", GrantsDemo.whyItMatters to "Speed."),
+        )
+        // With both, and the rest of the proposal, it starts.
+        val gid = applicant.postData(
+            GEP.workflowSave,
+            apply(
+                GrantsDemo.projectType to "gathering", GrantsDemo.whyItMatters to "Somewhere to sit by the river.",
+                GrantsDemo.neighborhood to "ferryPoint", GrantsDemo.serves to 300,
+            ),
+        )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
+        val listing = applicant.client.sendJsonGetRequest(clientPath(GEP.formDocs, GrantsDemo.client), emptyMap())
+        listing[EP.items].toJsonListOfMaps().map { it[GDF.gedraId] } shouldContain gid
+        val kind = ListingColumn.listFrom(listing[EP.summary].toJsonMapOrEmpty()[GDF.columns]).single { it.columnId == GrantsDemo.projectType }
+        kind.label shouldBe "Kind"
+        kind.choices.single { it.value == "gathering" }.label shouldBe "Gathering spaces"
     }
 
     // --- the home page ------------------------------------------------------------------------------------------------

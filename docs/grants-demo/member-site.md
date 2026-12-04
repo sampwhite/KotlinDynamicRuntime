@@ -49,7 +49,8 @@ arrive:
 
 When a page loads, it calls `kdr.fillCopy("grantsSite")`, which puts the fund's words into each such element. The file
 has a namespace for each page (`welcome`, `signIn`, `apply`, `forms`, and `form`), one, `site`, for the header and
-footer every page shares, and one, `decision`, for the words of the fund's decision. The [embed
+footer every page shares, and three for words more than one page shows: `types`, the kinds of project the fund pays for;
+`journey`, the steps an application goes through; and `decision`, the fund's decision. The [embed
 guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-clients-words-on-the-page)
 says how much Markdown each kind of element shows.
 
@@ -85,8 +86,9 @@ demo**. The site's welcome page opens.
 
 1. Choose **Sign up or sign in**, type your email address and your name, check the box that says you understand the
    demo is shared, and choose **Email me a code**. Type the code you are mailed, and choose **Sign up**.
-2. **My applications** opens, empty. Choose **Start an application**, name a project, say how much it needs, and choose
-   **Start the application**.
+2. **My applications** opens, empty. Choose **Start an application**, name a project, choose its kind from the cards
+   under **Kind of project**, say how much it needs, and say **Why it matters**. Choose **Start the application**. Leave
+   out the kind or the case, and the page says that each is required.
 3. Choose **See it**, and the application's page shows what you typed, and **Under review** for its decision. **Back
    to my applications** lists it.
 
