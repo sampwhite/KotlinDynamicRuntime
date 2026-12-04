@@ -5,7 +5,10 @@ import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.http.request.ROLE
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 
@@ -83,6 +86,33 @@ class AddressRulesTest : StringSpec({
         AddressRules.defaultClient(cxtIn(ENV.local), listOf(ROLE.user, ROLE.admin, ROLE.allClients)) shouldBe CL.hub
         // The capability is what decides, even below the admin rung where it is dormant.
         AddressRules.defaultClient(cxtIn(ENV.local), listOf(ROLE.user, ROLE.allClients)) shouldBe CL.hub
+    }
+
+    // --- who may sign in as an example address (issue #1992) -------------------
+
+    "the example domain is held to env auth everywhere but local, unit, and production" {
+        AddressRules.exampleNeedsEnvAuth(cxtIn(ENV.dev).instanceConfig) shouldBe true
+        AddressRules.exampleNeedsEnvAuth(cxtIn(ENV.integration).instanceConfig) shouldBe true
+        AddressRules.exampleNeedsEnvAuth(cxtIn(ENV.local).instanceConfig) shouldBe false
+        AddressRules.exampleNeedsEnvAuth(cxtIn(ENV.unit).instanceConfig) shouldBe false
+        AddressRules.exampleNeedsEnvAuth(cxtIn(ENV.prod).instanceConfig) shouldBe false
+        // The config option decides when set, either way.
+        AddressRules.exampleNeedsEnvAuth(cxtIn(ENV.unit).instanceConfig.also { it.put(ACFG.exampleNeedsEnvAuth, true) }) shouldBe true
+        AddressRules.exampleNeedsEnvAuth(cxtIn(ENV.dev).instanceConfig.also { it.put(ACFG.exampleNeedsEnvAuth, false) }) shouldBe false
+    }
+
+    "where it is held, an example address needs env auth, and no other address is affected" {
+        val held = cxtIn(ENV.dev)
+        shouldThrow<KdrException> { AddressRules.requireExampleAllowed(held, "dev1@example.com") }.code shouldBe EXC.notAuthorized
+        // A subdomain is the same domain; a name merely ending in it is not.
+        shouldThrow<KdrException> { AddressRules.requireExampleAllowed(held, "dev1@mail.example.com") }
+        AddressRules.requireExampleAllowed(held, "dev1@notexample.com")
+        AddressRules.requireExampleAllowed(held, "visitor@public.test")
+        AddressRules.requireExampleAllowed(held, "dev1") // a login id that is not an address
+        // With env auth it is allowed.
+        AddressRules.requireExampleAllowed(cxtIn(ENV.dev).also { it.envAuthEmail = "ops@acme.com" }, "dev1@example.com")
+        // Where it is not held, anyone may.
+        AddressRules.requireExampleAllowed(cxtIn(ENV.unit), "dev1@example.com")
     }
 
     // --- whether Google is authoritative for the perimeter (issue #429) ---------

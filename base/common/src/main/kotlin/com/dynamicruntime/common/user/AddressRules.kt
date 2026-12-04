@@ -1,8 +1,13 @@
 package com.dynamicruntime.common.user
 
+import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.exception.KdrMsg
 import com.dynamicruntime.common.http.request.ROLE
 
 /** Constants for the address conventions (issue #352). */
@@ -80,6 +85,41 @@ object AddressRules {
         if (isAdminDomain(cxt, address)) return true
         val domain = domainOf(address) ?: return false
         return cxt.instanceConfig.env != ENV.prod && matches(domain, ADR.exampleDomain)
+    }
+
+    /**
+     * Whether this node holds sign-in as an `example.com` address to callers with env auth (issue #1992):
+     * [ACFG.exampleNeedsEnvAuth], defaulting on in every environment but `local`, `unit`, and `prod`.
+     *
+     * Off in `local`, where a developer's own requests are env-authed anyway (`EnvAuthRules.assumesEnvAuth`). Off in
+     * `unit`, where nothing is assumed and the suite signs in as example addresses throughout. Off in `prod`, where
+     * the domain is not controlled and so grants nothing.
+     *
+     * Theme: #ENVAT.
+     */
+    fun exampleNeedsEnvAuth(config: KdrInstanceConfig): Boolean =
+        (config.get(ACFG.exampleNeedsEnvAuth) as? Boolean)
+            ?: (config.env != ENV.local && config.env != ENV.unit && config.env != ENV.prod)
+
+    /**
+     * Refuses the sign-in flow for [address] when it is at [ADR.exampleDomain], this node holds that domain to env
+     * auth ([exampleNeedsEnvAuth]), and the caller of [cxt] has none (issue #1992).
+     *
+     * The domain is controlled outside production, and an untagged address there is made an administrator as its
+     * user is created ([AdminRules.isAutoAdminAddress]). Developers use it for that, and a stranger must not. Before
+     * this rule a stranger was kept out only because the code went somewhere they could not read: captured for
+     * env-authed callers, or mailed to a domain that receives no mail. So a sign-in path that skipped the code
+     * would have handed out administrators. The refusal now comes before any code is sent and again at every
+     * completed sign-in, whatever the path.
+     *
+     * Theme: #ENVAT.
+     */
+    fun requireExampleAllowed(cxt: KdrCxt, address: String) {
+        if (cxt.isEnvAuthEffective || !exampleNeedsEnvAuth(cxt.instanceConfig)) return
+        val domain = domainOf(address) ?: return
+        if (matches(domain, ADR.exampleDomain)) {
+            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.exampleNeedsTestAccess), code = EXC.notAuthorized)
+        }
     }
 
     /**

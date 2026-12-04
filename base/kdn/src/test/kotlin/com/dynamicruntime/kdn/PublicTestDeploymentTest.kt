@@ -200,6 +200,28 @@ class PublicTestDeploymentTest : StringSpec({
         mail.lastEmailTo("invitee@public.test").shouldNotBeNull()
     }
 
+    // Issue #1992: an untagged example address is made an administrator outside production, so in dev the public may
+    // not use one, while an env-authed developer still may.
+    "an example address is refused a caller without env auth, before any code is sent" {
+        val cxt = boot("ptdExample", mapOf(ACFG.trustEnvAuthHeader to true, PTD.publicSignInEnvVar.name to PublicSignIn.realMail.name))
+        val plain = TestHttpClient(cxt.instanceConfig)
+        val token = plain.sendJsonGetRequest(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken]
+        val refused = plain.sendEditRequest(
+            AEP.newContactSendVerify, null,
+            mapOf(AFLD.contactAddress to "dev1992@example.com", AFLD.contactType to "email", AFLD.formAuthToken to token),
+            HttpMethod.POST,
+        )
+        refused.rptStatusCode shouldBe EXC.notAuthorized
+        refused.rptResponseData.orEmpty() shouldContain "example.com"
+        MailService.get(cxt).lastEmailTo("dev1992@example.com").shouldBeNull()
+        // An address of the public's registers as before.
+        (TestUser.register(cxt, "visitor1992@public.test", "visitor1992").userId > 0) shouldBe true
+        // A developer the edge vouched for registers with one, and is made an administrator by it.
+        val developer = TestHttpClient(cxt.instanceConfig).also { it.setHeader(ENVA.header, "ops@$adminDomain") }
+        val dev = TestUser.register(cxt, "dev1992@example.com", "dev1992", asClient = developer)
+        TestUser.rolesOf(dev.userInfo).contains(ROLE.admin) shouldBe true
+    }
+
     "every mail says the deployment is for testing, beneath the footer, in both parts" {
         val cxt = boot("ptdMailNote")
         val rendered = MailCopy.render(cxt, null, MCOPY.verifyCode, mapOf(MCOPY.codeParam to "123456"))

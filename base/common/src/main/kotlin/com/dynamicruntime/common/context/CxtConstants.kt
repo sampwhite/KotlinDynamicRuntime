@@ -81,6 +81,13 @@ object ACFG {
     const val assumeEnvAuth = "assumeEnvAuth"
 
     /**
+     * When true, only a caller with env auth may sign in, register, or be sent a code as an address at
+     * `example.com` (issue #1992). Unset defaults on wherever that domain is controlled and env auth is not assumed:
+     * every environment but `local`, `unit`, and `prod`. Resolved through `AddressRules.exampleNeedsEnvAuth`.
+     */
+    const val exampleNeedsEnvAuth = "exampleNeedsEnvAuth"
+
+    /**
      * Where an edge forwards application traffic (issue #419). Unset defaults from `KDR_EDGE_UPSTREAM`, and
      * failing that from the ordinary development application.
      *
