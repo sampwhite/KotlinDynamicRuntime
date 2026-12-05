@@ -31,6 +31,7 @@ import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.node.NodeUtil
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
@@ -198,6 +199,52 @@ class PublicTestDeploymentTest : StringSpec({
         // An env-authed caller's mail is held for read-back, as on any test instance.
         mail.sendEmail(envAuthed, "invitee@public.test", "Hi", "Captured.").simulated shouldBe true
         mail.lastEmailTo("invitee@public.test").shouldNotBeNull()
+    }
+
+    // Issue #1992: an untagged example address is made an administrator outside production, so in dev the public may
+    // not use one, while an env-authed developer still may.
+    "an example address is refused a caller without env auth, before any code is sent" {
+        val cxt = boot("ptdExample", mapOf(ACFG.trustEnvAuthHeader to true, PTD.publicSignInEnvVar.name to PublicSignIn.realMail.name))
+        val plain = TestHttpClient(cxt.instanceConfig)
+        val token = plain.sendJsonGetRequest(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken]
+        val refused = plain.sendEditRequest(
+            AEP.newContactSendVerify, null,
+            mapOf(AFLD.contactAddress to "dev1992@example.com", AFLD.contactType to "email", AFLD.formAuthToken to token),
+            HttpMethod.POST,
+        )
+        refused.rptStatusCode shouldBe EXC.notAuthorized
+        refused.rptResponseData.orEmpty() shouldContain "example.com"
+        MailService.get(cxt).lastEmailTo("dev1992@example.com").shouldBeNull()
+        // An address of the public's registers as before.
+        (TestUser.register(cxt, "visitor1992@public.test", "visitor1992").userId > 0) shouldBe true
+        // A developer the edge vouched for registers with one, and is made an administrator by it.
+        val developer = TestHttpClient(cxt.instanceConfig).also { it.setHeader(ENVA.header, "ops@$adminDomain") }
+        val dev = TestUser.register(cxt, "dev1992@example.com", "dev1992", asClient = developer)
+        TestUser.rolesOf(dev.userInfo).contains(ROLE.admin) shouldBe true
+
+        // Asked for by username, the developer's user is answered as an unknown one is: no refusal saying the name is
+        // a developer's, and no code sent (the last mail to the address is still the developer's own registration code).
+        val registrationMail = MailService.get(cxt).lastEmailTo("dev1992@example.com").shouldNotBeNull()
+        for (loginId in listOf("dev1992", "nobody1992")) {
+            val stranger = TestHttpClient(cxt.instanceConfig)
+            val formToken = stranger.sendJsonGetRequest(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken]
+            stranger.sendEditRequest(
+                AEP.userSendVerify, null, mapOf(AFLD.loginId to loginId, AFLD.formAuthToken to formToken), HttpMethod.POST,
+            ).rptStatusCode shouldBe 200
+        }
+        (MailService.get(cxt).lastEmailTo("dev1992@example.com") === registrationMail) shouldBe true
+
+        // A sign-in that completes is refused too, whatever reached it: here a code login by username, which passes the
+        // check on the login id as typed, with a code computed as the server would (the test holds the node).
+        val stranger = TestHttpClient(cxt.instanceConfig)
+        val formToken = stranger.sendJsonGetRequest(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken] as String
+        val code = NodeService.get(cxt).computeVerifyCode(formToken, "dev1992@example.com")
+        val login = stranger.sendEditRequest(
+            AEP.loginByCode, null,
+            mapOf(AFLD.loginId to "dev1992", AFLD.formAuthToken to formToken, AFLD.verifyCode to code), HttpMethod.POST,
+        )
+        login.rptStatusCode shouldBe EXC.notAuthorized
+        login.rptResponseData.orEmpty() shouldContain "example.com"
     }
 
     "every mail says the deployment is for testing, beneath the footer, in both parts" {

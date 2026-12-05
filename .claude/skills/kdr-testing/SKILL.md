@@ -860,6 +860,12 @@ recoverably -- and naming none logs in as the identity's default user (the chose
 recently acted as, else its first, among the registered users; a fixture user is registered on creation).
 `personaSuffix` is the UAT batch discriminator (`A`, `B`, `1`, `2`).
 
+`example.com` addresses work in `unit` and `local` with no setup. A node booted in another environment (`dev`, say)
+lets only an env-authed caller sign in, register, or be sent a code as one (issue #1992,
+`AddressRules.requireExampleAllowed`), since an untagged address there is made an administrator. Such a test signs
+its example users in through a client carrying env auth, or uses an address on a `.test` domain; `ACFG.exampleNeedsEnvAuth`
+overrides the default either way.
+
 ```kotlin
 val alice = TestUser.create(cxt, "alice@example.com", level = ROLE.admin)
 alice.userId shouldBeGreaterThan 0L

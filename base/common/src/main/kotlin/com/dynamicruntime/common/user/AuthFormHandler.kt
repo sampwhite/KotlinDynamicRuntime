@@ -148,8 +148,14 @@ class AuthFormHandler(
         requireValidToken(cxt, formAuthToken)
         // Refused by the login id as typed, before it is looked up (issue #1150): a refusal for known users alone
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
-        PublicTestDeployment.requireSignInOpen(cxt, loginId)
+        requireSignInOpen(cxt, loginId)
         val user = userService.queryByLoginId(cxt, loginId)
+        // A username whose user is at example.com, asked for by a caller who may not use that domain (issue #1992), is
+        // answered as an unknown one: refusing it here, after the lookup, would say which usernames are developers'.
+        if (user != null && AddressRules.exampleRefused(cxt, user.primaryId)) {
+            requireSendAllowed(cxt, loginId)
+            return
+        }
         if (user == null) {
             // Answer exactly as the success path does, rather than a 404 that would confirm the address has no
             // account (issue #275). The old `noAccount` error made this a free membership oracle: ask for a
@@ -168,10 +174,10 @@ class AuthFormHandler(
     /**
      * Throttles verification emails per source IP and per targeted contact, to blunt flooding -- the bound a public
      * test deployment mailing the public for real relies on (issue #1150), which also refuses its sign-in flows to a
-     * caller without env auth first ([PublicTestDeployment.requireSignInOpen]).
+     * caller without env auth first ([requireSignInOpen]).
      */
     private fun requireSendAllowed(cxt: KdrCxt, contactAddress: String) {
-        PublicTestDeployment.requireSignInOpen(cxt, contactAddress)
+        requireSignInOpen(cxt, contactAddress)
         val nowMs = cxt.now().toEpochMilliseconds()
         val ip = cxt.forwardedFor ?: unknownIp
         if (!rateLimiter.allow("svip:$ip", RL.sendPerIpMax, RL.sendPerIpWindowMs, nowMs) ||
@@ -182,6 +188,19 @@ class AuthFormHandler(
                 code = EXC.tooManyRequests,
             )
         }
+    }
+
+    /**
+     * Refuses the sign-in flows for [address] to a caller who may not use it: on a public test deployment
+     * ([PublicTestDeployment.requireSignInOpen], issue #1150), and as an `example.com` address without env auth
+     * ([AddressRules.requireExampleAllowed], issue #1992). Every code send asks it, so both rules reach a new path
+     * that sends one; [completeLogin] asks the two separately, since a session change skips the second.
+     *
+     * Theme: #ENVAT.
+     */
+    private fun requireSignInOpen(cxt: KdrCxt, address: String) {
+        PublicTestDeployment.requireSignInOpen(cxt, address)
+        AddressRules.requireExampleAllowed(cxt, address)
     }
 
     /**
@@ -229,7 +248,7 @@ class AuthFormHandler(
         val address = contactAddress.normalizeEmail()
         requireValidToken(cxt, formAuthToken)
         // A registration is a sign-in flow, refused to a caller a public test deployment does not admit (issue #1150).
-        PublicTestDeployment.requireSignInOpen(cxt, address)
+        requireSignInOpen(cxt, address)
         val placing = client != null || persona != null || personaSuffix.isNotEmpty()
         // The capability as it is now, not as the session cookie recorded it: `auth` is not a gated section, so
         // nothing has refreshed the roles, and a cookie outlives a revocation by up to its whole life.
@@ -370,7 +389,7 @@ class AuthFormHandler(
         requireValidToken(cxt, formAuthToken)
         // Refused by the login id as typed, before it is looked up (issue #1150): a refusal for known users alone
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
-        PublicTestDeployment.requireSignInOpen(cxt, loginId)
+        requireSignInOpen(cxt, loginId)
         // Before the lookup, so the refusal says nothing of whether the login id has a user.
         val memberSite = site?.let { MemberSites.forVisitor(cxt, it) }
         val row = userService.queryByLoginId(cxt, loginId)
@@ -395,7 +414,7 @@ class AuthFormHandler(
     fun loginByPassword(cxt: KdrCxt, loginId: String, password: String): Map<String, Any?> {
         // Refused by the login id as typed, before it is looked up (issue #1150): a refusal for known users alone
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
-        PublicTestDeployment.requireSignInOpen(cxt, loginId)
+        requireSignInOpen(cxt, loginId)
         val nowMs = cxt.now().toEpochMilliseconds()
         val ip = cxt.forwardedFor ?: unknownIp
         val attemptKey = "pw:$loginId"
@@ -556,7 +575,7 @@ class AuthFormHandler(
         requireValidToken(cxt, formAuthToken)
         // Refused by the login id as typed, before it is looked up (issue #1150): a refusal for known users alone
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
-        PublicTestDeployment.requireSignInOpen(cxt, loginId)
+        requireSignInOpen(cxt, loginId)
         val row = userService.queryByLoginId(cxt, loginId)
             ?: refuseUnknownLogin(cxt, loginId, formAuthToken, verifyCode)
         verifyCodeOrThrow(cxt, row.primaryId, formAuthToken, verifyCode, attemptKey = loginId)
@@ -1112,6 +1131,10 @@ class AuthFormHandler(
         // Every login completes here, so a public test deployment refuses a caller without env auth here (issue
         // #1150) -- by code, password, Google, claim or invitation alike -- as the user's own address decides.
         PublicTestDeployment.requireSignInOpen(cxt, row.primaryId)
+        // So is an example.com address without env auth (issue #1992) -- but only at a sign-in. A session change moves
+        // a person already admitted between their own users, and a developer previewing with env auth suppressed is
+        // not refused a switch.
+        if (!sessionChange) AddressRules.requireExampleAllowed(cxt, row.primaryId)
         if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
         // A user whose client is not carried here -- retired (issue #1111), or not enabled in this environment --
         // does not get in: everything they would reach is scoped by that client.

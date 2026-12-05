@@ -259,6 +259,12 @@ object AERR {
      */
     const val testDeploymentSignIn = "testDeploymentSignIn"
 
+    /**
+     * An address at `example.com` was used by a caller without env auth, on a node that holds that domain to env auth
+     * (issue #1992): the domain is the developers', and an untagged address there is made an administrator.
+     */
+    const val exampleNeedsEnvAuth = "exampleNeedsEnvAuth"
+
     /** Google sign-in was attempted but the deployment has no client id configured. */
     const val googleNotConfigured = "googleNotConfigured"
 

@@ -595,7 +595,9 @@ placeholder client for a person who has not yet been invited anywhere; the reque
 to name a client instead (the "default client" rule the Google sign-in and registration share). An address on
 the env value of `KDR_ADMIN_EMAIL_DOMAIN` (or, outside production, `example.com`) with **no** `+` at all grants
 `admin` and `allClients`, and a user provisioned with them and no client named lands in `hub` rather than
-`public` (issue #799) -- how a deployment's first administrator comes to exist. *(The `+clientId%persona`
+`public` (issue #799) -- how a deployment's first administrator comes to exist. Since that makes an
+`example.com` address worth having, only a caller with env auth may sign in as one outside `local`, `unit`, and
+production (issue #1992). *(The `+clientId%persona`
 address tags that once named a client and a persona on those domains were retired in issue #750 -- see "Users,
 clients and personas" below.)*
 
