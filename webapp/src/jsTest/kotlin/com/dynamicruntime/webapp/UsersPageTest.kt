@@ -242,6 +242,9 @@ class UserEditorLayoutTest {
         assertEquals(UserMailOffer.none, offer(user(enabled = false)))
         assertEquals(UserMailOffer.none, offer(user(enabled = false, registered = false)))
         assertEquals(UserMailOffer.none, offer(user(deleted = true, registered = false)))
+        // A guest mails nobody (issue #1995).
+        assertEquals(UserMailOffer.none, userMailOffer(user(registered = false), own = false, carried = true, guest = true))
+        assertEquals(UserMailOffer.none, userMailOffer(user(), own = false, carried = true, guest = true))
     }
 
     @Test
@@ -993,6 +996,8 @@ class SelfCreateTest {
         assertTrue(!mayCreateForOthers(UserProfile(client = CL.public, roles = setOf(ROLE.user, ROLE.admin))))
         assertTrue(mayCreateForOthers(UserProfile(client = CL.public, roles = setOf(ROLE.user, ROLE.admin, ROLE.allClients))))
         assertTrue(mayCreateForOthers(UserProfile(client = CL.hub, roles = setOf(ROLE.user, ROLE.admin))))
+        // Nor a guest, in a client it made either (issue #1995).
+        assertTrue(!mayCreateForOthers(UserProfile(client = "guestmade", roles = setOf(ROLE.user, ROLE.admin)), guest = true))
     }
 
     @Test

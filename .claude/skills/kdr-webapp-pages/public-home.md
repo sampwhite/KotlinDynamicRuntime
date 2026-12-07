@@ -256,7 +256,8 @@ none of its own.
 - **Continue as a guest** (`HCARD.guest`, issue #1995), beside Register, for a visitor who has not signed in where the
   deployment offers guests (`kdr:guestSignInOffered`), which a public test deployment may do while it refuses everyone
   else sign-in, so it stands on its own fact rather than Register's. Its button goes to the guest page, and its body is
-  copy, the `home` file's `guestCard.text`. It too draws its button first.
+  copy, the `home` file's `guestCard.text`. It is not the page's call to action (`actionFirst`), which stays Register's:
+  one primary button under Home's title, so the row names it with a link.
 - **Register is the page's call to action** (`HCARD.actionFirst`, issue #1698), since on a phone its button sat
   several screens down, under the intro and its own three paragraphs. Such a card draws its button and links first, in
   one row (`home-card-lead`), then its words; and the row under the title draws, in place of a link to it, a primary

@@ -76,6 +76,11 @@ object HomeMenuAudiences {
             "${CFACTS.administersClient},~${CFACTS.isDeploymentAdmin},${CFACTS.app}", "Administrators of this client alone",
             offered = false,
         ),
+        // The API keys page's (issue #1995): its administrators, less a guest administering a client it made, which has no
+        // keys. Within a client of the guest's own, the administrators again, so withheld. Theme: #GUEST.
+        MenuAudience(
+            "${CFACTS.administersClient},~${CFACTS.guest},${CFACTS.app}", "Administrators who are not guests", offered = false,
+        ),
         MenuAudience(
             "${CFACTS.administersCustomer},~${CFACTS.isDeploymentAdmin},${CFACTS.app}",
             "Administrators of a customer's root client", offered = false,

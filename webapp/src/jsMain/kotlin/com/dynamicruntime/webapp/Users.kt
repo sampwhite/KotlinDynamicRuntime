@@ -799,6 +799,9 @@ val Users = FC<Props> {
 
     // An editor (issue #1432): every user of its client is shown, and nothing that changes one.
     val readOnly = readOnlyView
+    // A guest (issue #1995) mails nobody and makes no users at other addresses or keys, which the backend refuses: none is
+    // offered. Theme: #GUEST.
+    val isGuest = config?.guest != null
     val inEditor = creating || editing != null
     // Editing yourself: the backend refuses to let anyone change their own administrator status or disable their own
     // account, so those controls are locked here rather than offered and then rejected. The backend remains the
@@ -808,9 +811,11 @@ val Users = FC<Props> {
     // (issue #1924) name the same ones as it draws: another user at the caller's own address is theirs too, and nobody
     // mails themself a reminder.
     val mailOffer = editing?.let {
-        userMailOffer(it, own = self || it.primaryId == ownAddress, carried = clientCarried(it.client, carriedClients))
+        userMailOffer(
+            it, own = self || it.primaryId == ownAddress, carried = clientCarried(it.client, carriedClients), guest = isGuest,
+        )
     } ?: UserMailOffer.none
-    val keysShown = editing != null && config?.user?.let { mayCreateForOthers(it) } != false
+    val keysShown = editing != null && config?.user?.let { mayCreateForOthers(it, isGuest) } != false
     val dangerShown = editing != null && !self
     val editorPanels = userEditorPanels(
         inEditor = inEditor && !denied,
@@ -1370,7 +1375,7 @@ val Users = FC<Props> {
                 className = ClassName("row")
                 // In `public` an administrator creates only users of their own (issue #805), so the ordinary create,
                 // which mails an invitation to any other address, is not offered; "for me" is.
-                if (!readOnly && config?.user?.let { mayCreateForOthers(it) } != false) {
+                if (!readOnly && config?.user?.let { mayCreateForOthers(it, isGuest) } != false) {
                     Button {
                         onClick = { startCreate() }
                         +"Create user"
@@ -1786,9 +1791,11 @@ private const val personaHint =
 /**
  * Whether [user] may create users at other people's addresses (issue #805): everyone who reaches the page except
  * an administrator in `public` without `allClients`, whose reach is their own users only -- the backend refuses
- * them the ordinary create, which would mail an invitation to somebody else. Pure, jsNodeTest-covered.
+ * them the ordinary create, which would mail an invitation to somebody else. Nor a [guest] (issue #1995), in a client it
+ * made too, whom the backend refuses users at other addresses and API keys alike. Pure, jsNodeTest-covered.
  */
-fun mayCreateForOthers(user: UserProfile): Boolean = user.client != CL.public || ROLE.allClients in user.roles
+fun mayCreateForOthers(user: UserProfile, guest: Boolean = false): Boolean =
+    !guest && (user.client != CL.public || ROLE.allClients in user.roles)
 
 /** The editor's heading: which record it is open on (issue #797 adds the caller's own). Pure, jsNodeTest-covered. */
 /**

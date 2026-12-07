@@ -80,7 +80,7 @@
 /- Continuing as a guest (issue #1995): the auth flow's guest mode, where the deployment offers guest accounts (issue
    #1993). A guest ID and nothing else, which makes the account the first time and signs back in to it after, so the
    warning says plainly that the ID is the whole credential. `link` is the way to it from the login and register
-   pages. Theme: #GUEST. -/
+   pages. -/
 /-where none: seen before signing in, so in the deployment's words. -/
 # @guest
 # +title Continue as a guest

@@ -55,14 +55,15 @@ fun homeCardsBlock(): UiBlockSource = uiBlock(
         )
         // An invitation to continue as a guest (issue #1995), beside Register, where the deployment offers guests (issue
         // #1993) -- which a public test deployment may do while it refuses everyone else sign-in, so it stands on its
-        // own fact rather than Register's. Its words are copy, the `home` file's, as Register's are. Theme: #GUEST.
+        // own fact rather than Register's. Its words are copy, the `home` file's, as Register's are. Not the page's call to
+        // action, which is Register's: one primary button under Home's title (rule 2 of #1477), so the row names this
+        // card with a link. Theme: #GUEST.
         homeCard(
             HCARD.guest, "Continue as a guest",
             textCopy = HCARD.guestCopy,
             action = UiRoute(HMENU.pageGuest),
             actionLabel = "Continue as a guest",
-            jumpLabel = "Guest",
-            actionFirst = true,
+            jumpLabel = "Continue as a guest",
             cfactExpression = "${CFACTS.anonymous},${CFACTS.guestSignInOffered},${CFACTS.app}",
             displayOrder = UIB.orderStep / 20 + 1,
         )

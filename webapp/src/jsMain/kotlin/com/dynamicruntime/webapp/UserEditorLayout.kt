@@ -163,10 +163,11 @@ enum class UserMailOffer { invitation, reminder, none }
  * What to offer [user]: the invitation for an enabled user nobody has claimed, a sign-in reminder for a claimed one --
  * whose invitation link would sign in whoever held the mail -- except at the caller's own address ([own]), one opened in
  * a sandbox, and one in a client this node does not carry ([carried] false), who could not sign in. Nothing for a
- * disabled or deleted user. Pure, under `jsNodeTest`.
+ * disabled or deleted user, and nothing for a [guest] to send (issue #1995), whom the backend refuses mail to others.
+ * Pure, under `jsNodeTest`.
  */
-fun userMailOffer(user: AdminUser, own: Boolean, carried: Boolean): UserMailOffer = when {
-    !user.enabled || user.deleted -> UserMailOffer.none
+fun userMailOffer(user: AdminUser, own: Boolean, carried: Boolean, guest: Boolean = false): UserMailOffer = when {
+    !user.enabled || user.deleted || guest -> UserMailOffer.none
     !user.registered -> UserMailOffer.invitation
     own || user.opened || !carried -> UserMailOffer.none
     else -> UserMailOffer.reminder

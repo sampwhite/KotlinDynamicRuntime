@@ -222,7 +222,7 @@ session, never to a client's people.
 | `myClient` | My client |  | Opens `clients` | Administrators of this client alone: `kdr:administersClient,~kdr:isDeploymentAdmin,kdr:app` |
 | `myCustomer` | My customer |  | Opens `customers` | Administrators of a customer's root client: `kdr:administersCustomer,~kdr:isDeploymentAdmin,kdr:app` |
 | `reports` | Reports |  | Opens `reports` | Administrators: `kdr:administersClient,kdr:app` |
-| `apiKeys` | API keys |  | Opens `apiKeys` | `kdr:administersClient,~kdr:guest,kdr:app` |
+| `apiKeys` | API keys |  | Opens `apiKeys` | Administrators who are not guests: `kdr:administersClient,~kdr:guest,kdr:app` |
 | `forms` | My forms |  | Opens `forms` | Signed-in people who are neither administrators nor editors: `kdr:loggedIn,~kdr:seesClientForms,kdr:app` |
 | `clientForms` | Forms |  | Opens `forms` | Administrators and editors: `kdr:seesClientForms,kdr:app` |
 | `files` | My files |  | Opens `files` | Signed-in people who are neither administrators nor editors, where forms hold files: `kdr:loggedIn,~kdr:seesClientForms,kdr:clientHoldsFiles,kdr:app` |

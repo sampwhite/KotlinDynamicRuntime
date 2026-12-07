@@ -1,6 +1,7 @@
 package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.user.AERR
 import com.dynamicruntime.common.user.GUEST
 import com.dynamicruntime.common.user.guestIdOf
 import kotlinx.coroutines.MainScope
@@ -25,7 +26,7 @@ private val guestScope = MainScope()
  */
 data class GuestFacts(val guestId: String, val endsAt: String?)
 
-/** The [GuestFacts] in a home config's state ([HFLD.guestId], [HFLD.guestExpiresAt]), or null for a caller who is not a guest. */
+/** The [GuestFacts] in a home config's state (`guestId`, `guestExpiresAt`), or null for a caller who is not a guest. */
 fun guestFactsFrom(guestId: Any?, expiresAt: Any?): GuestFacts? =
     (guestId as? String)?.ifBlank { null }?.let { GuestFacts(it, (expiresAt as? String)?.ifBlank { null }) }
 
@@ -41,13 +42,20 @@ const val guestNoApiKeys = "Guest accounts can't have API keys. Register with yo
 /** What a guest is told where a file would be uploaded (issue #1995). */
 const val guestNoUploads = "Guest accounts can't upload files. Register with your email address to upload one."
 
+/** The guest ID's rule, as the `auth` file's `error.guestIdInvalid` says it until the copy arrives. */
+const val guestIdRule = "A guest ID is 3 to 40 letters, digits, hyphens, or underscores."
+
 /**
- * What is wrong with a typed guest ID, or null when it is one -- by the kernel's rule ([guestIdOf]), the one the server
- * applies. Nothing is said of an empty field, which has nothing to correct yet.
+ * What is wrong with a typed guest ID -- [rule], the copy's words for the rule -- or null when nothing is yet: by the
+ * kernel's rule ([guestIdOf]), the one the server applies. An ID still too short is not wrong yet when typing more would
+ * make it one, since the person has not finished; Continue waits for it instead. An empty field has nothing to correct.
  */
-fun guestIdProblem(typed: String): String? =
-    if (typed.isBlank() || guestIdOf(typed) != null) null
-    else "A guest ID is ${GUEST.idMinLength} to ${GUEST.idMaxLength} letters, digits, hyphens, or underscores."
+fun guestIdProblem(typed: String, rule: String = guestIdRule): String? {
+    val id = typed.trim()
+    if (id.isEmpty() || guestIdOf(id) != null) return null
+    val stillTyping = id.length < GUEST.idMinLength && guestIdOf(id.padEnd(GUEST.idMinLength, 'a')) != null
+    return if (stillTyping) null else rule
+}
 
 /**
  * Continuing as a guest (issue #1995): a guest ID and nothing else, which makes the guest the first time and signs back
@@ -103,12 +111,13 @@ val GuestSignIn = FC<Props> {
             cfg == null -> {}
             !cfg.features.guestSignIn -> p {
                 className = ClassName("subtitle")
-                +"Guest accounts are not offered here. Please register with your email address."
+                // The server's own words for its refusal (the `auth` file's errors), so a deployment rewords both at once.
+                +copy.t(AERR.ns, AERR.guestSignInOff, "Guest accounts are not offered here. Please register with your email address.")
             }
             // Signed in already: the server refuses a guest sign-in until they log out, so say so rather than offer it.
             cfg.user.isLoggedIn -> p {
                 className = ClassName("subtitle")
-                +"You are already signed in. Log out first to continue as a guest."
+                +copy.t(AERR.ns, AERR.guestSignedIn, "You are already signed in. Log out first to continue as a guest.")
             }
             else -> {
                 p {
@@ -121,7 +130,7 @@ val GuestSignIn = FC<Props> {
                     +t("warning", "Anyone who enters this ID gets this account. For an account only you can use, register with your email.")
                 }
                 textField(t("idLabel", "Guest ID"), guestId, disabled = busy, maxLength = GUEST.idMaxLength) { guestId = it }
-                val problem = guestIdProblem(guestId)
+                val problem = guestIdProblem(guestId, copy.t(AERR.ns, AERR.guestIdInvalid, guestIdRule))
                 if (problem != null) {
                     p { className = ClassName("error-text"); +problem }
                 } else {

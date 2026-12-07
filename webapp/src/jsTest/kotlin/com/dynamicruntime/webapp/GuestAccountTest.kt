@@ -49,9 +49,16 @@ class GuestAccountTest {
     fun aGuestIdIsCheckedByTheServersRuleBeforeItIsSent() {
         assertNull(guestIdProblem(""))
         assertNull(guestIdProblem("Ada_Lovelace-1"))
-        assertNotNull(guestIdProblem("ab"))
+        // Too short, but typing on makes it one: not wrong yet, while the person types.
+        assertNull(guestIdProblem("a"))
+        assertNull(guestIdProblem("ab"))
+        // A character no guest ID has is wrong at once, however short; so is one too long.
+        assertEquals(guestIdRule, guestIdProblem("a b"))
+        assertEquals(guestIdRule, guestIdProblem("a."))
         assertNotNull(guestIdProblem("ada lovelace"))
         assertNotNull(guestIdProblem("a".repeat(41)))
+        // In the copy's words when given.
+        assertEquals("Pick another.", guestIdProblem("a@", "Pick another."))
     }
 
     @Test
