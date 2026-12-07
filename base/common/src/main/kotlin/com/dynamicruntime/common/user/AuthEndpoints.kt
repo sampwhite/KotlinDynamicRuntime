@@ -244,7 +244,7 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
     // since there is no code for one to bind; the per-address limits and the daily ceiling bound it instead.
     generalEndpoint(AEP.guestSignIn,
         "Signs in as a guest with a chosen guest ID and no email, making the guest the first time (issue #1993). Anyone " +
-            "who types the ID gets the account, which is deleted with everything it owns some days after it was made.",
+            "who types the ID gets the account, which expires some days after it was made.",
         HttpMethod.POST, outputRef = UserProfile.infoTypeName, inputFields = {
             field(AFLD.guestId, "The guest ID: ${GUEST.idMinLength} to ${GUEST.idMaxLength} letters, digits, hyphens, or underscores, case-insensitive.", required = true)
         }, sessionOnly = true) { c, req ->

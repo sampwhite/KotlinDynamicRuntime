@@ -175,7 +175,7 @@ object HFLD {
 
     /**
      * `state.guestId` and `state.guestExpiresAt`: for a guest (issue #1993), the guest ID they sign back in with, and
-     * when the account and everything in it is deleted -- what the bar's guest chip says. Both absent for anyone else.
+     * when the account expires -- what the bar's guest chip says. Both absent for anyone else.
      *
      * Theme: #GUEST.
      */
