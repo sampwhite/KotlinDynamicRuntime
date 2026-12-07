@@ -16,6 +16,7 @@ import com.dynamicruntime.common.util.toJsonMapOrEmpty
  *
  * Theme: #TPLPS.
  */
+@Suppress("ConstPropertyName")
 object UserFieldLabels {
     /**
      * The most label sets [expand] works out. Past it the labels are not checked: a template over several large

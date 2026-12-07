@@ -894,6 +894,7 @@ object GRIDG {
     val groups: List<String> = listOf(move, edit, rows, copy, undo, example)
 
     /** Every key the shipped file has, in its order. */
+    @Suppress("CollectionConcatenationToBuildCollection")
     val all: List<String> = listOf(link, hide) + groups + macOption
 }
 
