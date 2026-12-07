@@ -30,6 +30,7 @@ import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.startup.SS
 import com.dynamicruntime.common.startup.SchemaCollector
+import com.dynamicruntime.common.user.GSWP
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -331,7 +332,7 @@ private fun jobChoiceListsTests() = stringSpec {
 
     "every jobType field offers the registered job types" {
         val opal = TestUser.createOperator(cxt, "choices-opal@example.com")
-        val expected = listOf("jcAlpha", "jcBeta", SRJ.jobType, RHJ.jobType, DFSW.jobType, UCJ.jobType).sorted()
+        val expected = listOf("jcAlpha", "jcBeta", SRJ.jobType, RHJ.jobType, DFSW.jobType, UCJ.jobType, GSWP.jobType).sorted()
         for (path in listOf(JOBEP.launch, JOBEP.status, JOBEP.abort, JOBEP.trace)) {
             values(inputField(opal, path, JOBF.jobType)[SCH.options]) shouldContainExactly expected
         }

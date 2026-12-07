@@ -1823,3 +1823,14 @@ account from being worth much.
 - **A server-made guest key** *(#1993, deferred here 2026-12-07).* Make the key on the server, show it once, and store
   only its hash, as an API key is kept; the guest ID becomes a display name. Trigger: a deployment that wants guests and
   holds something a guessed account would expose.
+
+## When guests' clients pile up
+<!-- Theme: #GUEST -->
+
+A guest may create a self-serve client (issue #1228), and the guest sweep (issue #1994) deletes the guest's users in it
+and their forms and files, but not the client: nothing deletes a client. Its configuration stays, with no users, and the
+sweep's log line names it.
+
+- **Retire a deleted guest's client** *(#1994, deferred here 2026-12-07).* Retire the client the sweep finds on the
+  guest's identity (`IDD.selfServeClient`), as a platform administrator would, once its last user is gone. Trigger:
+  clients with no users left by guests, counted in the operator's view, or a deployment whose client list they clutter.

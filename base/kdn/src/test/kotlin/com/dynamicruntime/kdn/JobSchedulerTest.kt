@@ -23,6 +23,7 @@ import com.dynamicruntime.common.job.JobRunMode
 import com.dynamicruntime.common.job.JobRunStatus
 import com.dynamicruntime.common.job.JobSchedule
 import com.dynamicruntime.common.job.JobService
+import com.dynamicruntime.common.user.GSWP
 import com.dynamicruntime.common.job.JobStatusRows
 import com.dynamicruntime.common.job.JobTaskResult
 import com.dynamicruntime.common.job.JobTick
@@ -246,4 +247,4 @@ private class SchedFixture(private val defs: List<JobDef>) : ComponentDefinition
 }
 
 /** The jobs every node carries, which a case reporting on its own leaves out. */
-private val builtInJobs = setOf(SRJ.jobType, RHJ.jobType, DFSW.jobType, UCJ.jobType)
+private val builtInJobs = setOf(SRJ.jobType, RHJ.jobType, DFSW.jobType, UCJ.jobType, GSWP.jobType)

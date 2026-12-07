@@ -777,6 +777,20 @@ object DataFileService {
     }
 
     /**
+     * Removes every data file user [userId] owns in [client], aborting an upload under way, returning how many (issue
+     * #1994): for the guest sweep, which deletes a guest's forms first. No write guard refuses it -- a file a form of
+     * somebody else's links goes too -- since no person asked and none may refuse. The records are soft-deleted, as
+     * [delete] leaves them; the bytes go with the data-file sweep, once no record names them.
+     */
+    fun deleteOwnedBy(cxt: KdrCxt, client: String, userId: Long): Int =
+        GedraDataService.get(cxt).deleteOwnedBy(cxt, client, userId, GedraDataType.dataFile) { row ->
+            readUploadNow(cxt, row.gedraId.fullId)?.let { upload ->
+                dropStaged(cxt, row, upload)
+                endUpload(cxt, row)
+            }
+        }
+
+    /**
      * The bytes [client]'s live data files take: each one's size, one being uploaded at the size it said -- unless its
      * upload ran past its time, which no longer takes chunks and so holds no room. Read from the gedra cache's index of the
      * client's rows, in memory, so it costs no query however many files the client holds.

@@ -131,6 +131,7 @@ import com.dynamicruntime.common.startup.service
 import com.dynamicruntime.common.test.testSchema
 import com.dynamicruntime.common.uiblock.UiBlockService
 import com.dynamicruntime.common.uiblock.UiBlockSource
+import com.dynamicruntime.common.user.guestSweepJob
 import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.user.AccessTokenService
 import com.dynamicruntime.common.user.ApiKeyService
@@ -207,6 +208,8 @@ class CommonComponent : ComponentDefinition {
         collector.addJob(reportHistoryJob())
         // The nightly sweep of data files (issue #1839): what uploads leave behind, an hour after the snapshots.
         collector.addJob(dataFileSweepJob())
+        // The nightly sweep of guests past their deletion date (issue #1994), an hour after the data-file sweep.
+        collector.addJob(guestSweepJob())
         // The first cfactCalc function (issue #678): a workflow's cfactCalc usages emit cfacts into the same
         // form-singleton state the core details workflow derives, run inside that recompute (not a standalone pass).
         collector.addWorkflowFunction(ComputeCFactsFromDataCreation)

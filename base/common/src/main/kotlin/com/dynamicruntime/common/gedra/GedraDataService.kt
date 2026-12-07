@@ -1388,8 +1388,12 @@ class GedraDataService : ServiceInitializer {
      *
      * The gap between the check and the "write" is harmless: the update is itself scoped and requires the row to
      * still be enabled, so a second concurrent delete changes no rows and simply reports nothing to do.
+     *
+     * [guarded] false skips the write guards -- a trait lock, an editor's or an owner-only rule, a file a form links --
+     * for a delete no person asked for and none may refuse: the guest sweep removing everything a guest owned (issue
+     * #1994). The write hooks still run, so what a gedra holds is let go of as on any delete.
      */
-    fun deleteGedra(cxt: KdrCxt, fullId: String, kind: GedraDataType, scope: ReadScope): Boolean {
+    fun deleteGedra(cxt: KdrCxt, fullId: String, kind: GedraDataType, scope: ReadScope, guarded: Boolean = true): Boolean {
         val row = queryGedra(cxt, fullId, kind, scope) ?: return false
 
         val sqlCxt = SqlTopicService.mkSqlCxt(cxt, gedraDataTopic)
@@ -1422,13 +1426,14 @@ class GedraDataService : ServiceInitializer {
             current?.let { raw ->
                 val held = GedraDataRow.extract(gedraService, raw)
                 deleted = held
-                val guarded = GedraGuardedWrite(
+                if (!guarded) return@let
+                val write = GedraGuardedWrite(
                     held, held.entries.mapNotNull { it[GE.traitId].toOptStr() }.toSet(), null, deletesGedra = true,
                 ) {
                     readStateRowUnderLock(cxt, sqlCxt, gedraStatesTable(cxt), held.gedraId)
                         ?.get(GD.data).toJsonMapOrEmpty()[GD.entries].toJsonListOfMaps()
                 }
-                SchemaService.get(cxt).writeGuards().forEach { it.check(cxt, guarded) }
+                SchemaService.get(cxt).writeGuards().forEach { it.check(cxt, write) }
             }
             SqlTopicUtil.prepForStdUpdate(cxt, table, data, current)
             changed = sqlCxt.sqlDb.executeStatement(cxt, stmt, data)
@@ -1438,6 +1443,32 @@ class GedraDataService : ServiceInitializer {
         return changed > 0
     }
 
+
+    /**
+     * Deletes every live gedra of [kind] that user [userId] owns in [client], returning how many (issue #1994): the
+     * per-user delete of owned rows, for the guest sweep. Each through [deleteGedra] with the write guards skipped
+     * ([guarded]), so its hooks run as on any delete; [before] is told of each first, for what a kind must end beside
+     * it -- a data file's upload. Read and deleted a batch at a time until none is left; a batch that deletes nothing
+     * stops it, so a row that cannot be deleted is not asked for forever.
+     */
+    fun deleteOwnedBy(
+        cxt: KdrCxt, client: String, userId: Long, kind: GedraDataType, guarded: Boolean = false,
+        before: (GedraDataRow) -> Unit = {},
+    ): Int {
+        val scope = ReadScope(client = client, userId = userId)
+        var total = 0
+        while (true) {
+            val batch = listGedras(cxt, kind, scope, ownedDeleteBatch).rows
+            if (batch.isEmpty()) return total
+            var deleted = 0
+            for (row in batch) {
+                before(row)
+                if (deleteGedra(cxt, row.gedraId.fullId, kind, scope, guarded)) deleted++
+            }
+            if (deleted == 0) return total
+            total += deleted
+        }
+    }
 
     /**
      * Applies a patch across several gedras and reports what became of each edit (issue #337).
@@ -2364,6 +2395,9 @@ class GedraDataService : ServiceInitializer {
 
         /** Name of the "delete" transaction; it prefixes the generated transaction id. */
         const val tranDelete = "deleteGedra"
+
+        /** How many owned gedras [deleteOwnedBy] reads at a time. */
+        const val ownedDeleteBatch = 200
 
         /** Name of the "patch" transaction; it prefixes the generated transaction id. */
         const val tranPatch = "patchGedra"

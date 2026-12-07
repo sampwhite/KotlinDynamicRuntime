@@ -23,7 +23,8 @@ import kotlin.time.Instant
  * makes -- in a client of its own -- is a guest's as well, and refused what a guest is ([GuestRules]).
  *
  * The settings, all off or bounded by default: [signInEnvVar] offers it, [daysEnvVar] says how long a guest lasts, and
- * [dailyMaxEnvVar] bounds how many this node makes a day. The sign-in itself is `AuthFormHandler.signInAsGuest`.
+ * [dailyMaxEnvVar] bounds how many this node makes a day. The sign-in itself is `AuthFormHandler.signInAsGuest`, and
+ * the nightly deletion of guests past their date, every user of each and what they own, is [guestSweepJob].
  *
  * Theme: #GUEST.
  */

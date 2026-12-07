@@ -129,6 +129,23 @@ class UserService : ServiceInitializer {
         return AuthIdentityRow.extract(row.value)
     }
 
+    /**
+     * The ids of the identities whose address is on [domain] (issue #1994): the guests', for the guest sweep. Read from
+     * SQL, since the identity cache answers by one address and not by a domain; a retired identity's address has moved
+     * to `deleted.invalid`, so it is not among them.
+     */
+    fun identityIdsOnDomain(cxt: KdrCxt, domain: String): List<String> {
+        val sqlCxt = SqlTopicService.mkSqlCxt(cxt, authTopic)
+        val table = authIdentitiesTable(cxt)
+        val stmt = SqlStmtUtil.prepareSql(
+            sqlCxt, "qAuthIdentitiesOnDomain", table.columns,
+            "select * from t:${UT.authIdentities} where c:${AI.primaryId} like :${AI.primaryId}",
+        )
+        var rows: List<Map<String, Any?>> = emptyList()
+        sqlCxt.sqlDb.withSession(cxt) { rows = sqlCxt.sqlDb.queryStatement(cxt, stmt, mapOf(AI.primaryId to "%@$domain")) }
+        return rows.mapNotNull { it[AI.identityId].toOptStr() }
+    }
+
     private fun queryOneIdentity(cxt: KdrCxt, field: String, value: Any?): AuthIdentityRow? =
         queryOneIdentityRaw(cxt, field, value)?.let { AuthIdentityRow.extract(it) }
 
