@@ -487,7 +487,7 @@ class WorkflowFormFacts(val engaged: Boolean, val eligible: Boolean, val reasons
  */
 class WorkflowTaskJudge(
     private val cxt: KdrCxt,
-    client: String,
+    private val client: String,
     val declared: WfDeclared,
     /** The form's entries each task collects ([taskEntriesOf]): what a task's completeness is judged on. */
     private val entriesByTask: Map<String, List<Map<String, Any?>>>,
@@ -537,7 +537,7 @@ class WorkflowTaskJudge(
      * a CTA carrying no rule.
      */
     private fun passesFilter(task: WfTask): Boolean =
-        task.id != ctaTaskId || passesCta(cxt, cfacts, cta, callerFacts + viewer.forTask(task))
+        task.id != ctaTaskId || passesCta(cxt, cfacts, client, cta, callerFacts + viewer.forTask(task))
 
     /**
      * The workflow's fact for its CTA's search keyword (issue #1596): `kdr:ctaReview` while the CTA carries `review`, on

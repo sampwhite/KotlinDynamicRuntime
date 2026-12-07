@@ -27,6 +27,7 @@ Here is the whole `formsWords` bundle:
           "waiting": "Waiting its turn",
           "waitingOnOwner": "With the applicant",
           "waitingOnOthers": "With someone else",
+          "waitingOnPerson": "With ${name}",
           "waitingForApproval": "Awaiting the fund's decision",
           "yourTurnGroup": "Yours to do",
           "availableGroup": "Ready to begin",
@@ -80,6 +81,7 @@ All of it is in the `home` file, in five of its namespaces:
 | Forms: a workflow in the workflow column that waits on someone else, when nothing says why. | `home: workflowCell.waiting` | Waiting | Waiting its turn |
 | Forms: a workflow in the workflow column waiting on the form's owner, who is not you. | `home: workflowCell.waitingOnOwner` | Waiting on the owner | With the applicant |
 | Forms: a workflow in the workflow column waiting on the people its step names, who do not include you. | `home: workflowCell.waitingOnOthers` | Waiting on someone else | With someone else |
+| Forms: a workflow in the workflow column whose step is assigned to someone else, named by `${name}`. | `home: workflowCell.waitingOnPerson` | `Waiting on ${name}` | `With ${name}` |
 | Forms: a workflow in the workflow column waiting on an approval you may not give. | `home: workflowCell.waitingForApproval` | Waiting for approval | Awaiting the fund's decision |
 | Forms: the heading over the workflows that are your turn, in a cell's list and as the column of them in the split layout. | `home: workflowCell.yourTurnGroup` | Your turn | Yours to do |
 | Forms: the heading over the workflows you could start, in a cell's list. | `home: workflowCell.availableGroup` | Available | Ready to begin |

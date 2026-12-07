@@ -258,7 +258,7 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
             val relabel = labels != null && labels != row.labels
             if (!enabled || relabel) {
                 if (!enabled) row.enabled = false
-                if (relabel) row.labels = labels.orEmpty()
+                if (relabel) row.labels = labels
                 service.updateUser(c, row, isEdit = !enabled)
             }
         }
@@ -641,7 +641,8 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         property(
             ULU.kind,
             "`approves`, `saves`, or `tests`: a task's userHasLabel emits a fact its approval rule, its rule for who " +
-                "may save, or only its display names. `sees`: the workflow is restricted to holders of its labels.",
+                "may save, or only its display names. `sees`: the workflow is restricted to holders of its labels. " +
+                "`assigned`: a task's ctaFilterByUser reads a user field requiring it, so a holder may be assigned the task.",
             required = true,
         ) { options(UserLabelUseKind.entries) }
         property(ULU.workflowId, "The workflow.", required = true)
@@ -649,23 +650,14 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         property(ULU.taskId, "For a task's use: the task.")
         property(ULU.taskLabel, "For a task's use: the task's label, as the client's page shows it.")
         property(ULU.cfact, "For a task's use: the fact its userHasLabel emits for a holder.")
+        property(
+            ULU.condition,
+            "For a use that holds only for some forms, which ones: `Region is Southwest`, for a label a user field's " +
+                $$"template (`region-${region}`) comes to when the form's region is the Southwest (issue #1937).",
+        )
     }
 }
 
-/**
- * The client an administrator may name: [named] when the caller may say so, and their own otherwise. Asked by
- * create (which client a new user belongs to, issue #352) and by the label-suggestions read (whose suggestions to
- * show, issue #786); [action] is the verb phrase the refusal uses, so each caller's message says what was refused.
- *
- * Two refusals, and they are different questions. Naming a client **other than your own** takes
- * [ROLE.allClients] -- a client-scoped administrator creating a user elsewhere would immediately lose sight of
- * them, which is the same reason the organization defaults the way it does. And any named client has to be one
- * this node **carries**, since a user in a client that is not present cannot get in.
- *
- * There is no set-client call to match the create case, and there should not be: a user's content carries their
- * client both in the `client` column and inside every `GedraId`, so moving one would strand it. Create is the only
- * point at which a user's client is answerable, which is why the console offers the choice only there.
- */
 /**
  * The user reads -- the newest-first listing at [usersPath] and the cache search at [searchPath] -- shared by every
  * surface that reads users: the administrator's (`admin`, `clientAdmin`) and the editor's read-only directory
@@ -764,6 +756,20 @@ fun userDirectorySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.${SECT.
     userReadEndpoints(CDEP.users, CDEP.userSearch)
 }
 
+/**
+ * The client an administrator may name: [named] when the caller may say so, and their own otherwise. Asked by
+ * create (which client a new user belongs to, issue #352) and by the label-suggestions read (whose suggestions to
+ * show, issue #786); [action] is the verb phrase the refusal uses, so each caller's message says what was refused.
+ *
+ * Two refusals, and they are different questions. Naming a client **other than your own** takes
+ * [ROLE.allClients] -- a client-scoped administrator creating a user elsewhere would immediately lose sight of
+ * them, which is the same reason the organization defaults the way it does. And any named client has to be one
+ * this node **carries**, since a user in a client that is not present cannot get in.
+ *
+ * There is no set-client call to match the create case, and there should not be: a user's content carries their
+ * client both in the `client` column and inside every `GedraId`, so moving one would strand it. Create is the only
+ * point at which a user's client is answerable, which is why the console offers the choice only there.
+ */
 private fun assignableClient(cxt: KdrCxt, named: String?, action: String): String {
     val own = cxt.userProfile.client
     val client = named?.trim()?.ifEmpty { null } ?: return own

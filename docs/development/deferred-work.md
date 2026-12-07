@@ -1823,3 +1823,12 @@ account from being worth much.
 - **A server-made guest key** *(#1993, deferred here 2026-12-07).* Make the key on the server, show it once, and store
   only its hash, as an API key is kept; the guest ID becomes a display name. Trigger: a deployment that wants guests and
   holds something a guessed account would expose.
+
+## When a client wants the forms list narrowed to the forms a user field names one person in
+
+A listing column over a user field (the claims demo's Adjuster, issue #1937) shows the user by name and sorts by it, and
+no search looks in it, since its value is an id nobody types (`ColumnSearchShape.user`).
+
+- **A search by person** *(#1937, deferred here 2026-12-04).* A parameter taking a user id, with a filter that picks the
+  person by name from the users the field may name (the candidates endpoint the field's picker asks), and a chip naming
+  them. Trigger: a client who wants "Ash's claims" as a filter rather than a sort.

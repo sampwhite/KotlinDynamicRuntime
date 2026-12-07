@@ -2,16 +2,19 @@
 
 # Settlement
 
-The settlement decides a claim, in two steps. An adjuster assesses it, recommending that it be paid, and how much, or
-declined, and why. Then the outcome is approved. An adjuster may approve a payment of up to $5,000, and a larger one
-waits for a claims manager. Once an assessment is saved nobody can change it, so what was approved is what stays on the
-record.
+The settlement decides a claim, in three steps. First the claim is routed: it is given to one of the insurer's two
+regions, the Northwest or the Southwest, and maybe to one adjuster there. Then an adjuster assesses it, recommending
+that it be paid, and how much, or declined, and why. The adjuster it was given to does that, or, when it was given to
+nobody, any adjuster of its region. Last, the outcome is approved. An adjuster may approve a payment of up to $5,000,
+and a larger one waits for a claims manager. Once an assessment is saved nobody can change it, so what was approved is
+what stays on the record.
 
-Three pieces of configuration go into it:
+Four pieces of configuration go into it:
 
 - [the assessment trait](#the-assessment-trait), in the `base` bundle, which works out whether the amount is over the
   limit;
-- [the fact of an approval](#the-fact-of-an-approval), in the `base` bundle;
+- [the handling trait](#the-handling-trait), in the `base` bundle, which says where the claim is handled;
+- [the facts](#the-facts) of an approval and of who assesses a claim, in the `base` bundle;
 - [the workflow](#workflow), in the `settlement` bundle.
 
 It builds on the conference demo's [committee review](../demo-client/committee-review.md), which explains eligibility
@@ -93,9 +96,61 @@ is one function:
 So every assessment is stored with a yes or a no, and the workflow can ask for it. Changing the limit is changing one
 number in this script.
 
-## The fact of an approval
+## The handling trait
 
-An approval asserts a fact, which the client declares in the `kdr:cfactDef` slot of its `base` bundle:
+The handling trait holds where a claim is handled: its region, and the adjuster there it is given to, if any.
+
+<!-- kdr-doc: bundle=base pointer=/kdr:traitDef/5 -->
+```json
+{
+  "traitId": "handling",
+  "typeName": "client.claimsdemo.HandlingEntry",
+  "description": "Which region handles the claim, and who there.",
+  "appliesTo": ["formDoc"],
+  "dataSchema": {
+    "type": "object",
+    "title": "Handling",
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "The region whose adjusters assess the claim.",
+        "g-options": [
+          { "value": "northwest", "label": "Northwest" },
+          { "value": "southwest", "label": "Southwest" }
+        ]
+      },
+      "adjuster": {
+        "type": "string",
+        "title": "Adjuster",
+        "description": "The adjuster who assesses it. Leave it empty for any adjuster of the region.",
+        "format": "gedra-user",
+        "g-userLabels": ["adjuster", "region-${region}"]
+      }
+    },
+    "required": ["region"]
+  }
+}
+```
+
+**The adjuster is a user of the client.** A field with `"format": "gedra-user"` holds a user's id, and the form shows
+it as a list of the client's users to choose from, by name. Its `g-userLabels` lists the labels a user has to have,
+every one of them, to be chosen. A form naming anyone else is refused when it is saved.
+
+**Who may be chosen follows the region.** A label written with `${...}` is a template, which reads a field beside it.
+The label `region-${region}` reads the `region` field, so for a claim in the Northwest it is `region-northwest`, and
+only the Northwest's adjusters can be chosen. Until a region is chosen the label cannot be worked out, and nobody can
+be chosen. The form says to fill in **Region** first.
+
+Since `region` has a closed list of choices, the demo works out every label the template can come to,
+`region-northwest` and `region-southwest`, as it loads, and checks that the client lists them in its `userLabels` (see
+[the client](client.md)). A template reading a field the trait does not have is reported then too, since it could
+never be worked out.
+
+## The facts
+
+An approval asserts a fact, and the assessment asks for two more, which the client declares in the `kdr:cfactDef` slot
+of its `base` bundle:
 
 <!-- kdr-doc: bundle=base pointer=/kdr:cfactDef -->
 ```json
@@ -105,11 +160,24 @@ An approval asserts a fact, which the client declares in the `kdr:cfactDef` slot
     "description": "True once the claim's outcome is approved.",
     "group": "claimsDemo",
     "toFrontend": false
+  },
+  {
+    "name": "isAssignedAdjuster",
+    "description": "True for the adjuster the claim is assigned to.",
+    "group": "claimsDemo",
+    "toFrontend": false
+  },
+  {
+    "name": "isRegionAdjuster",
+    "description": "True for every adjuster of the claim's region.",
+    "group": "claimsDemo",
+    "toFrontend": false
   }
 ]
 ```
 
 The conference demo explains the keys under [A computed fact](../demo-client/workshop-logistics.md#a-computed-fact).
+The section [Who assesses it](#who-assesses-it) says what asserts the last two.
 
 ## Workflow
 
@@ -124,7 +192,7 @@ Here is the whole `settlement` bundle:
       "definition": {
         "workflowId": "settlement",
         "entry": "normal",
-        "$comment": "An adjuster assesses the claim, and then its outcome is approved: by an adjuster up to their limit, by a claims manager above it.",
+        "$comment": "The claim is routed to a region, an adjuster there assesses it, and then its outcome is approved: by an adjuster up to their limit, by a claims manager above it.",
         "label": "Settlement",
         "highlightStart": true,
         "eligibility": [
@@ -136,13 +204,36 @@ Here is the whole `settlement` bundle:
         ],
         "tasks": [
           {
+            "id": "route",
+            "$comment": "An adjuster routes a new claim, and a claims manager may route it again at any time.",
+            "label": "Route the claim",
+            "traits": [{ "traitId": "handling", "required": true }],
+            "saves": [{ "id": "saveRouting", "label": "Save the routing", "kind": "edit" }],
+            "functions": [{ "fn": "userHasLabel", "label": "adjuster", "cfact": "kdr:reviewer" }],
+            "saveWhen": "kdr:hasAdminLevel|(kdr:reviewer,kdr:isCta)"
+          },
+          {
             "id": "assess",
             "$comment": "An adjuster saves it while it is the step to do, so an assessment cannot change under its approval.",
             "label": "Assess the claim",
             "keyword": "review",
             "traits": [{ "traitId": "assessment", "required": true }],
             "saves": [{ "id": "saveAssessment", "label": "Save the assessment", "kind": "edit" }],
-            "functions": [{ "fn": "userHasLabel", "label": "adjuster", "cfact": "kdr:reviewer" }],
+            "functions": [
+              { "fn": "userHasLabel", "label": "adjuster", "cfact": "kdr:reviewer" },
+              {
+                "fn": "ctaFilterByUser",
+                "trait": "handling",
+                "valuePath": "adjuster",
+                "fact": "isAssignedAdjuster",
+                "poolFact": "isRegionAdjuster",
+                "label": "The claim's adjuster assesses it.",
+                "otherwise": {
+                  "label": "An adjuster of the claim's region assesses it.",
+                  "filter": "isRegionAdjuster"
+                }
+              }
+            ],
             "saveWhen": "kdr:reviewer,kdr:isCta"
           },
           {
@@ -204,7 +295,8 @@ Here is the whole `settlement` bundle:
             "when": "#always",
             "writableVia": "assess",
             "overrideWhen": "kdr:hasAdminLevel"
-          }
+          },
+          { "traitId": "handling", "when": "#always", "writableVia": "route" }
         ]
       }
     }
@@ -213,8 +305,42 @@ Here is the whole `settlement` bundle:
 ```
 
 **A claim has to be complete to be assessed.** The one eligibility test asks for `kdr:coreDetailsComplete`, which the
-[incident details](reporting.md#correcting-a-report) give a claim. With `highlightStart`, an adjuster sees a claim
-nobody has started on as theirs to start.
+[incident details](reporting.md#correcting-a-report) give a claim. With `highlightStart`, an adjuster or a claims
+manager sees a claim nobody has started on as theirs to start, since either may save its first task.
+
+### The claim is routed
+
+The `route` task collects the handling trait. Its `saveWhen` admits an administrator, here a claims manager, at any time,
+and an adjuster only with `kdr:isCta`, while routing is the workflow's current step. So an adjuster routes a new claim,
+and once it is routed only a claims manager can route it again, giving it to another adjuster or moving it to the other
+region. An adjuster cannot take a claim for themselves once it has been given to someone. Its lock lets the handling
+trait be changed only through this task, so that nobody else names an adjuster.
+
+**Who is named is judged again when the region changes.** A claim moved to the other region cannot keep an adjuster of
+the old one: since the label the field requires is now the new region's, saving the routing with the old adjuster still
+named is refused, and the form clears the **Adjuster** field when **Region** is changed.
+
+### Who assesses it
+
+The `assess` task's `ctaFilterByUser` function reads the user the form names, and makes the step wait on that user:
+
+| Key | What it means |
+| --- | --- |
+| `trait`, `valuePath` | The user field it reads: the handling trait's `adjuster`. |
+| `fact` | A fact that holds for the user the field names, and nobody else. |
+| `filter` | The filter a person has to pass while the field names someone. Left out, as here, it is the `fact` alone. |
+| `label` | What the step says to anyone who does not pass that filter. |
+| `poolFact` | A fact that holds for every user who has the labels the field requires for this form: here, every adjuster of the claim's region. |
+| `otherwise` | The filter and the label while the field names nobody. |
+
+So a claim given to an adjuster waits on that adjuster alone, and one given to nobody waits on every adjuster of its
+region. A claim with no region yet waits on nobody, since its labels cannot be worked out. Only whoever the step waits
+on may save it, as with the approval below. A claim is in **Waiting on you** for exactly those people, so an adjuster
+of the Northwest is not shown the Southwest's claims.
+
+**An adjuster who leaves the region stops being the one.** Whether the named adjuster still has the labels the field
+requires is asked each time the step is worked out. One who is moved to the other region, or loses the `adjuster`
+label, no longer qualifies, and the claim goes back to its region's adjusters with no change to the claim itself.
 
 ### The assessment is saved once
 
@@ -278,11 +404,19 @@ evidence can still be changed, so that a policyholder can send a late document, 
 
 ## What the adjuster sees
 
-An adjuster's forms list is **Claims**, with every claim. A claim nobody has assessed shows **Start Settlement**
-highlighted, and is under **Waiting on you**, in the list and on the home page. One click starts it and opens **Assess
-the claim**: **Outcome**, **Reasons**, and, once the outcome is **Pay the claim**, **Amount to pay (dollars)**. The
-claim's status is **Needs Review**. The incident itself is on the claim's own page, which **View Info** in the forms
-list opens.
+An adjuster's forms list is **Claims**, with every claim. A claim nobody has started on shows **Start Settlement**
+highlighted, and is under **Waiting on you**, in the list and on the home page. One click starts it and opens **Route
+the claim**: **Region**, and **Adjuster**, a list of the adjusters of the region chosen, by name. Until a region is
+chosen the list says *Fill in Region first: who may be chosen depends on it.* The incident itself is on the claim's own
+page, which **View Info** in the forms list opens.
+
+After **Save the routing**, the claim is under **Waiting on you** for the adjuster it names, or, when it names nobody,
+for every adjuster of its region, and nobody else. The forms list shows the adjuster it names under **Adjuster**, and,
+while the assessment waits on them, says so to everyone else in the claim's **Workflows** column: *Waiting on Ash
+Adjuster*. The link **Next: Assess the claim** opens the next step: **Outcome**, **Reasons**, and, once the outcome is
+**Pay the claim**, **Amount to pay (dollars)**. The claim's status is **Needs Review**. Any other adjuster can read the
+step and not fill it in, and above it the step says whom it waits on: *The claim's adjuster assesses it.*, or *An
+adjuster of the claim's region assesses it.*
 
 After **Save the assessment**, the step is read-only and says *Nothing more is needed on this step*, and the assessment
 has a line the adjuster did not type, **Over the adjusters' limit**. The link **Next: Approve the outcome** opens the
@@ -291,6 +425,10 @@ the adjuster to confirm. For more, in place of the button it says *A claims mana
 more than $5,000.*
 
 ## What the claims manager sees
+
+A claims manager may route a claim too, and is the only one who can route it again: opening **Route the claim** on a
+claim already routed and choosing another adjuster, or another region, gives it to them. A claim nobody has started on is under the manager's
+**Waiting on you** until it is routed.
 
 A claims manager's home page lists each payment over $5,000 under **Waiting on you**, such as *INC-20261124-003 —
 Approve the outcome*. Opening it shows what the adjuster saw, with the button. Once it is pressed the step says who

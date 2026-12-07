@@ -180,6 +180,8 @@ form stands in each.
 # +waitingOnOwner Waiting on the owner
 /-where Forms: a workflow in the workflow column waiting on the people its step names, who do not include you. -/
 # +waitingOnOthers Waiting on someone else
+/-where Forms: a workflow in the workflow column whose step is assigned to someone else, named by `${name}`. -/
+# +waitingOnPerson Waiting on ${name}
 /-where Forms: a workflow in the workflow column waiting on an approval you may not give. -/
 # +waitingForApproval Waiting for approval
 # +opens Opens ${at}

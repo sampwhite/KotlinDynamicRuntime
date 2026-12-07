@@ -236,7 +236,8 @@ into its two kinds, since "settled" is not a word for anyone to read.
 
 - **A muted link always says why.** The backend gives each row `waitingReasons` (with `withStates`): for each step
   waiting on someone else, whom (`WfWaitsOn`: `filter`, `approval`, `owner`, or `others`) and, when the CTA filter is
-  what keeps the caller out, its label resolved in the row's client ("Waiting on a regional reviewer"). A workflow
+  what keeps the caller out, its label resolved in the row's client ("Waiting on a regional reviewer"), and the
+  assignee when the step is assigned to someone else (below), whom the link names. A workflow
   frozen outside its relevancy window has none; the summary's entry for it carries `opensAt` or `closedAt`, and the
   link says "Opens in 3d" or "Closed 2026-10-30", the moment as the table writes one. A step the row gives no reason
   for (a call to action not computed yet) says "Waiting". `waitingReasonOf` picks the words.
@@ -307,6 +308,12 @@ the query schema says the same.
   ahead of the values the values endpoint finds (`valueSuggestions`, pure). It stays an `AutoComplete`, open to
   anything typed or pasted. A box is drawn even where the surface has no values endpoint, when the column has choices.
   A pick fills the label, which the backend's search matches as well as the value.
+- **A user field's column names a person** (issue #1937): a lone `${field}` over a `gedra-user` field is marked
+  `user` (`ColumnSearchShape.user`, `ListingColumn.user`), and its cell is the user its id names, through
+  `userNameText`, as a user field shows one (`presentedValue`, from the row's `GDF.users`), with no
+  tooltip of the id behind it. The backend sorts it by the name the caller is shown (`UserFieldUsers.shownNamesOf`, one
+  read per client of the matched set), and no search looks in it: it mints no parameter and is left out of the free-text
+  term (`textSearchColumns`), since an id is nothing a person types. The claims demo's Adjuster column is one.
 - **A boolean column is a yes-or-no** (kind `boolean`, issue #1508): its cells read Yes or No (`yesNoText`, unless
   it has a presentation), its filter is a closed Yes/No `Select` cleared for any, as the Status filter is, and its
   chip says `First talk: Yes`. Closed, unlike a choice column's box: a boolean has only two answers, and none can
@@ -331,7 +338,9 @@ approve gates apply, narrowed to the person the step names:
   waits on that person alone while they qualify -- active, and holding the labels the user field requires
   (`ctaAssigneeLabels`) -- whoever else its filter admits: a manager the filter lets act by an override does not find it
   here. Once the person is disabled, or loses one of those labels, it waits on whoever the stored fallback admits
-  (`ctaFallbackRule`), with no write to the form needed;
+  (`ctaFallbackRule`), with no write to the form needed. A `poolFact` the state stores (`ctaPoolFact`, with the
+  labels it asks for, `ctaPoolLabels`) is held for a caller with those labels, so a fallback naming it waits on the
+  claim's region, say;
 - a workflow's **Start** (issue #1662) waits on whoever could act on its first task, by the same rules, when the
   workflow highlights it (`highlightStart`) and the form is eligible for it, not yet in it, and open to new forms. Such
   a step carries `startsWorkflow`, so its link (here, and on Home's card) engages the form first. It only routes: who
@@ -512,15 +521,16 @@ its kind and size, and an image or a `<video preload="metadata">` in place (`.da
   `MediaRecorder`, where no ffmpeg is at hand. A network failure is simulated by wrapping `window.fetch`, which every
   request goes through (`fetchCompleted`).
 
-## The Assigned to column (issue #1937)
+## A step assigned to someone else names them (issue #1937)
 
-When a workflow of a client on the listing assigns its steps to a person (a `ctaFilterByUser` function), the summary
-says so (`assignsSteps`) and the table draws an **Assigned to** column after Status, so it does not come and go as a
-search narrows. Each cell names the assignee of each engaged workflow's step, once each (`ctaAssigneeIds`, read from
-the row's states), by the names the row's read sent (`GDF.users`, which hold every user its user fields name), through
-`userNameText`: so a disabled assignee reads "(no longer active)" beside their name, and nobody assigned is a dash
-(`assigneeNamesText`). Whom the step of an assignee who no longer qualifies (disabled, or without a label the field
-requires) now waits on is the Workflows cell's to say, by its reasons.
+When a step is assigned to a person (a `ctaFilterByUser` function) who still qualifies, and the caller is not them, the
+row's waiting reason for it carries the assignee's id (`WFS.ctaAssignee`, as a string), and the Workflows cell says
+"Waiting on Ash Adjuster" (`waitingOnPerson`, over `${name}`) by the name the row's read sent (`GDF.users`, which adds
+each reason's assignee the row's fields do not name: `UserFieldUsers.withAssignees`). With no name to give -- a name the
+caller may not see -- it says the filter's label, as a step nobody is assigned does. It is said beside the workflow it belongs to,
+and only while the step waits: there was an **Assigned to** column, removed since it spoke of a form when an assignment
+is a workflow's step's, and went blank once the step was done. "Whose claim is this" is a display column over the user
+field instead (above).
 
 The states cache pulls each row's assignees out as it loads (`StepAssignees`), so `needsMe`, and a keyword search
 asking only `mine`, settle a row whose every step is assigned to someone else who still qualifies, by comparing ids
@@ -534,7 +544,12 @@ A trait field of format `gedra-user` (`user(...)` in the DSL) draws `UserField` 
 - **Only an editor or an administrator may set one** (`ShellFacts.reach`: `managesUsers` or `editsClient`), as the save
   check holds them to. They get a searchable antd `Select` over `/gedra/formDoc/userCandidates`, asked once the list is
   opened, and again as typed, the field's `g-userLabels`, what is typed, and the form's client (`userCandidatesArgs`):
-  the client's active users holding the labels, by id and name. The form's client is `UserFieldClientContext`, which the
+  the client's active users holding the labels, by id and name. A templated label (`region-${region}`) is resolved
+  against the trait entry's data, which `SchemaForm` provides as `UserFieldDataContext` (the whole value at the root, or
+  the sub-object at `traitDataField`); while it cannot be worked out the picker offers nobody and says to fill in the
+  field it reads first (`userLabelsWaitText`). A pick its labels change under -- the value unchanged, the labels not
+  those it was picked, loaded, or reset under (`userPickStale`) -- is cleared, for a caller who may set the field, since
+  the save would refuse it. The form's client is `UserFieldClientContext`, which the
   edit page and the workflow form provide, so an administrator of every client is offered the users of the form's client
   rather than their own. Anyone else sees the name of whoever it names, since choosing among the client's people needs a
   view of them a member is not given. Until the shell has told the page what the caller may do, the field is drawn as

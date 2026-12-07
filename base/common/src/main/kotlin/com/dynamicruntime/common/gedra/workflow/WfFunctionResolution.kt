@@ -190,9 +190,9 @@ private fun ResolutionScope.checkCtaFilters(def: WfDef, task: WfTask, resolved: 
             unknownTraits.isNotEmpty() -> "reads trait(s) ${unknownTraits.sorted()}, which the client does not have"
             // A filter set with a user assigned may name the fact the function holds for them (issue #1937); one set with
             // nobody may not, since it holds for nobody then -- nor may an approval step's rule, judged where nobody's
-            // assignment is known.
-            else -> ctaFn.possibleFilters.map { it to personFacts }
-                .plus(ctaFn.assignedFilters.map { it to personFacts + ctaFn.assigneeFacts })
+            // assignment is known. Either may name the fact it holds for its pool, who could be assigned the step.
+            else -> ctaFn.possibleFilters.map { it to personFacts + ctaFn.poolFacts }
+                .plus(ctaFn.assignedFilters.map { it to personFacts + ctaFn.assigneeFacts + ctaFn.poolFacts })
                 .firstNotNullOfOrNull { (filter, named) ->
                     ctaFilterProblem(declaredCfacts, named, filter)?.let { "can set the CTA filter '$filter', which $it" }
                 }

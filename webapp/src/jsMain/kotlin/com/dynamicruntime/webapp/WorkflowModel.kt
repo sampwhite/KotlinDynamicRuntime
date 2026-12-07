@@ -323,6 +323,14 @@ data class WorkflowView(
         task.traits.filterNot { it.traitId in lockedTraits || it.traitId in fixedTraits }
 
     /**
+     * The traits of [task] its whole check judges when the caller leaves it (issue #718): those a save of it sends, while
+     * the caller may save it on this page ([isEditable]), and none of a step they may only read -- its required fields
+     * are not theirs to fill in, so flagging them would only say the step is not done, which its waiting line says.
+     */
+    fun checkedTraits(task: WfTaskView, isEdit: Boolean): List<WfTraitView> =
+        if (isEditable(task, isEdit)) savedTraits(task) else emptyList()
+
+    /**
      * Whether the page offers Edit (issue #857 UI pass): the workflow can be worked on, and -- when one task is shown
      * at a time ([shown]) -- that task is editable, so Edit never leads to a step that is still read-only. Null
      * [shown] means every task is on the page, and then one of them has to be (issue #817: a creation workflow

@@ -515,6 +515,22 @@ class GedraFormsTest {
         assertNull(presentedCellTip(info.displayValues[0], "Austin"))
     }
 
+    @Test
+    fun aUserFieldsColumnShowsTheUserByName() {
+        val column = ListingColumn.listFrom(
+            listOf(mapOf(UF.columnId to "adjuster", UF.traitId to "handling", UF.label to "Adjuster", UF.kind to "string", UF.user to true)),
+        ).single()
+        assertTrue(column.user)
+        fun shown(value: String) = presentedValue(
+            DisplayValue("adjuster", "handling", "Adjuster", value), column, env,
+        ) { id -> if (id == "12") UserNameView("Ash Adjuster", true) else if (id == "13") UserNameView(null, false) else null }
+        assertEquals("Ash Adjuster", shown("12"))
+        assertEquals("(name not shown) (no longer active)", shown("13"))
+        assertEquals("Unknown user · 14", shown("14"))
+        // Nobody named is a blank cell, as any column's.
+        assertEquals("", shown(""))
+    }
+
     /** The summary reads each trait by its friendly label, the document's heading and columns from the
      *  client's computed `displayValues`, and the created time as the wire has it (each surface formats it, #1141). */
     @Test

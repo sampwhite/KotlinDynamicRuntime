@@ -135,7 +135,6 @@ val FormsPage = FC<FormsPageProps> { props ->
     // are the caller's turn, from the pages that carry the workflow summary.
     var workflowLayout by useState(WorkflowLayout.split)
     var yourTurnCount by useState<Int?>(null)
-    var assignsSteps by useState(false)
     // The home file's copy, which the forms pages read (issue #791): what a row with no workflows shows, and the
     // listings' "What is this?" explanations (issue #1337). Empty until read, and if it cannot be.
     var homeCopy by useState(Copy.empty)
@@ -266,7 +265,6 @@ val FormsPage = FC<FormsPageProps> { props ->
             CtaKeywordWords.byClientFrom(resp[EP.summary].toJsonMapOrEmpty()[GDF.ctaKeywordsByClient]),
             resp[EP.summary].toJsonMapOrEmpty()[GDF.workflowLayout].toOptEnum<WorkflowLayout>() ?: WorkflowLayout.split,
             if (withSummary) (resp[EP.summary].toJsonMapOrEmpty()[GDF.yourTurnCount] as? Number)?.toInt() else null,
-            resp[EP.summary].toJsonMapOrEmpty()[GDF.assignsSteps] == true,
         )
     }
 
@@ -318,7 +316,6 @@ val FormsPage = FC<FormsPageProps> { props ->
                 ctaKeywordsByClient = page.ctaKeywordsByClient
                 workflowLayout = page.workflowLayout
                 page.yourTurnCount?.let { yourTurnCount = it }
-                assignsSteps = page.assignsSteps
                 searchError = null
             } catch (e: Throwable) {
                 searchError = userFacingError(e)
@@ -423,7 +420,6 @@ val FormsPage = FC<FormsPageProps> { props ->
                     ctaKeywordsByClient = page.ctaKeywordsByClient
                     workflowLayout = page.workflowLayout
                     page.yourTurnCount?.let { yourTurnCount = it }
-                    assignsSteps = page.assignsSteps
                 }
                 error = null
                 searchError = null
@@ -1132,7 +1128,6 @@ val FormsPage = FC<FormsPageProps> { props ->
                     // The split layout's Your turn column (issue #1599): its header from the keywords in use, with the
                     // count of forms that are the caller's turn.
                     this.workflowLayout = workflowLayout
-                    showAssignees = assignsSteps
                     yourTurnHeaderText = yourTurnHeader(
                         keywordsInUse(ctaKeywords, formsSearchKeys(ep.inputSchema)), WorkflowCellWords.of(homeCopy), yourTurnCount,
                     )

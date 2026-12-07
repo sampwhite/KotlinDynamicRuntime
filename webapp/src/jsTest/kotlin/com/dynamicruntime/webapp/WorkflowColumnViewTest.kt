@@ -255,6 +255,22 @@ class WorkflowColumnViewTest {
     }
 
     @Test
+    fun aStepAssignedToSomeoneElseNamesThemWhenTheirNameIsKnown() {
+        val words = WorkflowCellWords()
+        val open = five.first { it.workflowId == "intake" }
+        val assigned = reason("intake", WfWaitsOn.filter, "Waiting on the assigned adjuster") + (WFS.ctaAssignee to "42")
+        val names = mapOf("42" to UserNameView("Ash Adjuster", true), "43" to UserNameView(null, true))
+        assertEquals("Waiting on Ash Adjuster", waitingReasonOf(open, assigned, words, now, names::get))
+        // A name the row was not told, or one the caller may not see, leaves the client's label.
+        assertEquals("Waiting on the assigned adjuster", waitingReasonOf(open, assigned, words, now) { null })
+        val unnamed = assigned + (WFS.ctaAssignee to "43")
+        assertEquals("Waiting on the assigned adjuster", waitingReasonOf(open, unnamed, words, now, names::get))
+        // A client's words for it win.
+        val reworded = WorkflowCellWords.of(Copy(mapOf(HFRAG.workflowCellNs to mapOf(HFRAG.wcWaitingOnPerson to $$"With ${name}"))))
+        assertEquals("With Ash Adjuster", waitingReasonOf(open, assigned, reworded, now, names::get))
+    }
+
+    @Test
     fun aCrowdedCellFoldsPastFourButNeverTheViewersTurn() {
         val entry = summary.first()
         fun item(weight: WfWeight, category: WfColumnCategory = WfColumnCategory.engaged) =

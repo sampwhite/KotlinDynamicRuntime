@@ -3,9 +3,6 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.GDF
-import com.dynamicruntime.common.gedra.GE
-import com.dynamicruntime.common.gedra.workflow.WFD
-import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
@@ -56,20 +53,6 @@ class UserFieldTest {
     }
 
     @Test
-    fun theAssignedToColumnNamesEachEngagedWorkflowsAssigneeOnce() {
-        fun engaged(id: String) = mapOf(GE.traitId to WFS.workflowEngagement, GE.data to mapOf(WFD.workflowId to id, WFS.engaged to true))
-        fun state(id: String, assignee: Long?) = mapOf(
-            GE.traitId to WFS.workflowState,
-            GE.data to buildMap { put(WFD.workflowId, id); assignee?.let { put(WFS.ctaAssignee, it) } },
-        )
-        val names = mapOf("42" to UserNameView("Ada Adjuster", true), "44" to UserNameView("Gil Gone", false))
-        val states = listOf(engaged("a"), engaged("b"), engaged("c"), state("a", 42), state("b", 44), state("c", 42), state("d", 99))
-        // Workflow d is not engaged, so its stale assignee is no one's to show.
-        assertEquals("Ada Adjuster, Gil Gone (no longer active)", assigneeNamesText(states, names::get))
-        assertEquals("—", assigneeNamesText(listOf(engaged("a"), state("a", null)), names::get))
-    }
-
-    @Test
     fun theCacheReadsAFormsUsers() {
         UserNameCache.rememberAll(
             mapOf(
@@ -108,5 +91,33 @@ class UserFieldTest {
             EP.items to listOf(mapOf(GDF.userId to "42", GDF.shownName to "Ada Adjuster"), mapOf(GDF.shownName to "no id")),
         )
         assertEquals(listOf(UserCandidate("42", "Ada Adjuster")), userCandidatesFrom(answer))
+    }
+
+    @Test
+    fun aPickerWhoseLabelsReadAnEmptyFieldSaysToFillItInFirst() {
+        assertEquals(
+            "Fill in Region first: who may be chosen depends on it.",
+            userLabelsWaitText(listOf("adjuster", $$"region-${region}")),
+        )
+        assertEquals(
+            "Fill in Tier and Region first: who may be chosen depends on them.",
+            userLabelsWaitText(listOf($$"${tier}-${region}")),
+        )
+        assertEquals(
+            "Fill in Tier, Region, and Line first: who may be chosen depends on them.",
+            userLabelsWaitText(listOf($$"${tier}-${region}-${line}")),
+        )
+    }
+
+    @Test
+    fun aPickTheLabelsChangeUnderIsStaleButOneChangedWithThemIsNot() {
+        // Ned picked under the Northwest's labels; the region moves to the Southwest.
+        assertTrue(userPickStale("7", "adjuster,region-northwest", "7", "adjuster,region-southwest"))
+        // A region cleared: the labels cannot be worked out, and the pick is stale too.
+        assertTrue(userPickStale("7", "adjuster,region-northwest", "7", null))
+        // Unchanged labels, a new pick, a reset that brings both back, or nobody named: nothing to clear.
+        assertFalse(userPickStale("7", "adjuster,region-northwest", "7", "adjuster,region-northwest"))
+        assertFalse(userPickStale("7", "adjuster,region-northwest", "9", "adjuster,region-southwest"))
+        assertFalse(userPickStale(null, "adjuster,region-northwest", null, "adjuster,region-southwest"))
     }
 }

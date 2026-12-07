@@ -97,6 +97,8 @@ fun gedraSearchParams(columns: List<UsageColumn>): List<GedraSearchParam> = colu
 /** Every parameter [column] would mint by name alone, a reserved name included -- see [gedraSearchParams]. */
 private fun mintedSearchParams(column: UsageColumn): List<GedraSearchParam> = buildList {
     val shape = column.shape
+    // A user's column holds an id, which nobody types (issue #1937).
+    if (shape.user) return@buildList
     fun param(role: SearchRole) = GedraSearchParam(
         column.columnKey + role.nameSuffix, column.label, column.columnKey, role, shape.kind, shape.choices, shape.choicesSource,
     )
@@ -318,8 +320,8 @@ fun matchesSearch(
     zone: TimeZone = serverTimeZone,
 ): Boolean = active.all { (param, query) -> matchesOne(displayByColumn[param.columnKey].orEmpty(), param, query, zone) }
 
-/** The text columns -- the fields the free-text term ([EI.q]) searches across. */
-fun textSearchColumns(columns: List<UsageColumn>): List<UsageColumn> = columns.filter { it.kind == UsageKind.string }
+/** The text columns -- the fields the free-text term ([EI.q]) searches across; not a user's, whose value is an id. */
+fun textSearchColumns(columns: List<UsageColumn>): List<UsageColumn> = columns.filter { it.kind == UsageKind.string && !it.shape.user }
 
 /**
  * Whether a row's display values match the free-text term [query] (issue #562): a case-insensitive substring

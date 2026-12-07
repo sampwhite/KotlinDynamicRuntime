@@ -82,7 +82,8 @@ object SchGKeywords {
         SCH.fileMaxRows to "On a file field holding a CSV table, the most rows its table may hold: 1 to 5,000, and " +
             "1,000 when unset.",
         SCH.userLabels to "On a field of format '${SFMT.user}', the labels a user must hold every one of to be named in " +
-            "it. A test of the person named, not of whoever names them; unset, any enabled user of the form's client.",
+            "it. A test of the person named, not of whoever names them; unset, any enabled user of the form's client. A " +
+            $$"label may be a template reading the trait's other fields (`region-${region}`), worked out for each form.",
         SCH.computed to "On a column of a CSV table's row type, the expression its value is worked out from, naming the " +
             "row's other columns (`quantity * unitPrice`): never typed into, and worked out again wherever the table is read.",
         SCH.outerWhitespace to "What to do with leading and trailing whitespace on a string: 'trim' it, 'reject' a " +

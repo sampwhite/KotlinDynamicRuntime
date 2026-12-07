@@ -2,10 +2,12 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GEP
-import com.dynamicruntime.common.gedra.workflow.ctaAssigneeIds
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.user.UserFieldLabels
+import com.dynamicruntime.common.user.joinedWithAnd
+import com.dynamicruntime.common.util.humanizeFieldName
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
@@ -16,6 +18,7 @@ import react.createContext
 import react.dom.html.ReactHTML.span
 import react.use
 import react.useEffect
+import react.useRef
 import react.useState
 import web.cssom.ClassName
 
@@ -71,15 +74,6 @@ fun userNameText(userId: String, view: UserNameView?): String {
     val name = view.shownName ?: "(name not shown)"
     return if (view.active) name else "$name (no longer active)"
 }
-
-/**
- * Whom the steps of a form with state [states] are assigned to (issue #1937), in words: each assignee's name as
- * [userNameText] gives it, from what the page has been told ([names], the cache by default), or a dash for nobody.
- */
-fun assigneeNamesText(
-    states: List<Map<String, Any?>>,
-    names: (String) -> UserNameView? = UserNameCache::get,
-): String = ctaAssigneeIds(states).map { it.toString() }.map { userNameText(it, names(it)) }.ifEmpty { listOf("—") }.joinToString(", ")
 
 /** The users a user field may name, as the candidates endpoint answers: each one's id and shown name. */
 data class UserCandidate(val userId: String, val shownName: String)
@@ -137,6 +131,33 @@ external interface UserFieldProps : Props {
 val UserFieldClientContext = createContext<String?>(null)
 
 /**
+ * The data of the trait entry a user field is in (issue #1937): what its templated labels (`region-${region}`) read, so
+ * its picker lists the users the data being edited allows, before it is saved. Provided by [SchemaForm]; null outside
+ * one, where a template cannot be worked out and the picker lists nobody.
+ */
+val UserFieldDataContext = createContext<Map<String, Any?>?>(null)
+
+/**
+ * What a picker says while the labels its field requires cannot be worked out (issue #1937): the fields of the entry
+ * they read, by name, to fill in first. Pure, and covered.
+ */
+fun userLabelsWaitText(labels: List<String>): String {
+    val fields = UserFieldLabels.paths(labels).map { humanizeFieldName(it.substringAfterLast('.')) }
+    val pronoun = if (fields.size > 1) "them" else "it"
+    return "Fill in ${joinedWithAnd(fields)} first: who may be chosen depends on $pronoun."
+}
+
+/**
+ * Whether a user field's pick has gone stale (issue #1937): the field still names [value], the user it named when its
+ * labels last resolved to [pickedUnder], and they now resolve to [labelsKey] -- a field its templated labels read
+ * changed under the pick, the claim moved to another region -- so the person it names may no longer be one it may
+ * name, and a save would refuse them. A value that changed with the labels (picked, loaded, or reset) is not stale.
+ * Pure, and covered.
+ */
+fun userPickStale(pickedValue: String?, pickedUnder: String?, value: String?, labelsKey: String?): Boolean =
+    value != null && value == pickedValue && labelsKey != pickedUnder
+
+/**
  * A field naming a user of the client (issue #1937). For an editor or an administrator, who may set one, a searchable
  * list of the users it may name -- by name only, read from the candidates endpoint once the list is opened, and again as
  * typed; for anyone else, the name of whoever it names, which a member may not change. The value it emits is the user's
@@ -145,17 +166,37 @@ val UserFieldClientContext = createContext<String?>(null)
 val UserField = FC<UserFieldProps> { props ->
     val maySet = maySetUsers(useShellFacts())
     val client = use(UserFieldClientContext)
+    // The labels a candidate must hold, a template's worked out from the data being edited; null until they can be.
+    val labels = UserFieldLabels.resolve(props.type.userLabels, use(UserFieldDataContext))
+    val labelsKey = labels?.joinToString(",")
     var opened by useState(false)
     var typed by useState("")
     var candidates by useState<List<UserCandidate>>(emptyList())
     val value = props.value?.ifEmpty { null }
+    // The value as last picked, loaded, or reset, and the labels it was picked under: a pick the labels change under is
+    // cleared, rather than left naming someone the field may no longer name -- by a caller who may set it, since anyone
+    // else's clearing it is a change the save refuses (the save then judges the pick again, and says why).
+    val picked = useRef(value to labelsKey)
+    useEffect(value, labelsKey, maySet) {
+        val (pickedValue, pickedUnder) = picked.current ?: (null to null)
+        if (maySet && userPickStale(pickedValue, pickedUnder, value, labelsKey)) {
+            props.onEmit(null)
+            props.onCommit()
+        } else if (value != pickedValue) {
+            picked.current = value to labelsKey
+        }
+    }
 
     // Asked only once the list is opened, and again as typed. The effect is a coroutine React cancels when it runs again
     // or the field goes away, so the pause is the debounce, and an ask still pending is dropped with it.
-    useEffect(typed, opened, maySet, client) {
+    useEffect(typed, opened, maySet, client, labelsKey) {
         if (!maySet || !opened) return@useEffect
+        if (labels == null) {
+            candidates = emptyList()
+            return@useEffect
+        }
         delay(userSearchPauseMs)
-        val args = userCandidatesArgs(props.type.userLabels, typed, client)
+        val args = userCandidatesArgs(labels, typed, client)
         candidates = apiResult { userCandidatesFrom(Http.getApi(GEP.formDocUserCandidates + queryString(args))) }
             .valueOr(emptyList())
     }
@@ -185,7 +226,11 @@ val UserField = FC<UserFieldProps> { props ->
         val search: dynamic = js("({ filterOption: false })")
         search.onSearch = { text: String -> typed = text }
         showSearch = search
-        notFoundContent = if (typed.isBlank()) "Type to search" else "No one matches"
+        notFoundContent = when {
+            labels == null -> userLabelsWaitText(props.type.userLabels)
+            typed.isBlank() -> "Type to search"
+            else -> "No one matches"
+        }
         this.options = options.map { c ->
             val o: dynamic = js("({})")
             o.value = c.userId

@@ -80,6 +80,9 @@ class UserLabelUsesTest {
     private val saves = UserLabelUse(UserLabelUseKind.saves, "visit", "Site visit", "followUp", "Record the follow-up", "kdr:reviewer")
     private val sees = UserLabelUse(UserLabelUseKind.sees, "plan", "Plan")
     private val shows = UserLabelUse(UserLabelUseKind.tests, "plan", "Plan", "arrange", "Arrange", "kdr:reviewer")
+    private val assigned = UserLabelUse(
+        UserLabelUseKind.assigned, "settle", "Settlement", "assess", "Assess the claim", condition = "Region is Southwest",
+    )
 
     @Test
     fun aUseRoundTripsAndAnUnknownKindIsSkipped() {
@@ -92,20 +95,42 @@ class UserLabelUsesTest {
     }
 
     @Test
+    fun anAssignmentSaysTheFormsItHoldsFor() {
+        val back = UserLabelUse.fromJson(assigned.toJsonMap())!!
+        assertEquals(assigned.toJsonMap(), back.toJsonMap())
+        assertEquals("Can be assigned “Assess the claim” in “Settlement” while Region is Southwest", back.sentence)
+        assertEquals("be assigned “Assess the claim” in “Settlement” while Region is Southwest", back.withheld)
+        val always = UserLabelUse(UserLabelUseKind.assigned, "settle", "Settlement", "assess", "Assess the claim")
+        assertEquals("Can be assigned “Assess the claim” in “Settlement”", always.sentence)
+    }
+
+    @Test
     fun nobodyCarryingALabelSaysWhatGoesUndone() {
         val details = listOf(
             UserLabelDetail("reviewer", listOf(approves, sees, shows), carriers = 0),
             UserLabelDetail("siteLead", listOf(saves), carriers = 0),
             UserLabelDetail("carried", listOf(approves), carriers = 2),
             UserLabelDetail("idle", listOf(shows), carriers = 0),
+            UserLabelDetail("region-southwest", listOf(assigned), carriers = 0),
         )
         assertEquals(
             listOf(
                 "Nobody carries “reviewer”, so nobody can approve “Approve it” in “Plan”, and only the client's " +
                     "administrators can see “Plan”.",
                 "Nobody carries “siteLead”, so nobody can save “Record the follow-up” in “Site visit”.",
+                "Nobody carries “region-southwest”, so nobody can be assigned “Assess the claim” in “Settlement” while " +
+                    "Region is Southwest.",
             ),
             nobodyCarriesWarnings(details),
         )
+    }
+
+    @Test
+    fun aListIsJoinedAsASentenceListsItWithTheSerialComma() {
+        assertEquals("", joinedWithAnd(emptyList()))
+        assertEquals("Region", joinedWithAnd(listOf("Region")))
+        assertEquals("Region and Line", joinedWithAnd(listOf("Region", "Line")))
+        assertEquals("Region, Line, and Tier", joinedWithAnd(listOf("Region", "Line", "Tier")))
+        assertEquals("a, b, or c", joinedWithOr(listOf("a", "b", "c")))
     }
 }

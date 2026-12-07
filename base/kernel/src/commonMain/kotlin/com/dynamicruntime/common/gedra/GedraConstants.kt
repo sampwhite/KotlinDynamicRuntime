@@ -313,7 +313,8 @@ object GDF {
     /**
      * A read form's **users** (issue #1937): by user id, the name and whether the user is still active, of each user its
      * user fields name ([com.dynamicruntime.common.schema.SFMT.user]), as the reader may see them -- a member of a client
-     * that hides addresses is never sent one. Derived: attached to a single read when the form names a user.
+     * that hides addresses is never sent one. Derived: attached to a single read when the form names a user. A listing's
+     * row with its states adds the user each step's waiting reason names (`WFS.ctaAssignee`), whom no field may name.
      */
     const val users = "users"
 
@@ -430,14 +431,6 @@ object GDF {
      * name -- the client's listing setting, which the page reads rather than deciding. Always present.
      */
     const val workflowLayout = "workflowLayout"
-
-    /**
-     * In a listing's `summary` (issue #1937): true when a workflow of a client on the listing assigns its steps to a person
-     * (a `ctaFilterByUser` function), so the page draws an Assigned to column, read from each row's states
-     * (`WFS.ctaAssignee`). Absent otherwise. Over the clients' configuration, not the page, so the column does not come and
-     * go as a search narrows.
-     */
-    const val assignsSteps = "assignsSteps"
 
     /**
      * In a listing's `summary`, with [withWorkflowSummary] (issue #1599): how many forms of the listing's scope have a

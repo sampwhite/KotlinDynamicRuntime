@@ -407,6 +407,7 @@ fun grantsDemoFormsWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDem
                 key(HFRAG.wcWaiting, "Waiting its turn")
                 key(HFRAG.wcWaitingOnOwner, "With the applicant")
                 key(HFRAG.wcWaitingOnOthers, "With someone else")
+                key(HFRAG.wcWaitingOnPerson, $$"With ${name}")
                 key(HFRAG.wcWaitingForApproval, "Awaiting the fund's decision")
                 key(HFRAG.wcYourTurnGroup, "Yours to do")
                 key(HFRAG.wcAvailableGroup, "Ready to begin")

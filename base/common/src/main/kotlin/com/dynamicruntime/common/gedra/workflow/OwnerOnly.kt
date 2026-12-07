@@ -104,7 +104,7 @@ object OwnerOnly {
                 // only ever shows it.
                 val viewerFacts = viewer.forTask(task)
                 val cta = ctaAssignment(cxt, cfacts, client, workflowId, task, entries)
-                WFC.reviewer in viewerFacts && passesCta(cxt, cfacts, cta, requestFacts + viewerFacts)
+                WFC.reviewer in viewerFacts && passesCta(cxt, cfacts, client, cta, requestFacts + viewerFacts)
             }
     }
 }

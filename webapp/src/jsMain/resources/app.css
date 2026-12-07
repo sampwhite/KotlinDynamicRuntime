@@ -1137,6 +1137,9 @@ input:where(:not([type=checkbox]):not([type=radio])) {
 .wf-trait + .wf-trait { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 4px; }
 .wf-trait + .wf-trait > .markdown, .wf-trait + .wf-trait > h2 { margin-top: 16px; }
 .wf-task > .row { margin-top: 14px; }
+/* The line above a step's fields saying who completes it, when it is not this caller, keeps off the first heading under
+   it, which has no gap of its own as the panel's first. */
+.wf-task > .subtitle + .wf-trait { margin-top: 12px; }
 
 /* The workflow form's one header line (issue #719): the back link, the title beside it in slightly smaller
    type, and the actions (Edit / Done, Raw edit, the saved note) right-aligned -- three bands become one row, so
