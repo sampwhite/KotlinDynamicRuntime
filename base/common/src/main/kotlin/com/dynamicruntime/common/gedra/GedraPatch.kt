@@ -71,6 +71,8 @@ class GedraPatchTarget(
      * override one.
      */
     val overrideReason: String? = null,
+    /** A write the server sanctions for one field ([GedraWriteGrant], issue #1937), never read off a request; null for none. */
+    val grant: GedraWriteGrant? = null,
 ) {
     companion object {
         /**
@@ -90,6 +92,26 @@ class GedraPatchTarget(
             return GedraPatchTarget(gedraService.readId(fullId), edits, overrideReason = overrideReason)
         }
     }
+}
+
+/**
+ * A write the **server** sanctions on the caller's behalf, to one field of one trait (issue #1937): a step taken by a
+ * person in its pool, who names themselves in the user field that assigns it, or given back by its assignee. The act
+ * judged who may make it, under the form's lock ([GedraPatchTarget.underLock]), by a rule of its own -- the step's pool
+ * -- so the rules that otherwise judge who may change [field] of [traitId] let it through: the trait lock that keeps
+ * the trait to the task collecting it ([com.dynamicruntime.common.gedra.workflow.TraitLockGuard]), and the rule that only
+ * an editor or an administrator changes who a user field names ([com.dynamicruntime.common.user.UserFieldUsers.check]).
+ * Every other rule holds: who the field may name is still checked, and a write changing any other trait is judged as
+ * usual. Never read off a request: only server code builds one.
+ */
+class GedraWriteGrant(
+    val traitId: String,
+    val field: String,
+    /** State to record with the write -- the workflow trail's event saying who took or gave back the step -- or null. */
+    val stateChange: ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? = null,
+) {
+    /** Whether the write changing [changedTraits] is wholly the one this grant sanctions: [traitId], and no other trait. */
+    fun covers(changedTraits: Set<String>): Boolean = changedTraits == setOf(traitId)
 }
 
 /** What became of one edit. */

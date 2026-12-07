@@ -301,6 +301,19 @@ object WVF {
     const val canApprove = "canApprove"
 
     /**
+     * On the task that is a normal workflow's call to action, when a `ctaFilterByUser` function lets its pool take it
+     * (issue #1937): whether this caller may take it now -- they are in its pool, and nobody who still qualifies is
+     * assigned it -- the rule the take endpoint enforces, so the page offers the button only where it works.
+     */
+    const val canTake = "canTake"
+
+    /**
+     * On the same task (issue #1937): whether this caller may give it back to its pool -- it is assigned to them -- the
+     * rule the release endpoint enforces.
+     */
+    const val canRelease = "canRelease"
+
+    /**
      * On each given step of an approval task's [approval] in a normal workflow's view (issue #1787): whether this caller
      * may reverse it -- the caller administers the form's client, and the workflow is being calculated -- the rule the
      * reverse endpoint enforces, so the page offers the control only where it works.

@@ -20,6 +20,7 @@ import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.AssigneeChecks
 import com.dynamicruntime.common.gedra.workflow.CtaPool
+import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WfApprovalStep
@@ -192,7 +193,11 @@ class RegionalPoolTest : StringSpec({
             it[WFS.ctaPoolFact] shouldBe "isRegionAdjuster"
             it[WFS.ctaPoolLabels] shouldBe listOf("adjuster", "region-northwest")
             it[WFS.ctaFilterRule] shouldBe "isRegionAdjuster|${CFACTS.hasAdminLevel}"
+            // No selfAssign: nobody may take it from the pool (issue #1937), so it is not offered as one to take.
+            it.containsKey(WFS.ctaPoolTakes) shouldBe false
         }
+        nora.getItems(GEP.formDocs, mapOf(GDF.needsMe to true)).single { it[GDF.gedraId] == gid }[GDF.waitingSteps]
+            .toJsonListOfMaps().single().containsKey(SWF.unassigned) shouldBe false
         waitingFor(nora).contains(gid) shouldBe true
         waitingFor(ned).contains(gid) shouldBe true
         waitingFor(sal).contains(gid) shouldBe false

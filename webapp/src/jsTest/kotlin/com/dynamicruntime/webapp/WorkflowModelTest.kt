@@ -372,6 +372,18 @@ class WorkflowModelTest {
         assertEquals(emptyList(), wf.checkedTraits(task.copy(canSave = false), isEdit = false))
     }
 
+    /** Whether the caller may take a task from its pool, or give it back (issue #1937), parses through; false unsaid. */
+    @Test
+    fun parsesWhetherATaskMayBeTakenOrGivenBack() {
+        val view = coreDetailsView(null, null, null)
+        val tasks = view[WFD.tasks].toJsonListOfMaps()
+        val wf = parseWorkflowView(view + (WFD.tasks to listOf(tasks[0] + (WVF.canTake to true), tasks[1] + (WVF.canRelease to true))))!!
+        assertTrue(wf.tasks[0].canTake)
+        assertFalse(wf.tasks[0].canRelease)
+        assertTrue(wf.tasks[1].canRelease)
+        assertFalse(wf.tasks[1].canTake)
+    }
+
     /** Whether the caller may approve a task (issue #1595) parses through, and is false when the view says nothing. */
     @Test
     fun parsesWhetherATaskMayBeApproved() {

@@ -127,6 +127,7 @@ fun workflowStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, WFS.stateBu
             type = SCT.array
             items { type = SCT.string }
         }
+        property(WFS.ctaPoolTakes, "Whether anyone in the pool may take the CTA while nobody is assigned it.") { type = SCT.boolean }
         property(WFS.eligible, "Whether the form meets every eligibility test of the workflow.") { type = SCT.boolean }
         property(WFS.eligibilityFailures, "The eligibility tests the form fails, in the workflow's order; empty when eligible.") {
             type = SCT.array
@@ -399,6 +400,7 @@ object WorkflowStateDeriver : GedraStateDeriver {
                         assigned.pool?.let { p ->
                             data[WFS.ctaPoolFact] = p.fact
                             p.labels.takeIf { it.isNotEmpty() }?.let { l -> data[WFS.ctaPoolLabels] = l }
+                            if (p.takes) data[WFS.ctaPoolTakes] = true
                         }
                     }
                 }

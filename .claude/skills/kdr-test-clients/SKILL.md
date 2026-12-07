@@ -203,7 +203,12 @@ later schema rejects" test.
     `poolFact` (another client cfact) holds for every caller with a user row of the form's client who holds the labels
     the field requires for that form, assigned or not (`WFS.ctaPoolFact`, `WFS.ctaPoolLabels`), so with a templated label
     (`region-${region}`) `otherwise("isRegionAdjuster")` waits on the region's adjusters with one rule, not a case per
-    region; with no labels worked out it holds for nobody. `RegionalPoolTest` (kdn) is the reference. A task restricting its save this way also needs its trait locked to it
+    region; with no labels worked out it holds for nobody. `RegionalPoolTest` (kdn) is the reference. With
+    `selfAssign = true` (which needs a `poolFact`, and a top-level `valuePath`) a person in the pool may take the step
+    while nobody who qualifies is assigned it, and its assignee give it back: `GEP.workflowTake` / `GEP.workflowRelease`
+    (`gedraId`, `workflowId`, `taskId`) set or clear the field as a sanctioned write (`GedraWriteGrant`) the trait's lock
+    and the editors-only rule let through; a second take is refused (409) naming the taker, and the view offers
+    `WVF.canTake` / `WVF.canRelease`. `StepTakeTest` (kdn) is the reference. A task restricting its save this way also needs its trait locked to it
     (`lock(..., writableVia = ...)`), or the load refuses it. `AssignedStepTest` (kdn) is the reference.
     **The filter narrows who may act** (issue #1595): it is evaluated for each caller (`passesCtaFilterRule`) into the
     task fact `kdr:passesCtaFilter` (`WFC.passesCtaFilter`), absent on the CTA for a person failing it, and `kdr:reviewer`

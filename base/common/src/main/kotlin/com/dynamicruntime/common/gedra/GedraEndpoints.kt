@@ -65,6 +65,7 @@ import com.dynamicruntime.common.gedra.workflow.matchesWorkflowKeyword
 import com.dynamicruntime.common.gedra.workflow.noWorkflowView
 import com.dynamicruntime.common.gedra.workflow.resolveWorkflowView
 import com.dynamicruntime.common.gedra.workflow.saveWorkflow
+import com.dynamicruntime.common.gedra.workflow.stepTakeEndpoints
 import com.dynamicruntime.common.gedra.workflow.taskEntriesOf
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
@@ -1299,6 +1300,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val states = WorkflowApprovals.reverse(c, row, declared, task, request[GDF.stepId].toOptStr(), reason)
         mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to WorkflowPhases.shownStates(c, row.client, states, row.entries))
     }
+
+    // A person in a step's pool takes it, or its assignee gives it back (issue #1937). Who may is the pool's rule, judged
+    // under the form's lock by StepTakes, the rule the view offers the buttons by.
+    stepTakeEndpoints(::stateTargetRow)
 
     // What stands behind a form's Needs Review / Finished chip (issue #789): the engaged workflows emitting that
     // singleton, each with its name and its current action as *this caller* would see it -- worked out from the

@@ -254,6 +254,30 @@ class WorkflowColumnViewTest {
         assertEquals("Waiting", reworded.waiting)
     }
 
+    /**
+     * A step of the viewer's turn says whether it is assigned to them or waits on them as one of a pool nobody has taken
+     * it from (issue #1937), in the client's words: different asks, though both are theirs.
+     */
+    @Test
+    fun aStepOfThePoolSaysWhetherItIsAssignedToTheViewerOrNotTakenYet() {
+        val states = listOf(
+            state("intake", WFS.ctaTask to "describe"), state("regional", WFS.ctaTask to "assess"), state("legal", WFS.ctaTask to "file"),
+            engaged("intake"), engaged("regional"), engaged("legal"),
+        )
+        fun step(id: String, vararg flags: String) = mapOf(WFD.workflowId to id, SWF.actionText to "Do $id") + flags.associateWith { true }
+        val row = FormSummary(
+            gedraId = "g1", displayValues = emptyList(), traitLabels = emptyList(), createdAt = null, client = "acme", states = states,
+            waitingSteps = listOf(step("intake"), step("regional", SWF.assignedToYou), step("legal", SWF.unassigned)),
+        )
+        val cell = workflowCellOf(row, five, now = now)
+        assertEquals(
+            listOf("intake" to null, "regional" to "Assigned to you", "legal" to "Not taken yet"),
+            cell.map { it.entry.workflowId to it.note },
+        )
+        val reworded = WorkflowCellWords.of(Copy(mapOf(HFRAG.workflowCellNs to mapOf(HFRAG.wcUnassigned to "Open to your team"))))
+        assertEquals("Open to your team", workflowCellOf(row, five, words = reworded, now = now).single { it.entry.workflowId == "legal" }.note)
+    }
+
     @Test
     fun aStepAssignedToSomeoneElseNamesThemWhenTheirNameIsKnown() {
         val words = WorkflowCellWords()

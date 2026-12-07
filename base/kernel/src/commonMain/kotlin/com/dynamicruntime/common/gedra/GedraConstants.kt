@@ -94,6 +94,15 @@ object GEP {
      */
     const val workflowReverseApproval = "/gedra/workflow/reverseApproval"
 
+    /**
+     * A person in a step's pool takes it, naming themselves in the user field that assigns it (issue #1937): the step
+     * then waits on them alone.
+     */
+    const val workflowTake = "/gedra/workflow/take"
+
+    /** The person a step is assigned to gives it back to its pool, clearing the user field that named them (issue #1937). */
+    const val workflowRelease = "/gedra/workflow/release"
+
     /** The workflow pages' aggregate (issue #792): per workflow, how many visible forms are eligible, engaged, finished. */
     const val workflowAggregate = "/gedra/workflow/aggregate"
 

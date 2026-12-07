@@ -37,7 +37,19 @@ class WaitingStep(
     val actionText: String,
     /** A workflow's Start (issue #1662): taking it engages the form first. */
     val starts: Boolean = false,
-)
+    /** Assigned to the caller (issue #1937), rather than theirs as one of many. */
+    val assignedToYou: Boolean = false,
+    /** Theirs as one of a pool, nobody having taken it (issue #1937). */
+    val unassigned: Boolean = false,
+) {
+    /** What the card says of it: what it asks, and, for a step of a pool, whether it is theirs or open to them. */
+    val cardText: String
+        get() = actionText.ifBlank { workflowLabel } + when {
+            assignedToYou -> " (assigned to you)"
+            unassigned -> " (not taken yet)"
+            else -> ""
+        }
+}
 
 /** One form with steps waiting on the caller: its id, what it is called, and the steps. */
 class WaitingForm(val gedraId: String, val heading: String, val steps: List<WaitingStep>)
@@ -61,6 +73,8 @@ fun parseWaitingRead(resp: Map<String, Any?>, env: ScriptEnv): WaitingRead {
                 workflowId, step[WFD.label].toOptStr() ?: workflowId, taskId,
                 step[SWF.actionText].toOptStr() ?: "",
                 starts = step[SWF.startsWorkflow] == true,
+                assignedToYou = step[SWF.assignedToYou] == true,
+                unassigned = step[SWF.unassigned] == true,
             )
         }
         if (steps.isEmpty()) return@mapNotNull null
@@ -107,7 +121,7 @@ fun ChildrenBuilder.waitingCardBody(read: WaitingRead, client: String?) {
                 }
                 span {
                     className = ClassName("type-hint")
-                    +(" — " + form.steps.joinToString("; ") { s -> s.actionText.ifBlank { s.workflowLabel } })
+                    +(" — " + form.steps.joinToString("; ") { s -> s.cardText })
                 }
             }
         }

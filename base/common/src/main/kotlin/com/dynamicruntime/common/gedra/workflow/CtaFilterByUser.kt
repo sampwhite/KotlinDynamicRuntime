@@ -64,6 +64,14 @@ object CFU {
      */
     const val poolFact = "poolFact"
 
+    /**
+     * Whether a person in the step's pool may take it, naming themselves in the field, and its assignee give it back,
+     * clearing it ([StepTakes], issue #1937): a team working from a shared pool rather than waiting to be assigned. Needs
+     * a [poolFact], since the pool is who may take it, and a [valuePath] naming a field of the trait's own (no `.`).
+     * Optional; false by default.
+     */
+    const val selfAssign = "selfAssign"
+
     /** The schema namespace and type names for this function's initialization data. */
     const val namespace = "kdr.wffncfu"
     const val initDataType = "CtaFilterByUser"
@@ -85,17 +93,22 @@ object CFU {
  *
  * With a [poolFact], the step also records who could be assigned it ([CtaPool]): anyone holding the field's labels as
  * resolved for this form, whatever the field holds. So an [otherwise] filter naming the fact waits on every adjuster of
- * the claim's region while nobody is assigned, from one rule rather than a case per region.
+ * the claim's region while nobody is assigned, from one rule rather than a case per region. With [selfAssign], anyone in
+ * that pool may take the step while nobody is assigned it, and its assignee give it back ([StepTakes]).
  */
 class CtaFilterByUserFn(
     override val priority: Int,
-    private val trait: String,
-    private val valuePath: String,
+    /** The trait whose entry data is read. */
+    val trait: String,
+    /** The path into the trait entry's data to the field naming a user. */
+    val valuePath: String,
     private val fact: String,
     private val assigned: CtaFilterChoice,
     private val otherwise: CtaFilterChoice,
     private val keyword: String?,
     private val poolFact: String?,
+    /** Whether the step's pool may take it, and its assignee give it back ([CFU.selfAssign]). */
+    val selfAssign: Boolean = false,
 ) : CtaFilterFn {
     override val fn: String = CFU.fn
 
@@ -119,7 +132,7 @@ class CtaFilterByUserFn(
         val dataType = traitDataTypeIn(union, trait)
         val uses = entry?.let { e -> dataType?.let { UserFields.collect(it, e[GE.data]) } }
             .orEmpty().filter { it.path.replace(listPosition, "") == valuePath }
-        val pool = poolFact?.let { fact -> poolLabels(dataType, entry)?.let { CtaPool(fact, it) } }
+        val pool = poolFact?.let { fact -> poolLabels(dataType, entry)?.let { CtaPool(fact, it, takes = selfAssign) } }
         // The first who qualifies is assigned: a user the field may still name, as a save asks of one newly named.
         val users = UserService.getOrNull(cxt)
         val use = uses.firstOrNull { use ->
@@ -175,16 +188,31 @@ object CtaFilterByUserCreation : WfFunctionCreation {
                 "Function '${CFU.fn}' names '$fact' as both its fact and its pool's, which hold for different people.",
             )
         }
+        val valuePath = m[CFU.valuePath].toOptStr() ?: ""
+        val selfAssign = m[CFU.selfAssign] == true
+        // Taking a step names the taker in the field, so who may take it is the pool, and the field is the trait's own.
+        if (selfAssign && poolFact == null) {
+            throw KdrException.mkConv(
+                "Function '${CFU.fn}' sets ${CFU.selfAssign} with no ${CFU.poolFact}: the pool is who may take the step.",
+            )
+        }
+        if (selfAssign && '.' in valuePath) {
+            throw KdrException.mkConv(
+                "Function '${CFU.fn}' sets ${CFU.selfAssign} on '$valuePath', inside another field: a step can be taken " +
+                    "only through a field of the trait's own.",
+            )
+        }
         val otherwise = m[CFU.otherwise].toJsonMapOrEmpty()
         return CtaFilterByUserFn(
             priority = usage.priority,
             trait = m[CFU.trait].toOptStr() ?: "",
-            valuePath = m[CFU.valuePath].toOptStr() ?: "",
+            valuePath = valuePath,
             fact = fact,
             assigned = CtaFilterChoice(null, m[CFU.filter].toOptStr() ?: fact, m[CFU.label].toOptStr()),
             otherwise = CtaFilterChoice(null, otherwise[CFU.filter].toOptStr() ?: "", otherwise[CFU.label].toOptStr()),
             keyword = m[CFU.keyword].toOptStr(),
             poolFact = poolFact,
+            selfAssign = selfAssign,
         )
     }
 
@@ -223,6 +251,9 @@ object CtaFilterByUserCreation : WfFunctionCreation {
             }
             property(CFU.keyword, "The search keyword to set, whoever is assigned.") { CTAK.all.forEach { option(it) } }
             property(CFU.poolFact, "The client's fact holding for anyone who could be named in the field, which any filter may name.")
+            property(CFU.selfAssign, "Whether anyone in the pool may take the step, and its assignee give it back; needs a poolFact.") {
+                type = SCT.boolean
+            }
         }
     }
 
@@ -259,6 +290,9 @@ class CtaFilterByUserBuilder {
     /** The client's fact holding for anyone who could be named in the field ([CFU.poolFact]); unset, none. */
     var poolFact: String? = null
 
+    /** Whether the pool may take the step, and its assignee give it back ([CFU.selfAssign]); false by default. */
+    var selfAssign: Boolean = false
+
     private var otherwise: Map<String, Any?>? = null
 
     /** The filter (and its label) set when the field names nobody active. Required: see [CFU.otherwise]. */
@@ -278,6 +312,7 @@ class CtaFilterByUserBuilder {
         otherwise?.let { put(CFU.otherwise, it) }
         keyword?.let { put(CFU.keyword, it) }
         poolFact?.let { put(CFU.poolFact, it) }
+        if (selfAssign) put(CFU.selfAssign, true)
     }
 }
 

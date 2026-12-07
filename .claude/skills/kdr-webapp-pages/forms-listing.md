@@ -340,7 +340,11 @@ approve gates apply, narrowed to the person the step names:
   here. Once the person is disabled, or loses one of those labels, it waits on whoever the stored fallback admits
   (`ctaFallbackRule`), with no write to the form needed. A `poolFact` the state stores (`ctaPoolFact`, with the
   labels it asks for, `ctaPoolLabels`) is held for a caller with those labels, so a fallback naming it waits on the
-  claim's region, say;
+  claim's region, say. Such a step's waiting entry says which it is (`SWF.assignedToYou` when the caller is the
+  assignee, `SWF.unassigned` while nobody has it, its pool may take it (`ctaPoolTakes`), and the caller is in that
+  pool), and the Workflows cell and Home's card say so beside the link ("Assigned to you" / "Not taken yet", copy keys
+  `assignedToYou` and `unassigned`). With `selfAssign` on the function, the step's page offers the pool **Take it** and
+  the assignee **Give it back** (`WVF.canTake` / `canRelease`, `/gedra/workflow/take` and `/release`);
 - a workflow's **Start** (issue #1662) waits on whoever could act on its first task, by the same rules, when the
   workflow highlights it (`highlightStart`) and the form is eligible for it, not yet in it, and open to new forms. Such
   a step carries `startsWorkflow`, so its link (here, and on Home's card) engages the form first. It only routes: who

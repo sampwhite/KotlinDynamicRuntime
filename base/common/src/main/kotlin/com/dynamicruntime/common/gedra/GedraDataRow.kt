@@ -266,6 +266,11 @@ class GedraDataRow(
                                 SWF.startsWorkflow,
                                 "True when the step is a workflow's Start (issue #1662): taking it puts the form into the workflow first.",
                             ) { type = SCT.boolean }
+                            property(SWF.assignedToYou, "True when the step is assigned to you (issue #1937).") { type = SCT.boolean }
+                            property(
+                                SWF.unassigned,
+                                "True when you may take the step as one of its pool, and nobody has (issue #1937).",
+                            ) { type = SCT.boolean }
                         }
                         derived = true
                     }

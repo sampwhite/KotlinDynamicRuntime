@@ -191,6 +191,11 @@ form stands in each.
 # +waitingOnOthers Waiting on someone else
 /-where Forms: a workflow in the workflow column whose step is assigned to someone else, named by `${name}`. -/
 # +waitingOnPerson Waiting on ${name}
+/-where Forms: under a workflow in the workflow column that is your turn, when its step is assigned to you. -/
+# +assignedToYou Assigned to you
+/-where Forms: under a workflow in the workflow column that is your turn, when its step waits on you as one of the
+   people who may take it, and nobody has. -/
+# +unassigned Not taken yet
 /-where Forms: a workflow in the workflow column waiting on an approval you may not give. -/
 # +waitingForApproval Waiting for approval
 # +opens Opens ${at}

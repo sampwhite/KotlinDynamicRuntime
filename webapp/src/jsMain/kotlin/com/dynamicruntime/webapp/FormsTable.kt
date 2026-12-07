@@ -886,9 +886,13 @@ private val WorkflowCell = FC<WorkflowCellProps> { props ->
         div {
             className = ClassName("wf-cell-item")
             when (it.kind) {
-                WorkflowCellKind.yourTurn, WorkflowCellKind.available -> link(it, "wf-w-${it.weight.name}") {
-                    span { className = ClassName("wf-verb"); +it.verb.orEmpty() }
-                    +it.entry.label
+                WorkflowCellKind.yourTurn, WorkflowCellKind.available -> {
+                    link(it, "wf-w-${it.weight.name}") {
+                        span { className = ClassName("wf-verb"); +it.verb.orEmpty() }
+                        +it.entry.label
+                    }
+                    // Assigned to the viewer, or theirs as one of a pool (issue #1937): under the link, as a reason is.
+                    it.note?.let { note -> div { className = ClassName("wf-reason"); +note } }
                 }
                 WorkflowCellKind.waiting -> {
                     // The reason is drawn under the link, so it is not repeated as a tooltip a screen reader reads twice.

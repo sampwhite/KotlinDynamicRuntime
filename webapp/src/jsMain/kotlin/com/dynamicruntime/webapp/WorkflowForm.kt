@@ -743,6 +743,47 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         }
     }
 
+    // Taking a step from its pool, or giving it back (issue #1937): offered where the take and release endpoints accept it,
+    // as the view worked that out. Either reloads the view as an approval does, so a refusal -- someone else took it
+    // first -- is shown by the step; and either waits while edits are unsaved, which a reload would drop, or another act runs.
+    fun ChildrenBuilder.takeControl(task: WfTaskView) {
+        val gid = gedraId ?: return
+        if (!task.canTake && !task.canRelease) return
+        val release = task.canRelease
+        val anyUnsaved = wf.tasks.any { taskUnsaved(it, valuesByTrait, stored) } || drafts.anyDirty()
+        val busy = approvingTask != null || reversingKey != null
+        div {
+            className = ClassName("row")
+            Button {
+                type = if (release) "default" else "primary"
+                loading = approvingTask == task.id
+                disabled = task.isDisabled || busy || anyUnsaved
+                onClick = {
+                    approvingTask = task.id
+                    approveFailure = null
+                    wfFormScope.launch {
+                        try {
+                            WorkflowApi.takeStep(gid, wf.workflowId, task.id, props.client, release)
+                            props.onApproveSettled?.invoke(task.id, null)
+                        } catch (e: Throwable) {
+                            settleFailure(task.id, e, if (release) "Couldn't give the step back." else "Couldn't take the step.")
+                        } finally {
+                            approvingTask = null
+                        }
+                    }
+                }
+                +(if (release) "Give it back" else "Take it")
+            }
+        }
+        if (anyUnsaved) {
+            p {
+                className = ClassName("subtitle")
+                +(if (release) "Save or undo your changes before giving the step back." else "Save or undo your changes before taking the step.")
+            }
+        }
+        approvalNotice(task)
+    }
+
     fun ChildrenBuilder.approvalBlock(task: WfTaskView, approval: WfApprovalView) {
         // Approving reloads the view, which starts every task's working copy afresh -- so while any task holds edits
         // not yet saved, approving waits, rather than silently dropping them (and approving what they would change).
@@ -993,6 +1034,14 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                         ?: +"Someone else completes this step; you can see it here."
                 }
             }
+            // A step this caller may take from its pool, or give back (issue #1937): beside whom it waits on, above its fields.
+            if (task.canRelease) {
+                p {
+                    className = ClassName("subtitle")
+                    +"This step is assigned to you."
+                }
+            }
+            takeControl(task)
             // An approval task's own rendering (issue #832): its prompt and, for a reviewer, the button.
             task.approval?.let { approval -> approvalBlock(task, approval) }
             // Any other step that collects nothing has no fields to draw; the panel says so rather than showing an
