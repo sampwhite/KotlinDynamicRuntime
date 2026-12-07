@@ -140,8 +140,11 @@ class GuestSweepTest : StringSpec({
         liveUsersOf("old1994").size shouldBe 3
         formExists(form) shouldBe true
 
+        val inClientId = userIdOf(inClient)
         sweep().completed shouldBe 1L
         liveUsersOf("old1994") shouldBe emptyList()
+        // Erased, not merely deleted: nothing deleted of theirs is left to erase.
+        GedraDataService.get(cxt).purgeOwnedBy(cxt, client, inClientId) shouldBe 0
         users.queryIdentityByAddress(cxt, address).shouldBeNull()
         formExists(form) shouldBe false
         users.queryByUserId(cxt, userIdOf(young)).shouldNotBeNull().enabled shouldBe true
@@ -173,7 +176,7 @@ class GuestSweepTest : StringSpec({
         liveUsersOf("orphan1994") shouldBe emptyList()
     }
 
-    "the per-user delete takes an owner's forms, then its files, a file a form links and an upload under way among them" {
+    "the per-user delete takes an owner's forms, then its files, a file a form links and an upload under way among them, and the purge erases them" {
         val owner = TestUser.create(cxt, "owner@gsw1994.test", userClient = client)
         val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 0x0D, 0x0A, 0x1A, 0x0A) +
             ByteArray(300) { it.toByte() }
@@ -185,7 +188,7 @@ class GuestSweepTest : StringSpec({
         val form = createForm(owner, photo = linked)
 
         val bound = cxt.mkSubContext("sweepOwner", client)
-        GedraDataService.get(cxt).deleteOwnedBy(bound, client, userIdOf(owner), GedraDataType.formDoc) shouldBe 1
+        GedraDataService.get(cxt).deleteOwnedBy(bound, client, userIdOf(owner), GedraDataType.formDoc, guarded = false) shouldBe 1
         formExists(form) shouldBe false
         DataFileService.deleteOwnedBy(bound, client, userIdOf(owner)) shouldBe 2
         val gedras = GedraDataService.get(cxt)
@@ -193,5 +196,9 @@ class GuestSweepTest : StringSpec({
         gedras.queryGedra(cxt, uploading, GedraDataType.dataFile, ReadScope.unrestricted).shouldBeNull()
         // Nothing left: a second pass deletes nothing.
         DataFileService.deleteOwnedBy(bound, client, userIdOf(owner)) shouldBe 0
+        gedras.ownsAny(bound, client, userIdOf(owner), GedraDataType.formDoc) shouldBe false
+        // Erased: the form and both files, and nothing the second time.
+        gedras.purgeOwnedBy(bound, client, userIdOf(owner)) shouldBe 3
+        gedras.purgeOwnedBy(bound, client, userIdOf(owner)) shouldBe 0
     }
 })

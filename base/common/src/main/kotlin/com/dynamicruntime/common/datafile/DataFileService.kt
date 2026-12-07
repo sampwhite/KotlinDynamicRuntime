@@ -783,7 +783,7 @@ object DataFileService {
      * [delete] leaves them; the bytes go with the data-file sweep, once no record names them.
      */
     fun deleteOwnedBy(cxt: KdrCxt, client: String, userId: Long): Int =
-        GedraDataService.get(cxt).deleteOwnedBy(cxt, client, userId, GedraDataType.dataFile) { row ->
+        GedraDataService.get(cxt).deleteOwnedBy(cxt, client, userId, GedraDataType.dataFile, guarded = false) { row ->
             readUploadNow(cxt, row.gedraId.fullId)?.let { upload ->
                 dropStaged(cxt, row, upload)
                 endUpload(cxt, row)

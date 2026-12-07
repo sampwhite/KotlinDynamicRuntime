@@ -1446,13 +1446,14 @@ class GedraDataService : ServiceInitializer {
 
     /**
      * Deletes every live gedra of [kind] that user [userId] owns in [client], returning how many (issue #1994): the
-     * per-user delete of owned rows, for the guest sweep. Each through [deleteGedra] with the write guards skipped
-     * ([guarded]), so its hooks run as on any delete; [before] is told of each first, for what a kind must end beside
+     * per-user delete of owned rows, for the guest sweep. Each through [deleteGedra], its write guards run or skipped
+     * as [guarded] says -- required, so no caller skips them without saying so -- and its hooks run as on any delete;
+     * [before] is told of each first, for what a kind must end beside
      * it -- a data file's upload. Read and deleted a batch at a time until none is left; a batch that deletes nothing
      * stops it, so a row that cannot be deleted is not asked for forever.
      */
     fun deleteOwnedBy(
-        cxt: KdrCxt, client: String, userId: Long, kind: GedraDataType, guarded: Boolean = false,
+        cxt: KdrCxt, client: String, userId: Long, kind: GedraDataType, guarded: Boolean,
         before: (GedraDataRow) -> Unit = {},
     ): Int {
         val scope = ReadScope(client = client, userId = userId)
@@ -1469,6 +1470,52 @@ class GedraDataService : ServiceInitializer {
             total += deleted
         }
     }
+
+    /**
+     * Erases from the database every gedra user [userId] owns in [client] that is already deleted, returning how many
+     * (issue #1994): for the guest sweep, once a guest's gedras are deleted ([deleteOwnedBy]), so a guest's data is gone
+     * rather than kept disabled, as every other delete keeps it. For each: its content and state rows, its upload row,
+     * the rows linking it to files or files to it, and its lock row. Its counter claims stay, so a counter's ids are
+     * never handed out twice; its unique claims went with its delete (`UniqueClaimHook`). A gedra cache holds a deleted
+     * row as a tombstone until it reloads, which is harmless: it was already not there.
+     *
+     * Theme: #GUEST.
+     */
+    fun purgeOwnedBy(cxt: KdrCxt, client: String, userId: Long): Int {
+        val sqlCxt = SqlTopicService.mkSqlCxt(cxt, gedraDataTopic)
+        val tables = cxt.getGlobalSchema().tables
+        fun table(name: String): KdrTable = tables[name] ?: throw KdrException("$name table is not registered in the schema store.")
+        val data = gedraDataTable(cxt)
+        val select = SqlStmtUtil.prepareSql(
+            sqlCxt, "qGedraDataDeletedOfOwner", data.columns,
+            "select * from t:${GDT.gedraData} where c:${PF.client} = :${PF.client} and c:${PF.userId} = :${PF.userId} " +
+                "and c:${PF.enabled} = false",
+        )
+        fun delete(name: String, tableName: String, column: String) = SqlStmtUtil.prepareSql(
+            sqlCxt, name, table(tableName).columns, "delete from t:$tableName where c:$column = :$column",
+        )
+        val deletes = listOf(
+            delete("dGedraFileLinksOfHolder", GDT.gedraFileLinks, GDL.holderId) to GDL.holderId,
+            delete("dGedraFileLinksOfFile", GDT.gedraFileLinks, GDL.fileId) to GDL.fileId,
+            delete("dGedraFileUploadOfGedra", GDT.gedraFileUploads, GD.gedraId) to GD.gedraId,
+            delete("dGedraDataStatesOfGedra", GDT.gedraDataStates, GD.gedraId) to GD.gedraId,
+            delete("dGedraDataOfGedra", GDT.gedraData, GD.gedraId) to GD.gedraId,
+            delete("dGedraDataTranOfGedra", GDT.gedraDataTran, GD.gedraId) to GD.gedraId,
+        )
+        var ids: List<String> = emptyList()
+        sqlCxt.sqlDb.withSession(cxt) {
+            ids = sqlCxt.sqlDb.queryStatement(cxt, select, mapOf(PF.client to client, PF.userId to userId))
+                .mapNotNull { it[GD.gedraId].toOptStr() }
+            for (id in ids) {
+                for ((stmt, param) in deletes) sqlCxt.sqlDb.executeStatement(cxt, stmt, mapOf(param to id))
+            }
+        }
+        return ids.size
+    }
+
+    /** Whether user [userId] owns any live gedra of [kind] in [client]: what a delete of everything it owns checks after. */
+    fun ownsAny(cxt: KdrCxt, client: String, userId: Long, kind: GedraDataType): Boolean =
+        listGedras(cxt, kind, ReadScope(client = client, userId = userId), 1).rows.isNotEmpty()
 
     /**
      * Applies a patch across several gedras and reports what became of each edit (issue #337).

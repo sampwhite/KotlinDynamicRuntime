@@ -3,6 +3,7 @@ package com.dynamicruntime.common.user
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.datafile.DataFileService
+import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.filestore.FileStoreService
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
@@ -37,12 +38,18 @@ object GSWP {
  * guest. Each task asks again before it deletes anything, since a run's list is made before its tasks run, and leaves an
  * identity whose address is not a guest's. Then, for every user of the identity:
  * 1. its forms (every gedra it owns but a data file), and then its data files, so a file a form links goes after the
- *    form -- soft-deleted as any delete is, with no write guard to refuse them (a trait lock, a file a form links),
- *    since no person asked and none may refuse. The bytes go with the data-file sweep, once no record names them;
- * 2. the user itself, permanently ([UserService.deleteUser]), the user guest sign-in made last. The last retires the
- *    identity, moving its address to `deleted.invalid`, so the guest ID is free again.
+ *    form -- deleted as any delete is, its hooks run, with no write guard to refuse them (a trait lock, a file a form
+ *    links), since no person asked and none may refuse;
+ * 2. then **erased**: every gedra the user owns that is deleted -- these, and any it deleted before -- is removed from
+ *    the database ([GedraDataService.purgeOwnedBy]), rather than kept disabled as other deletes keep it. The bytes go
+ *    with the data-file sweep, once no record names them;
+ * 3. the user itself, permanently ([UserService.deleteUser]), the user guest sign-in made last. The last retires the
+ *    identity, moving its address to `deleted.invalid`, so the guest ID is free again. The user rows stay as the
+ *    tombstones every permanent delete leaves.
  *
- * Each step asks for what is still there, so a rerun -- or a task stopped part-way -- finishes cleanly. A client the
+ * Each step asks for what is still there, so a rerun -- or a task stopped part-way -- finishes cleanly. Before any user
+ * goes, the task checks nothing of theirs is left, and fails when something is, so its retry finishes the deletes
+ * rather than the users going and leaving rows no later run would find. A client the
  * guest created outlives it, since nothing deletes a client; the task's log line names it. **A dry run** notes each
  * guest it would delete and deletes nothing.
  *
@@ -65,7 +72,18 @@ private fun guestTasks(run: JobRunCxt, client: String): List<String> {
     val cxt = run.cxt
     val users = UserService.getOrNull(cxt) ?: return emptyList()
     val now = cxt.instanceNow()
-    return users.identityIdsOnDomain(cxt, GUEST.domain).filter { liveUsersIfDue(cxt, it, now) != null }
+    return users.identityIdsOnDomain(cxt, GUEST.domain).filter { isDue(cxt, users, it, now) }
+}
+
+/**
+ * Whether the guest identity [identityId]'s time is up at [now] ([liveUsersIfDue]), asked first of the user cache, which
+ * answers for an ordinary guest -- its own user enabled, its date ahead -- with no query, so listing the night's work
+ * reads SQL only for the guests that may be due.
+ */
+private fun isDue(cxt: KdrCxt, users: UserService, identityId: String, now: Instant): Boolean {
+    val cached = users.enabledUsersOf(cxt, identityId).firstOrNull { it.isGuestUser }?.guestExpiresAt
+    if (cached != null && cached > now) return false
+    return liveUsersIfDue(cxt, identityId, now) != null
 }
 
 /**
@@ -102,7 +120,7 @@ private fun sweepGuest(run: JobRunCxt, identityId: String): JobTaskResult {
     for (user in live) {
         run.checkAbort()
         for (kind in GedraDataType.entries.filter { it != GedraDataType.dataFile }) {
-            forms += gedras.deleteOwnedBy(cxt, user.client, user.userId, kind)
+            forms += gedras.deleteOwnedBy(cxt, user.client, user.userId, kind, guarded = false)
         }
     }
     var files = 0
@@ -112,11 +130,25 @@ private fun sweepGuest(run: JobRunCxt, identityId: String): JobTaskResult {
             files += DataFileService.deleteOwnedBy(cxt, user.client, user.userId)
         }
     }
+    // Nothing of theirs may be left before the users go: a deleted user's rows are never visited again, so a task that
+    // left any fails, and its retry finishes the deletes.
+    for (user in live) {
+        val left = GedraDataType.entries.filter { gedras.ownsAny(cxt, user.client, user.userId, it) }
+        if (left.isNotEmpty()) {
+            throw KdrException("Guest '$guestId' still owns ${left.joinToString(", ")} of user ${user.userId}; its users are kept.")
+        }
+    }
+    // Then erased: a guest's data goes from the database, rather than staying disabled as other deletes leave it.
+    var erased = 0
+    for (user in live) {
+        run.checkAbort()
+        erased += gedras.purgeOwnedBy(cxt, user.client, user.userId)
+    }
     // The user guest sign-in made last, so a run stopped part-way still finds the guest's date on the next.
     for (user in live.sortedBy { it.isGuestUser }) {
         run.checkAbort()
         users.deleteUser(cxt, user, permanent = true)
     }
-    LogAuth.info(cxt) { "Deleted guest '$guestId': ${live.size} users, $forms forms, $files files$keeps." }
+    LogAuth.info(cxt) { "Deleted guest '$guestId': ${live.size} users, $forms forms, $files files, $erased rows erased$keeps." }
     return JobTaskResult.done
 }
