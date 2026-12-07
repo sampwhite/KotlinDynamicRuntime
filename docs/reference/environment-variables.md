@@ -133,7 +133,7 @@ How many days a guest account lasts (issue #1993), from when it was made; signin
 
 **Default when unset:** false
 
-Offers **guest accounts** (issue #1993): a visitor signs in with a guest ID they choose, and no email. The ID is the whole credential, so anyone who types it gets that account -- for a deployment whose accounts are disposable, such as a reference instance. A guest is deleted with everything it owns `KDR_GUEST_DAYS` after it was made, and may not invite or remind people, create users or API keys, or upload files. On a public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
+Offers **guest accounts** (issue #1993): a visitor signs in with a guest ID they choose, and no email. The ID is the whole credential, so anyone who types it gets that account -- for a deployment whose accounts are disposable, such as a reference instance. A guest is deleted with everything it owns `KDR_GUEST_DAYS` after it was made, and may not invite or remind people, create users at other addresses, have API keys, or upload files. On a public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
 
 ### `KDR_LOAD_SAMPLE`
 

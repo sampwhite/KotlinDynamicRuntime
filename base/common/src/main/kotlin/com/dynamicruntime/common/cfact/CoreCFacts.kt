@@ -493,8 +493,8 @@ fun addCoreCFacts(collector: SchemaCollector) {
         CFactDef(
             CFACTS.guest, CFGRP.caller,
             "True when the caller acts as a guest's user: one signed in with a guest ID, or a further user the guest " +
-                "made. A guest may not invite or remind people, create users or API keys, or upload files, so what " +
-                "offers those is left out.",
+                "made. A guest may not invite or remind people, create users at other addresses, have API keys, or " +
+                "upload files, so what offers those is left out.",
             // Delivered to the frontend, so a page hides a control a guest would be refused.
             toFrontend = true,
         ),

@@ -166,9 +166,6 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
     ) { c, request ->
         // Normalized first (issue #743), so the shape check, the duplicate check and the stored row all see one spelling.
         val primaryId = request.getReqNonBlankStr(ADF.primaryId).normalizeEmail()
-        // A guest creates no users, and nobody creates one at a guest's address, which only guest sign-in makes (issue #1993).
-        GuestRules.requireNotGuest(c, GuestRules.ACT.createUsers)
-        GuestAccounts.requireNotGuestAddress(primaryId)
         // The address is the login identity and a real destination for verification mail -- so it is checked
         // for shape here rather than taken on faith. The self-service path proves the address by emailing a
         // code; this path skips that, which makes a syntactic check the only thing standing between a typo and
@@ -194,6 +191,12 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         // a new identity). Guarded on `isRowBacked` like every other read of the actor's row: an env-authed
         // administrator has no row, and asking would send a query after the system user id.
         val ownAddress = c.userProfile.isRowBacked && service.queryByUserId(c, c.userProfile.userId)?.primaryId == primaryId
+        // A guest creates users at its own address alone, which mails nobody and stay a guest's, ending with it; and
+        // nobody else creates one at a guest's address, which only guest sign-in makes (issue #1993).
+        if (!ownAddress) {
+            GuestRules.requireNotGuest(c, GuestRules.ACT.createUsers)
+            GuestAccounts.requireNotGuestAddress(primaryId)
+        }
         // An administrator in `public` administers only their own users (issue #805), so they create only
         // users of their own -- at their own address, which is registered at once and mails nothing. Anything
         // else would let anyone who registers make this deployment mail an invitation to an arbitrary address,

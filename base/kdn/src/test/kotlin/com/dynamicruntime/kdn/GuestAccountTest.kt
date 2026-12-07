@@ -203,11 +203,19 @@ class GuestAccountTest : StringSpec({
 
         refusedAsGuest(AKEY.selfCreate) { mapOf(AKEY.name to "script") }
         refusedAsGuest(DFILE.beginPath) { mapOf(DFILE.mimeType to "image/png", DFILE.declaredSize to 10) }
-        refusedAsGuest(UADEP.userCreate) { mapOf(ADF.primaryId to rowOf(it).primaryId, ADF.personaSuffix to "B") }
+        refusedAsGuest(UADEP.userCreate) { mapOf(ADF.primaryId to "someone@refused1993.test") }
         refusedAsGuest(UADEP.userInvite) { mapOf(ADF.userId to userIdOf(it)) }
         refusedAsGuest(UADEP.userRemind) { mapOf(ADF.userId to userIdOf(it)) }
         // Nothing was made for the guest.
         guest.getItems(UADEP.users).size shouldBe 1
+
+        // A further user at its own address it may make, which mails nobody: a guest's too, ending when the guest does.
+        val further = guest.postData(UADEP.userCreate, mapOf(ADF.primaryId to rowOf(guest).primaryId, ADF.personaSuffix to "B"))
+        val furtherRow = UserService.get(cxt).queryByUserId(cxt, further[ADF.userId].toOptLong().shouldNotBeNull()).shouldNotBeNull()
+        furtherRow.isGuestUser shouldBe false
+        GuestAccounts.expiryOf(cxt, furtherRow) shouldBe rowOf(guest).guestExpiresAt
+        furtherRow.publicName() shouldBe "Guest refused1993"
+        guest.getItems(UADEP.users).size shouldBe 2
 
         // Its address is no way in: no code is sent to it, and nobody registers it.
         val anon = visitor("10.19.93.12")
