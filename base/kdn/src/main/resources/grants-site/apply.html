@@ -8,6 +8,11 @@
   The kinds of project are radio buttons drawn as cards, each with its drawing from art.svg and its words from the
   site's copy (the `types` namespace, which the welcome page shows too). The gauge under the amount is the page's own:
   it shows how much of the most the fund gives is asked for, and is nothing embed.js reads.
+
+  A visitor who is not signed in can fill the form in all the same, since the demo is for looking at. Starting it then
+  keeps what they typed in the browser's session storage and takes them to sign up. Back here once signed in, they find
+  the form as they left it, and start it themselves, which checks it: embed.js cannot check a form for a visitor who is
+  not signed in, since the workflow it asks about is not shown to one.
 -->
 <html lang="en">
 <head>
@@ -40,8 +45,13 @@
   </section>
 
   <div class="inner narrow">
-    <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="apply.signInFirst">Sign in first, so the
-      application is yours.</a></p>
+    <div class="note" id="signedOut" hidden>
+      <p data-kdr-copy="apply.signedOut">You are trying this out signed out. Fill it in, and when you start it, you sign
+        up first: what you typed is kept.</p>
+      <p><a href="sign-in.html?next=apply" data-kdr-copy="apply.signInInstead">Applied before? Sign in first.</a></p>
+    </div>
+    <p class="note" id="restored" hidden data-kdr-copy="apply.restored">Welcome back. Your application is filled in as you
+      left it: start it when you are ready.</p>
 
     <form id="apply" class="application" data-kdr-form="apply" data-kdr-client="grantsdemo" novalidate>
       <fieldset class="step">
@@ -115,7 +125,7 @@
 
       <p class="error" data-kdr-error></p>
       <div class="actions">
-        <button class="primary" type="submit" data-kdr-copy="apply.submit">Start the application</button>
+        <button class="primary" type="submit" id="submit" data-kdr-copy="apply.submit">Start the application</button>
       </div>
     </form>
 
@@ -140,7 +150,10 @@
 
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
-    const { $ } = grantsSite;
+    const site = grantsSite;
+    const { $ } = site;
+    const form = $("apply");
+    const draftKey = "grantsSite.applyDraft";
 
     // The gauge: how much of the most the fund gives the amount asks for, and red past it.
     const most = 5000;
@@ -151,11 +164,53 @@
       $("gaugeFill").parentElement.classList.toggle("over", amount > most);
     };
     $("amount").addEventListener("input", gauge);
+
+    // What a visitor typed before signing up, kept for their return: each named control's value, a radio's checked one.
+    function draftOf() {
+      const draft = {};
+      for (const el of form.elements) {
+        if (!el.name || (el.type === "radio" && !el.checked)) continue;
+        draft[el.name] = el.value;
+      }
+      return draft;
+    }
+    function restore() {
+      const kept = sessionStorage.getItem(draftKey);
+      if (!kept) return false;
+      sessionStorage.removeItem(draftKey);
+      const draft = JSON.parse(kept);
+      for (const el of form.elements) {
+        if (!(el.name in draft)) continue;
+        if (el.type === "radio") el.checked = el.value === draft[el.name];
+        else el.value = draft[el.name];
+      }
+      return true;
+    }
+    $("restored").hidden = !restore();
     gauge();
 
-    if (!(await grantsSite.ready)) $("signInFirst").hidden = false;
-    $("apply").addEventListener("kdr:saved", e => {
-      $("apply").hidden = true;
+    // Signed out, starting it keeps it and goes to sign up; embed.js's own submit, which would be refused, never runs.
+    // Undecided while the page still asks who is signed in, when embed.js's submit runs as usual.
+    let signedOut = false;
+    document.addEventListener("submit", e => {
+      if (e.target !== form || !signedOut) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sessionStorage.setItem(draftKey, JSON.stringify(draftOf()));
+      location.href = "sign-in.html?next=apply";
+    }, true);
+
+    signedOut = !(await site.ready);
+    if (signedOut) {
+      $("signedOut").hidden = false;
+      $("submit").setAttribute("data-kdr-copy", "apply.signUpSubmit");
+      $("submit").textContent = "Sign up and start the application";
+      site.refillCopy();
+    }
+
+    form.addEventListener("kdr:saved", e => {
+      form.hidden = true;
+      $("restored").hidden = true;
       $("savedLink").href = "form.html?id=" + encodeURIComponent(e.detail.item.gedraId);
       $("saved").hidden = false;
       $("saved").scrollIntoView({ block: "center" });

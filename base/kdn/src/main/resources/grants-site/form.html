@@ -4,6 +4,9 @@
   the address, `form.html?id=...`. Its project under its kind's drawing; the stones it has crossed; what it asks for and
   why; its budget's lines, once it has some; and the fund's decision, with the reviewer's notes, once a reviewer has
   committed it (asked for with the form's approvals).
+
+  With `?sample=...` instead, it shows one of the sample applications (samples.js) the applications page shows a visitor
+  who is not signed in, under a note saying it is a sample and made up.
 -->
 <html lang="en">
 <head>
@@ -14,6 +17,7 @@
   <link rel="stylesheet" href="site.css">
   <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
   <script defer src="site.js"></script>
+  <script defer src="samples.js"></script>
 </head>
 <body>
 <header class="site">
@@ -41,6 +45,10 @@
   <div class="inner narrow">
     <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="forms.signInFirst">Sign in to see your
       applications.</a></p>
+    <div class="note sample" id="sampleNote" hidden data-kdr-copy="form.sample">
+      <p><strong>A sample.</strong> This is what an application's page shows once you sign in and start one. This
+        application is made up.</p>
+    </div>
     <p class="error" id="error" role="alert"></p>
 
     <div id="form" hidden>
@@ -94,14 +102,9 @@
   document.addEventListener("DOMContentLoaded", async () => {
     const site = grantsSite;
     const { $, client } = site;
-    if (!(await site.ready)) {
-      $("signInFirst").hidden = false;
-      return;
-    }
-    const id = new URLSearchParams(location.search).get("id");
-    if (!id) return site.showError("error", { message: "No application is named in this address." });
-    try {
-      const form = await kdr.getForm({ client, id, withApprovals: true });
+
+    /** Draws [form]: one of the visitor's own, or a sample. */
+    function show(form) {
       const proposal = site.traitOf(form, "proposal");
       const kind = site.kindOf(form);
 
@@ -163,6 +166,24 @@
 
       $("form").hidden = false;
       site.refillCopy();
+    }
+
+    const params = new URLSearchParams(location.search);
+    const sampleId = params.get("sample");
+    if (sampleId) {
+      const sample = site.sample(sampleId);
+      if (!sample) return site.showError("error", { message: "There is no such sample." });
+      $("sampleNote").hidden = false;
+      return show(sample);
+    }
+    if (!(await site.ready)) {
+      $("signInFirst").hidden = false;
+      return;
+    }
+    const id = params.get("id");
+    if (!id) return site.showError("error", { message: "No application is named in this address." });
+    try {
+      show(await kdr.getForm({ client, id, withApprovals: true }));
     } catch (e) {
       site.showError("error", e);
     }

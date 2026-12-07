@@ -26,7 +26,8 @@ The site has five pages, each plain HTML with no build step:
 | `forms.html` | Lists the visitor's applications, each with its kind of project, and the steps it has taken toward the fund's decision. |
 | `form.html` | Shows one application: where it stands, what it asks for and why, its budget, and the fund's decision with the reviewer's notes once the decision is final. |
 
-They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share. A node
+They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share, and
+`samples.js`, the sample applications (below). A node
 serves them at `/cp/` when the deployment makes the site live, which a public reference site does. The same files work
 from any other web server, as the [member sites
 page](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/member-sites.md#pages-the-node-serves) explains.
@@ -78,6 +79,21 @@ guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-gu
 describes), and show the decision when the review's `commit` step is among them. Until then, its last step, **Decided**,
 is still ahead. The decision is in the application's data from the moment the reviewer saves it, so it is the page that
 waits, not the data: a page of your own that shows a decision should wait for its commit the same way.
+
+## A visitor who is not signed in
+
+The site is a demo, so a visitor who is not signed in can see everything a signed-in applicant would, made up where it
+has to be:
+
+- **The applications page shows samples:** three made-up applications, on different steps, under a note saying they
+  are samples. Each opens a sample of an application's own page, one of them approved, with the reviewer's notes. The
+  welcome page's button to it says **See an example**.
+- **The apply page can be filled in** as usual, under a note saying the visitor signs up first. Its button says **Sign
+  up and start the application**, and takes them to sign up, keeping what they typed in the browser. Once they are
+  signed up, the apply page opens again with the form filled in as they left it, and they start it.
+
+The samples are in `samples.js`, the demo's own data rather than the fund's words, so only the notes about them are in
+the copy file.
 
 ## What you see
 

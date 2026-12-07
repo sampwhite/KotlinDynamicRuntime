@@ -502,6 +502,20 @@ ol.track li.denied { color: var(--clay); }
 
 @keyframes bob { 50% { transform: translateY(-3px); } }
 
+/* A sample, for a visitor who is not signed in: said so above the samples, and on each. */
+.note.sample { margin: 0 0 1.4rem; }
+.appHead .sampleTag {
+  margin-left: auto;
+  align-self: flex-start;
+  padding: .15rem .6rem;
+  border: 1.5px dashed var(--ochre);
+  border-radius: 999px;
+  background: var(--ochre-pale);
+  font: 700 11px/1.4 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
 .emptyState { display: flex; gap: 1rem; align-items: center; padding: 1.2rem 1.25rem; border: 2px dashed var(--line); border-radius: 14px; }
 .emptyState svg { width: 4rem; height: 4rem; flex: none; }
 .emptyState p { margin: 0; font-size: 1.1rem; }

@@ -24,6 +24,7 @@ up to $5,000, say what it pays for, and the fund's reviewers score your applicat
 Applying takes a few minutes. You sign up with your email address, name your project, and say how much you need.
 # +apply Start an application
 # +forms See my applications
+# +formsExample See an example
 # +signIn Sign up or sign in
 # +missionTitle Why small grants
 # +mission
@@ -109,6 +110,7 @@ each one is on.
 # +acknowledge I understand this is a shared demo, where other visitors see the applications I make.
 # +sendCode Email me a code
 # +codeHeading The code we sent
+# +forApply Sign up, or sign in, and you go back to your application with what you typed.
 # +codeSent We sent a code to your address. It can take a minute to arrive.
 # +signUp Sign up
 # +signInButton Sign in
@@ -124,9 +126,13 @@ each one is on.
 # +caseHeading Why it matters
 # +caseHint Who will use it, what it changes, and who is behind it. Reviewers read every word.
 # +submit Start the application
+# +signUpSubmit Sign up and start the application
 # +saved Your application is started. You will find it under your applications.
 # +seeIt See it
-# +signInFirst Sign in first, so the application is yours.
+# +signedOut
+You are trying this out signed out. Fill it in, and when you start it, you sign up first: what you typed is kept.
+# +signInInstead Applied before? Sign in first.
+# +restored Welcome back. Your application is filled in as you left it: start it when you are ready.
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @forms
@@ -134,6 +140,9 @@ each one is on.
 # +intro Each application you started, the newest first, and the stone it is on.
 # +empty You have not started an application yet.
 # +signInFirst Sign in to see your applications.
+# +sample **A sample.** This is what your applications page shows once you sign in. These applications are made up.
+# +sampleSignIn Sign up or sign in to start your own.
+# +sampleTag Sample
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @form
@@ -150,6 +159,8 @@ each one is on.
 # +next
 To add or change your budget, use [the fund's application](/wa/), signed in with the same email address.
 # +back Back to my applications
+# +sample
+**A sample.** This is what an application's page shows once you sign in and start one. This application is made up.
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @decision

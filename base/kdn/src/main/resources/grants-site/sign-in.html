@@ -3,7 +3,8 @@
   The grants demo's member site (issues #2007 and #2022): signing up or signing in by an emailed code. The page names its
   site on its script tag (data-kdr-site), so a visitor who signs up joins the fund's client as an applicant, and one who
   has a user elsewhere on the deployment is given one here as they sign in. The fund is a shared demo, so the first time
-  a person joins it they acknowledge that other visitors see what they do.
+  a person joins it they acknowledge that other visitors see what they do. Signed in, the visitor goes to their
+  applications, or, with `?next=apply`, back to the application they began on the apply page before signing up.
 
   The address and the code are two numbered steps, as the apply page's are, the second shown once a code is sent. Beside
   them are the stones an application crosses (the copy's `journey` namespace, which the welcome page shows too), so a
@@ -45,6 +46,9 @@
         <p data-kdr-copy="signIn.already">You are signed in already.</p>
         <p><a class="button" href="forms.html" data-kdr-copy="welcome.forms">See my applications</a></p>
       </div>
+
+      <p class="note" id="forApply" hidden data-kdr-copy="signIn.forApply">Sign up, or sign in, and you go back to your
+        application with what you typed.</p>
 
       <form id="signInForm" class="application" novalidate>
         <div class="tabs" role="group">
@@ -127,6 +131,10 @@
     // One already signed in here is told so, with the way on; the form stays, to sign in as someone else.
     grantsSite.ready.then(me => { $("already").hidden = !me; });
 
+    // Where to go once signed in: back to an application the visitor began signed out, or else their applications.
+    const next = new URLSearchParams(location.search).get("next") === "apply" ? "apply.html" : "forms.html";
+    $("forApply").hidden = next !== "apply.html";
+
     function choose(isReturning) {
       returning = isReturning;
       $("newTab").setAttribute("aria-pressed", String(!returning));
@@ -164,7 +172,7 @@
         } else {
           await kdr.register(email(), $("code").value, { name: $("name").value, acknowledged });
         }
-        location.href = "forms.html";
+        location.href = next;
       } catch (e) {
         showError("error", e);
       }

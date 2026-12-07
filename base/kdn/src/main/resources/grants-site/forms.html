@@ -4,6 +4,9 @@
   first, each a card: its kind's drawing, its project linking to the application's own page, what it asks for, and the
   stones it has crossed, with the fund's decision on the last once a reviewer has committed it (asked for with the
   forms' approvals).
+
+  A visitor who is not signed in sees sample applications instead (samples.js), drawn the same way, under a note saying
+  they are samples and made up.
 -->
 <html lang="en">
 <head>
@@ -14,6 +17,7 @@
   <link rel="stylesheet" href="site.css">
   <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
   <script defer src="site.js"></script>
+  <script defer src="samples.js"></script>
 </head>
 <body>
 <header class="site">
@@ -35,8 +39,11 @@
   </section>
 
   <div class="inner">
-    <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="forms.signInFirst">Sign in to see your
-      applications.</a></p>
+    <div class="note sample" id="sampleNote" hidden>
+      <p data-kdr-copy="forms.sample"><strong>A sample.</strong> This is what your applications page shows once you sign
+        in. These applications are made up.</p>
+      <p><a href="sign-in.html" data-kdr-copy="forms.sampleSignIn">Sign up or sign in to start your own.</a></p>
+    </div>
 
     <div class="emptyState" id="empty" hidden>
       <svg aria-hidden="true"><use href="art.svg#stepApply"/></svg>
@@ -65,9 +72,46 @@
   document.addEventListener("DOMContentLoaded", async () => {
     const site = grantsSite;
     const { $, client } = site;
+
+    /** [form]'s card, linking to its page at [href]; a sample's is tagged as one. */
+    function cardOf(form, href, sample) {
+      const kind = site.kindOf(form);
+      const card = document.createElement("article");
+      card.className = sample ? "app sample" : "app";
+
+      const head = document.createElement("div");
+      head.className = "appHead";
+      const words = document.createElement("div");
+      const title = document.createElement("h2");
+      const link = document.createElement("a");
+      link.href = href;
+      link.textContent = site.traitOf(form, "kdr:name").name || "(untitled)";
+      title.append(link);
+      words.append(title, site.kindElement("p", kind));
+      head.append(site.artElement(kind), words);
+      if (sample) head.append(Object.assign(site.copyElement("span", "forms.sampleTag", "Sample"), { className: "sampleTag" }));
+
+      // What it asks for, and when it was started.
+      const facts = document.createElement("p");
+      facts.className = "facts";
+      const amount = site.traitOf(form, "request").amount;
+      const where = site.neighborhoods[site.traitOf(form, "proposal").neighborhood];
+      facts.textContent = [site.dollars(amount), where, new Date(form.createdAt).toLocaleDateString()]
+        .filter(Boolean).join(" · ");
+
+      card.append(head, facts, site.trackElement(form));
+      return card;
+    }
+
+    function showAll(cards) {
+      $("list").append(...cards);
+      $("list").hidden = false;
+      site.refillCopy();
+    }
+
     if (!(await site.ready)) {
-      $("signInFirst").hidden = false;
-      return;
+      $("sampleNote").hidden = false;
+      return showAll(site.samples.map(form => cardOf(form, "form.html?sample=" + encodeURIComponent(form.id), true)));
     }
     try {
       const page = await kdr.myForms({ client, limit: 50, withApprovals: true });
@@ -75,35 +119,7 @@
         $("empty").hidden = false;
         return;
       }
-      for (const form of page.forms) {
-        const kind = site.kindOf(form);
-        const card = document.createElement("article");
-        card.className = "app";
-
-        const head = document.createElement("div");
-        head.className = "appHead";
-        const words = document.createElement("div");
-        const title = document.createElement("h2");
-        const link = document.createElement("a");
-        link.href = "form.html?id=" + encodeURIComponent(form.id);
-        link.textContent = site.traitOf(form, "kdr:name").name || "(untitled)";
-        title.append(link);
-        words.append(title, site.kindElement("p", kind));
-        head.append(site.artElement(kind), words);
-
-        // What it asks for, and when it was started.
-        const facts = document.createElement("p");
-        facts.className = "facts";
-        const amount = site.traitOf(form, "request").amount;
-        const where = site.neighborhoods[site.traitOf(form, "proposal").neighborhood];
-        facts.textContent = [site.dollars(amount), where, new Date(form.createdAt).toLocaleDateString()]
-          .filter(Boolean).join(" · ");
-
-        card.append(head, facts, site.trackElement(form));
-        $("list").append(card);
-      }
-      $("list").hidden = false;
-      site.refillCopy();
+      showAll(page.forms.map(form => cardOf(form, "form.html?id=" + encodeURIComponent(form.id), false)));
     } catch (e) {
       site.showError("error", e);
     }

@@ -44,7 +44,7 @@
       </div>
       <div class="actions">
         <a class="button" href="apply.html" data-kdr-copy="welcome.apply">Start an application</a>
-        <a class="button secondary" href="forms.html" data-kdr-copy="welcome.forms">See my applications</a>
+        <a class="button secondary" id="formsLink" href="forms.html" data-kdr-copy="welcome.forms">See my applications</a>
         <a class="button secondary" id="signInLink" href="sign-in.html" data-kdr-copy="welcome.signIn">Sign up or sign
           in</a>
       </div>
@@ -277,8 +277,16 @@
 
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
-    // Signed in already: no need to offer it.
-    if (await grantsSite.ready) grantsSite.$("signInLink").hidden = true;
+    const site = grantsSite;
+    if (await site.ready) {
+      // Signed in already: no need to offer it.
+      site.$("signInLink").hidden = true;
+    } else {
+      // Signed out, the applications page shows samples, and the button says so.
+      site.$("formsLink").setAttribute("data-kdr-copy", "welcome.formsExample");
+      site.$("formsLink").textContent = "See an example";
+      site.refillCopy();
+    }
   });
 </script>
 </body>
