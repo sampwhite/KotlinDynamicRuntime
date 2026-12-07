@@ -76,7 +76,7 @@ Anyone may call these, signed in or not.
 | POST | `/auth/claim/register` | session only | Registers and logs in as the user an address, client and persona name, with the mailed code. |
 | POST | `/auth/claim/sendVerify` | session only | Mails a verification code for the user an address, client and persona name. |
 | GET | `/auth/form/createToken` | session only | Issues a form auth token for subsequent auth requests. |
-| POST | `/auth/guest/signIn` | session only | Signs in as a guest with a chosen guest ID and no email, making the guest the first time (issue #1993). Anyone who types the ID gets the account, which is deleted with everything it owns some days after it was made. |
+| POST | `/auth/guest/signIn` | session only | Signs in as a guest with a chosen guest ID and no email, making the guest the first time (issue #1993). Anyone who types the ID gets the account, which expires some days after it was made. |
 | POST | `/auth/invitation/accept` | session only | Accepts an invitation: registers the invited user and logs in as it. |
 | POST | `/auth/invitation/preview` | session only | Says what an invitation link is for, without accepting it. |
 | GET | `/auth/jwks` | published | The public keys that verify an access token, as a JSON Web Key Set: what a service checking a token needs, with no call back here. |

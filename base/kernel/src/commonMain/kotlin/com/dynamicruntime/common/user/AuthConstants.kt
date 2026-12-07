@@ -288,7 +288,7 @@ object AERR {
     /** A signed-in caller asked to sign in as a guest; they log out first. */
     const val guestSignedIn = "guestSignedIn"
 
-    /** The guest ID's account has passed its deletion date and waits to be deleted. Param [guestIdParam]. */
+    /** The guest ID's account has expired, and the ID stays taken. Param [guestIdParam]. */
     const val guestExpired = "guestExpired"
 
     /** Too many guest sign-ins from the caller's address within the window. */

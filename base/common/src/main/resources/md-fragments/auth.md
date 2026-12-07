@@ -115,7 +115,7 @@
 # +guestSignInOff Guest accounts are not offered here. Please register with your email address.
 # +guestIdInvalid A guest ID is 3 to 40 letters, digits, hyphens, or underscores.
 # +guestSignedIn You are already signed in. Log out first to continue as a guest.
-# +guestExpired The guest account ${guestId} has reached its deletion date. Please choose another guest ID.
+# +guestExpired The guest account ${guestId} has expired. Please choose another guest ID.
 # +tooManyGuestAttempts Too many guest sign-ins from your address just now. Please wait a while and try again.
 # +tooManyGuests No more guest accounts can be made just now. Please try again later, or register with your email address.
 # +guestAddress That is a guest account's address. A guest signs in with its guest ID.

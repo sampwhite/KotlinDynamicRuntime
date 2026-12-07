@@ -137,7 +137,7 @@ class GuestAccountTest : StringSpec({
         UserService.get(cxt).queryByUserId(cxt, row.userId).shouldNotBeNull().enabled shouldBe false
     }
 
-    "a guest's session ends with the guest, and a guest past its date is refused until it is deleted" {
+    "a guest's session ends with the guest, and a guest past its date is refused" {
         // A guest lasting a day, under the deployment's two-day session.
         config.put(GuestAccounts.daysEnvVar.name, "1")
         try {

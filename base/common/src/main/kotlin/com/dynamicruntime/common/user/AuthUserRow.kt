@@ -173,7 +173,7 @@ class AuthUserRow(
             if (value) authUserData[AD.guest] = true else authUserData.remove(AD.guest)
         }
 
-    /** When this guest's user is deleted, with everything it owns ([AD.guestExpiresAt], issue #1993); null for any other. */
+    /** When this guest's user expires ([AD.guestExpiresAt], issue #1993): its sign-in and sessions end. Null for any other. */
     var guestExpiresAt: Instant?
         get() = authUserData[AD.guestExpiresAt].toOptInstant()
         set(value) {

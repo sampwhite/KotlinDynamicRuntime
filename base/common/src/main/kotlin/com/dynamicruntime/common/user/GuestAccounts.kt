@@ -18,8 +18,10 @@ import kotlin.time.Instant
  *
  * A guest is an ordinary `public` user at the address `guest-<id>@guest.invalid` (`GUEST`, in the kernel), named
  * `Guest <id>`, carrying two flags in its auth data: that guest sign-in made it ([AuthUserRow.isGuestUser]), and when it
- * is deleted with everything it owns ([AuthUserRow.guestExpiresAt]), a fixed [days] after it was made. Signing in again
- * never moves that date. Whether a user is a guest's is its **address** ([isGuestAddress]), so a further user the guest
+ * expires ([AuthUserRow.guestExpiresAt]), a fixed [days] after it was made. Signing in again never moves that date.
+ * **Expiring deletes nothing**: from then on the guest's sign-in is refused and its sessions are over, and the account,
+ * what it made, and its ID stay until the deployment is reset, as a reference instance is every month. Deleting guests
+ * on their date is deferred work (`deferred-work.md`, "When guests run on a deployment that isn't reset"). Whether a user is a guest's is its **address** ([isGuestAddress]), so a further user the guest
  * makes -- in a client of its own -- is a guest's as well, and refused what a guest is ([GuestRules]).
  *
  * The settings, all off or bounded by default: [signInEnvVar] offers it, [daysEnvVar] says how long a guest lasts, and
@@ -40,8 +42,8 @@ object GuestAccounts {
         "KDR_GUEST_SIGN_IN", group = ENVGRP.application, defaultDoc = "false",
         description = "Offers **guest accounts** (issue #1993): a visitor signs in with a guest ID they choose, and no " +
             "email. The ID is the whole credential, so anyone who types it gets that account -- for a deployment whose " +
-            "accounts are disposable, such as a reference instance. A guest is deleted with everything it owns " +
-            "`KDR_GUEST_DAYS` after it was made, and may not invite or remind people, create users at other addresses, " +
+            "accounts are disposable, such as a reference instance. A guest expires " +
+            "`KDR_GUEST_DAYS` after it was made, when its sign-in and sessions end (nothing is deleted), and may not invite or remind people, create users at other addresses, " +
             "have API keys, or upload files. On a public test deployment a guest may sign in even where " +
             "`KDR_PUBLIC_SIGN_IN` refuses everyone else.",
     )
@@ -72,7 +74,7 @@ object GuestAccounts {
     fun dailyMax(config: KdrInstanceConfig): Int =
         config.getEnvVar(dailyMaxEnvVar)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: defaultDailyMax
 
-    /** When a guest made at [madeAt] is deleted: [days] later. */
+    /** When a guest made at [madeAt] expires: [days] later. */
     fun expiresAt(config: KdrInstanceConfig, madeAt: Instant): Instant = madeAt + days(config).days
 
     /** A guest's display name: `Guest <id>`. */
@@ -86,7 +88,7 @@ object GuestAccounts {
         UserService.get(cxt).usersOfIdentity(cxt, identityId).firstOrNull { it.isGuestUser && !it.isDeleted }
 
     /**
-     * When the guest [row] is a user of is deleted, or null when it is no guest's: its own date, or for a further user
+     * When the guest [row] is a user of expires, or null when it is no guest's: its own date, or for a further user
      * the guest made, the date of the user guest sign-in made -- found through the user cache, which the home config
      * and every session renewal ask, and through SQL only when the cache holds no such user (it holds enabled ones).
      */
@@ -99,7 +101,7 @@ object GuestAccounts {
     }
 
     /**
-     * [endMs], the end a new session cookie for user [userId] would have, held to the guest's deletion date when the
+     * [endMs], the end a new session cookie for user [userId] would have, held to the guest's expiry when the
      * user is a guest's (issue #1993): a guest's session never outlasts the guest. Asked where a session cookie is
      * issued or renewed, and read through the user cache, so an ordinary user costs a cached lookup.
      */

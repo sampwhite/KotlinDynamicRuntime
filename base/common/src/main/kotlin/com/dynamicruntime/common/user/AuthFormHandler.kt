@@ -461,9 +461,9 @@ class AuthFormHandler(
      *
      * Refused where guests are not offered, and to a caller already signed in as a user, who logs out first. Every
      * attempt counts against a per-address limit ([RL.guestPerIpMax]); making a guest counts against a tighter one
-     * ([RL.guestNewPerIpMax]) and the node's daily ceiling ([GuestAccounts.dailyMax]). A guest past its deletion date
-     * is refused until the sweep deletes it, after which its ID makes a fresh guest; so is one an administrator disabled,
-     * which typing its ID never re-enables.
+     * ([RL.guestNewPerIpMax]) and the node's daily ceiling ([GuestAccounts.dailyMax]). A guest past its expiry is
+     * refused, its ID taken until the deployment is reset; so is one an administrator disabled, which typing its ID never
+     * re-enables.
      *
      * Like Google's, a guest sign-in marks no device familiar ([completeLogin] with `byCode = false`): no code proved
      * anything. On a public test deployment it is admitted even where the public is refused sign-in
@@ -533,7 +533,7 @@ class AuthFormHandler(
             val identity = userService.queryIdentityByAddress(cxt, address) ?: throw e
             return GuestAccounts.guestUserOf(cxt, identity.identityId) ?: throw e
         }
-        LogAuth.info(cxt) { "Made guest '$guestId' as user $userId, to be deleted at $expiresAt." }
+        LogAuth.info(cxt) { "Made guest '$guestId' as user $userId, expiring at $expiresAt." }
         return userService.queryByUserId(cxt, userId)
             ?: throw KdrException("Could not load the just-made guest '$guestId'.", code = EXC.internalError)
     }

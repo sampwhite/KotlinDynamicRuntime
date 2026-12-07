@@ -1794,13 +1794,31 @@ A trait field may name a user of the client (`gedra-user`, issue #1937): written
 ## When a guest wants to keep their account
 <!-- Theme: #GUEST -->
 
-A guest (issue #1993) signs in with a guest ID and no email, and is deleted with everything it owns some days after it
-was made (`KDR_GUEST_DAYS`). A person who wants to stay registers with their email and starts again.
+A guest (issue #1993) signs in with a guest ID and no email, and expires some days after it was made
+(`KDR_GUEST_DAYS`). A person who wants to stay registers with their email and starts again.
 
 - **Upgrade a guest to a real account** *(#1993, deferred here 2026-12-07).* Verify an email address with a code, then
-  move the guest's identity to that address: its users, forms, and files kept, the guest flags and the deletion date
+  move the guest's identity to that address: its users, forms, and files kept, the guest flags and the expiry
   dropped. Refused when the address already has an identity, since merging two people's users is its own design.
   Trigger: a guest asks to keep what they made.
+
+## When guests run on a deployment that isn't reset
+<!-- Theme: #GUEST -->
+
+A guest (issue #1993) expires `KDR_GUEST_DAYS` after it was made: its sign-in is refused and its sessions end, but
+nothing is deleted. The account, the forms and files it made, and its guest ID stay until the deployment is reset,
+which suits the one deployment offering guests, the reference instance, reset every month. A sweep was built and
+reviewed (issue #1994, closed pull request #2026, branch `issue-1994-guest-sweep`) and left unmerged for that reason.
+
+- **A nightly guest sweep** *(#1994, deferred here 2026-12-07).* A daily `JobDef` with one task per guest identity on
+  the `guest.invalid` domain whose date has passed (or whose own user is gone). Each task asks again before it deletes,
+  then, for every user of the identity in any client: deletes the forms it owns and then its data files, with no write
+  guard (no person asked), hooks still running; checks nothing is left and fails if something is, so a retry finishes;
+  erases the deleted gedra rows and their link, upload, state, and transaction rows from the database; and deletes the
+  users permanently, the user guest sign-in made last, which retires the identity and frees the ID. A dry run only
+  notes what it would delete. A client the guest created outlives it, since nothing deletes a client; retiring that
+  client is the next step after the sweep. Trigger: a deployment offering guests that is not reset on a schedule, or
+  expired guests' IDs and data piling up between resets.
 
 ## When guests flood past the per-address limit
 <!-- Theme: #GUEST -->

@@ -284,7 +284,7 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
             )
             property(
                 HFLD.guestExpiresAt,
-                "Beside guestId, when the guest's account and everything in it is deleted (issue #1993).",
+                "Beside guestId, when the guest's account expires (issue #1993).",
             ) { dateTime() }
             property(
                 HFLD.selfServeClient,
@@ -439,7 +439,7 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
                 if (ClientJoin.isOffered(c) && ClientService.getOrNull(c)?.present(demo)?.joinRoles?.isNotEmpty() == true) {
                     put(HFLD.sharedDemo, true)
                 }
-                // A guest (issue #1993): the ID they come back with, and when they are deleted, which the bar's chip says.
+                // A guest (issue #1993): the ID they come back with, and when they expire, which the bar's chip says.
                 putAll(guestState(c))
                 // In a sandbox (issue #931): whose it is, so the shell marks it and offers the way back.
                 sandboxParentOf(c.client)?.let { parent ->
@@ -934,7 +934,7 @@ fun shippedHomeDocument(): String? =
         ?.get(HFRAG.pageNs)?.get(HFRAG.pageHome)
 
 /**
- * For a caller acting as a guest's user (issue #1993), the guest ID and when the guest is deleted ([HFLD.guestId],
+ * For a caller acting as a guest's user (issue #1993), the guest ID and when the guest expires ([HFLD.guestId],
  * [HFLD.guestExpiresAt]); empty for anyone else. Read off the acting user's row, through the user cache.
  *
  * Theme: #GUEST.
