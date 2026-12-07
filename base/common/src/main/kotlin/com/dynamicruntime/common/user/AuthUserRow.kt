@@ -194,12 +194,13 @@ class AuthUserRow(
 
     /**
      * The name to show others: the chosen username, or the primaryId while still a placeholder -- except a guest's
-     * (issue #1993), whose made-up address is never shown: its name, `Guest <id>`, which it has from the start.
+     * (issue #1993), whose made-up address is never shown: its name, `Guest <id>` from the start, or that again when the
+     * guest has cleared its name.
      */
-    fun publicName(): String = when {
-        !needsRealUsername -> username
-        isGuestAddress(primaryId) -> name ?: primaryId
-        else -> primaryId
+    fun publicName(): String {
+        if (!needsRealUsername) return username
+        val guestId = guestIdOfAddress(primaryId) ?: return primaryId
+        return name ?: GuestAccounts.nameOf(guestId)
     }
 
     /**

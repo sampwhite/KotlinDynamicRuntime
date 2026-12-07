@@ -110,6 +110,13 @@ class KdrCxt(
     var forwardedFor: String? = null
 
     /**
+     * The address the connection came from, as the server reports it: what a per-address limit counts when no proxy
+     * named the caller ([forwardedFor] absent), so callers reaching the node directly are not all one address (issue
+     * #1993). Set beside [forwardedFor] for a request.
+     */
+    var peerAddress: String? = null
+
+    /**
      * Optional debug tag(s) for this request: a validated, comma-separated list of variable names supplied
      * via the off-contract `_debug` request key -- a query/body param, or the `X-Kdr-Debug` header the app-bar
      * box rides on every request (issue #517), which the param overrides when both are present. When set it is
@@ -340,6 +347,7 @@ class KdrCxt(
         sub.clientSchema = clientSchema?.takeIf { it.first == client }
         sub.clientFromPath = clientFromPath
         sub.forwardedFor = forwardedFor
+        sub.peerAddress = peerAddress
         // The channel's env auth is a fact about the request, so it travels with a sub context of it -- the
         // acting person (for the log) and whether they are effective / in debug (for gating) alike.
         sub.envAuthEmail = envAuthEmail

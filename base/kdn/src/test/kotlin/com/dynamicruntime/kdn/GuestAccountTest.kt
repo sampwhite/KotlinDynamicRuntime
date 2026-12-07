@@ -122,6 +122,21 @@ class GuestAccountTest : StringSpec({
         rowOf(again).guestExpiresAt shouldBe expiresAt
     }
 
+    "a guest an administrator disabled stays disabled, and a guest that clears its name is still shown as a guest" {
+        val named = guest(visitor("10.19.93.13"), "named1993")
+        named.postData(AEP.profileSetName, mapOf(AFLD.name to ""))
+        rowOf(named).name.shouldBeNull()
+        rowOf(named).publicName() shouldBe "Guest named1993"
+
+        val row = rowOf(named)
+        row.enabled = false
+        UserService.get(cxt).updateUser(cxt, row)
+        val refused = signIn(visitor("10.19.93.14"), "named1993")
+        statusOf(refused) shouldBe EXC.badInput
+        refused[EP.errorMessage].toOptStr().orEmpty() shouldContain "not active"
+        UserService.get(cxt).queryByUserId(cxt, row.userId).shouldNotBeNull().enabled shouldBe false
+    }
+
     "a guest's session ends with the guest, and a guest past its date is refused until it is deleted" {
         // A guest lasting a day, under the deployment's two-day session.
         config.put(GuestAccounts.daysEnvVar.name, "1")

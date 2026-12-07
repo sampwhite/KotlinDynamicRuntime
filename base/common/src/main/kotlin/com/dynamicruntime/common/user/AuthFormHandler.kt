@@ -462,7 +462,8 @@ class AuthFormHandler(
      * Refused where guests are not offered, and to a caller already signed in as a user, who logs out first. Every
      * attempt counts against a per-address limit ([RL.guestPerIpMax]); making a guest counts against a tighter one
      * ([RL.guestNewPerIpMax]) and the node's daily ceiling ([GuestAccounts.dailyMax]). A guest past its deletion date
-     * is refused until the sweep deletes it, after which its ID makes a fresh guest.
+     * is refused until the sweep deletes it, after which its ID makes a fresh guest; so is one an administrator disabled,
+     * which typing its ID never re-enables.
      *
      * Like Google's, a guest sign-in marks no device familiar ([completeLogin] with `byCode = false`): no code proved
      * anything. On a public test deployment it is admitted even where the public is refused sign-in
@@ -478,7 +479,9 @@ class AuthFormHandler(
             throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.guestSignedIn), code = EXC.badInput)
         }
         val nowMs = cxt.now().toEpochMilliseconds()
-        val ip = cxt.forwardedFor ?: unknownIp
+        // The connection's own address when no proxy named the caller, so callers reaching the node directly are not
+        // all one address: the limits on making guests are tight enough that one shared bucket would stop them all.
+        val ip = cxt.forwardedFor ?: cxt.peerAddress ?: unknownIp
         if (!rateLimiter.allow("guest:$ip", RL.guestPerIpMax, RL.guestPerIpWindowMs, nowMs)) {
             throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyGuestAttempts), code = EXC.tooManyRequests)
         }
@@ -489,16 +492,13 @@ class AuthFormHandler(
         PublicTestDeployment.requireSignInOpen(cxt, address)
         val identity = userService.queryIdentityByAddress(cxt, address)
         val existing = identity?.let { GuestAccounts.guestUserOf(cxt, it.identityId) }
-        val row = if (existing != null && existing.enabled) {
-            if (existing.guestExpiresAt?.let { it <= cxt.now() } == true) {
-                throw KdrException.mkMsg(
-                    KdrMsg(AFRAG.auth, AERR.ns, AERR.guestExpired), mapOf(AERR.guestIdParam to guestId), code = EXC.badInput,
-                )
-            }
-            existing
-        } else {
-            // None, or one an administrator disabled, which provisioning recovers as a fresh guest.
-            makeGuest(cxt, guestId, address, ip, nowMs)
+        val row = existing ?: makeGuest(cxt, guestId, address, ip, nowMs)
+        // One an administrator disabled stays disabled: typing its ID must not bring it back, with what it holds.
+        if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
+        if (row.guestExpiresAt?.let { it <= cxt.now() } == true) {
+            throw KdrException.mkMsg(
+                KdrMsg(AFRAG.auth, AERR.ns, AERR.guestExpired), mapOf(AERR.guestIdParam to guestId), code = EXC.badInput,
+            )
         }
         return completeLogin(cxt, row, byCode = false)
     }
@@ -516,13 +516,22 @@ class AuthFormHandler(
         }
         val now = cxt.now()
         val expiresAt = GuestAccounts.expiresAt(config, now)
-        val userId = userService.provisionUser(
-            cxt, address, CL.public, AdminRules.rolesInClient(CL.public, listOf(ROLE.user)), createdAt = now,
-            persona = PERSONA.member, verifiedAt = now, registered = true,
-        ) { data ->
-            data[AD.guest] = true
-            data[AD.guestExpiresAt] = expiresAt
-            data[AD.name] = GuestAccounts.nameOf(guestId)
+        val userId = try {
+            userService.provisionUser(
+                cxt, address, CL.public, AdminRules.rolesInClient(CL.public, listOf(ROLE.user)), createdAt = now,
+                persona = PERSONA.member, verifiedAt = now, registered = true,
+                // Only ever a new user: a disabled guest is refused before this, and never recovered here.
+                mayRecover = { false },
+            ) { data ->
+                data[AD.guest] = true
+                data[AD.guestExpiresAt] = expiresAt
+                data[AD.name] = GuestAccounts.nameOf(guestId)
+            }
+        } catch (e: KdrException) {
+            // Two first sign-ins with one ID at once: the other made the guest a moment ago, so this one signs in to it.
+            if (e.extraData[KdrException.errorCodeKey] != AERR.userKeyTaken) throw e
+            val identity = userService.queryIdentityByAddress(cxt, address) ?: throw e
+            return GuestAccounts.guestUserOf(cxt, identity.identityId) ?: throw e
         }
         LogAuth.info(cxt) { "Made guest '$guestId' as user $userId, to be deleted at $expiresAt." }
         return userService.queryByUserId(cxt, userId)

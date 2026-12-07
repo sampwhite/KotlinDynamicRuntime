@@ -87,11 +87,15 @@ object GuestAccounts {
 
     /**
      * When the guest [row] is a user of is deleted, or null when it is no guest's: its own date, or for a further user
-     * the guest made, the date of the user guest sign-in made.
+     * the guest made, the date of the user guest sign-in made -- found through the user cache, which the home config
+     * and every session renewal ask, and through SQL only when the cache holds no such user (it holds enabled ones).
      */
     fun expiryOf(cxt: KdrCxt, row: AuthUserRow): Instant? {
         if (!isGuestAddress(row.primaryId)) return null
-        return row.guestExpiresAt ?: guestUserOf(cxt, row.identityId)?.guestExpiresAt
+        row.guestExpiresAt?.let { return it }
+        val guestUser = UserService.get(cxt).enabledUsersOf(cxt, row.identityId).firstOrNull { it.isGuestUser }
+            ?: guestUserOf(cxt, row.identityId)
+        return guestUser?.guestExpiresAt
     }
 
     /**
