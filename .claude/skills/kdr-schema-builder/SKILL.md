@@ -547,6 +547,25 @@ type("ExpenseData") {
   (issue #1956): the usages read in the browser from the served schema (`tableSummaryUsages`, its setting names `STF`
   now in the kernel) and worked out by the code a save runs (`TableSummaryUsage.valueOf`); shown, never sent.
   <!-- Theme: #DTABL -->
+- **When a condition became true: `stampWhen`** (issue #2032, `schema/StampWhen.kt`) is the third kind. It stores the
+  time a condition over the data turned true in a derived date-time (`dateTime()`), keeps it while the condition stays
+  true, and clears it when it does not, so turning it on again stamps the new time:
+
+  ```kotlin
+  property("released", "Whether it is released.") { type = SCT.boolean }
+  property("releasedAt", "When it was last released; stamped, not supplied.") {
+      dateTime()
+      derived = true
+  }
+  onWrite(stampWhen("releasedAt", "released"))
+  ```
+
+  The condition is true only when it comes out `true` exactly. The time is the context's (`KdrCxt.now`), to the
+  millisecond. "Kept" means the entry's **stored** value before the write, which every write function is handed
+  (`SchWriteFunction.onWrite`'s `stored`, null for a create or an import): never what the caller sent, so a form that
+  leaves the stamp out, or a program that sends another, changes nothing. A recompute passes the stored data as both, so
+  it stamps only a true condition stored without a time. Checked when loaded as `computeValue` is, and the target must be
+  a date-time.
 - **Published typed**: each kind's settings type and the `kdr.fn.WriteFunction` union over them are in the catalog, and
   the meta-schema types `g-onWrite`'s items with it; workflow function lists are typed the same way
   (`kdr.fn.WorkflowFunction`, `kdr.fn.WorkflowTaskFunction`).

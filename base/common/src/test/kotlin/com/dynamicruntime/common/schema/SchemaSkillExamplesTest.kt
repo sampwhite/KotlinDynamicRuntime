@@ -15,6 +15,7 @@ import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 
 /**
@@ -216,7 +217,28 @@ class SchemaSkillExamplesTest : StringSpec({
         }
         val type = parseSchemaTypes(defs).getValue("exp.ExpenseData")
         val functions = resolveWriteFunctions(cxt, mapOf(CVF.fn to ComputeValueCreation), type).mapNotNull { it.function }
-        runWriteFunctions(cxt, functions, mapOf("perItemAmount" to 2.5, "itemCount" to 4L))["totalAmount"] shouldBe 10.0
+        runWriteFunctions(cxt, functions, mapOf("perItemAmount" to 2.5, "itemCount" to 4L), null)["totalAmount"] shouldBe 10.0
+    }
+
+    // Transcribed from the skill's "Functions on write: `g-onWrite`" section, its `stampWhen` bullet.
+    "a release is stamped, kept, and cleared as the skill shows" {
+        val defs = schemaDefs(cxt, "rel") {
+            type("ReleaseData") {
+                type = SCT.kObject
+                property("released", "Whether it is released.") { type = SCT.boolean }
+                property("releasedAt", "When it was last released; stamped, not supplied.") {
+                    dateTime()
+                    derived = true
+                }
+                onWrite(stampWhen("releasedAt", "released"))
+            }
+        }
+        val type = parseSchemaTypes(defs).getValue("rel.ReleaseData")
+        val functions = resolveWriteFunctions(cxt, mapOf(SWHEN.fn to StampWhenCreation), type).mapNotNull { it.function }
+        val held = mapOf("released" to true, "releasedAt" to "2026-11-01T10:00:00Z")
+        runWriteFunctions(cxt, functions, mapOf("released" to true), null)["releasedAt"].shouldNotBeNull()
+        runWriteFunctions(cxt, functions, mapOf("released" to true), held)["releasedAt"] shouldBe "2026-11-01T10:00:00Z"
+        runWriteFunctions(cxt, functions, mapOf("released" to false), held).containsKey("releasedAt") shouldBe false
     }
 
     // Transcribed from the skill's "Layouts: `g-layout`" section.

@@ -309,8 +309,8 @@ object ConfigImpact {
         val nowFunctions = functionsOf(now)
         if (nextFunctions.isEmpty() && nowFunctions.isEmpty()) return false
         val data = entry[GE.data].toJsonMapOrEmpty()
-        val running = if (now == null) data else runWriteFunctions(cxt, nowFunctions, data)
-        return !entryDataUnchanged(entry + (GE.data to running), runWriteFunctions(cxt, nextFunctions, data))
+        val running = if (now == null) data else runWriteFunctions(cxt, nowFunctions, data, data)
+        return !entryDataUnchanged(entry + (GE.data to running), runWriteFunctions(cxt, nextFunctions, data, data))
     }
 
     /**

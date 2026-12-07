@@ -1,0 +1,149 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.ReadScope
+import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraEdit
+import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraPatchTarget
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.stampWhen
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import kotlin.time.Instant
+
+/**
+ * `stampWhen` on a running node (issue #2032): a trait's `releasedAt`, stamped when `released` turns true, kept while it
+ * stays true, and cleared when it turns false, through a workflow's creation save, a core details save, and direct
+ * edits, whatever the caller sends for the stamp. One client on the shared instance.
+ */
+class StampWhenFlowTest : StringSpec({
+    val cxt = TestInstances.default("stampWhen2032")
+    val client = "stamp2032"
+    val trait = "release"
+
+    GedraConfigService.get(cxt).writeConfig(
+        cxt.mkSubContext("setup", client),
+        gedraConfig(cxt, "main", clientNamespace(client), client) {
+            defineClient(
+                ClientDef(
+                    clientId = client, name = client, usageType = ClientUsageType.dev,
+                    audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
+                ),
+            )
+            trait("ReleaseEntry", trait, setOf(GedraDataType.formDoc), "Whether a thing is released, and since when.") {
+                property("released", "Whether it is released.") { type = SCT.boolean }
+                property("note", "A note.")
+                property("releasedAt", "When it was last released; stamped, not supplied.") {
+                    dateTime()
+                    derived = true
+                }
+                onWrite(stampWhen("releasedAt", "released"))
+            }
+            workflow("make", WfEntry.creation) {
+                task("start", "Start") {
+                    trait(trait)
+                    save("create", "Create")
+                }
+            }
+            workflow("details", WfEntry.coreDetails) {
+                task("edit", "Edit") {
+                    trait(trait)
+                    save("save", "Save", WfSaveKind.edit)
+                }
+            }
+        },
+    )
+    GedraConfigReload.reloadClient(cxt, client)
+    val user = TestUser.create(cxt, "u@$client.test", userClient = client)
+    val savePath = clientPath(GEP.workflowSave, client)
+    fun asUser(): KdrCxt = cxt.mkSubContext("stampEdit", client).also { it.userId = user.userId }
+
+    fun service() = GedraDataService.get(cxt)
+    fun stored(formId: String): Map<String, Any?> {
+        val row = service().queryGedra(cxt.mkSubContext("read", client), formId, GedraDataType.formDoc, ReadScope.ofClient(client))!!
+        return row.entries.first { it[GE.traitId].toOptStr() == trait }[GE.data].toJsonMapOrEmpty()
+    }
+    fun stamp(formId: String): Instant? = stored(formId)["releasedAt"].toOptStr()?.let { Instant.parse(it) }
+
+    /** A workflow save of the trait's [data]: the creation's when [formId] is null, else the core details'. */
+    fun save(data: Map<String, Any?>, formId: String? = null): String {
+        val args = buildMap {
+            put(GDF.workflowId, if (formId == null) "make" else "details")
+            put(GDF.taskId, if (formId == null) "start" else "edit")
+            put(GDF.saveId, if (formId == null) "create" else "save")
+            formId?.let { put(GDF.gedraId, it) }
+            put(GDF.entries, listOf(mapOf(GE.traitId to trait, GE.data to data)))
+        }
+        val res = user.postData(savePath, args)
+        res["saved"] shouldBe true
+        return formId ?: res.toJsonMapOrEmpty()["item"].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
+    }
+
+    /** A direct edit of the trait, as its owner: a merge, or a replace of its whole data. */
+    fun edit(formId: String, data: Map<String, Any?>, replace: Boolean = false) {
+        val action = if (replace) GedraEditAction.addOrReplace else GedraEditAction.addOrMerge
+        val target = GedraPatchTarget(GedraId.parse(formId), listOf(GedraEdit(action, trait, data = data)))
+        service().patchGedras(asUser(), mapOf(GedraDataType.formDoc to listOf(target)), ReadScope.ofClient(client))
+    }
+
+    "a creation save stamps the release, and a sent stamp is ignored" {
+        val formId = save(mapOf("released" to true, "releasedAt" to "2020-01-01T00:00:00Z"))
+        val at = stamp(formId).shouldNotBeNull()
+        at shouldNotBe Instant.parse("2020-01-01T00:00:00Z")
+        // Unreleased on its creation: no stamp.
+        stamp(save(mapOf("released" to false))).shouldBeNull()
+    }
+
+    "the stamp is kept through edits that leave it out or send another, and cleared on unrelease" {
+        val formId = save(mapOf("released" to true))
+        val at = stamp(formId).shouldNotBeNull()
+        // A core details save sends the trait's data without the derived stamp.
+        save(mapOf("released" to true, "note" to "edited"), formId)
+        stamp(formId) shouldBe at
+        // A replace of the whole entry, with another stamp.
+        edit(formId, mapOf("released" to true, "releasedAt" to "2020-01-01T00:00:00Z"), replace = true)
+        stamp(formId) shouldBe at
+        // A merge of an unrelated field.
+        edit(formId, mapOf("note" to "merged"))
+        stamp(formId) shouldBe at
+        // Unreleased, from core details: cleared.
+        save(mapOf("released" to false), formId)
+        stamp(formId).shouldBeNull()
+    }
+
+    "released again later: the new time, not the first one" {
+        // Created an hour back, by a context whose clock is behind, so the release now is measurably later.
+        val earlier = asUser().also { it.nowTimeOffsetInSeconds = -3600 }
+        val entry = mapOf(GE.traitId to trait, GE.data to mapOf("released" to true))
+        val formId = service().createGedra(earlier, GedraDataType.formDoc, listOf(entry)).gedraId.fullId
+        val first = stamp(formId).shouldNotBeNull()
+        edit(formId, mapOf("released" to false))
+        stamp(formId).shouldBeNull()
+        edit(formId, mapOf("released" to true))
+        val second = stamp(formId).shouldNotBeNull()
+        (second.toEpochMilliseconds() - first.toEpochMilliseconds() >= 3_000_000) shouldBe true
+    }
+})

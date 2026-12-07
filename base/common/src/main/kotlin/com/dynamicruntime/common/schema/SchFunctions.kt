@@ -61,10 +61,12 @@ interface SchWriteFunction : SchFunction {
 
     /**
      * The data to store, from [data] as the write has it -- an edit already merged, the functions listed before this
-     * one already run. A fault that depends on the data (a value missing, a division by zero) never fails the write:
+     * one already run. [stored] is the entry's data as stored before this write, or null when there is none (a create,
+     * an import), for a function whose value depends on what it held before (issue #2032); a recompute passes the
+     * stored data as both. A fault that depends on the data (a value missing, a division by zero) never fails the write:
      * the function clears what it writes, and says so in the log when it was more than a value not filled in yet.
      */
-    fun onWrite(cxt: KdrCxt, data: Map<String, Any?>): Map<String, Any?>
+    fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?>
 }
 
 /** One usage's outcome on a type: the function it resolves to, or why it cannot run there. */
@@ -166,14 +168,20 @@ fun writeFunctionProblems(
 const val skippedWriteFunction = "Skipping that function; the type's other functions run."
 
 /**
- * [data] with [functions] run over it in order (issue #1501), each seeing what the ones before it wrote. A function
- * that throws despite its contract is logged and its properties cleared, so a write is never failed by one.
+ * [data] with [functions] run over it in order (issue #1501), each seeing what the ones before it wrote, and the entry's
+ * [stored] data as it was before the write ([SchWriteFunction.onWrite]). A function that throws despite its contract is
+ * logged and its properties cleared, so a write is never failed by one.
  */
-fun runWriteFunctions(cxt: KdrCxt, functions: List<SchWriteFunction>, data: Map<String, Any?>): Map<String, Any?> {
+fun runWriteFunctions(
+    cxt: KdrCxt,
+    functions: List<SchWriteFunction>,
+    data: Map<String, Any?>,
+    stored: Map<String, Any?>?,
+): Map<String, Any?> {
     var out = data
     for (function in functions) {
         out = try {
-            function.onWrite(cxt, out)
+            function.onWrite(cxt, out, stored)
         } catch (e: Exception) {
             LogSchema.warn(cxt) { "The '${function.fn}' write function failed; clearing ${function.writes}: ${e.message}" }
             out - function.writes
@@ -213,6 +221,20 @@ fun derivedTargetProblem(dataType: SchType, target: String, what: String): Strin
         return "'$target' is gated by '${SCH.visibleWhen}', which decides who may change it; this changes it for everyone."
     }
     return null
+}
+
+/**
+ * Whether [path] (dotted) names a property [type] declares, drilling through declared object properties: what a write
+ * function's script may read. A step into a value whose type declares no properties -- a map, a list, an untyped value
+ * -- is not judged further.
+ */
+fun declaresPath(type: SchType, path: String): Boolean {
+    var at = type
+    for (segment in path.split('.')) {
+        if (at.properties.isEmpty()) return true
+        at = at.properties[segment]?.valueType ?: return false
+    }
+    return true
 }
 
 /**
