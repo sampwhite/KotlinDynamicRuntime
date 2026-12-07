@@ -47,6 +47,7 @@ object SampleSimulations {
 }
 
 /** The report demo's shape: how many forms, over whom, varied how. */
+@Suppress("ConstPropertyName")
 object ReportDemo {
     const val simulationName = "report-demo"
 
@@ -69,6 +70,7 @@ object ReportDemo {
 }
 
 /** The report-history demo's shape (issue #1036): how many days, how many forms a day, and which reports are snapshotted. */
+@Suppress("ConstPropertyName")
 object ReportHistoryDemo {
     const val simulationName = "report-history-demo"
 
