@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.UserChoice
+import com.dynamicruntime.common.user.guestIdOfAddress
 import com.dynamicruntime.common.user.passwordRuleError
 import com.dynamicruntime.common.user.personaTerm
 import com.dynamicruntime.common.util.evalTemplate
@@ -552,6 +553,13 @@ val Profile = FC<Props> {
                     if (fact.key == PRFA.timeZone && !shellFacts.describes(user.userId)) continue
                     readOnlyField(t(PRFA.account, fact.key, profileAccountDefault(fact.key)), fact.value)
                 }
+                // A guest comes back by its guest ID (issue #1995), which is the whole credential. Theme: #GUEST.
+                if (guestIdOfAddress(cfg.loginId) != null) {
+                    p {
+                        className = ClassName("heads-up")
+                        +t(PRFA.account, PRFA.guestComeBack, profileAccountDefault(PRFA.guestComeBack))
+                    }
+                }
                 if (shellFacts.describes(user.userId)) {
                     h3 { +t(PRFA.account, "canDoTitle", "What you can do here") }
                     ul {
@@ -646,7 +654,12 @@ val Profile = FC<Props> {
             // For programs that act as the person -- in a sandbox too (issue #1453), where a key acts with the standing
             // the sandbox's rules give this user, as a session does, and stays in the sandbox.
             panel(PRFP.keys, titles.getValue(PRFP.keys), kind = PanelKind.live) {
-                ApiKeysSection {}
+                // A guest has no keys (issue #1995): the reason in place of a control the server would refuse.
+                if (guestIdOfAddress(cfg.loginId) != null) {
+                    p { className = ClassName("subtitle"); +guestNoApiKeys }
+                } else {
+                    ApiKeysSection {}
+                }
             }
         }
 

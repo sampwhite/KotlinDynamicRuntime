@@ -12,6 +12,9 @@ component, `ApiKeysSection.kt`, with its pure half in `ApiKeysApi.kt` (covered b
   User panel's fields, which wait for **Save user**). Not for a `public` self-administrator, whom the administrator's surface
   refuses. When the open user is the caller, `ownerId` is left off, so one's own keys are
   managed as on Profile.
+- **A guest has no keys** (issue #1995): Profile's API keys panel says so (`guestNoApiKeys`) in place of the component,
+  which the server would refuse, and the API keys page's menu entry is not offered to a guest administering a client it
+  made (`~kdr:guest`). See `public-home.md`.
 - **The API keys page** (`/wa/api-keys`, `ApiKeysPage.kt`) lists every key the caller administers, soonest to expire
   first, filtered by status, each owner linked to the Users editor. A key is made from its user's page, not here: a key
   belongs to someone. Offered by the same fact as Reports (`administersClient`).

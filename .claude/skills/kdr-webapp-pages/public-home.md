@@ -96,6 +96,33 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   read-only. A client the visitor made for themselves is theirs, untouched by it. Web assets are not configuration,
   and are not covered.
 
+## Guest accounts (issue #1995)
+<!-- Theme: #GUEST -->
+
+Where the deployment offers guests (`KDR_GUEST_SIGN_IN`, issue #1993; the auth config's `guestSignIn` feature, the
+cfact `kdr:guestSignInOffered`), a visitor may sign in with a **guest ID** and no email. The ID is the whole credential:
+anyone who types it gets the account, and that is said wherever the ID is chosen.
+
+- **The guest page** (`/wa/guest`, `HMENU.pageGuest`, `GuestSignIn.kt`) is its own page rather than a fourth mode of
+  `AuthFlow`, since it shares only the auth config and copy (the `auth` file's `guest` namespace). A guest ID, a
+  heads-up that anyone who enters it gets the account, and **Continue**, which `POST`s `/auth/guest/signIn`. The ID is
+  checked in the browser by the kernel's `guestIdOf`, the server's rule (`guestIdProblem`). Coming back is the same
+  page and the same ID. Where guests are not offered, or for a caller already signed in, the page says so instead.
+- **The ways to it**: **Continue as a guest** among the links under the login and register pages (`guest.link`), and
+  the home page's guest card (below).
+- **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says
+  the account is temporary; clicked, it says when it ends, as an absolute moment in the client's zone
+  (`state.guestExpiresAt`, `formatTimestamp`), and what a guest can't do (`guestNoteText`). **It never says the
+  account is deleted**: nothing deletes a guest (#1994 was closed; the reference deploy is reset every month). On its
+  date the account's sign-in stops working.
+- **Profile** shows a guest by its guest ID and when the account ends, never its placeholder address
+  (`guest-<id>@guest.invalid`), in the account facts and the structure line alike (`profileAccountFacts`,
+  `profileStructure`), with a heads-up that the ID is how to come back. It offers no password, since the address takes
+  no mail (`canSetPassword` is false for a guest), and its API keys panel gives the reason in place of the control.
+- **What a guest is refused** is the server's (`GuestRules`): its pages only keep from offering what would be refused --
+  an API key (`api-keys.md`) and an upload (a form's file field, `forms-listing.md`). The API keys page's menu entry is
+  not offered to a guest administering a client it made (`~kdr:guest`).
+
 ## Creating your own client from the home page (issue #1228)
 
 For a caller **signed in** to `public` (a visitor who has not signed in acts in `public` too, and sees nothing of
@@ -226,6 +253,10 @@ none of its own.
   Register and Log in are offered more widely (`kdr:signInOpenToSome`), since an administrator on the admin domain
   still signs in, and registers first, on a public test deployment whose login carries env auth. Both facts are
   `PublicTestDeployment`'s, asked of the rule the sign-in flows refuse by, and tested against it.
+- **Continue as a guest** (`HCARD.guest`, issue #1995), beside Register, for a visitor who has not signed in where the
+  deployment offers guests (`kdr:guestSignInOffered`), which a public test deployment may do while it refuses everyone
+  else sign-in, so it stands on its own fact rather than Register's. Its button goes to the guest page, and its body is
+  copy, the `home` file's `guestCard.text`. It too draws its button first.
 - **Register is the page's call to action** (`HCARD.actionFirst`, issue #1698), since on a phone its button sat
   several screens down, under the intro and its own three paragraphs. Such a card draws its button and links first, in
   one row (`home-card-lead`), then its words; and the row under the title draws, in place of a link to it, a primary

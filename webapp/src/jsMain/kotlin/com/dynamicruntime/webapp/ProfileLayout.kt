@@ -5,9 +5,12 @@ import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.RoleLadder
 import com.dynamicruntime.common.user.AccountHistory
+import com.dynamicruntime.common.user.GUEST
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.UserChoice
+import com.dynamicruntime.common.user.guestIdOfAddress
 import com.dynamicruntime.common.user.personaTerm
+import com.dynamicruntime.common.util.parseDateOrNull
 import kotlin.time.Instant
 
 /*
@@ -59,6 +62,11 @@ object PRFA {
     const val registered = "registered"
     const val previousSignIn = "previousSignIn"
     const val timeZone = "timeZone"
+    /** A guest's (issue #1995): its guest ID, in place of the address, and when the account ends. */
+    const val guestId = "guestId"
+    const val guestEnds = "guestEnds"
+    /** Under a guest's facts: how to come back. */
+    const val guestComeBack = "guestComeBack"
 
     const val personal = "personal"
     const val business = "business"
@@ -91,6 +99,9 @@ val profileAccountDefaults: Map<String, String> = mapOf(
     PRFA.registered to "Registered",
     PRFA.previousSignIn to "Previous sign-in",
     PRFA.timeZone to "Time zone",
+    PRFA.guestId to "Guest ID",
+    PRFA.guestEnds to "Account ends",
+    PRFA.guestComeBack to "To come back, choose Continue as a guest and enter this guest ID again. Anyone who enters it gets this account.",
     PRFA.personal to "Personal",
     PRFA.business to "Business",
     PRFA.everyClient to "across every client",
@@ -165,7 +176,9 @@ class AccountFact(val key: String, val value: String)
  * none, when its lines are left out rather than said to be unproven -- and the shell's [facts]. A moment is absolute
  * ([moment], in the display zone and labeled with it, as a user's own page shows one). A value's words come from
  * [words] (a key and its shipped words), so a deployment's copy can reword them. A line with nothing to say is left
- * out. Pure, covered under `jsNodeTest`.
+ * out. A guest's user (issue #1995) is said by its guest ID rather than its placeholder address, and with when the
+ * account ends (the shell's [ShellFacts.guest]) rather than when an address it has none of was proven. Pure, covered
+ * under `jsNodeTest`.
  */
 fun profileAccountFacts(
     profile: UserProfile,
@@ -180,10 +193,16 @@ fun profileAccountFacts(
     val current = users.firstOrNull { it.isCurrent && it.userId == profile.userId }
     val persona = current?.persona ?: profile.persona
     val roles = profileShownRoles(profile)
+    val guestId = guestIdOfAddress(loginId)
     return buildList {
         profile.displayName?.ifBlank { null }?.takeIf { it != loginId }?.let { add(AccountFact(PRFA.signedInAs, it)) }
-        loginId.ifBlank { null }?.let { add(AccountFact(PRFA.email, it)) }
-        history?.let { h -> add(AccountFact(PRFA.emailProven, h.verifiedAt?.let(moment) ?: word(PRFA.notYet))) }
+        if (guestId != null) {
+            add(AccountFact(PRFA.guestId, guestId))
+            facts.guest?.endsAt?.parseDateOrNull()?.let { add(AccountFact(PRFA.guestEnds, moment(it))) }
+        } else {
+            loginId.ifBlank { null }?.let { add(AccountFact(PRFA.email, it)) }
+            history?.let { h -> add(AccountFact(PRFA.emailProven, h.verifiedAt?.let(moment) ?: word(PRFA.notYet))) }
+        }
         add(AccountFact(PRFA.client, profileClientName(users, profile.client)))
         // The persona alone: the access is the next line, so the persona does not say it again.
         persona?.let { add(AccountFact(PRFA.persona, personaTerm(it, current?.personaSuffix.orEmpty()))) }
@@ -237,5 +256,7 @@ fun profileStructure(loginId: String, users: List<UserChoice>, profile: UserProf
             current = true,
         ),
     )
-    return StructureLine(loginId.ifBlank { profile.displayName.orEmpty() }, rows, PERSONA.accessPhrase(PERSONA.accessOf(roles)))
+    // A guest's address is a placeholder (issue #1995): the line is headed by the guest's name instead.
+    val head = guestIdOfAddress(loginId)?.let { GUEST.namePrefix + it } ?: loginId.ifBlank { profile.displayName.orEmpty() }
+    return StructureLine(head, rows, PERSONA.accessPhrase(PERSONA.accessOf(roles)))
 }

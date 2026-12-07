@@ -62,7 +62,9 @@ fun profileSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.profile") {
         mapOf(
             UIC.fragments to fragmentRefs(c, AFRAG.profile),
             UIC.features to mapOf(
-                AFEAT.hasPassword to row.hasPassword, AFEAT.canSetPassword to true,
+                AFEAT.hasPassword to row.hasPassword,
+                // A guest's address takes no mail, so no code can set a password (issue #1995). Theme: #GUEST.
+                AFEAT.canSetPassword to !isGuestAddress(row.primaryId),
                 // Carried here too (the auth config has it as well): the page enters a code, so it wants the
                 // same dev autofill, and a group's config should carry what that group needs.
                 AFEAT.codeReadBack to MailService.get(c).readBackOffered(c),

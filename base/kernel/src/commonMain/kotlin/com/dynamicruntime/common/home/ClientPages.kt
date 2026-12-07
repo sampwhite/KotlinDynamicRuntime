@@ -32,6 +32,7 @@ object ClientPages {
         ClientPage(HMENU.pageLogin, "login", "Logging in."),
         ClientPage(HMENU.pageRegister, "register", "Registering."),
         ClientPage(HMENU.pageClaim, "claim", "Claiming an account an administrator created."),
+        ClientPage(HMENU.pageGuest, "guest", "Continuing as a guest, with a guest ID and no email. Where the deployment offers guests."),
         ClientPage(HMENU.pageReports, "reports", "Reports. For an administrator."),
         ClientPage(HMENU.pageUsers, "users", "The client's users. For an administrator or an editor."),
         ClientPage(HMENU.pageClients, "clients", "The client's own page: its configuration. For an administrator."),

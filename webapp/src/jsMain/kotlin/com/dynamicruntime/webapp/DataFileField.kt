@@ -364,6 +364,8 @@ external interface DataFileFieldProps : Props {
  */
 val DataFileField = FC<DataFileFieldProps> { props ->
     val vt = props.type
+    // A guest uploads nothing (issue #1995): the reason in place of the picker, which the server would refuse. Theme: #GUEST.
+    val isGuest = useShellFacts().guest != null
     val shown = useDataFile(props.value)
     var sent by useState<Long?>(null)
     var total by useState(0L)
@@ -462,6 +464,21 @@ val DataFileField = FC<DataFileFieldProps> { props ->
                         begunId.current = null
                     }
                     +"Cancel upload"
+                }
+            }
+        } else if (isGuest) {
+            div {
+                className = ClassName("data-file-actions")
+                span { className = ClassName("type-hint"); +guestNoUploads }
+                if (props.value != null) {
+                    Button {
+                        type = "link"
+                        onClick = {
+                            props.onEmit(null)
+                            props.onCommit?.invoke()
+                        }
+                        +"Remove"
+                    }
                 }
             }
         } else {

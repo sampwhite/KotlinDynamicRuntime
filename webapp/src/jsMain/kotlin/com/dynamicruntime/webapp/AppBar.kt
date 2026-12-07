@@ -246,6 +246,7 @@ val AppBar = FC<AppBarProps> { props ->
     // The shell's copy, once read: what the sandbox chip's "What is this?" explains (issue #1337).
     var shellCopy by useState(Copy.empty)
     var sharedDemoInfoOpen by useState(false)
+    var guestInfoOpen by useState(false)
     // Which drill-down groups are expanded (issue #540). Collapsed by default -- a group's children show on
     // demand, keeping a long menu short -- and remembered per browser, so an operator who opens the Operator
     // group finds it open next time. Held as the set of expanded parent ids.
@@ -645,6 +646,29 @@ val AppBar = FC<AppBarProps> { props ->
                         className = ClassName("app-menu sandbox-info")
                         asDynamic()["role"] = "dialog"
                         p { +sharedDemoNoteText(clientName) }
+                    }
+                }
+            }
+            // A guest account (issue #1995): a standing note on every page that the account is temporary. Clicked, it says
+            // when it ends, in the client's zone, and what a guest can't do. Theme: #GUEST.
+            config?.guest?.let { guest ->
+                button {
+                    className = ClassName("bar-badge guest-chip")
+                    asDynamic()["aria-haspopup"] = "dialog"
+                    asDynamic()["aria-expanded"] = guestInfoOpen
+                    title = "A temporary guest account. Click for when it ends."
+                    onClick = { guestInfoOpen = !guestInfoOpen }
+                    +"Guest"
+                }
+                if (guestInfoOpen) {
+                    div {
+                        className = ClassName("app-menu-overlay")
+                        onClick = { guestInfoOpen = false }
+                    }
+                    div {
+                        className = ClassName("app-menu sandbox-info")
+                        asDynamic()["role"] = "dialog"
+                        p { +guestNoteText(guest) }
                     }
                 }
             }

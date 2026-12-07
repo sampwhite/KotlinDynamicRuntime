@@ -472,6 +472,11 @@ object HMENU {
     const val inviteTokenParam = "token"
     /** The claim page (issue #751): the auth flow's third mode, for an account created for you, reached from the login page. */
     const val pageClaim = "claim"
+    /**
+     * Continuing as a guest (issue #1995): the auth flow's mode for a guest ID and no email, where the deployment offers
+     * guests (issue #1993). Reached from the login and register pages and the home page's guest card.
+     */
+    const val pageGuest = "guest"
     const val pageDebug = "debug"
 }
 

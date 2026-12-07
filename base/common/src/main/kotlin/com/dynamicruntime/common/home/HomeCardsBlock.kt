@@ -53,6 +53,19 @@ fun homeCardsBlock(): UiBlockSource = uiBlock(
             cfactExpression = "${CFACTS.anonymous},${CFACTS.signInOpenToEveryone},${CFACTS.app}",
             displayOrder = UIB.orderStep / 20,
         )
+        // An invitation to continue as a guest (issue #1995), beside Register, where the deployment offers guests (issue
+        // #1993) -- which a public test deployment may do while it refuses everyone else sign-in, so it stands on its
+        // own fact rather than Register's. Its words are copy, the `home` file's, as Register's are. Theme: #GUEST.
+        homeCard(
+            HCARD.guest, "Continue as a guest",
+            textCopy = HCARD.guestCopy,
+            action = UiRoute(HMENU.pageGuest),
+            actionLabel = "Continue as a guest",
+            jumpLabel = "Guest",
+            actionFirst = true,
+            cfactExpression = "${CFACTS.anonymous},${CFACTS.guestSignInOffered},${CFACTS.app}",
+            displayOrder = UIB.orderStep / 20 + 1,
+        )
         // What waits on the caller (issue #1637), for anyone signed in to a client with a workflow whose step can wait:
         // drawn only when something does, ahead of every
         // other card -- the assistant's included -- since it is what to do next.

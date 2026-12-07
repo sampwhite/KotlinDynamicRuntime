@@ -6,8 +6,13 @@ import com.dynamicruntime.common.datafile.DFILE
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.content.MarkdownFragmentService
+import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
+import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.uiblock.UIB
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.user.ADF
@@ -24,6 +29,7 @@ import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.user.guestAddressOf
 import com.dynamicruntime.common.user.guestIdOf
 import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
@@ -227,5 +233,26 @@ class GuestAccountTest : StringSpec({
         ).rptResponseData?.jsonMap() ?: emptyMap()
         statusOf(register) shouldBe EXC.badInput
         register[EP.errorMessage].toOptStr().orEmpty() shouldContain "guest ID"
+    }
+
+    "the home page offers a visitor the guest page, and a guest is offered no password and no API keys page (issue #1995)" {
+        val visitorHome = visitor("10.19.95.1").sendJsonGetRequest(HEP.homeUiConfig)[EP.results].toJsonMapOrEmpty()
+        val card = visitorHome[UIC.state].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps().single { it[HFLD.id] == HCARD.guest }
+        card[UIB.action] shouldBe HMENU.pageGuest
+        card[HCARD.textCopy] shouldBe HCARD.guestCopy
+        val (ns, key) = HCARD.guestCopy.split('.')
+        MarkdownFragmentService.get(cxt).effectiveFragments(cxt, HFRAG.home).shouldNotBeNull().content[ns]?.get(key)
+            .orEmpty().isNotBlank() shouldBe true
+        // Signed in, as a guest or anyone, the card is gone.
+        val guest = guest(visitor("10.19.95.2"), "cards1995")
+        homeState(guest)[HCARD.cards].toJsonListOfMaps().none { it[HFLD.id] == HCARD.guest } shouldBe true
+        // A guest's address takes no mail, so Profile offers no password.
+        guest.getData(AEP.profileUiConfig)[UIC.features].toJsonMapOrEmpty()[AFEAT.canSetPassword] shouldBe false
+        TestUser.create(cxt, "pw1995@example.com").getData(AEP.profileUiConfig)[UIC.features].toJsonMapOrEmpty()[AFEAT.canSetPassword] shouldBe true
+
+        // A guest administering a client is not sent to the API keys page, as an ordinary administrator is.
+        fun menuIds(user: TestUser) = homeState(user)[HFLD.menu].toJsonListOfMaps().map { it[HFLD.id] }
+        menuIds(TestUser.create(cxt, guestAddressOf("keys1995"), level = ROLE.admin)).contains(HMENU.apiKeys) shouldBe false
+        menuIds(TestUser.create(cxt, "keys1995@example.com", level = ROLE.admin)).contains(HMENU.apiKeys) shouldBe true
     }
 })

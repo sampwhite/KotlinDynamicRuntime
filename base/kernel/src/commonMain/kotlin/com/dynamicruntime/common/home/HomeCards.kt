@@ -104,6 +104,15 @@ object HCARD {
     /** The `home` file's key holding the [register] card's body ([textCopy]). */
     const val registerCopy = "registerCard.text"
 
+    /**
+     * An invitation to continue as a guest (issue #1995), for a visitor who has not signed in, where the deployment
+     * offers guests (issue #1993). Its body is the `home` file's [guestCopy].
+     */
+    const val guest = "guest"
+
+    /** The `home` file's key holding the [guest] card's body ([textCopy]). */
+    const val guestCopy = "guestCard.text"
+
     /** The forms with a step waiting on the caller (issue #1637), first, since it is what to do next. */
     const val waiting = "waiting"
 

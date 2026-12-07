@@ -247,6 +247,7 @@ private val routes: List<RouteDef> = listOf(
     RouteDef(HMENU.pageLogin, "login"),
     RouteDef(HMENU.pageRegister, "register"),
     RouteDef(HMENU.pageClaim, "claim"),
+    RouteDef(HMENU.pageGuest, "guest"),
     RouteDef(HMENU.pageInvite, "invite"),
     RouteDef(HMENU.pageProfile, "profile"),
     RouteDef(HMENU.pageUsers, "users"),
