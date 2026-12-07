@@ -71,7 +71,7 @@ class WorkflowApprovalTest : StringSpec({
     // completes the first task and makes the approval the current one.
     fun engagedForm(user: TestUser = owner, recorded: Boolean = true, findings: String = "seen"): String {
         val entries = buildList {
-            add(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)))
+            add(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)))
             add(mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")))
             if (recorded) add(mapOf(GE.traitId to SC.siteAudit, GE.data to mapOf(SC.auditor to "A Person", SC.findings to findings)))
         }

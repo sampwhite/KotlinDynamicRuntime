@@ -60,7 +60,7 @@ class ReportEndpointTest : StringSpec({
 
     fun expense(year: Long, perItem: Double = 10.0, count: Long = 2) = mapOf(
         GE.traitId to ST.expenseReport,
-        GE.data to mapOf(ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count),
+        GE.data to mapOf(ST.hasExpenses to true, ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count),
     )
 
     fun create(user: TestUser, client: String, vararg entries: Map<String, Any?>): String =
@@ -167,7 +167,9 @@ class ReportEndpointTest : StringSpec({
                             mapOf(
                                 GDF.gedraId to edited,
                                 GPF.edits to listOf(
-                                    mapOf(GED.action to GedraEditAction.addOrReplace.name, GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2021L)),
+                                    mapOf(GED.action to GedraEditAction.addOrReplace.name, GE.traitId to ST.expenseReport, GE.data to mapOf(
+                                        ST.hasExpenses to true, ST.year to 2021L,
+                                    )),
                                 ),
                             ),
                         ),

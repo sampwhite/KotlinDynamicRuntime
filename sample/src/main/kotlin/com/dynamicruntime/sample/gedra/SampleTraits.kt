@@ -14,9 +14,12 @@ import com.dynamicruntime.common.gedra.GedraStateContext
 import com.dynamicruntime.common.gedra.GedraStateDeriver
 import com.dynamicruntime.common.gedra.StateTraitClass
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.traitDataTypeName
+import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SLLA
+import com.dynamicruntime.common.schema.SchLayoutBuilder
 import com.dynamicruntime.common.schema.layout
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
@@ -38,6 +41,7 @@ object ST {
     // --- the expense trait, which exercises a derived value ---
     const val expenseReport = "sample:expenseReport"
     const val expenseReportEntry = "ExpenseReportEntry"
+    const val hasExpenses = "hasExpenses"
     const val year = "year"
     const val perItemAmount = "perItemAmount"
     const val itemCount = "itemCount"
@@ -197,6 +201,18 @@ object ST {
     const val sampleFormReady = "sample:sampleFormReady"
 }
 
+/** The expense report's data type, by its qualified name: what a workflow alters to change its form. */
+val expenseReportDataType: String = "${ST.namespace}.${traitDataTypeName(ST.expenseReportEntry)}"
+
+/**
+ * The alteration a sample workflow gives the expense report's form (issue #1948): the gate's question must be answered
+ * there, though the data does not require it. A form that lists the trait as optional leaves this out.
+ */
+fun expenseAnswerRequired(): Map<String, Any?> = mapOf(
+    SCH.layout to SchLayoutBuilder(null, comment = "This form asks whether there are expenses, and needs an answer.")
+        .apply { field(ST.hasExpenses, required = true) }.build(),
+)
+
 /**
  * Traits that exist to be exercised, not to be shipped (issues #292, #301).
  *
@@ -226,7 +242,11 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
         "An expense report for one reporting year.",
     ) {
         title = "Expense report"
-        property(ST.year, "Reporting year this report covers.", required = true) {
+        // A gated trait (issue #1948): the yes/no question first, and the report itself only on yes. Neither is required by
+        // the data, so an untouched trait passes as `{}` and a form may list it as optional. A form that must have an
+        // answer asks for one in its layout ([expenseAnswerRequired]); `year` is required whenever the answer is yes.
+        property(ST.hasExpenses, "Whether there are expenses to report for a year.") { type = SCT.boolean }
+        property(ST.year, "Reporting year this report covers; given exactly when there are expenses.") {
             type = SCT.integer
             minimum = 2000
             maximum = 2100
@@ -263,6 +283,7 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
             derived = true
         }
         onWrite(computeValue(ST.totalAmount, "${ST.perItemAmount} * ${ST.itemCount}"))
+        presentWhen(ST.year, on = ST.hasExpenses, value = true)
         // A layout `hint` (issue #587) over the field's bounds context: `${'$'}{min}` / `${'$'}{max}` resolve to this
         // field's own minimum/maximum on the frontend, replacing the derived "range: 2000 to 2100". The boot
         // check confirms the placeholders name bounds the field actually declares.
@@ -270,6 +291,7 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
         layout(
             description = "![Expense report](img:${SF.expenseIcon}){.float-left .icon width=20}What you spent in one year, item by item.",
         ) {
+            field(ST.hasExpenses, label = "Do you have expenses to report?")
             field(ST.year, label = "Reporting year", hint = $$"Any year from ${min} to ${max}.")
         }
     }

@@ -41,7 +41,7 @@ A stored entry, as it reads back today:
 ```json
 {
   "traitId": "sample:expenseReport",
-  "data": { "year": 2024, "perItemAmount": 120.5, "itemCount": 40 },
+  "data": { "hasExpenses": true, "year": 2024, "perItemAmount": 120.5, "itemCount": 40 },
   "entryId": "20240301040203566KxQz",
   "source": "user",
   "createdBy": 232,

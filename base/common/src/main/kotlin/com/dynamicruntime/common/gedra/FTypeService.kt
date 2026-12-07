@@ -3,6 +3,7 @@ package com.dynamicruntime.common.gedra
 import com.dynamicruntime.common.cfact.CFactRegistry
 import com.dynamicruntime.common.cfact.analyzeCFactOrAlways
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.endpoint.SchModule
 import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.EXC
@@ -39,8 +40,11 @@ class FTypeService : ServiceInitializer {
     @Volatile
     private var registries: Map<String, Map<String, FTypeDef>> = emptyMap()
 
-    /** What a client's types are judged by: the traits its forms may hold, and the facts its expressions may name. */
-    private class Scope(val traitIds: Set<String>, val cfactNames: Set<String>)
+    /**
+     * What a client's types are judged by: the traits its forms may hold, the facts its expressions may name, and the
+     * schema its traits' data types are read from.
+     */
+    private class Scope(val traitIds: Set<String>, val cfactNames: Set<String>, val store: KdrSchemaStore)
 
     override fun checkInit(cxt: KdrCxt) {
         val collector = SchemaCollector.get(cxt) ?: throw KdrException("$serviceName.checkInit ran with no schema collector.")
@@ -68,7 +72,10 @@ class FTypeService : ServiceInitializer {
     fun trialClient(cxt: KdrCxt, scratch: SchemaCollector, client: String, def: ClientDef?, schema: SchemaTrial) {
         val scope = def?.let {
             val overlaid = scratch.clientOverlays[client]?.keys ?: emptySet()
-            Scope(formTraitIds(supportedTraits(scratch.gedraConfigs, client, it, overlaid, schema.droppedTypes)), schema.cfactNames)
+            Scope(
+                formTraitIds(supportedTraits(scratch.gedraConfigs, client, it, overlaid, schema.droppedTypes)), schema.cfactNames,
+                schema.store,
+            )
         }
         build(cxt, scratch.gedraConfigs, client, scope)
     }
@@ -131,7 +138,7 @@ class FTypeService : ServiceInitializer {
     private fun scopeOf(cxt: KdrCxt, client: String): Scope? {
         val def = ClientService.get(cxt).present(client) ?: return null
         val schema = SchemaService.get(cxt)
-        return Scope(formTraitIds(schema.supportedGedraTraitsFor(client, def)), schema.cfactsFor(client).names)
+        return Scope(formTraitIds(schema.supportedGedraTraitsFor(client, def)), schema.cfactsFor(client).names, schema.storeFor(client))
     }
 
     private fun formTraitIds(traits: List<GedraTrait>): Set<String> =
@@ -145,6 +152,7 @@ class FTypeService : ServiceInitializer {
         val owner = configOwnerOf(client)
         val issues = mutableListOf<GedraConfigIssue>()
         val kept = LinkedHashMap<String, FTypeDef>()
+        val traitsById by lazy { configs.traitsFor(client).associateBy { it.traitId } }
         fun report(config: GedraConfig, def: FTypeDef, problem: String, degradedTo: String) =
             reportConfigProblem(cxt, config.issue(problem, degradedTo, GCEL.ftype, def.ftypeId), issues)
 
@@ -168,13 +176,29 @@ class FTypeService : ServiceInitializer {
                         "Keeping the form type; nobody may set a form to it until the rule is fixed.",
                     )
                 }
-                kept[def.ftypeId] = def.withTraits(
+                val typed = def.withTraits(
                     def.traits.filterIndexed { i, ref ->
                         val fault = traitProblem(def, i, ref, scope) ?: return@filterIndexed true
                         report(config, def, "$named $fault", "Leaving the trait out of the form type's list.")
                         false
                     },
                 )
+                // An optional trait whose data requires a field outside a gate (issue #1948): warned about, and kept.
+                if (scope != null) {
+                    for (ref in typed.traits.filter { !it.required }) {
+                        val required = requiredOfEmptyEntry(traitsById[ref.traitId], scope.store)
+                        if (required.isEmpty()) continue
+                        reportConfigProblem(
+                            cxt,
+                            config.issue(
+                                optionalTraitWarning(named, ref.traitId, "", required), optionalTraitKept, GCEL.ftype, def.ftypeId,
+                                warning = true,
+                            ),
+                            issues,
+                        )
+                    }
+                }
+                kept[def.ftypeId] = typed
             }
         }
         return kept

@@ -188,6 +188,12 @@ class GedraConfigIssue(
      * [storedConfigId].
      */
     val judgedAs: GedraConfigOrigin? = null,
+    /**
+     * A **warning** (issue #1948): a definition that loads and runs as written, but very likely does not do what its
+     * author meant. Said wherever the client's other issues are -- logged, kept on the client, and returned by a write
+     * and a reload -- and never refused, in any mode: nothing was dropped, so [degradedTo] says what was kept.
+     */
+    val warning: Boolean = false,
 ) {
     /** Where the offending definition came from, which decides the mode it is judged under. */
     val origin: GedraConfigOrigin
@@ -203,12 +209,14 @@ fun GedraConfig.issue(
     degradedTo: String,
     elementKind: String? = null,
     elementId: String? = null,
+    warning: Boolean = false,
 ): GedraConfigIssue = GedraConfigIssue(
     message, degradedTo,
     client = gedraId.client,
     storedConfigId = gedraId.fullId.takeIf { isStored },
     elementKind = elementKind,
     elementId = elementId,
+    warning = warning,
 )
 
 /** Whether [cxt] is running a trial reload (issue #843): its config problems are captured, and nothing is recorded. */
@@ -223,7 +231,7 @@ fun GedraConfigIssue.heldBy(
     config: GedraConfig,
     elementKind: String? = this.elementKind,
     elementId: String? = this.elementId,
-): GedraConfigIssue = config.issue(message, degradedTo, elementKind, elementId)
+): GedraConfigIssue = config.issue(message, degradedTo, elementKind, elementId, warning)
 
 /**
  * Does to [problem] what its mode says to do: refuse the boot, or log it, record it and carry on. The mode is the
@@ -237,6 +245,10 @@ fun GedraConfigIssue.heldBy(
  *
  * Logged at **error** rather than warn, whichever check found it. A dropped definition is not a caveat; it is
  * something the deployment believes it has and does not.
+ *
+ * A [GedraConfigIssue.warning] (issue #1948) is never refused, whatever the mode, and is logged at warn: it is said and
+ * kept with the client's issues, as a forgiven problem is, but nothing was dropped and the operator report, which lists
+ * what a node dropped, does not carry it.
  *
  * [aroseWhileRunning] is for the one kind of problem that comes about with no configuration changing (issue #1154):
  * something outside the configuration, which a definition this node **already runs** points at, has gone. Such a
@@ -260,6 +272,13 @@ fun reportConfigProblem(
         return
     }
     val stored = problem.origin == GedraConfigOrigin.stored
+    if (problem.warning) {
+        val where = if (stored) " (stored config '${problem.storedConfigId}')" else ""
+        LogStartup.warn(cxt, "${problem.message}$where ${problem.degradedTo}")
+        issues.add(problem)
+        ClientConfigIssues.get(cxt).record(problem)
+        return
+    }
     val mode = configCheckMode(cxt, problem.origin).let { if (aroseWhileRunning && it == BootCheckMode.strict) BootCheckMode.warn else it }
     if (mode == BootCheckMode.strict) {
         throw KdrException(

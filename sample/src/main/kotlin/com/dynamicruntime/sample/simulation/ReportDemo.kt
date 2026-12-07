@@ -47,6 +47,7 @@ object SampleSimulations {
 }
 
 /** The report demo's shape: how many forms, over whom, varied how. */
+@Suppress("ConstPropertyName")
 object ReportDemo {
     const val simulationName = "report-demo"
 
@@ -69,6 +70,7 @@ object ReportDemo {
 }
 
 /** The report-history demo's shape (issue #1036): how many days, how many forms a day, and which reports are snapshotted. */
+@Suppress("ConstPropertyName")
 object ReportHistoryDemo {
     const val simulationName = "report-history-demo"
 
@@ -93,7 +95,7 @@ fun reportDemoAcmeEntries(n: Int): List<Map<String, Any?>> = buildList {
         mapOf(
             GE.traitId to ST.expenseReport,
             GE.data to mapOf(
-                ST.year to ReportDemo.years[(n * 3) % ReportDemo.years.size],
+                ST.hasExpenses to true, ST.year to ReportDemo.years[(n * 3) % ReportDemo.years.size],
                 ST.perItemAmount to 5.0 + (n % 6) * 7.5,
                 ST.itemCount to (1 + n % 4).toLong(),
             ),

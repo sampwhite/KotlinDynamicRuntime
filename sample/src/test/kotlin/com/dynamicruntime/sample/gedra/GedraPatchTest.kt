@@ -220,7 +220,7 @@ class GedraPatchTest : StringSpec({
         val id = create(alice, nameEntry("Solo"))
         alice.postItems(
             GEP.patch,
-            patch(id to listOf(edit(GedraEditAction.addOrMerge, ST.expenseReport, mapOf(ST.year to 2025)))),
+            patch(id to listOf(edit(GedraEditAction.addOrMerge, ST.expenseReport, mapOf(ST.hasExpenses to true, ST.year to 2025)))),
         )
         entriesOf(alice, id).keys shouldContainExactlyInAnyOrder setOf(GT.name, ST.expenseReport)
     }

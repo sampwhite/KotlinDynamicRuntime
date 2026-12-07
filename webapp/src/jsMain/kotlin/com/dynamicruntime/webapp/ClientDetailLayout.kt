@@ -163,10 +163,10 @@ private fun countWord(n: Int, noun: String): String = if (n == 1) "1 $noun" else
  * The chips beside a client's name (issue #1397): its load ([clientLoadText]), and what it is to a sandbox -- whose
  * sandbox it is, or that it has one. Pure, and covered under `jsNodeTest`.
  */
-fun clientStatusChips(row: ClientOverview?, issueCount: Int): List<String> {
+fun clientStatusChips(row: ClientOverview?, issueCount: Int, warningCount: Int = 0): List<String> {
     if (row == null) return emptyList()
     return buildList {
-        add(clientLoadText(row.status, issueCount))
+        add(clientLoadText(row.status, issueCount, warningCount))
         when {
             row.sandboxOf != null -> add("Sandbox of ${row.sandboxOf}")
             row.hasSandbox -> add("Has a sandbox")

@@ -57,7 +57,9 @@ class GedraPrepForSaveTest : StringSpec({
     val currentYear = cxt.instanceNow().toLocalDateTime(serverTimeZone).year
 
     fun expense(year: Int) =
-        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to year, ST.perItemAmount to 10.0, ST.itemCount to 2))
+        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+            ST.hasExpenses to true, ST.year to year, ST.perItemAmount to 10.0, ST.itemCount to 2,
+        ))
 
     val acmeCreate = clientPath(GEP.formDocCreate, SC.acme)
     val acmePatch = clientPath(GEP.patch, SC.acme)
@@ -108,7 +110,7 @@ class GedraPrepForSaveTest : StringSpec({
         val gid = user.postItem(acmeCreate, mapOf(GDF.entries to listOf(expense(currentYear))))[GDF.gedraId].toOptStr()!!
         val edit = mapOf(
             GED.action to GedraEditAction.addOrReplace.name, GE.traitId to ST.expenseReport,
-            GE.data to mapOf(ST.year to currentYear + 5, ST.perItemAmount to 10.0, ST.itemCount to 2),
+            GE.data to mapOf(ST.hasExpenses to true, ST.year to currentYear + 5, ST.perItemAmount to 10.0, ST.itemCount to 2),
         )
         user.expectError(EXC.badInput, acmePatch, data = patchBody(gid, edit), method = HttpMethod.POST)
         // Nothing changed: the stored year is still the original, so the refusal happened before the write.

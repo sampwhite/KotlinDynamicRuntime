@@ -110,6 +110,7 @@ object Simulations {
         if (publish && drafts.isNotEmpty()) service.publish(bound, drafts, trial = true)
         val result = GedraConfigReload.reloadClient(cxt, client)
         ClientSyncService.get(cxt).announceReload(cxt, result)
+        // A warning too (issue #1948): a demo is a worked example, so one that loads with a likely mistake in it is not done.
         result.issues.firstOrNull()?.let {
             throw KdrException("Client '$client' was written but did not load cleanly: ${it.message} ${it.degradedTo}")
         }

@@ -55,7 +55,9 @@ class StateRecomputeJobTest : StringSpec({
     fun acme(): KdrCxt = cxt.mkSubContext("srj", SC.acme).also { it.userId = 90801L }
 
     fun expenseForm(): GedraId = service().createGedra(
-        acme(), GedraDataType.formDoc, listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2024))),
+        acme(), GedraDataType.formDoc, listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+            ST.hasExpenses to true, ST.year to 2024,
+        ))),
     ).gedraId
 
     fun traitIds(gid: GedraId): List<String?> = service().readState(acme(), gid, scope).map { it[GE.traitId].toOptStr() }
@@ -105,7 +107,9 @@ class StateRecomputeJobTest : StringSpec({
     "a form whose recomputed state does not validate fails its task, recorded against it until a later run succeeds" {
         val broken = service().createGedra(
             acme(), GedraDataType.formDoc,
-            listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to BrokenStateFixture.markerYear))),
+            listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+                ST.hasExpenses to true, ST.year to BrokenStateFixture.markerYear,
+            ))),
         ).gedraId
         BrokenStateFixture.breaking = true
         try {

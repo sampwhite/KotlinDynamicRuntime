@@ -50,7 +50,7 @@ would refuse piece by piece. Nothing is opened in place until the shell config h
 **One client** (`c=<id>`, issue #906) shows, on the same route with `← Clients` back: the listing's facts for it,
 its definition from `/clientAdmin/client/definition` (`clientSummaryRows`, drawn with `readOnlyField`; the
 operator-only `audience` and `usageType` (#820) are noted "(set by the platform)" for a scoped administrator, so
-the later editor disables exactly those), the issues its checks forgave, and the configurations this node
+the later editor disables exactly those), the issues its checks forgave or warned about, and the configurations this node
 holds for it -- the full-scope bundles listing naming the client for an `allClients` administrator, the scoped
 one otherwise. Each configuration row (`StoredConfigTable`, issue #1001) says whether its latest revision is
 **live** by the client's tier (`bundleLiveText`: "Live", "v3 draft; v2 live" for a published-only client --
@@ -89,7 +89,8 @@ The page has a header, and then panels: each a keyed `section` (the shared `pane
 - **The header** holds the client's name. Next to it are its chips (`clientStatusChips`: the load, and how it relates to a sandbox), then its links, **N forms · N users · Reports** (`clientHeaderLinks`). The header also holds:
   - a line saying how a save takes effect here (`clientSaveEffectLine`);
   - a banner, linking down to publishing, while any configuration could be published (`unpublishedBannerText`);
-  - the issues, as a warning block;
+  - the issues, as a warning block. A warning (issue #1948: `GCI.warning`, a configuration kept as written) is led by
+    "Warning: " (`configIssueText`), and the load counts warnings apart from what was forgiven ("Loaded, 1 warning");
   - links to the panels, which scroll rather than set a hash. Forms and data's link has sub-links to its sections --
     Traits, Listing columns (Forms listing where it is not edited), Workflows, and Form states, as the panel draws them
     (issue #1891) -- which scroll the same way, to headings kept clear of the app bar (`.panel h3[id]`). The panel and

@@ -64,6 +64,7 @@ class ClientOverview(
     val unclaimedUsers: Int,
     val workflowCount: Int,
     val hasCoreDetails: Boolean,
+    /** Its issues as the page lists them ([configIssueText]), warnings among them. */
     val issues: List<String>,
     /** How much of its copy and interface the client's own configuration changes (issue #917). */
     val copyOverrides: Int,
@@ -105,6 +106,8 @@ class ClientOverview(
     val formStatesAutoLimit: Int = 0,
     /** Whether the client brings its forms up to date only by hand, never as a change is saved (issue #1741). */
     val manualFormStates: Boolean = false,
+    /** How many of [issues] are warnings (issue #1948): kept as written, not forgiven. */
+    val warningCount: Int = 0,
 )
 
 /** The overview endpoint's items as rows; one without a client id is not a client. Pure, and covered under `jsNodeTest`. */
@@ -122,7 +125,8 @@ fun parseClientOverview(items: List<Map<String, Any?>>): List<ClientOverview> = 
         unclaimedUsers = int(CLD.unclaimedUsers),
         workflowCount = int(CLD.workflowCount),
         hasCoreDetails = row[CLD.hasCoreDetails] == true,
-        issues = row[CLD.issues].toJsonListOfMaps().mapNotNull { it[GCI.message].toOptStr() },
+        issues = row[CLD.issues].toJsonListOfMaps().mapNotNull { configIssueText(it) },
+        warningCount = row[CLD.issues].toJsonListOfMaps().count { it[GCI.message] != null && it[GCI.warning] == true },
         copyOverrides = int(CLD.copyOverrides),
         blockOverrides = int(CLD.blockOverrides),
         sandboxOf = row[CLD.sandboxOf].toOptStr(),
@@ -267,11 +271,16 @@ const val retireConsequence =
         "It can be brought back as it was."
 
 /**
- * How a client's load reads (issue #905): loaded, with any issues the checks forgave; or why it is not carried here.
- * An unknown status is shown as its name rather than hidden. Pure, and covered under `jsNodeTest`.
+ * How a client's load reads (issue #905): loaded, with any issues the checks forgave and any warnings (issue #1948) --
+ * [warningCount] of the [issueCount], kept as written rather than forgiven; or why it is not carried here. An unknown
+ * status is shown as its name rather than hidden. Pure, and covered under `jsNodeTest`.
  */
-fun clientLoadText(status: String, issueCount: Int): String = when (status) {
-    ClientStatus.present.name -> if (issueCount == 0) "Loaded" else "Loaded, ${issues(issueCount)} forgiven"
+fun clientLoadText(status: String, issueCount: Int, warningCount: Int = 0): String = when (status) {
+    ClientStatus.present.name -> buildList {
+        add("Loaded")
+        if (issueCount > warningCount) add("${issues(issueCount - warningCount)} forgiven")
+        if (warningCount > 0) add(if (warningCount == 1) "1 warning" else "$warningCount warnings")
+    }.joinToString(", ")
     ClientStatus.notEnabled.name -> "Not enabled here"
     ClientStatus.retired.name -> "Retired"
     ClientStatus.dropped.name -> "Dropped by a check" + (if (issueCount == 0) "" else " \u2014 ${issues(issueCount)}")
@@ -996,8 +1005,18 @@ fun parseMenuEditResult(results: Map<String, Any?>): MenuEditResult = MenuEditRe
 fun menuShownNote(itemId: String, result: MenuEditResult): String =
     "$itemId is now offered to: ${result.audience ?: customAudienceText}."
 
-/** One configuration issue as the detail lists it (issue #906): what is wrong, what was dropped, and where it came from. */
-class ConfigIssueView(val message: String, val degradedTo: String, val origin: String)
+/**
+ * One configuration issue as the detail lists it (issue #906): what is wrong ([configIssueText]), what was dropped, and
+ * where it came from, and whether it is a [warning] (issue #1948).
+ */
+class ConfigIssueView(val message: String, val degradedTo: String, val origin: String, val warning: Boolean = false)
+
+/**
+ * A configuration issue's message as a page lists it, or null for one without a message: a warning (issue #1948), which
+ * was kept as written rather than forgiven, says so first. Pure, and covered under `jsNodeTest`.
+ */
+fun configIssueText(issue: Map<String, Any?>): String? =
+    issue[GCI.message].toOptStr()?.let { if (issue[GCI.warning] == true) "Warning: $it" else it }
 
 /**
  * One client's definition as the detail view shows it (issue #906): its attributes as `ClientInfo` writes them
@@ -1055,8 +1074,10 @@ class ConfigSummaryView(
 
 /** The issues of a definition or a stored configuration, as the wire carries them. */
 private fun parseConfigIssues(raw: Any?): List<ConfigIssueView> = raw.toJsonListOfMaps().mapNotNull { issue ->
-    val message = issue[GCI.message].toOptStr() ?: return@mapNotNull null
-    ConfigIssueView(message, issue[GCI.degradedTo].toOptStr().orEmpty(), issue[GCI.origin].toOptStr().orEmpty())
+    val message = configIssueText(issue) ?: return@mapNotNull null
+    ConfigIssueView(
+        message, issue[GCI.degradedTo].toOptStr().orEmpty(), issue[GCI.origin].toOptStr().orEmpty(), issue[GCI.warning] == true,
+    )
 }
 
 /** The definition item as a [ClientDefinitionView]. Pure, and covered under `jsNodeTest`. */

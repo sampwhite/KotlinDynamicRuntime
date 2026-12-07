@@ -39,7 +39,9 @@ class ExpenseTotalOnWriteTest : StringSpec({
 
     /** An expenseReport data entry -- the caller supplies the two amounts, never the total. */
     fun expense(year: Int, perItem: Double, count: Int): Map<String, Any?> =
-        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count))
+        mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+            ST.hasExpenses to true, ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count,
+        ))
 
     fun entryData(entries: List<Map<String, Any?>>, traitId: String): Map<String, Any?> =
         entries.first { it[GE.traitId].toOptStr() == traitId }[GE.data].toJsonMapOrEmpty()
@@ -56,12 +58,14 @@ class ExpenseTotalOnWriteTest : StringSpec({
     }
 
     "an entry missing a supplied amount stores no total" {
-        val entries = listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2024, ST.perItemAmount to 9.0)))
+        val entries = listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(
+            ST.hasExpenses to true, ST.year to 2024, ST.perItemAmount to 9.0,
+        )))
         storedTotal(asUser(SC.acme, 91202L), entries).shouldBeNull()
     }
 
     "a total the caller supplies is replaced by the computed one" {
-        val data = mapOf(ST.year to 2024, ST.perItemAmount to 2.0, ST.itemCount to 3, ST.totalAmount to 999.0)
+        val data = mapOf(ST.hasExpenses to true, ST.year to 2024, ST.perItemAmount to 2.0, ST.itemCount to 3, ST.totalAmount to 999.0)
         storedTotal(asUser(SC.acme, 91203L), listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to data))) shouldBe 6.0
     }
 

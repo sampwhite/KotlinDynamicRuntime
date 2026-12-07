@@ -210,7 +210,7 @@ private fun workflowSaveTests() = stringSpec {
         val acme = TestUser.create(cxt, "save818@acme.test", userClient = SC.acme)
         val gid = acme.postItem(
             clientPath(GEP.formDocCreate, SC.acme),
-            mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)))),
+            mapOf(GDF.entries to listOf(mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)))),
         )[GDF.gedraId].toOptStr()!!
         val acmeSave = clientPath(GEP.workflowSave, SC.acme)
         fun edit(entry: Map<String, Any?>) = mapOf(
@@ -304,7 +304,7 @@ private fun workflowTaskSaveTests() = stringSpec {
         create,
         mapOf(
             GDF.entries to listOf(
-                mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)),
+                mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)),
                 mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")),
                 mapOf(GE.traitId to SC.siteAudit, GE.data to mapOf(SC.auditor to "A Person", SC.findings to "seen")),
             ),
@@ -487,7 +487,7 @@ private fun workflowPagesTests() = stringSpec {
     fun newForm(user: TestUser, coreDetailsDone: Boolean): String {
         val audit = listOf(mapOf(GE.traitId to SC.siteAudit, GE.data to mapOf(SC.auditor to "A Person", SC.findings to "seen")))
         val coreDetails = listOf(
-            mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)),
+            mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)),
             mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")),
         )
         return user.postItem(create,

@@ -66,7 +66,10 @@ class SharedEditTest : StringSpec({
         clientPath(GEP.workflowSave, client),
         mapOf(
             WFD.workflowId to DesignDemo.requestWorkflow, GDF.taskId to DesignDemo.describeTask, GDF.saveId to DesignDemo.submitSave,
-            GDF.entries to listOf(mapOf("traitId" to DesignDemo.eventRequest, "data" to mapOf(DesignDemo.title to "Offsite"))),
+            GDF.entries to listOf(
+                mapOf("traitId" to DesignDemo.eventRequest, "data" to mapOf(DesignDemo.title to "Offsite")),
+                mapOf("traitId" to GT.name, "data" to mapOf(GT.nameField to "Offsite")),
+            ),
         ),
     )["item"].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
 
@@ -77,7 +80,10 @@ class SharedEditTest : StringSpec({
         clientPath(GEP.workflowSave, owner),
         mapOf(
             WFD.workflowId to DesignDemo.requestWorkflow, GDF.taskId to DesignDemo.describeTask, GDF.saveId to DesignDemo.submitSave,
-            GDF.entries to listOf(mapOf("traitId" to DesignDemo.eventRequest, "data" to mapOf(DesignDemo.title to title, DesignDemo.venue to venue))),
+            GDF.entries to listOf(
+                mapOf("traitId" to DesignDemo.eventRequest, "data" to mapOf(DesignDemo.title to title, DesignDemo.venue to venue)),
+                mapOf("traitId" to GT.name, "data" to mapOf(GT.nameField to title)),
+            ),
         ),
     )["item"].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
     fun reviewView() = admin.getData(viewPath, design + mapOf(GDF.gedraId to formId))
@@ -162,6 +168,7 @@ class SharedEditTest : StringSpec({
                 WFD.workflowId to DesignDemo.requestWorkflow, GDF.taskId to DesignDemo.describeTask, GDF.saveId to DesignDemo.submitSave,
                 GDF.entries to listOf(
                     mapOf("traitId" to DesignDemo.eventRequest, "data" to mapOf(DesignDemo.title to "Picnic", DesignDemo.venue to "park")),
+                    mapOf("traitId" to GT.name, "data" to mapOf(GT.nameField to "Picnic")),
                 ),
             ),
         )["item"].toJsonMapOrEmpty()[GDF.gedraId].toOptStr() shouldNotBe null

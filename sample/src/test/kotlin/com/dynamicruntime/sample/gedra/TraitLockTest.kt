@@ -57,7 +57,7 @@ class TraitLockTest : StringSpec({
             create,
             mapOf(
                 GDF.entries to listOf(
-                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)),
+                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)),
                     mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")),
                     mapOf(GE.traitId to SC.siteAudit, GE.data to mapOf(SC.auditor to "A Person", SC.findings to "seen")),
                 ),
@@ -87,7 +87,7 @@ class TraitLockTest : StringSpec({
         }
         // A delete is an edit too.
         refused(owner, patchBody(gid, SC.siteAudit, null, action = GedraEditAction.deleteOrNoOp))
-        owner.postItems(patch, patchBody(gid, ST.expenseReport, mapOf(ST.year to 2025)))
+        owner.postItems(patch, patchBody(gid, ST.expenseReport, mapOf(ST.hasExpenses to true, ST.year to 2025)))
     }
 
     "re-sending the audit as stored changes nothing, so no lock is tripped (the review's finding)" {
@@ -151,7 +151,7 @@ class TraitLockTest : StringSpec({
             create,
             mapOf(
                 GDF.entries to listOf(
-                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)),
+                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)),
                     mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")),
                 ),
             ),
@@ -169,7 +169,7 @@ class TraitLockTest : StringSpec({
             create,
             mapOf(
                 GDF.entries to listOf(
-                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.year to 2026)),
+                    mapOf(GE.traitId to ST.expenseReport, GE.data to mapOf(ST.hasExpenses to true, ST.year to 2026)),
                     mapOf(GE.traitId to SC.userInfo, GE.data to mapOf(SC.userName to "A Person")),
                     mapOf(GE.traitId to SC.siteAudit, GE.data to mapOf(SC.auditor to "A Person", SC.findings to "seen")),
                     mapOf(GE.traitId to SC.siteFollowUpTrait, GE.data to mapOf(SC.followUpBy to "A Person")),

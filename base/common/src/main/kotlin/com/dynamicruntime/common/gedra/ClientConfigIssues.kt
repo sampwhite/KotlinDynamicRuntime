@@ -11,6 +11,7 @@ fun GedraConfigIssue.toWireMap(): Map<String, Any?> = linkedMapOf<String, Any?>(
     GCI.elementKind to elementKind,
     GCI.elementId to elementId,
     GCI.origin to origin.name,
+    GCI.warning to warning.takeIf { it },
 ).filterValues { it != null }
 
 /**

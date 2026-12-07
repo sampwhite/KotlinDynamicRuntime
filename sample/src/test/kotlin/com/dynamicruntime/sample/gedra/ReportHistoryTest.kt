@@ -51,7 +51,7 @@ class ReportHistoryTest : StringSpec({
 
     fun expense(year: Long, perItem: Double = 10.0, count: Long = 2) = mapOf(
         GE.traitId to ST.expenseReport,
-        GE.data to mapOf(ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count),
+        GE.data to mapOf(ST.hasExpenses to true, ST.year to year, ST.perItemAmount to perItem, ST.itemCount to count),
     )
 
     fun create(vararg entries: Map<String, Any?>): String =
