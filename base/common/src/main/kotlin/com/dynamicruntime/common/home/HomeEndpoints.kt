@@ -50,6 +50,8 @@ import com.dynamicruntime.common.util.expressionsMarkdown
 import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.UserChoice
 import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.user.GuestAccounts
+import com.dynamicruntime.common.user.guestIdOfAddress
 import com.dynamicruntime.common.user.refreshActingRoles
 import com.dynamicruntime.common.webasset.ClientWebAssetService
 import com.dynamicruntime.common.context.CL
@@ -277,6 +279,14 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
                     "joining, so every page notes it is a shared space; absent otherwise.",
             ) { type = SCT.boolean }
             property(
+                HFLD.guestId,
+                "For a guest (issue #1993), the guest ID they sign back in with; absent for anyone else.",
+            )
+            property(
+                HFLD.guestExpiresAt,
+                "Beside guestId, when the guest's account and everything in it is deleted (issue #1993).",
+            ) { dateTime() }
+            property(
                 HFLD.selfServeClient,
                 "For a caller signed in to public, the self-serve client their person created (issue #1228); absent when " +
                     "they have made none.",
@@ -429,6 +439,8 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
                 if (ClientJoin.isOffered(c) && ClientService.getOrNull(c)?.present(demo)?.joinRoles?.isNotEmpty() == true) {
                     put(HFLD.sharedDemo, true)
                 }
+                // A guest (issue #1993): the ID they come back with, and when they are deleted, which the bar's chip says.
+                putAll(guestState(c))
                 // In a sandbox (issue #931): whose it is, so the shell marks it and offers the way back.
                 sandboxParentOf(c.client)?.let { parent ->
                     put(HFLD.sandboxOf, parent)
@@ -920,3 +932,20 @@ fun pageWidgetsReference(): String = pageWidgetsMarkdown(shippedHomeDocument())
 fun shippedHomeDocument(): String? =
     ContentResources.readText(MarkdownFragmentService.resourceDir, HFRAG.home)?.parseMarkdownFragments()
         ?.get(HFRAG.pageNs)?.get(HFRAG.pageHome)
+
+/**
+ * For a caller acting as a guest's user (issue #1993), the guest ID and when the guest is deleted ([HFLD.guestId],
+ * [HFLD.guestExpiresAt]); empty for anyone else. Read off the acting user's row, through the user cache.
+ *
+ * Theme: #GUEST.
+ */
+private fun guestState(cxt: KdrCxt): Map<String, Any?> {
+    val profile = cxt.userProfile
+    if (!profile.isLoggedIn || !profile.isRowBacked) return emptyMap()
+    val row = UserService.getOrNull(cxt)?.queryByUserId(cxt, profile.userId) ?: return emptyMap()
+    val guestId = guestIdOfAddress(row.primaryId) ?: return emptyMap()
+    return buildMap {
+        put(HFLD.guestId, guestId)
+        GuestAccounts.expiryOf(cxt, row)?.let { put(HFLD.guestExpiresAt, it) }
+    }
+}

@@ -166,6 +166,9 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
     ) { c, request ->
         // Normalized first (issue #743), so the shape check, the duplicate check and the stored row all see one spelling.
         val primaryId = request.getReqNonBlankStr(ADF.primaryId).normalizeEmail()
+        // A guest creates no users, and nobody creates one at a guest's address, which only guest sign-in makes (issue #1993).
+        GuestRules.requireNotGuest(c, GuestRules.ACT.createUsers)
+        GuestAccounts.requireNotGuestAddress(primaryId)
         // The address is the login identity and a real destination for verification mail -- so it is checked
         // for shape here rather than taken on faith. The self-service path proves the address by emailing a
         // code; this path skips that, which makes a syntactic check the only thing standing between a typo and

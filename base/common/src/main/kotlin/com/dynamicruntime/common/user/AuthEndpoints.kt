@@ -62,6 +62,7 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
             property(AFEAT.passwordLogin, "Whether password login is offered.", required = true) { type = SCT.boolean }
             property(AFEAT.googleLogin, "Whether Google sign-in is offered.", required = true) { type = SCT.boolean }
             property(AFEAT.codeReadBack, "Whether this caller may read a mailed code back (dev: email is simulated, and the caller has test access).", required = true) { type = SCT.boolean }
+            property(AFEAT.guestSignIn, "Whether a visitor may sign in as a guest, with a guest ID and no email (issue #1993).", required = true) { type = SCT.boolean }
         }
         property(UIC.state, "Dynamic state for constructing the auth flow.", required = true) {
             type = SCT.kObject
@@ -239,6 +240,17 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
         authHandler(c).loginByGoogle(c, req.getReqStr(AFLD.googleCredential))
     }
 
+    // Sign in as a guest (issue #1993): a guest ID and nothing else, which makes the guest the first time. No form token,
+    // since there is no code for one to bind; the per-address limits and the daily ceiling bound it instead.
+    generalEndpoint(AEP.guestSignIn,
+        "Signs in as a guest with a chosen guest ID and no email, making the guest the first time (issue #1993). Anyone " +
+            "who types the ID gets the account, which is deleted with everything it owns some days after it was made.",
+        HttpMethod.POST, outputRef = UserProfile.infoTypeName, inputFields = {
+            field(AFLD.guestId, "The guest ID: ${GUEST.idMinLength} to ${GUEST.idMaxLength} letters, digits, hyphens, or underscores, case-insensitive.", required = true)
+        }, sessionOnly = true) { c, req ->
+        authHandler(c).signInAsGuest(c, req.getReqStr(AFLD.guestId))
+    }
+
     // Set or change the user's password after verifying a code. This is a code login, so it also logs the user
     // in and makes the current device familiar (so the new password is usable from this browser next time).
     generalEndpoint(AEP.setPassword, "Sets or changes the user's password (verified by a code).",
@@ -265,6 +277,7 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
                 AFEAT.registration to true, AFEAT.codeLogin to true, AFEAT.passwordLogin to true,
                 AFEAT.googleLogin to authHandler(c).googleLoginEnabled,
                 AFEAT.codeReadBack to MailService.get(c).readBackOffered(c),
+                AFEAT.guestSignIn to GuestAccounts.isOn(c.instanceConfig),
             ),
             UIC.state to mapOf(
                 AFLD.userInfo to currentUserInfo(c),

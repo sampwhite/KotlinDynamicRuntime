@@ -1,0 +1,161 @@
+package com.dynamicruntime.common.user
+
+import com.dynamicruntime.common.context.ENVGRP
+import com.dynamicruntime.common.context.EnvVarDef
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.KdrInstanceConfig
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.exception.KdrMsg
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
+
+/**
+ * Guest accounts (issue #1993): a visitor signs in with a guest ID they choose, and gives no email. The ID is the whole
+ * credential -- no password, no mail -- so anyone who types it gets the account, which suits a deployment whose
+ * accounts are disposable, such as a reference instance. A person who wants an account to themselves registers with
+ * their email, as before; a deployment holding anything real leaves guests off, as they are by default.
+ *
+ * A guest is an ordinary `public` user at the address `guest-<id>@guest.invalid` (`GUEST`, in the kernel), named
+ * `Guest <id>`, carrying two flags in its auth data: that guest sign-in made it ([AuthUserRow.isGuestUser]), and when it
+ * is deleted with everything it owns ([AuthUserRow.guestExpiresAt]), a fixed [days] after it was made. Signing in again
+ * never moves that date. Whether a user is a guest's is its **address** ([isGuestAddress]), so a further user the guest
+ * makes -- in a client of its own -- is a guest's as well, and refused what a guest is ([GuestRules]).
+ *
+ * The settings, all off or bounded by default: [signInEnvVar] offers it, [daysEnvVar] says how long a guest lasts, and
+ * [dailyMaxEnvVar] bounds how many this node makes a day. The sign-in itself is `AuthFormHandler.signInAsGuest`.
+ *
+ * Theme: #GUEST.
+ */
+@Suppress("ConstPropertyName")
+object GuestAccounts {
+    /** How many days a guest lasts when [daysEnvVar] is unset. */
+    const val defaultDays = 30
+
+    /** How many guests a node makes a day when [dailyMaxEnvVar] is unset. */
+    const val defaultDailyMax = 200
+
+    /** Env var offering guest sign-in. */
+    val signInEnvVar = EnvVarDef(
+        "KDR_GUEST_SIGN_IN", group = ENVGRP.application, defaultDoc = "false",
+        description = "Offers **guest accounts** (issue #1993): a visitor signs in with a guest ID they choose, and no " +
+            "email. The ID is the whole credential, so anyone who types it gets that account -- for a deployment whose " +
+            "accounts are disposable, such as a reference instance. A guest is deleted with everything it owns " +
+            "`KDR_GUEST_DAYS` after it was made, and may not invite or remind people, create users or API keys, or " +
+            "upload files. On a public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses " +
+            "everyone else.",
+    )
+
+    /** Env var saying how many days a guest lasts. */
+    val daysEnvVar = EnvVarDef(
+        "KDR_GUEST_DAYS", group = ENVGRP.application, defaultDoc = "$defaultDays",
+        description = "How many days a guest account lasts (issue #1993), from when it was made; signing in again " +
+            "never extends it. A value that is not a whole number of at least 1 is ignored.",
+    )
+
+    /** Env var bounding how many guests this node makes a day. */
+    val dailyMaxEnvVar = EnvVarDef(
+        "KDR_GUEST_DAILY_MAX", group = ENVGRP.application, defaultDoc = "$defaultDailyMax",
+        description = "The most guest accounts this node makes in a day (issue #1993), whoever asks: a ceiling under " +
+            "the per-address limits, so a flood of new guest IDs stops. Counted in memory, per node, in a window of " +
+            "24 hours from the first. A value that is not a whole number of at least 0 is ignored; 0 makes none.",
+    )
+
+    /** Whether guest sign-in is offered: [signInEnvVar]. */
+    fun isOn(config: KdrInstanceConfig): Boolean = config.getEnvBool(signInEnvVar) == true
+
+    /** How many days a guest lasts: [daysEnvVar], else [defaultDays]. */
+    fun days(config: KdrInstanceConfig): Int =
+        config.getEnvVar(daysEnvVar)?.trim()?.toIntOrNull()?.takeIf { it >= 1 } ?: defaultDays
+
+    /** The most guests this node makes a day: [dailyMaxEnvVar], else [defaultDailyMax]. */
+    fun dailyMax(config: KdrInstanceConfig): Int =
+        config.getEnvVar(dailyMaxEnvVar)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: defaultDailyMax
+
+    /** When a guest made at [madeAt] is deleted: [days] later. */
+    fun expiresAt(config: KdrInstanceConfig, madeAt: Instant): Instant = madeAt + days(config).days
+
+    /** A guest's display name: `Guest <id>`. */
+    fun nameOf(guestId: String): String = GUEST.namePrefix + guestId
+
+    /**
+     * The user guest sign-in made for the identity [identityId], enabled or not, or null when it has none: the one
+     * that carries the guest's flags ([AuthUserRow.isGuestUser]).
+     */
+    fun guestUserOf(cxt: KdrCxt, identityId: String): AuthUserRow? =
+        UserService.get(cxt).usersOfIdentity(cxt, identityId).firstOrNull { it.isGuestUser && !it.isDeleted }
+
+    /**
+     * When the guest [row] is a user of is deleted, or null when it is no guest's: its own date, or for a further user
+     * the guest made, the date of the user guest sign-in made.
+     */
+    fun expiryOf(cxt: KdrCxt, row: AuthUserRow): Instant? {
+        if (!isGuestAddress(row.primaryId)) return null
+        return row.guestExpiresAt ?: guestUserOf(cxt, row.identityId)?.guestExpiresAt
+    }
+
+    /**
+     * [endMs], the end a new session cookie for user [userId] would have, held to the guest's deletion date when the
+     * user is a guest's (issue #1993): a guest's session never outlasts the guest. Asked where a session cookie is
+     * issued or renewed, and read through the user cache, so an ordinary user costs a cached lookup.
+     */
+    fun capSessionEnd(cxt: KdrCxt, userId: Long, endMs: Long): Long {
+        val row = UserService.getOrNull(cxt)?.queryByUserId(cxt, userId) ?: return endMs
+        val expiry = expiryOf(cxt, row) ?: return endMs
+        return minOf(endMs, expiry.toEpochMilliseconds())
+    }
+
+    /**
+     * Refuses a code, password, or invitation flow for a guest's [address] (issue #1993): a guest signs in with its
+     * guest ID, and no mail reaches its address. Asked of the address as typed, so a guest's address cannot be
+     * registered, sent a code, or signed in to by one.
+     */
+    fun requireNotGuestAddress(address: String) {
+        if (isGuestAddress(address)) {
+            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.guestAddress), code = EXC.badInput)
+        }
+    }
+}
+
+/**
+ * What a guest may not do (issue #1993), in one place: mail other people (invite, remind, or create a user for
+ * somebody), have an API key, or upload a file. Each refusal says why, in the auth copy's `guestRefused`. A guest is
+ * any user at a guest's address ([isGuestAddress]), so a further user the guest makes -- the administrator of a client
+ * it created -- is refused as the guest is.
+ *
+ * Theme: #GUEST.
+ */
+object GuestRules {
+    /** What a guest is refused, as the refusal names it. */
+    @Suppress("ConstPropertyName")
+    object ACT {
+        const val inviteOrRemind = "invite or remind people"
+        const val createUsers = "create users"
+        const val apiKeys = "have API keys"
+        const val uploadFiles = "upload files"
+    }
+
+    /**
+     * Whether the caller of [cxt] acts as a guest's user. Read off the acting user's row, through the user cache; a
+     * caller with no row -- anonymous, env-authed with no user -- is no guest.
+     */
+    fun isGuest(cxt: KdrCxt): Boolean {
+        val profile = cxt.userProfile
+        if (!profile.isLoggedIn || !profile.isRowBacked) return false
+        val row = UserService.getOrNull(cxt)?.queryByUserId(cxt, profile.userId) ?: return false
+        return isGuestAddress(row.primaryId)
+    }
+
+    /** Refuses the caller of [cxt] [action] (one of [ACT]) when they act as a guest's user ([isGuest]). */
+    fun requireNotGuest(cxt: KdrCxt, action: String) {
+        if (isGuest(cxt)) throw refusal(action)
+    }
+
+    /** Refuses [action] (one of [ACT]) for [row] when it is a guest's user: for a key that would act as a guest. */
+    fun requireNotGuest(row: AuthUserRow, action: String) {
+        if (isGuestAddress(row.primaryId)) throw refusal(action)
+    }
+
+    private fun refusal(action: String): KdrException =
+        KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.guestRefused), mapOf(AERR.actionParam to action), code = EXC.notAuthorized)
+}

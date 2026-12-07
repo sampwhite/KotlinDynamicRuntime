@@ -274,6 +274,8 @@ class ApiKeyService : ServiceInitializer {
      * request that made it.
      */
     fun create(cxt: KdrCxt, owner: AuthUserRow, name: String?, access: String?, days: Int?): ApiKeyCreated {
+        // No key acts as a guest (issue #1993), whoever asks for it.
+        GuestRules.requireNotGuest(owner, GuestRules.ACT.apiKeys)
         val keyName = name?.trim().orEmpty()
         if (keyName.isEmpty()) throw KdrException.mkInput("Give the key a name: what it is for.")
         if (keyName.length > AKEY.maxNameLength) {

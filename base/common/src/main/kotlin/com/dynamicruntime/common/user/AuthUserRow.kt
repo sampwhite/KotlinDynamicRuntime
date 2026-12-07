@@ -163,6 +163,24 @@ class AuthUserRow(
         }
 
     /**
+     * Whether guest sign-in made this user ([AD.guest], issue #1993): the guest's own, in `public`, which it signs in to.
+     * Read and written through [authUserData], as [openedBy] is. Whether a user is a **guest's** is its address
+     * ([isGuestAddress]), which a further user the guest makes shares.
+     */
+    var isGuestUser: Boolean
+        get() = authUserData[AD.guest] == true
+        set(value) {
+            if (value) authUserData[AD.guest] = true else authUserData.remove(AD.guest)
+        }
+
+    /** When this guest's user is deleted, with everything it owns ([AD.guestExpiresAt], issue #1993); null for any other. */
+    var guestExpiresAt: Instant?
+        get() = authUserData[AD.guestExpiresAt].toOptInstant()
+        set(value) {
+            if (value != null) authUserData[AD.guestExpiresAt] = value else authUserData.remove(AD.guestExpiresAt)
+        }
+
+    /**
      * Whether this is a sandbox user somebody opened (issues #929, #1198): one that acts as the user outside it was
      * opened from, with no roles or organization of its own to set.
      */
@@ -174,8 +192,15 @@ class AuthUserRow(
     /** A placeholder username ([placeholderUsername]) means the user has not chosen a real username yet. */
     val needsRealUsername: Boolean get() = username.startsWith(usernameTmpPrefix)
 
-    /** The name to show others: the chosen username, or the primaryId while still a placeholder. */
-    fun publicName(): String = if (needsRealUsername) primaryId else username
+    /**
+     * The name to show others: the chosen username, or the primaryId while still a placeholder -- except a guest's
+     * (issue #1993), whose made-up address is never shown: its name, `Guest <id>`, which it has from the start.
+     */
+    fun publicName(): String = when {
+        !needsRealUsername -> username
+        isGuestAddress(primaryId) -> name ?: primaryId
+        else -> primaryId
+    }
 
     /**
      * What another person sees this user called (issue #1430): the [name] on their profile when they have set one --

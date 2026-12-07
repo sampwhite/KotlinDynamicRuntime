@@ -22,6 +22,8 @@ import com.dynamicruntime.common.http.request.RoleLadder
 import com.dynamicruntime.common.http.request.SECT
 import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.user.AdminRules
+import com.dynamicruntime.common.user.GuestAccounts
+import com.dynamicruntime.common.user.GuestRules
 import com.dynamicruntime.common.user.PublicTestDeployment
 import com.dynamicruntime.common.user.SandboxAccess
 
@@ -72,6 +74,22 @@ object CFACTS {
      * on the admin domain where their login carries env auth. What the menu's Register and Log in are offered on.
      */
     const val signInOpenToSome = "kdr:signInOpenToSome"
+
+    /**
+     * Guest sign-in is offered here (issue #1993): a visitor may sign in with a guest ID and no email. What the
+     * home page's guest card and the sign-in page's guest choice are offered on, beside [anonymous].
+     *
+     * Theme: #GUEST.
+     */
+    const val guestSignInOffered = "kdr:guestSignInOffered"
+
+    /**
+     * The caller acts as a guest's user (issue #1993), refused what a guest is -- mail to others, API keys, uploads --
+     * so a menu or a card leaves out what would be refused.
+     *
+     * Theme: #GUEST.
+     */
+    const val guest = "kdr:guest"
     /** The caller ranks at `operator` or above on the ladder. **Level only** -- see the naming note. */
     const val hasOperatorLevel = "kdr:hasOperatorLevel"
 
@@ -462,6 +480,25 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "and Log in are offered on it.",
         ),
     ) { PublicTestDeployment.signInOpenToSome(it) }
+
+    // Guest accounts (issue #1993): whether they are offered, and whether the caller is one, which is what is refused.
+    collector.addCFact(
+        CFactDef(
+            CFACTS.guestSignInOffered, CFGRP.caller,
+            "True when a visitor may sign in as a guest, with a guest ID and no email (KDR_GUEST_SIGN_IN). The home " +
+                "page's guest card is offered on it.",
+        ),
+    ) { GuestAccounts.isOn(it.instanceConfig) }
+    collector.addCFact(
+        CFactDef(
+            CFACTS.guest, CFGRP.caller,
+            "True when the caller acts as a guest's user: one signed in with a guest ID, or a further user the guest " +
+                "made. A guest may not invite or remind people, create users or API keys, or upload files, so what " +
+                "offers those is left out.",
+            // Delivered to the frontend, so a page hides a control a guest would be refused.
+            toFrontend = true,
+        ),
+    ) { GuestRules.isGuest(it) }
 
     // Read off the context, so the menu offer and the dispatcher's fence are one answer (issue #1149).
     collector.addCFact(

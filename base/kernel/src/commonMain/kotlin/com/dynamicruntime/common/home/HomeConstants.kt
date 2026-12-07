@@ -174,6 +174,15 @@ object HFLD {
     const val sharedDemo = "sharedDemo"
 
     /**
+     * `state.guestId` and `state.guestExpiresAt`: for a guest (issue #1993), the guest ID they sign back in with, and
+     * when the account and everything in it is deleted -- what the bar's guest chip says. Both absent for anyone else.
+     *
+     * Theme: #GUEST.
+     */
+    const val guestId = "guestId"
+    const val guestExpiresAt = "guestExpiresAt"
+
+    /**
      * `state.privacyPolicy` and `state.termsOfService`: the ids of the documents that are the deployment's privacy policy
      * and terms of service (issue #1711), which every page links to in its footer, beside the sign-in choices, and from
      * the profile page; each absent when the deployment names none, and then nothing links to one.
