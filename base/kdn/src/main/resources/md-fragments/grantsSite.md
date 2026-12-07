@@ -104,8 +104,11 @@ each one is on.
 # +intro We send a code to your email address. Type it in here, and you are signed in. No password to remember.
 # +newHere I am new here
 # +returning I have applied before
+# +already You are signed in already.
+# +addressHeading Your email address
 # +acknowledge I understand this is a shared demo, where other visitors see the applications I make.
 # +sendCode Email me a code
+# +codeHeading The code we sent
 # +codeSent We sent a code to your address. It can take a minute to arrive.
 # +signUp Sign up
 # +signInButton Sign in

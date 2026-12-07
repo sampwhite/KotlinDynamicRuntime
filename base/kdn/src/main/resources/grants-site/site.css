@@ -261,9 +261,7 @@ ol.stones p { margin: 0; font-size: .95rem; color: var(--muted); }
   .button, .type svg { transition: none; }
 }
 
-/* ---------- The other pages: forms, tables, and details ---------- */
-
-main:not(.welcome) { max-width: 44rem; padding-top: 1.5rem; padding-bottom: 2.5rem; }
+/* ---------- Forms and panels, on every page but the welcome ---------- */
 
 form, .panel {
   background: var(--card);
@@ -291,13 +289,10 @@ input[type=email], input[type=text], input:not([type]), input[inputmode], select
 
 form[aria-busy=true] { opacity: .6; }
 
-.tabs { display: flex; gap: .5rem; margin-bottom: .5rem; }
-.tabs button { flex: 1; padding: .55rem; font: inherit; border: 1px solid var(--line); background: var(--paper); cursor: pointer; border-radius: 6px; }
-.tabs button[aria-pressed=true] { background: var(--river-deep); color: #fff; border-color: var(--river-deep); }
 
 [hidden] { display: none !important; }
 
-/* ---------- A page with a head band: applying, and the applications ---------- */
+/* ---------- A page with a head band: every page but the welcome ---------- */
 
 main.page { max-width: none; padding: 0 0 1rem; }
 .inner.narrow { max-width: 46rem; }
@@ -553,6 +548,76 @@ table.budget tfoot th, table.budget tfoot td { border-bottom: 0; border-top: 2px
   ol.track::before { top: 1.15rem; }
   .formHead > svg { width: 4rem; height: 4rem; }
   article.app { padding: .9rem .9rem 1rem; }
+}
+
+/* ---------- Signing up or in: two steps, and the stones beside them ---------- */
+
+.signInLayout { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 2.5rem; align-items: start; }
+
+/* New or returning: one pill with two halves, the chosen one in the river's blue. */
+.tabs {
+  display: flex;
+  margin: 0 0 1.4rem;
+  padding: .25rem;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--card);
+}
+.tabs button {
+  flex: 1;
+  padding: .55rem .8rem;
+  font: 600 15px/1.2 var(--sans);
+  color: var(--ink);
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.tabs button:hover { background: var(--river-pale); }
+.tabs button[aria-pressed=true] { background: var(--river-deep); color: #fff; }
+.tabs button:focus-visible { outline: 3px solid var(--ochre); outline-offset: 2px; }
+
+label.check { margin-top: 1rem; font-size: .97rem; }
+label.check input { width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--moss-deep); flex: none; }
+input.code { max-width: 13rem; font: 600 1.5rem/1.2 var(--sans); letter-spacing: .3em; text-align: center; }
+
+.panel.already { border: 2px solid var(--moss-deep); background: var(--moss-pale); margin-bottom: 1.4rem; }
+.panel.already p { margin: .2rem 0 .6rem; }
+
+/* The stones an application crosses, down a thin stream. */
+aside.ahead h2 { margin: .3rem 0 1rem; font-size: 1.2rem; }
+aside.ahead ol { position: relative; list-style: none; margin: 0; padding: 0; }
+aside.ahead ol::before {
+  content: "";
+  position: absolute;
+  left: 1.45rem;
+  top: 1.5rem;
+  bottom: 1.5rem;
+  width: 5px;
+  border-radius: 3px;
+  background: linear-gradient(var(--river-pale), #b9d3de);
+}
+aside.ahead li { position: relative; display: grid; grid-template-columns: 3rem 1fr; column-gap: .8rem; margin-bottom: 1.1rem; }
+aside.ahead li svg {
+  grid-row: span 2;
+  width: 3rem;
+  height: 3rem;
+  padding: .3rem;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--paper);
+}
+aside.ahead h3 { margin: .2rem 0 0; font: 700 15px/1.3 var(--sans); }
+aside.ahead p { margin: .1rem 0 0; font: 14px/1.4 var(--sans); color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs button { transition: none; }
+}
+
+@media (max-width: 48rem) {
+  .signInLayout { grid-template-columns: 1fr; gap: 1rem; }
 }
 
 /* ---------- Footer ---------- */
