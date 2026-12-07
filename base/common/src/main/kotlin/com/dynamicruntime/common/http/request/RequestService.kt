@@ -20,6 +20,7 @@ import com.dynamicruntime.common.user.ApiKeyService
 import com.dynamicruntime.common.user.AuthTiming
 import com.dynamicruntime.common.user.UserAuthCookie
 import com.dynamicruntime.common.user.ENVA
+import com.dynamicruntime.common.user.GuestAccounts
 import com.dynamicruntime.common.user.SessionLifetime
 import com.dynamicruntime.common.user.EnvAuthRules
 import com.dynamicruntime.common.user.EnvGate
@@ -1129,7 +1130,10 @@ class RequestService : ServiceInitializer {
         // A switch between the person's users keeps the session's sign-in, so it cannot restart the limit (issue
         // #1372); a sign-in starts one.
         val signedInMs = cxt.restoredSession?.takeIf { req.sessionChange }?.signedInEpochMs ?: nowMs
-        val expireMs = SessionLifetime.issuedEnd(cxt, profile.client, signedInMs, nowMs)
+        // A guest's session never outlasts the guest (issue #1993).
+        val expireMs = GuestAccounts.capSessionEnd(
+            cxt, profile.userId, SessionLifetime.issuedEnd(cxt, profile.client, signedInMs, nowMs),
+        )
         val cookie = UserAuthCookie(
             profile.userId, profile.client, profile.roles.toList(), expireMs, profile.identityId, profile.persona,
             signedInEpochMs = signedInMs, issuedEpochMs = nowMs,
@@ -1169,7 +1173,9 @@ class RequestService : ServiceInitializer {
         if (!SessionLifetime.renewalDue(cxt, renewing, nowMs)) return
         if (cxt.userProfile.userId != renewing.userId || !refreshActingRoles(cxt)) return
         val profile = cxt.userProfile
-        val expireMs = SessionLifetime.issuedEnd(cxt, profile.client, renewing.signedInEpochMs, nowMs)
+        val expireMs = GuestAccounts.capSessionEnd(
+            cxt, profile.userId, SessionLifetime.issuedEnd(cxt, profile.client, renewing.signedInEpochMs, nowMs),
+        )
         val cookie = UserAuthCookie(
             profile.userId, profile.client, profile.roles.toList(), expireMs, profile.identityId, profile.persona,
             signedInEpochMs = renewing.signedInEpochMs, issuedEpochMs = nowMs,

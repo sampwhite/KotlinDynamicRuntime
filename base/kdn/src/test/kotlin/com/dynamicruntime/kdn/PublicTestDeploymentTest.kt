@@ -24,11 +24,13 @@ import com.dynamicruntime.common.test.SIM
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
 import com.dynamicruntime.common.user.ENVA
+import com.dynamicruntime.common.user.GuestAccounts
 import com.dynamicruntime.common.user.PTD
 import com.dynamicruntime.common.user.PublicSignIn
 import com.dynamicruntime.common.user.PublicTestDeployment
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.user.guestAddressOf
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.node.NodeService
@@ -245,6 +247,29 @@ class PublicTestDeploymentTest : StringSpec({
         )
         login.rptStatusCode shouldBe EXC.notAuthorized
         login.rptResponseData.orEmpty() shouldContain "example.com"
+    }
+
+    // Issue #1993: guests are their own opt-in, so a guest signs in where the public is refused, and nobody else does.
+    "where the public is refused sign-in, a guest still signs in when guests are offered" {
+        val cxt = boot("ptdGuests", mapOf(GuestAccounts.signInEnvVar.name to "true"))
+        val visitor = TestHttpClient(cxt.instanceConfig)
+        val guest = visitor.sendEditRequest(AEP.guestSignIn, null, mapOf(AFLD.guestId to "visitor1993"), HttpMethod.POST)
+        guest.rptStatusCode shouldBe 200
+        UserService.get(cxt).queryByPrimaryId(cxt, guestAddressOf("visitor1993")).shouldNotBeNull()
+        // An ordinary address is refused as before.
+        val plain = TestHttpClient(cxt.instanceConfig)
+        val token = plain.sendJsonGetRequest(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken]
+        val refused = plain.sendEditRequest(
+            AEP.newContactSendVerify, null,
+            mapOf(AFLD.contactAddress to "someone1993@public.test", AFLD.contactType to "email", AFLD.formAuthToken to token),
+            HttpMethod.POST,
+        )
+        refused.rptStatusCode shouldBe EXC.notAuthorized
+        refused.rptResponseData.orEmpty() shouldContain "testing and development only"
+        // Without guests offered, the same deployment refuses a guest too.
+        TestHttpClient(boot("ptdNoGuests").instanceConfig)
+            .sendEditRequest(AEP.guestSignIn, null, mapOf(AFLD.guestId to "visitor1993"), HttpMethod.POST)
+            .rptStatusCode shouldBe EXC.notFound
     }
 
     "every mail says the deployment is for testing, beneath the footer, in both parts" {

@@ -152,7 +152,8 @@ class AuthFormHandler(
         val user = userService.queryByLoginId(cxt, loginId)
         // A username whose user is at example.com, asked for by a caller who may not use that domain (issue #1992), is
         // answered as an unknown one: refusing it here, after the lookup, would say which usernames are developers'.
-        if (user != null && AddressRules.exampleRefused(cxt, user.primaryId)) {
+        // So is a guest's user (issue #1993), whose address no mail reaches.
+        if (user != null && (AddressRules.exampleRefused(cxt, user.primaryId) || isGuestAddress(user.primaryId))) {
             requireSendAllowed(cxt, loginId)
             return
         }
@@ -196,9 +197,13 @@ class AuthFormHandler(
      * ([AddressRules.requireExampleAllowed], issue #1992). Every code send asks it, so both rules reach a new path
      * that sends one; [completeLogin] asks the two separately, since a session change skips the second.
      *
-     * Theme: #ENVAT.
+     * A guest's address is refused to everyone (issue #1993): a guest signs in with its guest ID
+     * ([signInAsGuest]), and a code mailed to its address reaches nobody.
+     *
+     * Theme: #ENVAT, #GUEST.
      */
     private fun requireSignInOpen(cxt: KdrCxt, address: String) {
+        GuestAccounts.requireNotGuestAddress(address)
         PublicTestDeployment.requireSignInOpen(cxt, address)
         AddressRules.requireExampleAllowed(cxt, address)
     }
@@ -446,6 +451,91 @@ class AuthFormHandler(
         }
         rateLimiter.reset(attemptKey)
         return completeLogin(cxt, row!!, byCode = false)
+    }
+
+    // --- guest sign-in (issue #1993) ----------------------------------------
+
+    /**
+     * Signs in as the guest [typedId] names (issue #1993): the guest ID is the whole credential, so it makes the guest
+     * the first time and signs back in to it after, with no password and no mail. See [GuestAccounts].
+     *
+     * Refused where guests are not offered, and to a caller already signed in as a user, who logs out first. Every
+     * attempt counts against a per-address limit ([RL.guestPerIpMax]); making a guest counts against a tighter one
+     * ([RL.guestNewPerIpMax]) and the node's daily ceiling ([GuestAccounts.dailyMax]). A guest past its deletion date
+     * is refused until the sweep deletes it, after which its ID makes a fresh guest; so is one an administrator disabled,
+     * which typing its ID never re-enables.
+     *
+     * Like Google's, a guest sign-in marks no device familiar ([completeLogin] with `byCode = false`): no code proved
+     * anything. On a public test deployment it is admitted even where the public is refused sign-in
+     * ([PublicTestDeployment.signInOpenTo]).
+     *
+     * Theme: #GUEST.
+     */
+    fun signInAsGuest(cxt: KdrCxt, typedId: String): Map<String, Any?> {
+        val config = cxt.instanceConfig
+        if (!GuestAccounts.isOn(config)) throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.guestSignInOff), code = EXC.notFound)
+        val profile = cxt.userProfile
+        if (profile.isLoggedIn && profile.isRowBacked) {
+            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.guestSignedIn), code = EXC.badInput)
+        }
+        val nowMs = cxt.now().toEpochMilliseconds()
+        // The connection's own address when no proxy named the caller, so callers reaching the node directly are not
+        // all one address: the limits on making guests are tight enough that one shared bucket would stop them all.
+        val ip = cxt.forwardedFor ?: cxt.peerAddress ?: unknownIp
+        if (!rateLimiter.allow("guest:$ip", RL.guestPerIpMax, RL.guestPerIpWindowMs, nowMs)) {
+            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyGuestAttempts), code = EXC.tooManyRequests)
+        }
+        val guestId = guestIdOf(typedId)
+            ?: throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.guestIdInvalid), code = EXC.badInput)
+        val address = guestAddressOf(guestId)
+        // Before anything is made, though completeLogin asks it again.
+        PublicTestDeployment.requireSignInOpen(cxt, address)
+        val identity = userService.queryIdentityByAddress(cxt, address)
+        val existing = identity?.let { GuestAccounts.guestUserOf(cxt, it.identityId) }
+        val row = existing ?: makeGuest(cxt, guestId, address, ip, nowMs)
+        // One an administrator disabled stays disabled: typing its ID must not bring it back, with what it holds.
+        if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
+        if (row.guestExpiresAt?.let { it <= cxt.now() } == true) {
+            throw KdrException.mkMsg(
+                KdrMsg(AFRAG.auth, AERR.ns, AERR.guestExpired), mapOf(AERR.guestIdParam to guestId), code = EXC.badInput,
+            )
+        }
+        return completeLogin(cxt, row, byCode = false)
+    }
+
+    /**
+     * Makes the guest [guestId] at [address] (issue #1993), within the per-address limit on making guests and the
+     * node's daily ceiling: a registered `public` member, named `Guest <id>`, carrying the guest's flags.
+     */
+    private fun makeGuest(cxt: KdrCxt, guestId: String, address: String, ip: String, nowMs: Long): AuthUserRow {
+        val config = cxt.instanceConfig
+        if (!rateLimiter.allow("guestnew:$ip", RL.guestNewPerIpMax, RL.guestNewPerIpWindowMs, nowMs) ||
+            !rateLimiter.allow(guestDayKey, GuestAccounts.dailyMax(config), RL.guestDayWindowMs, nowMs)
+        ) {
+            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyGuests), code = EXC.tooManyRequests)
+        }
+        val now = cxt.now()
+        val expiresAt = GuestAccounts.expiresAt(config, now)
+        val userId = try {
+            userService.provisionUser(
+                cxt, address, CL.public, AdminRules.rolesInClient(CL.public, listOf(ROLE.user)), createdAt = now,
+                persona = PERSONA.member, verifiedAt = now, registered = true,
+                // Only ever a new user: a disabled guest is refused before this, and never recovered here.
+                mayRecover = { false },
+            ) { data ->
+                data[AD.guest] = true
+                data[AD.guestExpiresAt] = expiresAt
+                data[AD.name] = GuestAccounts.nameOf(guestId)
+            }
+        } catch (e: KdrException) {
+            // Two first sign-ins with one ID at once: the other made the guest a moment ago, so this one signs in to it.
+            if (e.extraData[KdrException.errorCodeKey] != AERR.userKeyTaken) throw e
+            val identity = userService.queryIdentityByAddress(cxt, address) ?: throw e
+            return GuestAccounts.guestUserOf(cxt, identity.identityId) ?: throw e
+        }
+        LogAuth.info(cxt) { "Made guest '$guestId' as user $userId, to be deleted at $expiresAt." }
+        return userService.queryByUserId(cxt, userId)
+            ?: throw KdrException("Could not load the just-made guest '$guestId'.", code = EXC.internalError)
     }
 
     // --- Google sign-in (issue #157) ----------------------------------------
@@ -764,6 +854,9 @@ class AuthFormHandler(
      * had), with no code to type, since the token reached only the inbox. Returns the token, for a test.
      */
     fun inviteUser(cxt: KdrCxt, user: AuthUserRow): String {
+        // A guest mails nobody, and nobody mails a guest (issue #1993).
+        GuestRules.requireNotGuest(cxt, GuestRules.ACT.inviteOrRemind)
+        GuestAccounts.requireNotGuestAddress(user.primaryId)
         if (user.isRegistered) throw KdrException.mkInput("${user.primaryId} has already claimed this user; there is nothing to invite them to.")
         if (!user.enabled) throw KdrException.mkInput("This user of ${user.primaryId} is disabled; enable the account before inviting.")
         requireAdminMailAllowed(cxt, user.primaryId)
@@ -796,6 +889,9 @@ class AuthFormHandler(
      * cannot be built from a request's headers, which are the caller's to set. A test instance may fall back on them.
      */
     fun remindUser(cxt: KdrCxt, user: AuthUserRow) {
+        // A guest mails nobody, and nobody mails a guest (issue #1993).
+        GuestRules.requireNotGuest(cxt, GuestRules.ACT.inviteOrRemind)
+        GuestAccounts.requireNotGuestAddress(user.primaryId)
         if (!user.isRegistered) throw KdrException.mkInput("${user.primaryId} has not claimed this user; send an invitation instead.")
         if (!user.enabled) throw KdrException.mkInput("This user of ${user.primaryId} is disabled; enable the account before reminding them.")
         if (user.isOpenedSandboxUser) throw KdrException.mkInput("This user of ${user.primaryId} was opened in a sandbox, and is not signed in to.")
@@ -1191,6 +1287,9 @@ class AuthFormHandler(
 
         /** Placeholder source IP for rate-limit keys when the request carries no forwarded-for address. */
         const val unknownIp = "unknown"
+
+        /** The rate-limit key counting the guests this node makes in a day (issue #1993). */
+        const val guestDayKey = "guestday"
     }
 }
 

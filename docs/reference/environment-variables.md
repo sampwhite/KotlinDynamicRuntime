@@ -117,6 +117,24 @@ The flavor directory: where a deployment keeps its own copy for its active deplo
 
 The deployment's Google OAuth client id, which turns Google sign-in on: unset (the default) and the feature is neither offered by the auth UI nor accepted by its endpoint. Public by design -- it identifies the application to Google and the browser presents it -- so an environment variable rather than a secret. Also what an incoming ID token's `aud` claim is checked against, which is deliberately why there is no default. Every origin the page is served from must also be registered against it as an Authorized JavaScript origin in Google Cloud Console.
 
+### `KDR_GUEST_DAILY_MAX`
+
+**Default when unset:** 200
+
+The most guest accounts this node makes in a day (issue #1993), whoever asks: a ceiling under the per-address limits, so a flood of new guest IDs stops. Counted in memory, per node, in a window of 24 hours from the first. A value that is not a whole number of at least 0 is ignored; 0 makes none.
+
+### `KDR_GUEST_DAYS`
+
+**Default when unset:** 30
+
+How many days a guest account lasts (issue #1993), from when it was made; signing in again never extends it. A value that is not a whole number of at least 1 is ignored.
+
+### `KDR_GUEST_SIGN_IN`
+
+**Default when unset:** false
+
+Offers **guest accounts** (issue #1993): a visitor signs in with a guest ID they choose, and no email. The ID is the whole credential, so anyone who types it gets that account -- for a deployment whose accounts are disposable, such as a reference instance. A guest is deleted with everything it owns `KDR_GUEST_DAYS` after it was made, and may not invite or remind people, create users at other addresses, have API keys, or upload files. On a public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
+
 ### `KDR_LOAD_SAMPLE`
 
 **Default when unset:** on for `local`/`dev`, off otherwise
@@ -145,7 +163,7 @@ Replaces the message of an error flagged `sensitive` -- one that would reveal, s
 
 **Default when unset:** blocked
 
-On a public test deployment, what a caller without env auth may do about signing in (issue #1150): `blocked` (the default) refuses them every sign-in and registration flow; `realMail` lets them sign in as on a real deployment, their mail transmitted for real through the provider and never captured, so nobody can read it back. Real mail is an opt-in, so a deployment never starts mailing the public because an API key is present -- and a public form then mails any address typed into it, which it relies on the code-sending throttles (`AuthRateLimiter`, per source IP and per address) to bound.
+On a public test deployment, what a caller without env auth may do about signing in (issue #1150): `blocked` (the default) refuses them every sign-in and registration flow but a guest's, where `KDR_GUEST_SIGN_IN` offers guests (issue #1993); `realMail` lets them sign in as on a real deployment, their mail transmitted for real through the provider and never captured, so nobody can read it back. Real mail is an opt-in, so a deployment never starts mailing the public because an API key is present -- and a public form then mails any address typed into it, which it relies on the code-sending throttles (`AuthRateLimiter`, per source IP and per address) to bound.
 
 ### `KDR_PUBLIC_TEST_DEPLOYMENT`
 

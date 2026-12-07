@@ -1790,3 +1790,36 @@ A trait field may name a user of the client (`gedra-user`, issue #1937): written
 - **A user field in the trait designer** *(#1937, deferred here 2026-11-30).* A kind beside text, number, and choice,
   with the labels whoever is named must hold picked from the client's suggested labels. Trigger: a client administrator
   who wants one and does not write definitions.
+
+## When a guest wants to keep their account
+<!-- Theme: #GUEST -->
+
+A guest (issue #1993) signs in with a guest ID and no email, and is deleted with everything it owns some days after it
+was made (`KDR_GUEST_DAYS`). A person who wants to stay registers with their email and starts again.
+
+- **Upgrade a guest to a real account** *(#1993, deferred here 2026-12-07).* Verify an email address with a code, then
+  move the guest's identity to that address: its users, forms, and files kept, the guest flags and the deletion date
+  dropped. Refused when the address already has an identity, since merging two people's users is its own design.
+  Trigger: a guest asks to keep what they made.
+
+## When guests flood past the per-address limit
+<!-- Theme: #GUEST -->
+
+Guest sign-in (issue #1993) is bounded by the in-memory `AuthRateLimiter`: 20 attempts and 3 new guests per source
+address, and `KDR_GUEST_DAILY_MAX` new guests a day on each node. All of it is per node and forgotten at a restart, which
+is enough for one lightweight node.
+
+- **A shared, durable ceiling, and a challenge** *(#1993, deferred here 2026-12-07).* Count new guests in the database,
+  so several nodes and a restart share one count, and put a challenge such as Cloudflare Turnstile in front of making a
+  guest. Trigger: guests made by a script, from many addresses, or a deployment of more than one node offering guests.
+
+## When a deployment wants guests whose accounts can't be guessed
+<!-- Theme: #GUEST -->
+
+A guest's ID is the whole credential (issue #1993), chosen by the guest, so anyone who types it gets the account. That
+is accepted where accounts are disposable, and the refusals (no mail to others, no API keys, no uploads) keep a guessed
+account from being worth much.
+
+- **A server-made guest key** *(#1993, deferred here 2026-12-07).* Make the key on the server, show it once, and store
+  only its hash, as an API key is kept; the guest ID becomes a display name. Trigger: a deployment that wants guests and
+  holds something a guessed account would expose.

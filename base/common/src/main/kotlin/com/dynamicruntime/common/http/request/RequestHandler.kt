@@ -278,6 +278,7 @@ class RequestHandler : WebRequest {
             val config = instanceConfig
             cxt = InstanceRegistry.createCxt("request", config)
             cxt.forwardedFor = forwardedFor
+            cxt.peerAddress = peerAddress
             cxt.appId = appId()
             cxt.traceId = traceId()
             // Whether an authenticating edge vouched for this request and for whom, and whether the session

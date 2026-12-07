@@ -17,7 +17,10 @@ import com.dynamicruntime.common.node.NodeUtil
  */
 @Suppress("EnumEntryName")
 enum class PublicSignIn {
-    /** The sign-in flows refuse them, saying the deployment is for testing and development only. The default. */
+    /**
+     * The sign-in flows refuse them, saying the deployment is for testing and development only. The default. Guest
+     * sign-in is its own opt-in, and is not refused by this (issue #1993).
+     */
     blocked,
 
     /** They sign in as on a real deployment: their mail is transmitted for real, and never captured. */
@@ -43,7 +46,7 @@ object PTD {
         "KDR_PUBLIC_SIGN_IN", group = ENVGRP.application, defaultDoc = PublicSignIn.blocked.name,
         description = "On a public test deployment, what a caller without env auth may do about signing in " +
             "(issue #1150): `${PublicSignIn.blocked}` (the default) refuses them every sign-in and registration " +
-            "flow; `${PublicSignIn.realMail}` lets them sign in as on a real deployment, their mail transmitted " +
+            "flow but a guest's, where `KDR_GUEST_SIGN_IN` offers guests (issue #1993); `${PublicSignIn.realMail}` lets them sign in as on a real deployment, their mail transmitted " +
             "for real through the provider and never captured, so nobody can read it back. Real mail is an opt-in, " +
             "so a deployment never starts mailing the public because an API key is present -- and a public form " +
             "then mails any address typed into it, which it relies on the code-sending throttles " +
@@ -92,9 +95,16 @@ object PublicTestDeployment {
      * (issue #1150). Anywhere but a public test deployment, yes. On one: an env-authed caller, anyone when
      * [PublicSignIn.realMail] is chosen, and -- under [envAuthFromAdminLogin] -- an address on the admin domain,
      * since signing in is how such a person comes to be env-authed and, before it, everyone is without.
+     *
+     * A guest's address, too, where guests are offered (issue #1993): guests are their own opt-in, and a guest is
+     * reached only through guest sign-in, which mails nobody. No other address gains anything by it.
+     *
+     * Theme: #ENVAT, #GUEST.
      */
     fun signInOpenTo(cxt: KdrCxt, address: String): Boolean =
-        signInOpenToEveryone(cxt) || envAuthFromAdminLogin(cxt.instanceConfig) && AddressRules.isAdminDomain(cxt, address)
+        signInOpenToEveryone(cxt) ||
+            envAuthFromAdminLogin(cxt.instanceConfig) && AddressRules.isAdminDomain(cxt, address) ||
+            GuestAccounts.isOn(cxt.instanceConfig) && isGuestAddress(address)
 
     /**
      * Whether the caller of [cxt] may sign in or register **whatever their address** (issue #1652): [signInOpenTo]'s

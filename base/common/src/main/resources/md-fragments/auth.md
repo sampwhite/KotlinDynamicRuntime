@@ -112,6 +112,14 @@
 # +tooManyLoginAttempts Too many failed login attempts. Please wait and try again, or log in by verification code.
 # +testDeploymentSignIn This deployment is for testing and development only, and does not accept sign-ins or registrations from the public.
 # +exampleNeedsEnvAuth Addresses at example.com are reserved for this deployment's developers. Please use your own email address.
+# +guestSignInOff Guest accounts are not offered here. Please register with your email address.
+# +guestIdInvalid A guest ID is 3 to 40 letters, digits, hyphens, or underscores.
+# +guestSignedIn You are already signed in. Log out first to continue as a guest.
+# +guestExpired The guest account ${guestId} has reached its deletion date. Please choose another guest ID.
+# +tooManyGuestAttempts Too many guest sign-ins from your address just now. Please wait a while and try again.
+# +tooManyGuests No more guest accounts can be made just now. Please try again later, or register with your email address.
+# +guestAddress That is a guest account's address. A guest signs in with its guest ID.
+# +guestRefused Guest accounts can't ${action}. Register with your email address to do that.
 # +googleNotConfigured Google sign-in is not available on this deployment.
 # +googleTokenInvalid Google sign-in could not be verified. Please try again.
 # +googleEmailUnverified Google has not verified the email address on that account, so it cannot be used to sign in here.

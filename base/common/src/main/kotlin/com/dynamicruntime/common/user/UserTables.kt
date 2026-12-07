@@ -224,6 +224,16 @@ object AD {
      * visitor who joined as one share both. Absent on every other user.
      */
     const val joinedAs = "joinedAs"
+
+    /**
+     * On a guest's user (issue #1993): true, saying guest sign-in made it, and when it is deleted with everything it
+     * owns. Absent on every other user. What makes a user a guest is its address (`isGuestAddress`), which every user
+     * of the guest's shares; these mark the one guest sign-in made and signs in to.
+     *
+     * Theme: #GUEST.
+     */
+    const val guest = "guest"
+    const val guestExpiresAt = "guestExpiresAt"
 }
 
 /**

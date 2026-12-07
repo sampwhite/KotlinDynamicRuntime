@@ -20,6 +20,14 @@ object AEP {
     const val loginByCode = "/auth/login/byCode"
     const val loginByPassword = "/auth/login/byPassword"
     const val loginByGoogle = "/auth/login/google"
+
+    /**
+     * Sign in as a guest (issue #1993): with a chosen guest ID and nothing else, which makes the guest the first time
+     * and signs back in to it after. Anonymous like the rest of the sign-in flow.
+     *
+     * Theme: #GUEST.
+     */
+    const val guestSignIn = "/auth/guest/signIn"
     const val setPassword = "/auth/user/setPassword"
     const val authUiConfig = "/auth/ui/config"
     const val selfInfo = "/auth/self/info"
@@ -112,6 +120,9 @@ object AFLD {
     /** The Google ID token (a JWT) the browser's Google sign-in hands back, POSTed to [AEP.loginByGoogle]. */
     const val googleCredential = "googleCredential"
 
+    /** The guest ID a guest signs in with (issue #1993), POSTed to [AEP.guestSignIn]: see [guestIdOf] for its rule. */
+    const val guestId = "guestId"
+
     /**
      * The Google OAuth **client id**. Public by design (it identifies the application to Google, and the
      * browser must present it), so the auth UI config carries it to the frontend; the deployment sets it with
@@ -173,6 +184,9 @@ object AFEAT {
      * that fixture exists. Its only readers are the code pre-fills.
      */
     const val codeReadBack = "codeReadBack"
+
+    /** Whether a visitor may sign in as a guest, with a chosen guest ID and no email (issue #1993). */
+    const val guestSignIn = "guestSignIn"
 }
 
 /** Auth/profile schema type names (the backend's output/input type refs; also useful to the frontend). */
@@ -264,6 +278,32 @@ object AERR {
      * (issue #1992): the domain is the developers', and an untagged address there is made an administrator.
      */
     const val exampleNeedsEnvAuth = "exampleNeedsEnvAuth"
+
+    /** Guest sign-in (issue #1993) was attempted on a deployment that does not offer it. */
+    const val guestSignInOff = "guestSignInOff"
+
+    /** The guest ID is not one: see [guestIdOf]. */
+    const val guestIdInvalid = "guestIdInvalid"
+
+    /** A signed-in caller asked to sign in as a guest; they log out first. */
+    const val guestSignedIn = "guestSignedIn"
+
+    /** The guest ID's account has passed its deletion date and waits to be deleted. Param [guestIdParam]. */
+    const val guestExpired = "guestExpired"
+
+    /** Too many guest sign-ins from the caller's address within the window. */
+    const val tooManyGuestAttempts = "tooManyGuestAttempts"
+
+    /** No more guests may be made just now: the caller's address made its share, or the node its daily ceiling. */
+    const val tooManyGuests = "tooManyGuests"
+
+    /** A code, password, or invitation flow was asked for a guest's address, which no mail reaches. */
+    const val guestAddress = "guestAddress"
+
+    /** A guest asked for something guests are refused. Param [actionParam], what they asked for. */
+    const val guestRefused = "guestRefused"
+    const val guestIdParam = "guestId"
+    const val actionParam = "action"
 
     /** Google sign-in was attempted but the deployment has no client id configured. */
     const val googleNotConfigured = "googleNotConfigured"
@@ -466,4 +506,66 @@ object PERSONASUFFIX {
      */
     fun isValid(personaSuffix: String): Boolean =
         personaSuffix.length <= maxLength && personaSuffix.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }
+}
+
+/**
+ * Guest accounts (issue #1993): a visitor signs in with a guest ID they choose, and no email. The ID is the whole
+ * credential, so anyone who types it gets the account; a person who wants an account of their own registers with
+ * their email instead. A guest is an ordinary `public` user at the address [guestAddressOf] makes, and every user of
+ * that address is a guest's ([isGuestAddress]). Here in the kernel so the webapp checks a typed ID by the rule the
+ * server does.
+ *
+ * Theme: #GUEST.
+ */
+@Suppress("ConstPropertyName")
+object GUEST {
+    /**
+     * The domain every guest's address is on. `.invalid` is reserved by RFC 2606 and never resolves, so no mail is
+     * ever delivered to one, as `deleted.invalid` is for a deleted user. Never a controlled domain, so a guest is
+     * never made an administrator by its address.
+     */
+    const val domain = "guest.invalid"
+
+    /** The local part of a guest's address is this and the guest ID: `guest-<id>@guest.invalid`. */
+    const val localPrefix = "guest-"
+
+    /** A guest's display name is this and the guest ID, so the placeholder address is never shown. */
+    const val namePrefix = "Guest "
+
+    /** The fewest characters a guest ID may have. */
+    const val idMinLength = 3
+
+    /** The most characters a guest ID may have. */
+    const val idMaxLength = 40
+}
+
+/**
+ * The guest ID [typed] names, lower-cased, or null when it is not one (issue #1993): [GUEST.idMinLength] to
+ * [GUEST.idMaxLength] letters, digits, hyphens, or underscores, after edge whitespace is trimmed. Case-insensitive, so
+ * `Ada` and `ada` are one guest.
+ *
+ * Theme: #GUEST.
+ */
+fun guestIdOf(typed: String): String? {
+    val id = typed.trim().lowercase()
+    if (id.length < GUEST.idMinLength || id.length > GUEST.idMaxLength) return null
+    return id.takeIf { it.all { c -> c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_' } }
+}
+
+/** The address of the guest [guestId] names (issue #1993): `guest-<id>@guest.invalid`. */
+fun guestAddressOf(guestId: String): String = "${GUEST.localPrefix}$guestId@${GUEST.domain}"
+
+/**
+ * Whether [address] is a guest's (issue #1993): on [GUEST.domain]. Every user of such an address is a guest's,
+ * whichever client it is in, since only guest sign-in makes one.
+ *
+ * Theme: #GUEST.
+ */
+fun isGuestAddress(address: String): Boolean = address.trim().lowercase().endsWith("@${GUEST.domain}")
+
+/** The guest ID in a guest's [address], or null when it is not a guest's. */
+fun guestIdOfAddress(address: String): String? {
+    if (!isGuestAddress(address)) return null
+    val local = address.trim().lowercase().substringBeforeLast("@")
+    return local.removePrefix(GUEST.localPrefix).takeIf { local.startsWith(GUEST.localPrefix) }
 }
