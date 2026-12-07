@@ -307,6 +307,20 @@ application is only one of them:
   (`StaticSitePages`, issue #2007), but falling back to `index.html` for the application's own routes; or a component packages the build on its classpath, with a Gradle task running the npm
   build.
 
+## When another page using `embed.js` shows a form to visitors who are not signed in
+
+`embed.js` shows a save the server refuses in the server's own words (`EmbedDom.submit`), so a visitor who is not
+signed in reads "Request requires the 'user' role and no user is logged in." The grants demo's apply page never lets it
+come to that: it keeps what was typed and sends the visitor to sign up first, and the form is checked once they are
+back (issue #2022). For a page that does not:
+
+- **A plain message** for that refusal, such as "Sign in first to save this.", in place of the server's.
+- **A reason on `kdr:failed`** (say, `signedOut: true`), so a page can act on it, as the grants site does, without
+  matching the message.
+- **Checking before sign-in.** `kdr.checkForm` is refused in the same words, since the workflow's form view it asks
+  for is not shown to a visitor who is not signed in. A page could check what was typed before sending the visitor to
+  sign up if it were.
+
 ## When one node must serve more than one member site
 
 A member site (issue #2006) is declared apart from where its pages are served, and a node serves one of them under

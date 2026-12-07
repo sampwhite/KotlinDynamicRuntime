@@ -37,6 +37,7 @@ import com.dynamicruntime.kdn.grantsdemo.GrantsDemoBootService
 import com.dynamicruntime.kdn.grantsdemo.GrantsSite
 import com.dynamicruntime.kdn.grantsdemo.grantsSite
 import com.dynamicruntime.kdn.grantsdemo.grantsSiteCard
+import com.dynamicruntime.kdn.grantsdemo.grantsSiteClientCard
 import com.dynamicruntime.kdn.grantsdemo.grantsDemoDocs
 import com.dynamicruntime.kdn.grantsdemo.grantsDemoSimulationSchema
 import com.dynamicruntime.kdn.confdemo.ConfDemoBootService
@@ -109,9 +110,16 @@ class KdnComponent : ComponentDefinition {
     /** The grants demo's member site (issue #2007), live where a deployment names it in `KDR_SITES`. */
     override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(grantsSite())
 
-    /** The home page's card pointing a signed-out visitor to the grants demo's member site, where it is live (#2007). */
+    /**
+     * The home page's cards pointing to the grants demo's member site, where it is live: a signed-out visitor's (#2007),
+     * and the demo client's own (#2022).
+     */
     override fun uiBlocks(cxt: KdrCxt): List<UiBlockSource> =
-        if (GrantsSite.name in MemberSites.liveNames(cxt.instanceConfig)) listOf(grantsSiteCard(providerName)) else emptyList()
+        if (GrantsSite.name in MemberSites.liveNames(cxt.instanceConfig)) {
+            listOf(grantsSiteCard(providerName), grantsSiteClientCard(providerName))
+        } else {
+            emptyList()
+        }
 
     /**
      * The conference demo's bundles, declared in code where the deployment says so (issue #1668, [ConfDemo.fromCodeKey]);

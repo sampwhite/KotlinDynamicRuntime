@@ -1,14 +1,25 @@
 <!doctype html>
 <!--
-  The grants demo's member site (issue #2007): starting an application, as a form from the page's own markup. embed.js
-  picks up the form marked data-kdr-form, checks what the visitor types against the client's workflow, and creates the
-  application through it (the `apply` workflow's `name` task and `create` save): the project's name and the amount.
+  The grants demo's member site (issues #2007 and #2022): starting an application, as a form from the page's own markup.
+  embed.js picks up the form marked data-kdr-form, checks what the visitor types against the client's workflow, and
+  creates the application through it (the `apply` workflow's `name` task and `create` save): the project's name, the
+  amount, and its proposal, whose kind and case that workflow requires.
+
+  The kinds of project are radio buttons drawn as cards, each with its drawing from art.svg and its words from the
+  site's copy (the `types` namespace, which the welcome page shows too). The gauge under the amount is the page's own:
+  it shows how much of the most the fund gives is asked for, and is nothing embed.js reads.
+
+  A visitor who is not signed in can fill the form in all the same, since the demo is for looking at. Starting it then
+  keeps what they typed in the browser's session storage and takes them to sign up. Back here once signed in, they find
+  the form as they left it, and start it themselves, which checks it: embed.js cannot check a form for a visitor who is
+  not signed in, since the workflow it asks about is not shown to one.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Start an application · Riverbend Community Fund</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
   <script defer src="site.js"></script>
@@ -16,42 +27,122 @@
 <body>
 <header class="site">
   <div class="inner">
-    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
-      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <a class="brand" href="index.html">
+      <svg class="mark" aria-hidden="true"><use href="art.svg#mark"/></svg>
+      <span><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+        <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></span></a>
     <nav class="who"></nav>
   </div>
 </header>
 
-<main>
-  <h1 data-kdr-copy="apply.title">Start an application</h1>
-  <p data-kdr-copy="apply.intro">Name your project and say how much you need. You add the budget, what the grant pays
-    for, once it is started.</p>
-
-  <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="apply.signInFirst">Sign in first, so the
-    application is yours.</a></p>
-
-  <form id="apply" data-kdr-form="apply" data-kdr-client="grantsdemo" novalidate>
-    <label for="project">Project</label>
-    <input id="project" name="kdr:name.name" type="text">
-    <p class="error" data-kdr-error-for="kdr:name.name"></p>
-
-    <label for="amount">Amount requested (dollars)</label>
-    <input id="amount" name="request.amount" inputmode="numeric">
-    <p class="error" data-kdr-error-for="request.amount"></p>
-
-    <p class="error" data-kdr-error></p>
-    <div class="actions">
-      <button class="primary" type="submit" data-kdr-copy="apply.submit">Start the application</button>
+<main class="page">
+  <section class="pageHead">
+    <div class="inner narrow">
+      <h1 data-kdr-copy="apply.title">Start an application</h1>
+      <p data-kdr-copy="apply.intro">Tell the fund about your project. You add its budget, what the grant pays for, once it
+        is started.</p>
     </div>
-  </form>
+  </section>
 
-  <div class="panel" id="saved" hidden>
-    <p data-kdr-copy="apply.saved">Your application is started. You will find it under your applications.</p>
-    <p><a id="savedLink" href="forms.html">See it</a></p>
+  <div class="inner narrow">
+    <div class="note" id="signedOut" hidden>
+      <p data-kdr-copy="apply.signedOut">You are trying this out signed out. Fill it in, and when you start it, you sign
+        up first: what you typed is kept.</p>
+      <p><a href="sign-in.html?next=apply" data-kdr-copy="apply.signInInstead">Applied before? Sign in first.</a></p>
+    </div>
+    <p class="note" id="restored" hidden data-kdr-copy="apply.restored">Welcome back. Your application is filled in as you
+      left it: start it when you are ready.</p>
+
+    <form id="apply" class="application" data-kdr-form="apply" data-kdr-client="grantsdemo" novalidate>
+      <fieldset class="step">
+        <legend><span class="num" aria-hidden="true">1</span>
+          <span data-kdr-copy="apply.projectHeading">The project</span></legend>
+
+        <label for="project">Project name</label>
+        <input id="project" name="kdr:name.name" type="text">
+        <p class="error" data-kdr-error-for="kdr:name.name"></p>
+
+        <p class="label" id="kindLabel">Kind of project</p>
+        <div class="kinds" role="radiogroup" aria-labelledby="kindLabel">
+          <label class="kind"><input type="radio" name="proposal.projectType" value="garden">
+            <svg aria-hidden="true"><use href="art.svg#garden"/></svg>
+            <span data-kdr-copy="types.garden">Gardens and green space</span></label>
+          <label class="kind"><input type="radio" name="proposal.projectType" value="art">
+            <svg aria-hidden="true"><use href="art.svg#art"/></svg>
+            <span data-kdr-copy="types.art">Public art</span></label>
+          <label class="kind"><input type="radio" name="proposal.projectType" value="repair">
+            <svg aria-hidden="true"><use href="art.svg#repair"/></svg>
+            <span data-kdr-copy="types.repair">Repair and reuse</span></label>
+          <label class="kind"><input type="radio" name="proposal.projectType" value="gathering">
+            <svg aria-hidden="true"><use href="art.svg#gathering"/></svg>
+            <span data-kdr-copy="types.gathering">Gathering spaces</span></label>
+          <label class="kind"><input type="radio" name="proposal.projectType" value="learning">
+            <svg aria-hidden="true"><use href="art.svg#learning"/></svg>
+            <span data-kdr-copy="types.learning">Youth and learning</span></label>
+          <label class="kind"><input type="radio" name="proposal.projectType" value="other">
+            <svg aria-hidden="true"><use href="art.svg#other"/></svg>
+            <span data-kdr-copy="types.other">Something else</span></label>
+        </div>
+        <p class="error" data-kdr-error-for="proposal.projectType"></p>
+
+        <label for="neighborhood">Neighborhood</label>
+        <select id="neighborhood" name="proposal.neighborhood">
+          <option value="" data-kdr-copy="apply.chooseOne">Choose one</option>
+          <option value="hollisFlats">Hollis Flats</option>
+          <option value="millLane">Mill Lane</option>
+          <option value="ferryPoint">Ferry Point</option>
+          <option value="upperWeir">Upper Weir</option>
+          <option value="coopersBend">Cooper's Bend</option>
+          <option value="oldOrchard">Old Orchard</option>
+        </select>
+        <p class="error" data-kdr-error-for="proposal.neighborhood"></p>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend><span class="num" aria-hidden="true">2</span>
+          <span data-kdr-copy="apply.needsHeading">What it needs</span></legend>
+
+        <label for="amount">Amount requested (dollars)</label>
+        <input id="amount" name="request.amount" inputmode="numeric" aria-describedby="gaugeText">
+        <div class="gauge" aria-hidden="true"><span class="fill" id="gaugeFill"></span></div>
+        <p class="gaugeText" id="gaugeText" data-kdr-copy="apply.gauge">The fund gives up to $5,000.</p>
+        <p class="error" data-kdr-error-for="request.amount"></p>
+
+        <label for="serves">People it serves (about)</label>
+        <input id="serves" name="proposal.serves" inputmode="numeric">
+        <p class="error" data-kdr-error-for="proposal.serves"></p>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend><span class="num" aria-hidden="true">3</span>
+          <span data-kdr-copy="apply.caseHeading">Why it matters</span></legend>
+        <p class="hint" id="caseHint" data-kdr-copy="apply.caseHint">Who will use it, what it changes, and who is behind
+          it. Reviewers read every word.</p>
+        <label class="visuallyHidden" for="case">Why it matters</label>
+        <textarea id="case" name="proposal.whyItMatters" rows="7" aria-describedby="caseHint"></textarea>
+        <p class="error" data-kdr-error-for="proposal.whyItMatters"></p>
+      </fieldset>
+
+      <p class="error" data-kdr-error></p>
+      <div class="actions">
+        <button class="primary" type="submit" id="submit" data-kdr-copy="apply.submit">Start the application</button>
+      </div>
+    </form>
+
+    <div class="panel saved" id="saved" hidden>
+      <svg aria-hidden="true"><use href="art.svg#stepApply"/></svg>
+      <div>
+        <p data-kdr-copy="apply.saved">Your application is started. You will find it under your applications.</p>
+        <p><a class="button" id="savedLink" href="forms.html" data-kdr-copy="apply.seeIt">See it</a></p>
+      </div>
+    </div>
   </div>
 </main>
 
 <footer class="site">
+  <svg class="wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 C150 6 300 36 450 22 C600 8 750 34 900 20 C1020 9 1110 26 1200 18 V40 H0 Z"/>
+  </svg>
   <div class="inner" data-kdr-copy="site.staff">
     <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
   </div>
@@ -59,12 +150,70 @@
 
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
-    const { $ } = grantsSite;
-    if (!(await grantsSite.ready)) $("signInFirst").hidden = false;
-    $("apply").addEventListener("kdr:saved", e => {
-      $("apply").hidden = true;
+    const site = grantsSite;
+    const { $ } = site;
+    const form = $("apply");
+    const draftKey = "grantsSite.applyDraft";
+
+    // The gauge: how much of the most the fund gives the amount asks for, and red past it.
+    const most = 5000;
+    const gauge = () => {
+      const amount = Number($("amount").value.replace(/[$,\s]/g, ""));
+      const share = Number.isFinite(amount) && amount > 0 ? Math.min(amount / most, 1) : 0;
+      $("gaugeFill").style.width = (share * 100) + "%";
+      $("gaugeFill").parentElement.classList.toggle("over", amount > most);
+    };
+    $("amount").addEventListener("input", gauge);
+
+    // What a visitor typed before signing up, kept for their return: each named control's value, a radio's checked one.
+    function draftOf() {
+      const draft = {};
+      for (const el of form.elements) {
+        if (!el.name || (el.type === "radio" && !el.checked)) continue;
+        draft[el.name] = el.value;
+      }
+      return draft;
+    }
+    function restore() {
+      const kept = sessionStorage.getItem(draftKey);
+      if (!kept) return false;
+      sessionStorage.removeItem(draftKey);
+      const draft = JSON.parse(kept);
+      for (const el of form.elements) {
+        if (!(el.name in draft)) continue;
+        if (el.type === "radio") el.checked = el.value === draft[el.name];
+        else el.value = draft[el.name];
+      }
+      return true;
+    }
+    $("restored").hidden = !restore();
+    gauge();
+
+    // Signed out, starting it keeps it and goes to sign up; embed.js's own submit, which would be refused, never runs.
+    // Undecided while the page still asks who is signed in, when embed.js's submit runs as usual.
+    let signedOut = false;
+    document.addEventListener("submit", e => {
+      if (e.target !== form || !signedOut) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sessionStorage.setItem(draftKey, JSON.stringify(draftOf()));
+      location.href = "sign-in.html?next=apply";
+    }, true);
+
+    signedOut = !(await site.ready);
+    if (signedOut) {
+      $("signedOut").hidden = false;
+      $("submit").setAttribute("data-kdr-copy", "apply.signUpSubmit");
+      $("submit").textContent = "Sign up and start the application";
+      site.refillCopy();
+    }
+
+    form.addEventListener("kdr:saved", e => {
+      form.hidden = true;
+      $("restored").hidden = true;
       $("savedLink").href = "form.html?id=" + encodeURIComponent(e.detail.item.gedraId);
       $("saved").hidden = false;
+      $("saved").scrollIntoView({ block: "center" });
     });
   });
 </script>

@@ -23,10 +23,11 @@ The site has five pages, each plain HTML with no build step:
 | `index.html` | Welcomes the visitor, says what the fund is for, and links to the other pages. |
 | `sign-in.html` | Signs the visitor up, or signs them in, with a code mailed to their address. |
 | `apply.html` | Starts an application: its own form, in its own markup, which `embed.js` checks and sends to the demo's `apply` workflow. |
-| `forms.html` | Lists the visitor's applications, in the columns the forms list shows, and the fund's decision on each. |
-| `form.html` | Shows one application, with the fund's decision and the reviewer's notes once the decision is final. |
+| `forms.html` | Lists the visitor's applications, each with its kind of project, and the steps it has taken toward the fund's decision. |
+| `form.html` | Shows one application: where it stands, what it asks for and why, its budget, and the fund's decision with the reviewer's notes once the decision is final. |
 
-They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share. A node
+They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share, and
+`samples.js`, the sample applications (below). A node
 serves them at `/cp/` when the deployment makes the site live, which a public reference site does. The same files work
 from any other web server, as the [member sites
 page](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/member-sites.md#pages-the-node-serves) explains.
@@ -44,12 +45,13 @@ the platform's. Each element that shows a piece of it names its key, and keeps w
 arrive:
 
 ```html
-<h1 data-kdr-copy="welcome.title">Grants for neighborhood projects</h1>
+<h1 data-kdr-copy="welcome.title">Small grants for the places we share</h1>
 ```
 
 When a page loads, it calls `kdr.fillCopy("grantsSite")`, which puts the fund's words into each such element. The file
 has a namespace for each page (`welcome`, `signIn`, `apply`, `forms`, and `form`), one, `site`, for the header and
-footer every page shares, and one, `decision`, for the words of the fund's decision. The [embed
+footer every page shares, and three for words more than one page shows: `types`, the kinds of project the fund pays for;
+`journey`, the steps an application goes through; and `decision`, the fund's decision. The [embed
 guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-clients-words-on-the-page)
 says how much Markdown each kind of element shows.
 
@@ -59,8 +61,9 @@ panel, or type some of the site's words into its **Find** box. The next visitor 
 
 **The site links to the application, and the application to the site.** Every page's footer sends the fund's staff and
 reviewers to the application at `/wa/`, and an application's page says that its budget is added there. The
-application's home page, for a visitor who is not signed in, has a card pointing to the site, on a deployment that
-serves it.
+application's home page has a card pointing to the site, on a deployment that serves it. A visitor who is not signed
+in sees one, and so does everyone in the demo itself (its staff, its reviewers, and an applicant who joined through the
+application), whose card invites them to see what an applicant sees.
 
 ## The fund's decision
 
@@ -73,9 +76,24 @@ except by the fund's administrator, who overrides the lock on it and says why.
 The site shows the decision only once it is committed. Its pages ask for each application with its approvals
 (`withApprovals: true`, which the [embed
 guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-calls)
-describes), and show the decision when the review's `commit` step is among them, and **Under review** until then. The
-decision is in the application's data from the moment the reviewer saves it, so it is the page that waits, not the
-data: a page of your own that shows a decision should wait for its commit the same way.
+describes), and show the decision when the review's `commit` step is among them. Until then, its last step, **Decided**,
+is still ahead. The decision is in the application's data from the moment the reviewer saves it, so it is the page that
+waits, not the data: a page of your own that shows a decision should wait for its commit the same way.
+
+## A visitor who is not signed in
+
+The site is a demo, so a visitor who is not signed in can see everything a signed-in applicant would, made up where it
+has to be:
+
+- **The applications page shows samples:** three made-up applications, on different steps, under a note saying they
+  are samples. Each opens a sample of an application's own page, one of them approved, with the reviewer's notes. The
+  welcome page's button to it says **See an example**.
+- **The apply page can be filled in** as usual, under a note saying the visitor signs up first. Its button says **Sign
+  up and start the application**, and takes them to sign up, keeping what they typed in the browser. Once they are
+  signed up, the apply page opens again with the form filled in as they left it, and they start it.
+
+The samples are in `samples.js`, the demo's own data rather than the fund's words, so only the notes about them are in
+the copy file.
 
 ## What you see
 
@@ -84,10 +102,11 @@ demo**. The site's welcome page opens.
 
 1. Choose **Sign up or sign in**, type your email address and your name, check the box that says you understand the
    demo is shared, and choose **Email me a code**. Type the code you are mailed, and choose **Sign up**.
-2. **My applications** opens, empty. Choose **Start an application**, name a project, say how much it needs, and choose
-   **Start the application**.
-3. Choose **See it**, and the application's page shows what you typed, and **Under review** for its decision. **Back
-   to my applications** lists it.
+2. **My applications** opens, empty. Choose **Start an application**, name a project, choose its kind from the cards
+   under **Kind of project**, say how much it needs, and say **Why it matters**. Choose **Start the application**. Leave
+   out the kind or the case, and the page says that each is required.
+3. Choose **See it**. The application's page shows what you typed, and under **Where it stands**, that it is on its
+   **Budget** step. **Back to my applications** lists it, with the same steps.
 
 Then join as a reviewer, from the card on the application's home page, and open the forms list there.
 
@@ -95,8 +114,8 @@ Then join as a reviewer, from the card on the application's home page, and open 
    the score**.
 2. The review moves on to its last step, **Commit the decision**, which shows what you saved. Read it, and choose
    **Commit the decision**.
-3. Back on the site, signed in as the applicant, **My applications** shows the decision, and the application's page
-   shows it with the reviewer's notes.
+3. Back on the site, signed in as the applicant, **My applications** shows the decision on the application's last
+   step, and the application's page shows it with the reviewer's notes.
 
 - **On a public reference site,** the card is on the home page of anyone not signed in. If you already joined the demo
   from the application, choose **I have applied before** on the sign-in page instead.

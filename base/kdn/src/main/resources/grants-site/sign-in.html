@@ -1,15 +1,21 @@
 <!doctype html>
 <!--
-  The grants demo's member site (issue #2007): signing up or signing in by an emailed code. The page names its site on
-  its script tag (data-kdr-site), so a visitor who signs up joins the fund's client as an applicant, and one who has a
-  user elsewhere on the deployment is given one here as they sign in. The fund is a shared demo, so the first time a
-  person joins it they acknowledge that other visitors see what they do.
+  The grants demo's member site (issues #2007 and #2022): signing up or signing in by an emailed code. The page names its
+  site on its script tag (data-kdr-site), so a visitor who signs up joins the fund's client as an applicant, and one who
+  has a user elsewhere on the deployment is given one here as they sign in. The fund is a shared demo, so the first time
+  a person joins it they acknowledge that other visitors see what they do. Signed in, the visitor goes to their
+  applications, or, with `?next=apply`, back to the application they began on the apply page before signing up.
+
+  The address and the code are two numbered steps, as the apply page's are, the second shown once a code is sent. Beside
+  them are the stones an application crosses (the copy's `journey` namespace, which the welcome page shows too), so a
+  visitor signing up sees what comes next.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign up or sign in · Riverbend Community Fund</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
   <script defer src="site.js"></script>
@@ -17,53 +23,101 @@
 <body>
 <header class="site">
   <div class="inner">
-    <a class="brand" href="index.html"><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
-      <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></a>
+    <a class="brand" href="index.html">
+      <svg class="mark" aria-hidden="true"><use href="art.svg#mark"/></svg>
+      <span><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+        <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></span></a>
     <nav class="who"></nav>
   </div>
 </header>
 
-<main>
-  <h1 data-kdr-copy="signIn.title">Sign up or sign in</h1>
-  <p data-kdr-copy="signIn.intro">We send a code to your email address. Type it in here, and you are signed in. No
-    password to remember.</p>
-
-  <form id="signInForm" novalidate>
-    <div class="tabs" role="group">
-      <button type="button" id="newTab" aria-pressed="true" data-kdr-copy="signIn.newHere">I am new here</button>
-      <button type="button" id="returningTab" aria-pressed="false" data-kdr-copy="signIn.returning">I have applied before</button>
+<main class="page">
+  <section class="pageHead">
+    <div class="inner">
+      <h1 data-kdr-copy="signIn.title">Sign up or sign in</h1>
+      <p data-kdr-copy="signIn.intro">We send a code to your email address. Type it in here, and you are signed in. No
+        password to remember.</p>
     </div>
+  </section>
 
-    <label for="email">Email address</label>
-    <input id="email" type="email" autocomplete="email" required>
-
-    <div id="nameRow">
-      <label for="name">Your name</label>
-      <input id="name" type="text" autocomplete="name">
-    </div>
-
-    <label class="check"><input id="acknowledged" type="checkbox">
-      <span data-kdr-copy="signIn.acknowledge">I understand this is a shared demo, where other visitors see the
-        applications I make.</span></label>
-
-    <div class="actions">
-      <button class="primary" type="button" id="sendCode" data-kdr-copy="signIn.sendCode">Email me a code</button>
-    </div>
-
-    <div id="codeRow" hidden>
-      <p data-kdr-copy="signIn.codeSent">We sent a code to your address. It can take a minute to arrive.</p>
-      <label for="code">Code</label>
-      <input id="code" autocomplete="one-time-code" inputmode="numeric">
-      <div class="actions">
-        <button class="primary" type="submit" id="signUp" data-kdr-copy="signIn.signUp">Sign up</button>
-        <button class="primary" type="submit" id="signIn" hidden data-kdr-copy="signIn.signInButton">Sign in</button>
+  <div class="inner signInLayout">
+    <div>
+      <div class="panel already" id="already" hidden>
+        <p data-kdr-copy="signIn.already">You are signed in already.</p>
+        <p><a class="button" href="forms.html" data-kdr-copy="welcome.forms">See my applications</a></p>
       </div>
+
+      <p class="note" id="forApply" hidden data-kdr-copy="signIn.forApply">Sign up, or sign in, and you go back to your
+        application with what you typed.</p>
+
+      <form id="signInForm" class="application" novalidate>
+        <div class="tabs" role="group">
+          <button type="button" id="newTab" aria-pressed="true" data-kdr-copy="signIn.newHere">I am new here</button>
+          <button type="button" id="returningTab" aria-pressed="false" data-kdr-copy="signIn.returning">I have applied
+            before</button>
+        </div>
+
+        <fieldset class="step">
+          <legend><span class="num" aria-hidden="true">1</span>
+            <span data-kdr-copy="signIn.addressHeading">Your email address</span></legend>
+
+          <label for="email">Email address</label>
+          <input id="email" type="email" autocomplete="email" required>
+
+          <div id="nameRow">
+            <label for="name">Your name</label>
+            <input id="name" type="text" autocomplete="name">
+          </div>
+
+          <label class="check"><input id="acknowledged" type="checkbox">
+            <span data-kdr-copy="signIn.acknowledge">I understand this is a shared demo, where other visitors see the
+              applications I make.</span></label>
+
+          <div class="actions">
+            <button class="primary" type="button" id="sendCode" data-kdr-copy="signIn.sendCode">Email me a code</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="step" id="codeRow" hidden>
+          <legend><span class="num" aria-hidden="true">2</span>
+            <span data-kdr-copy="signIn.codeHeading">The code we sent</span></legend>
+          <p class="hint" id="codeHint" data-kdr-copy="signIn.codeSent">We sent a code to your address. It can take a
+            minute to arrive.</p>
+          <label for="code">Code</label>
+          <input id="code" class="code" autocomplete="one-time-code" inputmode="numeric" aria-describedby="codeHint">
+          <div class="actions">
+            <button class="primary" type="submit" id="signUp" data-kdr-copy="signIn.signUp">Sign up</button>
+            <button class="primary" type="submit" id="signIn" hidden data-kdr-copy="signIn.signInButton">Sign in</button>
+          </div>
+        </fieldset>
+        <p class="error" id="error" role="alert"></p>
+      </form>
     </div>
-    <p class="error" id="error" role="alert"></p>
-  </form>
+
+    <aside class="ahead">
+      <h2 data-kdr-copy="journey.title">How applying works</h2>
+      <ol>
+        <li><svg aria-hidden="true"><use href="art.svg#stepApply"/></svg>
+          <h3 data-kdr-copy="journey.applied">Apply</h3>
+          <p data-kdr-copy="journey.appliedAbout">Name the project, choose its kind, and make its case.</p></li>
+        <li><svg aria-hidden="true"><use href="art.svg#stepBudget"/></svg>
+          <h3 data-kdr-copy="journey.budget">Budget</h3>
+          <p data-kdr-copy="journey.budgetAbout">List what the grant pays for, line by line.</p></li>
+        <li><svg aria-hidden="true"><use href="art.svg#stepReview"/></svg>
+          <h3 data-kdr-copy="journey.review">Under review</h3>
+          <p data-kdr-copy="journey.reviewAbout">A reviewer reads it, scores it, and writes you notes.</p></li>
+        <li><svg aria-hidden="true"><use href="art.svg#stepDecided"/></svg>
+          <h3 data-kdr-copy="journey.decided">Decided</h3>
+          <p data-kdr-copy="journey.decidedAbout">The fund commits its decision, and you see it here.</p></li>
+      </ol>
+    </aside>
+  </div>
 </main>
 
 <footer class="site">
+  <svg class="wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 C150 6 300 36 450 22 C600 8 750 34 900 20 C1020 9 1110 26 1200 18 V40 H0 Z"/>
+  </svg>
   <div class="inner" data-kdr-copy="site.staff">
     <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
   </div>
@@ -73,6 +127,13 @@
   document.addEventListener("DOMContentLoaded", async () => {
     const { $, showError } = grantsSite;
     let returning = false;
+
+    // One already signed in here is told so, with the way on; the form stays, to sign in as someone else.
+    grantsSite.ready.then(me => { $("already").hidden = !me; });
+
+    // Where to go once signed in: back to an application the visitor began signed out, or else their applications.
+    const next = new URLSearchParams(location.search).get("next") === "apply" ? "apply.html" : "forms.html";
+    $("forApply").hidden = next !== "apply.html";
 
     function choose(isReturning) {
       returning = isReturning;
@@ -111,7 +172,7 @@
         } else {
           await kdr.register(email(), $("code").value, { name: $("name").value, acknowledged });
         }
-        location.href = "forms.html";
+        location.href = next;
       } catch (e) {
         showError("error", e);
       }
