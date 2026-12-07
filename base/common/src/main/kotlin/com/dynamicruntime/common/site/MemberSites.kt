@@ -11,6 +11,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.isSandboxClient
 import com.dynamicruntime.common.http.request.ContentServer
+import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AuthIdentityRow
 import com.dynamicruntime.common.user.AuthUserRow
@@ -103,7 +104,23 @@ class SiteDef(
      * are served elsewhere. It is offered every request under that root, with the root stripped from its path.
      */
     val pages: ContentServer? = null,
+    /**
+     * The page of the site's own shown to a visitor signed in to another client in place of each of its pages (issue
+     * #2023), by its path under the content root: `/elsewhere.html`. It is served at the address the visitor asked for,
+     * so its links to the site's files are best written from the root, or the site kept to one folder. Null for the
+     * default placeholder ([SitePlaceholder]), in the words of the site's client. Only for [pages] that are [SitePages].
+     */
+    val placeholderPage: String? = null,
 )
+
+/**
+ * A site's [SiteDef.pages] that can serve one of its pages, named by its path, whatever the request asked for: what a
+ * site's own placeholder page needs ([SiteDef.placeholderPage]). [StaticSitePages] is one.
+ */
+interface SitePages : ContentServer {
+    /** Serves the page [appPath] in answer to [handler]'s request; false when the site has no such page. */
+    fun servePage(cxt: KdrCxt, handler: RequestHandler, appPath: String): Boolean
+}
 
 /** A [SiteDef] with the [component] that declared it. */
 class DeclaredSite(val def: SiteDef, val component: String)
@@ -150,9 +167,9 @@ object MemberSites {
      * Refuses sites the components declared badly, and resolves the live ones from `KDR_SITES` (issue #2006): a name
      * not one word or declared twice; a client that is `public`, `hub`, or a sandbox; a member whose persona is unknown
      * or above an ordinary user, or whose role is privileged; a public call that is not `<METHOD> <path>`; a live name
-     * no component declared; and more than one live site serving pages. Called once the components' declarations are
-     * collected. Whether a site's client is on the node is asked when a visitor uses it, since a demo's client may be
-     * provisioned after the boot.
+     * no component declared; a placeholder page that is not a page's path, or of pages that cannot serve one; and more
+     * than one live site serving pages. Called once the components' declarations are collected. Whether a site's client
+     * is on the node is asked when a visitor uses it, since a demo's client may be provisioned after the boot.
      */
     fun checkBoot(config: KdrInstanceConfig, declared: List<DeclaredSite>) {
         fun refuse(why: String): Nothing = throw KdrException("Member sites: $why")
@@ -178,6 +195,15 @@ object MemberSites {
             def.member.role?.let { role ->
                 if (!RegistrationClient.isRoleName(role)) refuse("$who: its member's role '$role' is not a role's name.")
                 if (RegistrationClient.isPrivileged(role)) refuse("$who: its member's role '$role' is one no visitor may give themselves.")
+            }
+            def.placeholderPage?.let { page ->
+                if (def.pages !is SitePages) refuse("$who: it names a placeholder page, '$page', but serves no pages it can name one of.")
+                if (!page.startsWith("/") || !page.endsWith(".html")) {
+                    refuse(
+                        "$who: its placeholder page is '$page', which is not a page's path under the content root, such as " +
+                            "'/elsewhere.html'.",
+                    )
+                }
             }
             for (call in def.publicCalls) {
                 try {

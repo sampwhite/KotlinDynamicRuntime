@@ -33,6 +33,7 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 | `member` | The user a visitor gets in the client: its `persona` (`member` unless you say otherwise), `personaSuffix`, the `userLabels` it has, and one `role` beside the persona's own. |
 | `publicCalls` | The calls the site's pages make, beyond registering and signing in, that a node behind the env gate lets a visitor make. Each is a method and a path under the API root. |
 | `pages` | What the node serves under its content root, `/cp`, while the site is live: usually a folder of plain files ([below](#pages-the-node-serves)). Leave it out when the site's pages are served elsewhere. |
+| `placeholderPage` | One of the site's pages, such as `/elsewhere.html`, shown in place of each page to a visitor signed in to another client ([below](#who-is-shown-its-pages)). Leave it out for the default placeholder. |
 
 **A site's visitor is never more than an ordinary user.** The boot refuses a site whose persona or role goes past
 `user`, such as `admin`, `editor`, or `allClients`: anybody with an email address can register through a site, so a site
@@ -62,8 +63,9 @@ may be made after the node starts. A visitor to a site whose client is missing i
 - **The env gate.** On a node behind the env gate, a visitor needs no env access for the site's registering and signing
   in calls, its `publicCalls`, its [copy](embed-guide.md#the-clients-words-on-the-page), or its pages under `/cp`. The operator's view of what a gated node answers without env
   access lists each of them with the site it is for.
-- **The content root.** With a live site serving its pages, `/cp` and everything under it are the site's. With none,
-  `/cp` opens the web application.
+- **The content root.** With a live site serving its pages, `/cp` and everything under it are the site's, and its pages
+  are shown only to the site's own visitors ([below](#who-is-shown-its-pages)). With none, `/cp` opens the web
+  application.
 
 ## Pages the node serves
 
@@ -92,6 +94,30 @@ The same folder works from any other web server, unchanged: there the bare tag l
 the [embed guide](embed-guide.md#load-the-script) describes. To try that on the node itself, add `_debug=rawSitePages` to
 a page's address, and the node serves the page as written. Because the pinned page names the script by its hash, it must
 not outlive the node that served it, which is why the pages revalidate too.
+
+## Who is shown its pages
+
+The node shows a page of the site only to a visitor who is not signed in, or who is signed in to the site's client. A
+visitor signed in to the application in another client, such as one who works for another business on the deployment,
+is shown a placeholder in its place. The site's pages would offer them what does not work for them, and signing in from
+one would end their session in the application.
+
+- **The default placeholder** is a plain page in the site's client's words. It names the client the visitor is signed
+  in to and the site's client, and offers a **Sign out** button and a link back to the application. Its words are the
+  `otherClient` namespace of the `auth` copy file, which the site's client rewords as it does any other copy (see the
+  [copy reference](reference/copy.md#a-clients-copy-overlay)).
+- **A site's own placeholder** is one of its pages, named by `placeholderPage`. The node serves it at the address the
+  visitor asked for, so a sign-out that reloads the address then shows the page itself. Write its links so they work
+  from any folder of the site, or keep the site in one folder, as the grants demo's is. The boot refuses a placeholder
+  page for pages that cannot serve one: `StaticSitePages` can, and so can another content server that implements
+  `SitePages`.
+- **Only pages are swapped.** A path ending in `/` or `.html` is a page. Stylesheets, scripts, and images are served to
+  every visitor, so a placeholder of the site's own can use its look.
+- **A page varies by who asks.** Every page goes out with `Vary: Cookie`, so a cache in front of the node never hands
+  one visitor's answer to another, and each answer has an `ETag` of its own bytes.
+
+The rule holds for every page under `/cp`, whatever content server a component serves them with. A site whose pages are
+served elsewhere decides for itself: its page can ask `kdr.me()` which client the visitor is signed in to.
 
 ## Where its pages are served
 

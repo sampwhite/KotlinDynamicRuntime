@@ -32,6 +32,12 @@ object GrantsSite {
     /** The folder on the classpath holding the site's pages. */
     const val resourceDir = "grants-site"
 
+    /**
+     * The site's page a visitor signed in to the application in another client sees in place of each page (issue
+     * #2023), in the site's look.
+     */
+    const val placeholderPage = "/elsewhere.html"
+
     /** The fragment file holding the words on the site's pages, which the client may reword. */
     const val copyFile = "grantsSite"
 
@@ -59,6 +65,7 @@ fun grantsSite(): SiteDef = SiteDef(
         "GET ${clientPath(GEP.formDocStates, GrantsDemo.client)}",
     ),
     pages = StaticSitePages(GrantsSite.resourceDir),
+    placeholderPage = GrantsSite.placeholderPage,
 )
 
 /**

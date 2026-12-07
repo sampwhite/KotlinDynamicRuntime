@@ -1,0 +1,92 @@
+<!doctype html>
+<!--
+  The grants demo's member site (issue #2023): what a visitor signed in to the application in another client sees in
+  place of each of the site's pages. The node serves it at whatever page they asked for, so its sign-out reloads that
+  page, now shown to them as to anyone signed out. Its links are to the site's own folder, where every page is.
+
+  Opened by its own address by anyone else, it has nothing to say, and goes to the welcome page.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signed in elsewhere · Riverbend Community Fund</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
+  <script defer src="site.js"></script>
+</head>
+<body>
+<header class="site">
+  <div class="inner">
+    <a class="brand" href="index.html">
+      <svg class="mark" aria-hidden="true"><use href="art.svg#mark"/></svg>
+      <span><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+        <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></span></a>
+  </div>
+</header>
+
+<main class="page">
+  <section class="pageHead">
+    <div class="inner narrow">
+      <h1 data-kdr-copy="elsewhere.title">You are signed in elsewhere</h1>
+      <p id="who"></p>
+    </div>
+  </section>
+
+  <div class="inner narrow">
+    <section class="panel elsewhere">
+      <div data-kdr-copy="elsewhere.body">
+        <p>You are signed in to the fund's application as someone other than an applicant. These pages are for the
+          fund's applicants, so they are not shown to you while you are signed in that way.</p>
+        <p>Sign out to apply for a grant, or to follow the applications you have made.</p>
+      </div>
+      <p class="actions">
+        <button type="button" class="primary" id="signOut" data-kdr-copy="elsewhere.signOut">Sign out</button>
+        <a class="button secondary" href="/wa/" data-kdr-copy="elsewhere.back">Back to the application</a>
+      </p>
+      <p class="error" id="error" role="alert"></p>
+    </section>
+  </div>
+</main>
+
+<footer class="site">
+  <svg class="wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 C150 6 300 36 450 22 C600 8 750 34 900 20 C1020 9 1110 26 1200 18 V40 H0 Z"/>
+  </svg>
+  <div class="inner" data-kdr-copy="site.staff">
+    <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
+  </div>
+</footer>
+
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    const { $, client, showError } = grantsSite;
+    let me = null;
+    try {
+      me = await kdr.me();
+    } catch (e) {
+      // The node cannot be reached: the page still reads.
+    }
+    // Opened by its address by a visitor this page is not for: the welcome page has what they need.
+    if (me && (me.authId === "anonymous" || me.client === client)) {
+      location.replace("index.html");
+      return;
+    }
+    // Who they are signed in as, by name: a user with none is left unnamed rather than shown by an id.
+    const name = me && (me.publicName || me.name);
+    if (name) $("who").textContent = "Signed in as " + name;
+
+    // Signed out, the page the visitor asked for is theirs to see: reloading asks for it again.
+    $("signOut").onclick = async () => {
+      try {
+        await kdr.signOut();
+        location.reload();
+      } catch (e) {
+        showError("error", e);
+      }
+    };
+  });
+</script>
+</body>
+</html>

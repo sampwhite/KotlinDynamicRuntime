@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.site
 
+import com.dynamicruntime.common.content.ContentResources
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.http.request.ContentServer
 import com.dynamicruntime.common.http.request.ContextFocus
@@ -11,6 +12,10 @@ import com.dynamicruntime.common.startup.ServiceInitializer
  * What the node serves under its content root, `/cp` (issue #2006): the pages of the live member site that serves its
  * pages here ([MemberSites.pagesSite]), offered every request under the root. With no such site, the root itself opens
  * the web application, and anything under it is not found.
+ *
+ * A page of the site is shown only to a visitor who is anonymous or signed in to the site's client, and anyone else is
+ * shown a placeholder instead ([SitePlaceholder], issue #2023). Decided here, where every site's pages pass, so a site
+ * serving its pages with a content server of its own is held to it too.
  *
  * Serving a site's pages here is for local development and small deployments. A large one serves its member app from
  * the business's own web server or behind its edge, and the site is declared all the same, for the client its visitors
@@ -26,7 +31,16 @@ class SiteContentService : ServiceInitializer, ContentServer {
 
     override fun serve(cxt: KdrCxt, handler: RequestHandler): Boolean {
         if (handler.focus != ContextFocus.content) return false
-        MemberSites.pagesSite(cxt.instanceConfig)?.pages?.let { return it.serve(cxt, handler) }
+        val site = MemberSites.pagesSite(cxt.instanceConfig)
+        val pages = site?.pages
+        if (site != null && pages != null) {
+            if (!SitePlaceholder.isPage(handler)) return pages.serve(cxt, handler)
+            // A page answers by who asks (issue #2023), so a cache in front must not hand one visitor's answer to another.
+            handler.addResponseHeader(ContentResources.varyHeader, ContentResources.varyByCookie)
+            if (SitePlaceholder.admits(cxt, site)) return pages.serve(cxt, handler)
+            SitePlaceholder.serve(cxt, handler, site)
+            return true
+        }
         if (handler.appPath != "/") return false
         handler.sendRedirect("/${RequestService.get(cxt).appContextRoot}")
         return true

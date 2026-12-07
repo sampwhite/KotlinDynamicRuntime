@@ -107,6 +107,11 @@ Without it, joining such a client is refused with a message saying why.
 On a node behind the env gate, a live site's registering and signing in calls are open to its visitors, and so are its
 copy (below) and the calls the site declares. A page that makes any other call still needs it on the allow list.
 
+A visitor signed in to the application in another client is not the site's visitor. A page the node serves under `/cp`
+is not shown to them, and they see a placeholder instead ([Member sites](member-sites.md#who-is-shown-its-pages)). A
+page served elsewhere is shown to everyone, so it asks `kdr.me()`: a `client` other than the site's means the visitor is
+signed in elsewhere, and signing in from your page would end that session. Offer them `kdr.signOut()` first.
+
 ### The client's words on the page
 
 A member site's page can show its client's own words, which the client's administrators reword without touching the

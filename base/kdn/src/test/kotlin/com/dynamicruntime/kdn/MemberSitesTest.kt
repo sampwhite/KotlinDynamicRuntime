@@ -11,6 +11,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientJoinRole
+import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.ClientUsageType
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
@@ -23,11 +24,14 @@ import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.site.MemberSites
 import com.dynamicruntime.common.site.SITE
+import com.dynamicruntime.common.site.SITEPH
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.site.SiteMember
+import com.dynamicruntime.common.site.StaticSitePages
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
+import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.jsonMap
@@ -39,11 +43,13 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 
 /**
  * Member sites (issue #2006): which declared sites a deployment makes live, the boot refusing a site declared badly,
- * the content root serving the live site's pages, and a visitor who registers or signs in through a site joining its
- * client as the site says. Its sites are a fixture's own, named apart from the grants demo's `grants`, which kdn declares
+ * the content root serving the live site's pages, only to a visitor who is anonymous or of the site's client, with a
+ * placeholder for anyone else (issue #2023), and a visitor who registers or signs in through a site joining its client
+ * as the site says. Its sites are a fixture's own, named apart from the grants demo's `grants`, which kdn declares
  * on every boot.
  */
 class MemberSitesTest : StringSpec({
@@ -77,7 +83,7 @@ class MemberSitesTest : StringSpec({
     // as a demo's client is.
     val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite), "applicants, shared")
 
-    fun createClient(client: String, joinRoles: List<ClientJoinRole> = emptyList()) {
+    fun createClient(client: String, joinRoles: List<ClientJoinRole> = emptyList(), copy: Map<String, Map<String, String>>? = null) {
         val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
             defineClient(
                 ClientDef(
@@ -86,11 +92,14 @@ class MemberSitesTest : StringSpec({
                     userLabels = listOf(applicantLabel), joinRoles = joinRoles,
                 ),
             )
+            copy?.let { fragmentOverlay(AFRAG.auth, it) }
         }
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
         GedraConfigReload.reloadClient(cxt, client)
     }
-    createClient(grantsClient)
+    // The site's client rewords its placeholder's title (issue #2023), which a visitor of another client then reads.
+    val placeholderTitle = "For the program's applicants"
+    createClient(grantsClient, copy = mapOf(SITEPH.namespace to mapOf(SITEPH.title to placeholderTitle)))
     createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around.")))
 
     fun results(h: RequestHandler): Map<String, Any?> = h.rptResponseData?.jsonMap()?.get(EP.results)?.toJsonMap() ?: emptyMap()
@@ -161,6 +170,10 @@ class MemberSitesTest : StringSpec({
         refusal("msBadCall2006", listOf(SiteDef("x", "msx2006", "x", publicCalls = listOf("/no/method")))) shouldContain "site 'x'"
         refusal("msBadName2006", listOf(SiteDef("Grants Site", "msx2006", "x"))) shouldContain "one word"
         refusal("msTwice2006", listOf(grantsSite, grantsSite)) shouldContain "declared by both"
+        val placeholderOfPlain = SiteDef("x", "msx2006", "x", pages = pages, placeholderPage = "/elsewhere.html")
+        refusal("msPlainPlaceholder2023", listOf(placeholderOfPlain)) shouldContain "serves no pages it can name one of"
+        val notAPage = SiteDef("x", "msx2006", "x", pages = StaticSitePages("ms2023"), placeholderPage = "elsewhere")
+        refusal("msNotAPage2023", listOf(notAPage)) shouldContain "not a page's path"
     }
 
     // --- the content root and the landing ----------------------------------------------------------------------------
@@ -183,6 +196,54 @@ class MemberSitesTest : StringSpec({
         miss.rptResponseMimeType shouldBe "text/html; charset=utf-8"
         // Distinct from an unknown context root's terse answer.
         plain.sendGetRequestRaw("/zz/anything").rptResponseMimeType shouldBe "text/plain"
+    }
+
+    // --- who sees the site's pages (issue #2023) --------------------------------------------------------------------
+
+    "a visitor who is anonymous, or of the site's client, is shown its pages, and the answer varies by the session" {
+        val anonymous = browser().sendGetRequestRaw("/cp/apply.html")
+        anonymous.rptStatusCode shouldBe 200
+        anonymous.rptResponseData.orEmpty() shouldContain "Member page /apply.html"
+        anonymous.rptResponseHeaders["vary"].orEmpty() shouldContain "Cookie"
+
+        val member = browser()
+        register(member, "page@ms2023.test", "applicants").rptStatusCode shouldBe 200
+        val page = member.sendGetRequestRaw("/cp/")
+        page.rptResponseData.orEmpty() shouldContain "Member page /"
+        page.rptResponseHeaders["vary"].orEmpty() shouldContain "Cookie"
+    }
+
+    "a visitor of another client is shown the placeholder, in the site's client's words, and the site's files as usual" {
+        val other = browser()
+        register(other, "other@ms2023.test", null).rptStatusCode shouldBe 200
+        me(other)["client"] shouldBe CL.public
+
+        val placeholder = other.sendGetRequestRaw("/cp/apply.html")
+        placeholder.rptStatusCode shouldBe 200
+        placeholder.rptResponseMimeType shouldBe "text/html; charset=utf-8"
+        placeholder.rptResponseHeaders["vary"].orEmpty() shouldContain "Cookie"
+        placeholder.rptResponseHeaders["etag"].shouldNotBeNull()
+        val html = placeholder.rptResponseData.orEmpty()
+        html shouldNotContain "Member page"
+        // The site's client's own title for it, and both clients named in the shipped words.
+        html shouldContain "<title>$placeholderTitle</title>"
+        html shouldContain "Client $grantsClient"
+        html shouldContain "<strong>${ClientService.get(cxt).known(CL.public)?.name?.ifEmpty { null } ?: CL.public}</strong>"
+        // A way out: signing out, and back to the application.
+        html shouldContain "id=\"signOut\""
+        html shouldContain "/kda${AEP.logout}"
+        html shouldContain "href=\"/wa/\""
+        // A folder's page is a page too.
+        other.sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "<title>$placeholderTitle</title>"
+
+        // What is not a page is served to everyone, so a placeholder can use the site's look.
+        val style = other.sendGetRequestRaw("/cp/site.css")
+        style.rptResponseData.orEmpty() shouldContain "Member page /site.css"
+        style.rptResponseHeaders["vary"] shouldBe null
+
+        // Signed out, the same visitor is shown the page.
+        other.sendGetRequest(AEP.logout)
+        other.sendGetRequestRaw("/cp/apply.html").rptResponseData.orEmpty() shouldContain "Member page /apply.html"
     }
 
     "a landingFocus naming neither the application nor the content root refuses the start" {

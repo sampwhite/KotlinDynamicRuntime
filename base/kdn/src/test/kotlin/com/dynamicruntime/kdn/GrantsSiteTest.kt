@@ -51,7 +51,8 @@ import io.kotest.matchers.string.shouldNotContain
 /**
  * The grants demo's member site (issue #2007), as the `reference` flavor serves it: its pages under `/cp`, pinned to this
  * node's `embed.js` or served as written, each revalidated by its `ETag`; the copy its pages fill themselves with; a
- * visitor who signs up from it joining the demo as an applicant; and the home page's card pointing to it. On the shared
+ * visitor who signs up from it joining the demo as an applicant; the site's own placeholder for a visitor of another
+ * client; and the home page's card pointing to it. On the shared
  * reference instance, which provisions the demo; `embed.js` is a placeholder on this module's test classpath.
  */
 class GrantsSiteTest : StringSpec({
@@ -295,6 +296,26 @@ class GrantsSiteTest : StringSpec({
         val kind = ListingColumn.listFrom(listing[EP.summary].toJsonMapOrEmpty()[GDF.columns]).single { it.columnId == GrantsDemo.projectType }
         kind.label shouldBe "Kind"
         kind.choices.single { it.value == "gathering" }.label shouldBe "Gathering spaces"
+    }
+
+    // --- a visitor of another client (issue #2023) -----------------------------------------------------------------
+
+    "a visitor signed in to another client is shown the site's own placeholder page, at the page they asked for" {
+        val other = TestUser.create(cxt, "other@public2023.test").client
+        val placeholder = other.sendGetRequestRaw("/cp/forms.html")
+        placeholder.rptStatusCode shouldBe 200
+        header(placeholder, "Vary") shouldBe "Cookie"
+        val html = placeholder.rptResponseData.orEmpty()
+        html shouldContain "data-kdr-copy=\"elsewhere.title\""
+        html shouldNotContain "data-kdr-copy=\"forms.title\""
+        // It is one of the site's pages, so pinned as the rest are, and in the site's look.
+        html shouldContain "src=\"${script.src}\""
+        html shouldContain "href=\"site.css\""
+        // The site's files are served to them as usual.
+        other.sendGetRequestRaw("/cp/site.css").rptStatusCode shouldBe 200
+        // An applicant is shown the page itself.
+        val applicant = TestUser.create(cxt, "applicant@grantssite2023.test", userClient = GrantsDemo.client).client
+        applicant.sendGetRequestRaw("/cp/forms.html").rptResponseData.orEmpty() shouldNotContain "elsewhere.title"
     }
 
     // --- the home page ------------------------------------------------------------------------------------------------
