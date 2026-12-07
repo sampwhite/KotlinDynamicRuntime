@@ -379,6 +379,7 @@ private fun ChildrenBuilder.clientDetail(
         "${it.message} ${it.degradedTo}".trim() + (if (it.origin.isEmpty()) "" else " (${originWord(it.origin)})")
     }
         ?: row?.issues.orEmpty()
+    val warningCount = def?.issues?.count { it.warning } ?: row?.warningCount ?: 0
     // A self-serve client, to its own administrator (issue #1700): the page opens on what is left to do, while anything
     // is, and what the platform sets -- which they did not choose and cannot change -- waits under More options.
     val selfServe = clientOpensOnNextSteps(clientId, acrossClients)
@@ -414,7 +415,7 @@ private fun ChildrenBuilder.clientDetail(
             // is still somewhere to go back to.
             if (clientBackOffered(inPlace, routeParams()[HP.from])) backToListing(HMENU.pageClients)
             h1 { +clientLabel(clientId, row?.name ?: def?.info?.get(CLD.name).toOptStr().orEmpty()) }
-            val chips = clientStatusChips(row, issues.size)
+            val chips = clientStatusChips(row, issues.size, warningCount)
             val links = clientHeaderLinks(row, acrossClients, clientId)
             if (chips.isNotEmpty() || links.isNotEmpty()) {
                 div {
@@ -2239,9 +2240,9 @@ private fun ChildrenBuilder.clientsListing(
                                     }
                                 }
                                 td {
-                                    // The issues themselves, on hover: what a check forgave, or why the client was dropped.
+                                    // The issues themselves, on hover: what a check forgave or warned about, or why the client was dropped.
                                     if (c.issues.isNotEmpty()) title = c.issues.joinToString("\n")
-                                    +clientLoadText(c.status, c.issues.size)
+                                    +clientLoadText(c.status, c.issues.size, c.warningCount)
                                 }
                                 td { +clientOriginText(c.origin, c.storedConfigs) }
                                 // The counts open the listings behind them (issue #905) -- for a present client only:

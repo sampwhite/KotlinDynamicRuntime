@@ -368,11 +368,12 @@ answers its definition read -- `present: false`, with the issues that say why --
 
 **Some issues are warnings** (issue #1948): a definition that loads and runs as written, but very likely does not do
 what its author meant. One is never refused, at a write or a load, in any mode; it is logged at warn and kept on the
-client with the rest, marked `warning: true`, and a write returns it with the reload's issues. The first is an
-**optional trait whose data requires a field outside a gate**, listed optional by a task or a form type. A workflow's
-form sends an entry for every trait it draws and checks it, so the required field makes the trait required there. A
-field required only in a conditional's `then` (a gate), a key field, and a field a counter fills or that is derived are
-not warned about.
+client with the rest, marked `warning: true`, and a write returns it with the reload's issues. An import does not
+count it among its failures, and the Clients page lists it as a warning rather than a problem forgiven. The first is an
+**optional trait whose data requires a field outside a gate**, listed optional by a task or a form type, or whose
+workflow's form requires one. A workflow's form sends an entry for every trait it draws and checks it, so the required
+field makes the trait required there. A field required only in a conditional's `then` (a gate), a key field, and a
+field a counter fills or that is derived are not warned about.
 
 **A fault costs only itself** (issue #841). In a client's own schema, the smallest faulty piece is dropped rather
 than the boot or the reload refused: an unregistered `g-optionsSource` -- or, in stored config, one not registered

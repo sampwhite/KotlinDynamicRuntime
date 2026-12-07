@@ -943,8 +943,9 @@ private fun cfgImportBody(c: KdrCxt, request: Map<String, Any?>): Map<String, An
                 // A reload can *drop* a config it just wrote -- a namespace or trait-id clash the write-time check
                 // (which sees only loaded owners) could not catch, e.g., two imported clients claiming one new
                 // namespace. That is reported by the reload, not thrown, so surface it as a failure rather than
-                // letting the client read as cleanly reloaded (issue #733 review).
-                for (issue in result.issues) {
+                // letting the client read as cleanly reloaded (issue #733 review). A warning (issue #1948) dropped nothing,
+                // so it is no failure: the client keeps it with its issues, where its reads say it.
+                for (issue in result.issues.filterNot { it.warning }) {
                     failures.add(linkedMapOf(CFEP.client to client, ACEP.message to "${issue.message} ${issue.degradedTo}"))
                 }
             } catch (e: Throwable) {

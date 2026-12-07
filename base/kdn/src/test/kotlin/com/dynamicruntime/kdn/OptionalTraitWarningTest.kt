@@ -2,6 +2,8 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.gedra.ACEP
+import com.dynamicruntime.common.gedra.CFEP
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientConfigIssues
 import com.dynamicruntime.common.gedra.ClientDef
@@ -17,12 +19,19 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraConfigTrial
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.gedraConfigToEntries
 import com.dynamicruntime.common.gedra.toWireMap
+import com.dynamicruntime.common.gedra.traitDataTypeName
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchLayoutBuilder
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOfStrings
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -30,9 +39,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 
 /**
- * An optional trait whose data requires a field outside a gate (issue #1948): warned about where a task's list or a form
- * type's lists it, when the configuration is written and when it is loaded, and kept as written. A gated trait, a keyed
- * trait's key, and a field a counter fills are not warned about. Over the shared instance, a client per scenario.
+ * An optional trait whose data requires a field outside a gate, or whose workflow's form does (issue #1948): warned about
+ * where a task's list or a form type's lists it, when the configuration is written and when it is loaded, and kept as
+ * written. A gated trait, a keyed trait's key, and a field a counter fills are not warned about. Over the shared
+ * instance, a client per scenario.
  */
 class OptionalTraitWarningTest : StringSpec({
     val cxt = TestInstances.default("optionalTrait1948")
@@ -41,9 +51,15 @@ class OptionalTraitWarningTest : StringSpec({
     /**
      * A client with four traits, each listed as optional by a creation task and by a form type: `plain`, which requires a
      * field outside a gate; `gated`, whose field is required only on yes; `keyed`, which requires only its key; and
-     * `numbered`, which requires only a field its counter fills. [required] lists `plain` as required instead.
+     * `numbered`, which requires only a field its counter fills. [required] lists `plain` as required instead, and without
+     * [creation] the creation task is left for [more] to declare, since a client has one.
      */
-    fun config(client: String, required: Boolean = false, more: GedraConfigBuilder.() -> Unit = {}): GedraConfig =
+    fun config(
+        client: String,
+        required: Boolean = false,
+        creation: Boolean = true,
+        more: GedraConfigBuilder.() -> Unit = {},
+    ): GedraConfig =
         gedraConfig(cxt, "main", clientNamespace(client), client) {
             defineClient(
                 ClientDef(
@@ -69,7 +85,7 @@ class OptionalTraitWarningTest : StringSpec({
             trait("NumberedEntry", "numbered", setOf(GedraDataType.formDoc), "A numbered trait.") {
                 property("number", "Its number, from the counter.", required = true) { counter = "ids" }
             }
-            workflow("make", WfEntry.creation) {
+            if (creation) workflow("make", WfEntry.creation) {
                 task("start", "Start") {
                     trait("plain", required = required)
                     trait("gated", required = false)
@@ -137,5 +153,52 @@ class OptionalTraitWarningTest : StringSpec({
         )
         issues.single().message shouldContain
             "lists the trait '${GT.name}' as optional in task 'edit', but its data requires the field 'name'"
+    }
+
+    /** [client]'s issues, its creation task listing `gated` as optional, its form requiring [field] of it. */
+    fun formRequiring(client: String, field: String): List<GedraConfigIssue> {
+        val gatedData = "${clientNamespace(client)}.${traitDataTypeName("GatedEntry")}"
+        val layout = SchLayoutBuilder(null).apply { field(field, required = true) }.build()
+        return writeAndLoad(
+            client,
+            config(client, required = true, creation = false) {
+                workflow("ask", WfEntry.creation) {
+                    alterType(gatedData, mapOf(SCH.layout to layout))
+                    task("start", "Start") {
+                        trait("gated", required = false)
+                        save("create", "Create", WfSaveKind.create)
+                    }
+                }
+            },
+        )
+    }
+
+    "a field the workflow's form requires is warned about" {
+        // The gate's own question, required by the form: an untouched entry fails it.
+        val warning = formRequiring("optwarn4", "hasAmount").single()
+        warning.warning shouldBe true
+        warning.elementId shouldBe "ask"
+        warning.message shouldContain "lists the trait 'gated' as optional in task 'start', but the workflow's form requires " +
+            "the field 'hasAmount'."
+        warning.message shouldContain "Make the trait required in task 'start', or drop the form's requirement of it."
+    }
+
+    "a gated field the workflow's form requires is not warned about" {
+        // Withdrawn by the schema while the gate is unanswered, so the form asks it of no untouched entry.
+        formRequiring("optwarn5", "amount").shouldBeEmpty()
+    }
+
+    "an import reports a warning as no failure, and the client keeps it" {
+        val client = "optwarn6"
+        val admin = TestUser.createFullAdmin(cxt, "chief@optwarn1948.test")
+        val config = config(client)
+        val bundle = mapOf(
+            CFEP.client to client, CFEP.name to config.name, CFEP.namespaceField to config.namespace,
+            CFEP.slots to gedraConfigToEntries(config),
+        )
+        val result = admin.postData(ACEP.import, mapOf(ACEP.bundlesField to listOf(bundle)))
+        result[ACEP.failures].toJsonListOfMaps().shouldBeEmpty()
+        result[ACEP.reloaded].toJsonListOfStrings() shouldBe listOf(client)
+        ClientConfigIssues.get(cxt).issuesFor(client).map { it.warning } shouldBe listOf(true, true)
     }
 })

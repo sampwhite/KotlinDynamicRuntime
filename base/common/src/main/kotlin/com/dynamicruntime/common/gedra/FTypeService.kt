@@ -186,11 +186,12 @@ class FTypeService : ServiceInitializer {
                 // An optional trait whose data requires a field outside a gate (issue #1948): warned about, and kept.
                 if (scope != null) {
                     for (ref in typed.traits.filter { !it.required }) {
-                        val fields = requiredOutsideGate(traitsById[ref.traitId], scope.store).ifEmpty { continue }
+                        val required = requiredOfEmptyEntry(traitsById[ref.traitId], scope.store)
+                        if (required.isEmpty()) continue
                         reportConfigProblem(
                             cxt,
                             config.issue(
-                                optionalTraitWarning(named, ref.traitId, "", fields), optionalTraitKept, GCEL.ftype, def.ftypeId,
+                                optionalTraitWarning(named, ref.traitId, "", required), optionalTraitKept, GCEL.ftype, def.ftypeId,
                                 warning = true,
                             ),
                             issues,

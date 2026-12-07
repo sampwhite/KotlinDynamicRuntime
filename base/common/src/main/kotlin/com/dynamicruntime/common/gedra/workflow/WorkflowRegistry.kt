@@ -20,7 +20,7 @@ import com.dynamicruntime.common.gedra.issue
 import com.dynamicruntime.common.gedra.optionalTraitKept
 import com.dynamicruntime.common.gedra.optionalTraitWarning
 import com.dynamicruntime.common.gedra.reportConfigProblem
-import com.dynamicruntime.common.gedra.requiredOutsideGate
+import com.dynamicruntime.common.gedra.requiredOfEmptyEntry
 import com.dynamicruntime.common.gedra.supportedTraits
 import com.dynamicruntime.common.startup.BootCheckMode
 import com.dynamicruntime.common.uiblock.UIB
@@ -359,6 +359,9 @@ fun buildWorkflowRegistries(
                 return false
             }
         }
+        val warnings = mutableListOf<GedraConfigIssue>()
+        val traitsById by lazy { configs.traitsFor(scope ?: GID.globalClient).associateBy { it.traitId } }
+        val workflowStore by lazy { schemaStore?.let { workflowSchemaStore(it(scope), w) } }
         for (task in w.def.tasks) {
             task.traits.firstOrNull { it.traitId !in usable }?.let {
                 reportConfigProblem(
@@ -373,16 +376,16 @@ fun buildWorkflowRegistries(
                 )
                 return false
             }
-            // An optional trait whose data requires a field outside a gate (issue #1948): the task's form sends an entry
-            // for it and checks it, so it is required in practice. Warned about, and kept.
-            schemaStore?.let { storeOf ->
-                val traits by lazy { configs.traitsFor(scope ?: GID.globalClient).associateBy { it.traitId } }
+            // An optional trait whose data requires a field outside a gate, or whose form does (issue #1948): the task's
+            // form sends an entry for it and checks it, so it is required in practice. Warned about, and kept -- said once
+            // the workflow is admitted, so a workflow dropped by a later check is not also warned about. Judged under the
+            // layouts the workflow's pages draw, its own alterations merged in, as its save judges them.
+            workflowStore?.let { store ->
                 for (ref in task.traits.filter { !it.required }) {
-                    val fields = requiredOutsideGate(traits[ref.traitId], storeOf(scope)).ifEmpty { continue }
-                    val message = optionalTraitWarning("Workflow '${w.ref}'", ref.traitId, " in task '${task.id}'", fields)
-                    reportConfigProblem(
-                        cxt, w.bundle.issue(message, optionalTraitKept, GCEL.workflow, w.def.workflowId, warning = true), issues,
-                    )
+                    val required = requiredOfEmptyEntry(traitsById[ref.traitId], store)
+                    if (required.isEmpty()) continue
+                    val message = optionalTraitWarning("Workflow '${w.ref}'", ref.traitId, " in task '${task.id}'", required)
+                    warnings += w.bundle.issue(message, optionalTraitKept, GCEL.workflow, w.def.workflowId, warning = true)
                 }
             }
             // An approval task (issue #787): the cfact an approval emits must be one this scope declares -- an
@@ -474,6 +477,7 @@ fun buildWorkflowRegistries(
                 }
             }
         }
+        warnings.forEach { reportConfigProblem(cxt, it, issues) }
         return true
     }
 

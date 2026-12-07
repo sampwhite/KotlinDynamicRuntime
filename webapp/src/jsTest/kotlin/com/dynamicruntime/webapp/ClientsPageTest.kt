@@ -70,6 +70,9 @@ class ClientsPageTest {
         assertEquals("Loaded, 1 issue forgiven", clientLoadText(ClientStatus.present.name, 1))
         assertEquals("Loaded, 2 issues forgiven", clientLoadText(ClientStatus.present.name, 2))
         assertEquals("Not enabled here", clientLoadText(ClientStatus.notEnabled.name, 0))
+        // A warning (issue #1948) was kept, not forgiven, and is counted apart.
+        assertEquals("Loaded, 1 warning", clientLoadText(ClientStatus.present.name, 1, warningCount = 1))
+        assertEquals("Loaded, 1 issue forgiven, 2 warnings", clientLoadText(ClientStatus.present.name, 3, warningCount = 2))
         assertEquals("Dropped by a check \u2014 1 issue", clientLoadText(ClientStatus.dropped.name, 1))
         assertEquals("Configuration only", clientLoadText(ClientStatus.storedOnly.name, 0))
         // A status this build does not know still says something.
@@ -249,6 +252,19 @@ class ClientsPageTest {
             CLD.workflows to listOf("reviewForm", "auditReview"),
         ),
     )
+
+    @Test
+    fun aWarningSaysSo() {
+        // Issue #1948: a warning is listed as one, and counted apart, wherever a client's issues are read.
+        val warning = mapOf(GCI.message to "Optional, but required.", GCI.warning to true)
+        assertEquals("Warning: Optional, but required.", configIssueText(warning))
+        assertEquals("Plain.", configIssueText(mapOf(GCI.message to "Plain.")))
+        assertEquals(null, configIssueText(mapOf(GCI.warning to true)))
+        val row = parseClientOverview(listOf(mapOf(CLD.clientId to "acme", CLD.issues to listOf(warning, mapOf(GCI.message to "m")))))
+        assertEquals(listOf("Warning: Optional, but required.", "m") to 1, row.single().issues to row.single().warningCount)
+        val def = parseClientDefinition(mapOf(CLD.client to mapOf(CLD.clientId to "acme"), CLD.issues to listOf(warning)))
+        assertEquals(listOf(true), def.issues.map { it.warning })
+    }
 
     @Test
     fun theDefinitionParsesToWhatTheDetailShows() {
