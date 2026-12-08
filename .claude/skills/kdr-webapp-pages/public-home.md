@@ -76,7 +76,8 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   `state.demoVisitor` says the caller is one. Another person's user reaches them with no `primaryId` (and no placeholder
   `username`, which holds it) and `addressHidden` set, which the Users page shows as `hiddenAddressText` and names by
   its id (`AdminUser.ref`) wherever a call takes a user. Searches never match a hidden address, nor sort by it, and a
-  `user` reference by address names only the visitor's own identity's users. Reports and a form's owner prefill leave
+  `user` reference by address names only the visitor's own identity's users. The assistant's conversation list names
+  another's author without the address (`authorsOf`, issue #2046). Reports and a form's owner prefill leave
   the address out, and a shared demo's stored report snapshots carry none at all (`VisitorPrivacy.reportAddress`), since
   visitors read them later. Invite, remind, and creating a user at another address are refused, and not offered. A
   further user a visitor makes for themselves in the demo is a visitor's too (`ClientJoin.joinedDemoName` asks the

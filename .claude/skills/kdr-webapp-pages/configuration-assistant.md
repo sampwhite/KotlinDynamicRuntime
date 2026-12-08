@@ -66,7 +66,11 @@ Panels, by the rules of "Page structure" in `webapp/CLAUDE.md`:
    when they have none), the person's own then under "Yours" (`conversationGroups`; with none of others' the list has no
    headings). Another's opens for review only: just above the transcript, a "Review only" tag beside who held it -- their
    name over their address, as the forms list's User column shows an owner -- and that it cannot be added to, stopped,
-   or deleted (`reviewOnlyOf`). The box is closed, saying only they can go on with it (`notOwnText`), there is no Stop
+   or deleted (`reviewOnlyOf`). An address the reader may not see is never sent (`authorsOf`, issue #2046): to a visitor
+   of a shared demo another person's (issue #2039), and to anyone a guest's placeholder, so such an author is named
+   alone -- their name, unless it looks like an address, else `Visitor <userId>` or `Guest <id>` -- or "An
+   administrator" when there is no name. The picker groups another's conversations by the author's id (`authorId`), so
+   two shown by one name stay apart. The box is closed, saying only they can go on with it (`notOwnText`), there is no Stop
    or Delete…, and a turn running in it does not hold the picker, as one in the person's own does. Ctrl or Cmd+Enter sends. The send
    is blocked, saying why, when the conversation is read-only, the month's allowance is used up, or there is no
    sandbox. "What is sent to Anthropic" is a `Disclosure` beside the first message of a conversation, the status's
