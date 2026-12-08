@@ -16,6 +16,7 @@ import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.CLD
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.ClientConfigIssues
 import com.dynamicruntime.common.gedra.GCEL
 import com.dynamicruntime.common.gedra.GID
@@ -705,11 +706,12 @@ private class SubjectReader(val c: KdrCxt, val client: String, val scope: ReadSc
         RMETA.updatedAt to row.updatedAt,
     )
 
+    /** The owner as a report reads it; for a visitor of a shared demo, without another person's address (issue #2039). */
     private fun ownerOf(user: AuthUserRow): Map<String, Any?> = mapOf(
         RUSR.userId to user.userId,
         RUSR.name to user.name,
         RUSR.publicName to user.publicName(),
-        RUSR.email to user.primaryId,
+        RUSR.email to VisitorPrivacy.shownAddress(c, user),
         RUSR.persona to user.persona,
         RUSR.org to user.org,
         RUSR.labels to user.labels,

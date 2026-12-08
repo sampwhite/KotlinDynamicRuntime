@@ -48,7 +48,7 @@ class UserStructure(val person: String, val users: List<IdentitySibling>, val ac
 fun userStructure(user: AdminUser, siblings: List<AdminUser>?): UserStructure {
     val rows = siblings?.let { identitySiblings(it, user.userId) }?.takeIf { all -> all.any { it.selected } }
         ?: listOf(IdentitySibling(user, userPlace(user), statusWords(user).joinToString(", "), selected = true))
-    return UserStructure(user.primaryId, rows, PERSONA.accessPhrase(PERSONA.accessOf(user.actingRoles ?: user.roles)))
+    return UserStructure(user.shownAddress, rows, PERSONA.accessPhrase(PERSONA.accessOf(user.actingRoles ?: user.roles)))
 }
 
 /**
@@ -163,11 +163,12 @@ enum class UserMailOffer { invitation, reminder, none }
  * What to offer [user]: the invitation for an enabled user nobody has claimed, a sign-in reminder for a claimed one --
  * whose invitation link would sign in whoever held the mail -- except at the caller's own address ([own]), one opened in
  * a sandbox, and one in a client this node does not carry ([carried] false), who could not sign in. Nothing for a
- * disabled or deleted user, and nothing for a [guest] to send (issue #1995), whom the backend refuses mail to others.
+ * disabled or deleted user, and nothing for a caller who [mailsNobody]: a guest (issue #1995), a visitor of a shared
+ * demo, or anyone reading a user whose address is hidden from them (issue #2039) -- the backend refuses them each.
  * Pure, under `jsNodeTest`.
  */
-fun userMailOffer(user: AdminUser, own: Boolean, carried: Boolean, guest: Boolean = false): UserMailOffer = when {
-    !user.enabled || user.deleted || guest -> UserMailOffer.none
+fun userMailOffer(user: AdminUser, own: Boolean, carried: Boolean, mailsNobody: Boolean = false): UserMailOffer = when {
+    !user.enabled || user.deleted || mailsNobody -> UserMailOffer.none
     !user.registered -> UserMailOffer.invitation
     own || user.opened || !carried -> UserMailOffer.none
     else -> UserMailOffer.reminder

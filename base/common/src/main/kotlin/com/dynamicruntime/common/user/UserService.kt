@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.user
 
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
@@ -634,7 +635,8 @@ class UserService : ServiceInitializer {
      * ref reads as *absent*, so an ordinary caller (whose scope is their own user) can only ever resolve
      * themselves, and no caller can probe whether an id or address belongs to a real user in another client.
      * That is what lets an endpoint accept a `user` param safely -- the confinement is here, not at each call
-     * site.
+     * site. So is a visitor's of a shared demo (issue #2039, [VisitorPrivacy]): an address names only their own
+     * identity's users for them, so a ref cannot tell them whether another person's address is there.
      */
     fun resolveUserRef(cxt: KdrCxt, ref: String, scope: ReadScope): AuthUserRow? {
         // An address is normalized like a login id (issue #743); a numeric id is only trimmed.
@@ -650,7 +652,7 @@ class UserService : ServiceInitializer {
         // which says so to a caller who may not know it.
         val identity = queryIdentityByAddress(cxt, trimmed) ?: return null
         val default = defaultUserOf(cxt, identity)
-        val reachable = usersOfIdentity(cxt, identity.identityId).filter { !it.isDeleted && admits(it) }
+        val reachable = usersOfIdentity(cxt, identity.identityId).filter { !it.isDeleted && admits(it) && !VisitorPrivacy.hidesAddressOf(cxt, it) }
         return reachable.firstOrNull { it.userId == default?.userId } ?: reachable.firstOrNull()
     }
 
@@ -703,6 +705,8 @@ class UserService : ServiceInitializer {
         search: String?,
         limit: Int,
         scope: ReadScope,
+        /** Whose address the caller may not see (issue #2039): the search term never matches it. */
+        hidesAddress: (AuthUserRow) -> Boolean = { false },
     ): UserPage {
         val sqlCxt = SqlTopicService.mkSqlCxt(cxt, authTopic)
         val table = authUsersTable(cxt)
@@ -750,7 +754,7 @@ class UserService : ServiceInitializer {
         }
         val matched = extracted
             .filter { scope.admitsOrg(it.org) }
-            .filter { term == null || it.matchesSearch(term) }
+            .filter { term == null || it.matchesSearch(term, withAddress = !hidesAddress(it)) }
             .toList()
         return UserPage(matched.take(limit), matched.size)
     }
@@ -770,9 +774,15 @@ class UserService : ServiceInitializer {
      * [scope] is required and without a default, for the fail-closed reason [listUsers] is: forgetting it must
      * not quietly search every client.
      */
-    fun searchUsers(cxt: KdrCxt, criteria: UserSearchCriteria, scope: ReadScope): UserSearchPage {
+    fun searchUsers(
+        cxt: KdrCxt,
+        criteria: UserSearchCriteria,
+        scope: ReadScope,
+        /** Whose address the caller may not see (issue #2039): no text term matches it, and no sort orders by it. */
+        hidesAddress: (AuthUserRow) -> Boolean = { false },
+    ): UserSearchPage {
         val visible = visibleEnabledUsers(cxt, scope).filter { scope.admitsUserRow(it.client, it.org, it.userId, it.identityId) }
-        return searchUserRows(visible, criteria)
+        return searchUserRows(visible, criteria, hidesAddress)
     }
 
     /**

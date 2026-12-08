@@ -70,7 +70,10 @@ class JoinApiTest {
     fun theDisclosureSaysWhatOtherVisitorsSee() {
         val text = joinDisclosure(parseJoinable(envelope).single()).joinToString(" ")
         assertTrue("shared demo space" in text, text)
-        assertTrue("name and email address" in text, text)
+        // By names, never addresses, and nobody mails anybody (issue #2039).
+        assertTrue("by their names" in text, text)
+        assertTrue("No visitor sees your email address" in text, text)
+        assertTrue("name and email address" !in text, text)
         // Editors read the users too (issue #1455), and the committee member joins as one.
         assertTrue("An editor there can see them too." in text, text)
         assertTrue("deleted whenever this site's data is cleared" in text, text)

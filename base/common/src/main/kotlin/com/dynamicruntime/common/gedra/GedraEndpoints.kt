@@ -1863,7 +1863,8 @@ private fun prefillOwnerAttributes(cxt: KdrCxt, declared: WfDeclared, ownerUserI
     val owner = UserService.get(cxt)
         .queryUsersByIds(cxt, listOf(ownerUserId), ReadScopeRules.forCaller(cxt))[ownerUserId]
         ?: return emptyMap()
-    return mapOf(PFO.publicName to owner.publicName(), PFO.name to owner.name, PFO.email to owner.primaryId)
+    // A visitor of a shared demo prefills no other person's address into a form (issue #2039, #VPRIV).
+    return mapOf(PFO.publicName to owner.publicName(), PFO.name to owner.name, PFO.email to VisitorPrivacy.shownAddress(cxt, owner))
 }
 
 /**

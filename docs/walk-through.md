@@ -46,7 +46,8 @@ The demo is shared with everyone who joins it. Other visitors see the talks you 
 
 1. Open the [Join page for the conference demo](/wa/join/confdemo). (From your home page, it is **Join…** on the
    **Conference demo** card, under **Try a demo**.)
-2. Read **Before you join**, and check the box that says you understand.
+2. Read **Before you join**, and check the box that says you understand. Check the name under it too: it is what
+   the other visitors see you by. They never see your email address.
 3. Choose **Join as Speaker**.
 
 Joining gives you a new user of your own, as a speaker in the conference demo, with your name, and switches you to

@@ -96,7 +96,7 @@ val NewFormPage = FC<Props> {
     val entryLabel = useShellFacts().entryLabel
     // A unique field (issue #1851): asked about as it is left, for whoever the form is being made for.
     val uniqueChecks = useUniqueChecks(
-        userRef = pickedUser?.primaryId,
+        userRef = pickedUser?.ref,
         pathOf = { traitId, field ->
             val type = catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }
             drawnEntryField(type, values, GDF.entries, traitId, field, catalog?.formOpts(entryLabel) ?: FormOpts())
@@ -205,7 +205,7 @@ val NewFormPage = FC<Props> {
                                 // is the ordinary self-create.
                                 // With the tokens of the ids the page asked for (issue #1849).
                                 val sent = withCounterTokens(payload, counterIds.tokens)
-                                val body = pickedUser?.let { formForUserBody(it.primaryId, sent) } ?: sent
+                                val body = pickedUser?.let { formForUserBody(it.ref, sent) } ?: sent
                                 val response = SchemaCatalogApi.invoke(ep, body)
                                 // Back to the listing (issue #663), flashing the new row -- the same
                                 // confirmation the edit form's save gives (issue #592) -- rather than an

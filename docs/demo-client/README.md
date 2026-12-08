@@ -38,11 +38,12 @@ anyone can sign in to and look around. The demo is already there, ready to join.
 1. Choose **Register** from the menu, and create an account with your email address. (If you already have one,
    choose **Log in** instead.)
 2. On the home page, under **Try a demo**, choose **Join…** on the **Conference demo** card.
-3. Read **Before you join**, check the box that says you understand, and choose **Join as Speaker**.
+3. Read **Before you join**, check the box that says you understand, check the name the other visitors will see you
+   by, and choose **Join as Speaker**.
 4. Open **My forms** from the menu, and choose **Create a form**.
 5. Type a title in the form that opens, and choose **Create the talk**.
 
-The talk appears in your forms list. Joining gives you a user of your own email in the demo, and the demo is shared
+The talk appears in your forms list. Joining gives you a user of your own in the demo, shown to the others by your name, and the demo is shared
 with everyone else who joins it, so other visitors see the talks you add (and you see theirs). You can also join as an
 organizer or a committee member, from the same card, to see the demo as they do.
 

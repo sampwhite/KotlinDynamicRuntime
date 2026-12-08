@@ -47,6 +47,12 @@ object JOIN {
     const val role = "role"
     const val roles = "roles"
     const val acknowledged = "acknowledged"
+
+    /**
+     * On a join (issue #2039): the name the other visitors see the joined user by. Needed when the person has none,
+     * since a visitor is never shown by an address; given, it is the joined user's name.
+     */
+    const val shownName = "shownName"
     const val userId = "userId"
 
     /**

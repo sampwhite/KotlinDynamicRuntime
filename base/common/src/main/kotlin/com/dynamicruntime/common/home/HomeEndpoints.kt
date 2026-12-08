@@ -7,6 +7,7 @@ import com.dynamicruntime.common.fileref.FileRefService
 import com.dynamicruntime.common.gedra.clientConfigurationMarkdown
 import com.dynamicruntime.common.gedra.sandboxParentOf
 import com.dynamicruntime.common.gedra.ClientService
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.ClientJoin
 import com.dynamicruntime.common.gedra.ClientSelfServeCreate
 import com.dynamicruntime.common.content.DOCORDER
@@ -279,6 +280,11 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
                     "joining, so every page notes it is a shared space; absent otherwise.",
             ) { type = SCT.boolean }
             property(
+                HFLD.demoVisitor,
+                "True when the caller is a visitor who joined that demo (issue #2039): they see no other person's address and " +
+                    "mail nobody through user administration. Absent otherwise.",
+            ) { type = SCT.boolean }
+            property(
                 HFLD.guestId,
                 "For a guest (issue #1993), the guest ID they sign back in with; absent for anyone else.",
             )
@@ -438,6 +444,8 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
                 val demo = sandboxParentOf(c.client) ?: c.client
                 if (ClientJoin.isOffered(c) && ClientService.getOrNull(c)?.present(demo)?.joinRoles?.isNotEmpty() == true) {
                     put(HFLD.sharedDemo, true)
+                    // A visitor of it, as against the client's own users (issue #2039, #VPRIV).
+                    if (VisitorPrivacy.veilOf(c) != null) put(HFLD.demoVisitor, true)
                 }
                 // A guest (issue #1993): the ID they come back with, and when they expire, which the bar's chip says.
                 putAll(guestState(c))

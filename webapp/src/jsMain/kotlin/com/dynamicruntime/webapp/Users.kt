@@ -748,7 +748,7 @@ val Users = FC<Props> {
                 }
                 saved += change
             }
-            note = "Saved ${target.primaryId}."
+            note = "Saved ${target.name?.ifBlank { null } ?: target.shownAddress}."
             noteFailed = false
         }
         closeEditor()
@@ -775,12 +775,12 @@ val Users = FC<Props> {
         }
 
     /** Sends the open user's invitation (issue #751), saying so in the Invitation panel. */
-    fun sendInvitation() = sendMail("Couldn't send the invitation.", { "Invitation sent to ${it.primaryId}." }) {
+    fun sendInvitation() = sendMail("Couldn't send the invitation.", { "Invitation sent to ${it.shownAddress}." }) {
         AdminApi.inviteUser(it.userId)
     }
 
     /** Sends the open, claimed user a reminder of where to sign in (issue #1504), saying so in its panel. */
-    fun sendReminder() = sendMail("Couldn't send the reminder.", { "Reminder sent to ${it.primaryId}." }) {
+    fun sendReminder() = sendMail("Couldn't send the reminder.", { "Reminder sent to ${it.shownAddress}." }) {
         AdminApi.remindUser(it.userId)
     }
 
@@ -791,7 +791,7 @@ val Users = FC<Props> {
     fun performDelete() = run({ deleteError = it }) {
         val target = editing ?: return@run
         val result = AdminApi.deleteUser(target.userId, permanent = true)
-        note = "Permanently deleted ${target.primaryId}: ${result.primaryId}."
+        note = "Permanently deleted ${target.shownAddress}: ${result.shownAddress}."
         noteFailed = false
         closeEditor()
         runSearch(query())
@@ -799,9 +799,10 @@ val Users = FC<Props> {
 
     // An editor (issue #1432): every user of its client is shown, and nothing that changes one.
     val readOnly = readOnlyView
-    // A guest (issue #1995) mails nobody and makes no users at other addresses or keys, which the backend refuses: none is
-    // offered. Theme: #GUEST.
+    // A guest (issue #1995) and a visitor of a shared demo (issue #2039) mail nobody and make no users at other addresses,
+    // which the backend refuses: none is offered. A guest has no keys either. Themes: #GUEST, #VPRIV.
     val isGuest = config?.guest != null
+    val mailsNobody = isGuest || config?.demoVisitor == true
     val inEditor = creating || editing != null
     // Editing yourself: the backend refuses to let anyone change their own administrator status or disable their own
     // account, so those controls are locked here rather than offered and then rejected. The backend remains the
@@ -812,7 +813,8 @@ val Users = FC<Props> {
     // mails themself a reminder.
     val mailOffer = editing?.let {
         userMailOffer(
-            it, own = self || it.primaryId == ownAddress, carried = clientCarried(it.client, carriedClients), guest = isGuest,
+            it, own = self || it.primaryId == ownAddress, carried = clientCarried(it.client, carriedClients),
+            mailsNobody = mailsNobody || it.addressHidden,
         )
     } ?: UserMailOffer.none
     val keysShown = editing != null && config?.user?.let { mayCreateForOthers(it, isGuest) } != false
@@ -854,7 +856,7 @@ val Users = FC<Props> {
                     +"← Back to users"
                 }
             }
-            h1 { +(open?.let { it.name?.takeIf { n -> n.isNotBlank() } ?: it.primaryId } ?: editorTitle(creating, creatingForSelf)) }
+            h1 { +(open?.let { it.name?.takeIf { n -> n.isNotBlank() } ?: it.shownAddress } ?: editorTitle(creating, creatingForSelf)) }
             if (open != null) {
                 div {
                     className = ClassName("client-header-line")
@@ -1375,7 +1377,7 @@ val Users = FC<Props> {
                 className = ClassName("row")
                 // In `public` an administrator creates only users of their own (issue #805), so the ordinary create,
                 // which mails an invitation to any other address, is not offered; "for me" is.
-                if (!readOnly && config?.user?.let { mayCreateForOthers(it, isGuest) } != false) {
+                if (!readOnly && config?.user?.let { mayCreateForOthers(it, mailsNobody) } != false) {
                     Button {
                         onClick = { startCreate() }
                         +"Create user"
@@ -1791,11 +1793,12 @@ private const val personaHint =
 /**
  * Whether [user] may create users at other people's addresses (issue #805): everyone who reaches the page except
  * an administrator in `public` without `allClients`, whose reach is their own users only -- the backend refuses
- * them the ordinary create, which would mail an invitation to somebody else. Nor a [guest] (issue #1995), in a client it
- * made too, whom the backend refuses users at other addresses and API keys alike. Pure, jsNodeTest-covered.
+ * them the ordinary create, which would mail an invitation to somebody else. Nor a caller who [mailsNobody] -- a guest
+ * (issue #1995), in a client it made too, or a visitor of a shared demo (issue #2039) -- whom the backend refuses users at
+ * other addresses. Pure, jsNodeTest-covered.
  */
-fun mayCreateForOthers(user: UserProfile, guest: Boolean = false): Boolean =
-    !guest && (user.client != CL.public || ROLE.allClients in user.roles)
+fun mayCreateForOthers(user: UserProfile, mailsNobody: Boolean = false): Boolean =
+    !mailsNobody && (user.client != CL.public || ROLE.allClients in user.roles)
 
 /** The editor's heading: which record it is open on (issue #797 adds the caller's own). Pure, jsNodeTest-covered. */
 /**
@@ -1803,7 +1806,7 @@ fun mayCreateForOthers(user: UserProfile, guest: Boolean = false): Boolean =
  * editor changes no user. Nothing here is fetched beyond the row the search answered.
  */
 private fun react.ChildrenBuilder.userDetails(user: AdminUser) {
-    readOnlyField("Email address", user.primaryId, copyEmailLabel)
+    readOnlyField("Email address", user.shownAddress, copyEmailLabel)
     readOnlyField(if (user.isEntity) "Business name" else "Full name", user.name?.takeIf { it.isNotBlank() } ?: "\u2014")
     readOnlyField("Persona", personaCell(user.persona, user.personaSuffix, user.actingRoles ?: user.roles))
     readOnlyField("Access", accessText(user.actingRoles ?: user.roles))

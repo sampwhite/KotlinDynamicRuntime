@@ -25,8 +25,8 @@ private fun clearPickerTimer(id: Int) {
  *  its label the name-username-email pick label the scope bar uses, so every user picker reads alike. */
 private fun userMatchOptions(users: List<AdminUser>): Array<dynamic> = users.map { u ->
     val o: dynamic = js("({})")
-    o.value = u.primaryId
-    o.label = userPickLabel(u.name, u.username, u.primaryId)
+    o.value = u.ref
+    o.label = userPickLabel(u.name, u.username, u.shownAddress)
     o
 }.toTypedArray()
 
@@ -105,8 +105,8 @@ val FormUserPicker = FC<FormUserPickerProps> { props ->
             }
             onSelect = { v ->
                 val ref = (v as? String) ?: ""
-                matches.firstOrNull { it.primaryId == ref }?.let { chosen ->
-                    val label = userPickLabel(chosen.name, chosen.username, chosen.primaryId)
+                matches.firstOrNull { it.ref == ref }?.let { chosen ->
+                    val label = userPickLabel(chosen.name, chosen.username, chosen.shownAddress)
                     pickedLabel = label
                     query = label
                     props.onPick(chosen)

@@ -174,6 +174,13 @@ object HFLD {
     const val sharedDemo = "sharedDemo"
 
     /**
+     * `state.demoVisitor`: true when the caller is a visitor who joined that demo (issue #2039), who sees no other
+     * person's address and mails nobody through user administration -- so the Users page offers neither. Absent
+     * otherwise.
+     */
+    const val demoVisitor = "demoVisitor"
+
+    /**
      * `state.guestId` and `state.guestExpiresAt`: for a guest (issue #1993), the guest ID they sign back in with, and
      * when the account expires -- what the bar's guest chip says. Both absent for anyone else.
      *

@@ -35,6 +35,8 @@ val JoinPage = FC<Props> {
     var acknowledged by useState(false)
     var busy by useState(false)
     var joinError by useState<DisplayError?>(null)
+    // The name the other visitors see (issue #2039): the person's own to start with, read from who is signed in.
+    var name by useState<String?>(null)
     val generation = useRefreshGeneration()
     val bump = useRefreshBump()
 
@@ -49,6 +51,7 @@ val JoinPage = FC<Props> {
         joinScope.launch {
             try {
                 joinable = JoinApi.joinable()
+                if (name == null) name = apiResult { AuthApi.fetchConfig() }.valueOrNull()?.user?.name?.trim().orEmpty()
             } catch (e: Throwable) {
                 error = userFacingError(e)
             }
@@ -114,6 +117,12 @@ val JoinPage = FC<Props> {
                         }
                     }
                 }
+                // A visitor is shown to the others by a name, never an address (issue #2039): asked for here, kept as
+                // the joined user's name. Theme: #VPRIV.
+                if (view.roles.any { it.userId == null && !it.removed }) {
+                    textField("Your name in ${view.name}", name.orEmpty(), disabled = busy, maxLength = 100) { name = it }
+                    p { className = ClassName("type-hint"); +joinNameHint }
+                }
                 h2 { +"Join as" }
                 for (role in view.roles) {
                     div {
@@ -135,8 +144,8 @@ val JoinPage = FC<Props> {
                         } else {
                             Button {
                                 type = "primary"
-                                disabled = busy || !canJoin(view, acknowledged)
-                                onClick = { act { JoinApi.join(view.client, role.name, acknowledged) } }
+                                disabled = busy || !canJoin(view, acknowledged) || name.isNullOrBlank()
+                                onClick = { act { JoinApi.join(view.client, role.name, acknowledged, name.orEmpty()) } }
                                 +"Join as ${role.label}"
                             }
                         }

@@ -2,6 +2,7 @@ package com.dynamicruntime.common.user
 
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.UserProfile
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.isSandboxClient
 import com.dynamicruntime.common.gedra.sandboxParentOf
 import com.dynamicruntime.common.exception.KdrException
@@ -195,10 +196,12 @@ class AuthUserRow(
     /**
      * The name to show others: the chosen username, or the primaryId while still a placeholder -- except a guest's
      * (issue #1993), whose made-up address is never shown: its name, `Guest <id>` from the start, or that again when the
-     * guest has cleared its name.
+     * guest has cleared its name. Nor is a visitor's of a shared demo (issue #2039), whom strangers see: its name, or
+     * `Visitor <userId>` while it has none.
      */
     fun publicName(): String {
         if (!needsRealUsername) return username
+        if (joinedAs != null) return name ?: "$visitorNamePrefix$userId"
         val guestId = guestIdOfAddress(primaryId) ?: return primaryId
         return name ?: GuestAccounts.nameOf(guestId)
     }
@@ -216,11 +219,13 @@ class AuthUserRow(
      * account's [name] (a person's full name or a business's). Lives here so the searchable fields stay listed
      * beside the fields themselves; `UserService.listUsers` applies it after extraction, since [name] is not an SQL
      * column. A placeholder username is never matched: it holds the client and persona, so a term such as the
-     * client's id would match every user who has not chosen one (issue #1298).
+     * client's id would match every user who has not chosen one (issue #1298). Without [withAddress] -- for a caller
+     * this user's address is hidden from (issue #2039) -- neither the address nor a public name that is the address
+     * matches, so a search cannot tell them whether somebody's address is there.
      */
-    fun matchesSearch(lowerTerm: String): Boolean =
-        primaryId.lowercase().contains(lowerTerm) ||
-            publicName().lowercase().contains(lowerTerm) ||
+    fun matchesSearch(lowerTerm: String, withAddress: Boolean = true): Boolean =
+        (withAddress && primaryId.lowercase().contains(lowerTerm)) ||
+            (publicName().let { withAddress || it != primaryId } && publicName().lowercase().contains(lowerTerm)) ||
             (name?.lowercase()?.contains(lowerTerm) == true)
 
     /**
@@ -271,9 +276,20 @@ class AuthUserRow(
      * with ([ADF.actingRoles] -- none while it is disabled), and for a user somebody opened, that it was
      * ([ADF.opened]) and, where the caller may know of that user, which user it acts as ([ADF.openedBy],
      * [ADF.actsAsClient]). Read through `SandboxAccess`, so the console says what the gate does.
+     *
+     * A visitor of a shared demo reading another person's user is not told its address (issue #2039,
+     * [VisitorPrivacy]): [ADF.primaryId] is absent -- and a placeholder [ADF.username], which holds it -- and
+     * [ADF.addressHidden] says why.
      */
     fun toAdminInfo(cxt: KdrCxt): Map<String, Any?> {
-        val info = ownAdminInfo() + if (AdminRules.seesIdentityFacts(cxt, identityId)) mapOf(ADF.hasPassword to hasPassword) else emptyMap()
+        // A placeholder username holds the address too ([placeholderUsername]), so it goes with it.
+        val own = if (VisitorPrivacy.hidesAddressOf(cxt, this)) {
+            ownAdminInfo() - listOfNotNull(ADF.primaryId, ADF.username.takeIf { needsRealUsername }) + (ADF.addressHidden to true)
+        } else {
+            ownAdminInfo()
+        }
+        val info = own +
+            if (AdminRules.seesIdentityFacts(cxt, identityId)) mapOf(ADF.hasPassword to hasPassword) else emptyMap()
         if (!isSandboxClient(client)) return info
         val standing = SandboxAccess.standingOf(cxt, this)
         return info + buildMap {
@@ -336,6 +352,9 @@ class AuthUserRow(
     companion object {
         /** Prefix marking a not-yet-chosen (placeholder) username. */
         const val usernameTmpPrefix = "@"
+
+        /** What a visitor of a shared demo with no name is shown as, before its user id (issue #2039). */
+        const val visitorNamePrefix = "Visitor "
 
         /**
          * The username a user has until the person chooses one: `@<address>|<client>|<persona>|<personaSuffix>`, unique
@@ -430,8 +449,14 @@ class AuthUserRow(
             builder.type(ADTY.adminUser) {
                 type = SCT.kObject
                 property(ADF.userId, "The user's numeric id.", required = true) { type = SCT.integer }
-                property(ADF.primaryId, "Primary identifier (the primary email address).", required = true)
-                property(ADF.username, "The user's unique preferred name.", required = true)
+                // Absent only when hidden from the caller (issue #2039, [ADF.addressHidden]); every other caller gets both.
+                property(ADF.primaryId, "Primary identifier (the primary email address); absent when it is hidden from the caller.")
+                property(
+                    ADF.addressHidden,
+                    "True when the caller may not see this user's address (issue #2039): a visitor of a shared demo reading " +
+                        "another person's user. Absent otherwise.",
+                ) { type = SCT.boolean }
+                property(ADF.username, "The user's unique preferred name; absent when it holds an address hidden from the caller.")
                 property(ADF.roles, "The roles granted to the user.", required = true) {
                     type = SCT.array
                     items { type = SCT.string }

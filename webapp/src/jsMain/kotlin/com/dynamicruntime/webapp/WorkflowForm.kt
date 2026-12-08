@@ -370,7 +370,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // A unique field (issue #1851): asked about as it is left, of the forms of whoever this form is or is being made for. A
     // trait locked here is not this caller's to change, so it is not asked about.
     val uniqueChecks = useUniqueChecks(
-        props.client, gedraId.takeIf { isEdit }, pickedUser?.primaryId.takeIf { !isEdit },
+        props.client, gedraId.takeIf { isEdit }, pickedUser?.ref.takeIf { !isEdit },
         // Where the form draws the field now: on the task shown, and not one its layout or a gate leaves out.
         pathOf = { traitId, field ->
             val shown = shownTask?.let { listOf(it) } ?: wf.tasks
@@ -474,7 +474,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             },
         )
         // A create save may be for another user (issue #727) when an admin picked one; an edit ignores it.
-        val forUserRef = if (isEdit) null else pickedUser?.primaryId
+        val forUserRef = if (isEdit) null else pickedUser?.ref
         val save = saveFor(task) ?: return
         // An edit that adds a field a counter fills at save (issue #1852) asks for its id now, once the check has passed,
         // since the server gives one only on a create; a create leaves the field to the server.

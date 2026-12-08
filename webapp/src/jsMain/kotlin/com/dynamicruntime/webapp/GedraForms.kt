@@ -531,6 +531,8 @@ fun userPickLabel(name: String?, username: String, email: String): String {
     val realName = name?.trim()?.ifEmpty { null }
     val publicName = username.takeIf { it.isNotEmpty() && !it.startsWith("@") }
     val display = realName ?: publicName
+    // An address the caller may not see (issue #2039) is left out when there is a name to show.
+    if (email == hiddenAddressText && display != null) return display
     return if (display == null || display == email) email else "$display — $email"
 }
 

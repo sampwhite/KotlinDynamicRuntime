@@ -70,8 +70,9 @@ fun joinDisclosure(client: JoinableView): List<String> = buildList {
     // Every demo offers an administrator's role, whose holder sees the client's users; said whichever role is chosen.
     // An editor (issue #1432) reads them too, without changing them, and an administrator may make anyone one.
     add(
-        "Anyone who joins as an administrator — another visitor — can see the users of ${client.name}, including your " +
-            "name and email address, and can change or disable them. An editor there can see them too." +
+        "Anyone who joins as an administrator — another visitor — can see the users of ${client.name} by their names, " +
+            "and can change or disable them. An editor there can see them too. No visitor sees your email address, and " +
+            "none can make this site mail you." +
             when {
                 client.roles.any { it.isAdmin } -> " As one, you can do the same to theirs."
                 client.roles.any { it.isEditor } -> " As an editor, you can see theirs."
@@ -79,8 +80,11 @@ fun joinDisclosure(client: JoinableView): List<String> = buildList {
             },
     )
     add("Everything in ${client.name}, the users who joined included, is deleted whenever this site's data is cleared.")
-    add("Joining adds a user of your own email in ${client.name}. Your other accounts stay yours, in the account menu.")
+    add("Joining adds a user of your own in ${client.name}. Your other accounts stay yours, in the account menu.")
 }
+
+/** What the Join page says under the name it asks for (issue #2039). */
+const val joinNameHint = "The other visitors see you by this name. They never see your email address."
 
 /** The acknowledgment the Join page asks for before it sends a join (issue #1248). */
 const val joinAcknowledgment = "I understand that this is a shared space, and that other visitors see what I do here."
@@ -97,16 +101,20 @@ fun joinAcknowledgedBefore(client: JoinableView): String = "You acknowledged thi
 /** The standing note a shared demo client's pages carry (issue #1248), behind the bar's "Shared demo" chip. */
 fun sharedDemoNoteText(clientName: String): String =
     "$clientName is a shared demo space: other visitors who join it see what you add here, and its administrators and " +
-        "editors can see its users. Everything is deleted whenever this site's data is cleared."
+        "editors can see its users by their names, never their email addresses. Everything is deleted whenever this " +
+        "site's data is cleared."
 
 object JoinApi {
     suspend fun joinable(): List<JoinableView> = parseJoinable(Http.getApi(JOIN.joinablePath))
 
     /**
      * Joins [client] as [role], [acknowledged] on this visit or not (a client joined before needs no acknowledgment
-     * again); the session is then that user. Answers the user's id.
+     * again), shown to the other visitors as [name] (issue #2039); the session is then that user. Answers the user's id.
      */
-    suspend fun join(client: String, role: String, acknowledged: Boolean): Long =
-        Http.sendApi("POST", JOIN.joinPath, mapOf(JOIN.client to client, JOIN.role to role, JOIN.acknowledged to acknowledged))[EP.results]
+    suspend fun join(client: String, role: String, acknowledged: Boolean, name: String): Long =
+        Http.sendApi(
+            "POST", JOIN.joinPath,
+            mapOf(JOIN.client to client, JOIN.role to role, JOIN.acknowledged to acknowledged, JOIN.shownName to name.trim()),
+        )[EP.results]
             .toJsonMapOrEmpty()[JOIN.userId].toOptLong() ?: 0L
 }

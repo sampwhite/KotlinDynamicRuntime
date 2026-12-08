@@ -1,5 +1,5 @@
 ## The admin console: editing someone's identity and authority (issue #225)
-<!-- Themes: #SBXAU, #SECGT, #GUEST -->
+<!-- Themes: #SBXAU, #SECGT, #GUEST, #VPRIV -->
 
 **The editor's layout** (issue #1478) follows the page structure of #1477 (`Panels.kt`; the pure half is
 `UserEditorLayout.kt`, covered by `UserEditorLayoutTest`). A header -- the back link, the user's name or address, its
@@ -124,8 +124,12 @@ A fourth is **belonging**, and behaves unlike the other three:
   lists their own identity's users, "Create user" is not offered (`mayCreateForOthers`; the backend refuses any
   other address and any other client), and "Create a user for me" is how they make variants. Their data reads
   stay their own, and the `clientAdmin/config` endpoints refuse them.
+  **A visitor of a shared demo** (issue #2039, `HomeConfig.demoVisitor`) sees other people's users by name, never by
+  address (`AdminUser.addressHidden`, shown as `hiddenAddressText`, named by `AdminUser.ref`), and is offered no
+  "Create user", invitation, or reminder (`mayCreateForOthers` and `userMailOffer`'s `mailsNobody`), all of which the
+  backend refuses them (`VisitorPrivacy`). See `public-home.md`.
   **A guest** (issue #1995, `HomeConfig.guest`) is offered less again, in a client it made too: no "Create user",
-  no invitation or sign-in reminder (`userMailOffer`'s `guest`), and no API keys panel, all of which the backend
+  no invitation or sign-in reminder (`userMailOffer`'s `mailsNobody`), and no API keys panel, all of which the backend
   refuses a guest (`GuestRules`); "Create a user for me" stays.
 
 Two are **identity**, and sit at the top of the editor beside the email for that reason — they say who the
