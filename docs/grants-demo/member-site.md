@@ -16,7 +16,7 @@ from the application's home page does.
 
 ## The pages
 
-The site has five pages, each plain HTML with no build step:
+The site has six pages, each plain HTML with no build step:
 
 | Page | What it does |
 | --- | --- |
@@ -25,6 +25,7 @@ The site has five pages, each plain HTML with no build step:
 | `apply.html` | Starts an application: its own form, in its own markup, which `embed.js` checks and sends to the demo's `apply` workflow. |
 | `forms.html` | Lists the visitor's applications, each with its kind of project, and the steps it has taken toward the fund's decision. |
 | `form.html` | Shows one application: where it stands, what it asks for and why, its budget, and the fund's decision with the reviewer's notes once the decision is final. |
+| `elsewhere.html` | Shown in place of every other page to a visitor signed in to the application in another client ([below](#a-visitor-of-another-client)). |
 
 They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share, and
 `samples.js`, the sample applications (below). A node
@@ -95,6 +96,17 @@ has to be:
 The samples are in `samples.js`, the demo's own data rather than the fund's words, so only the notes about them are in
 the copy file.
 
+## A visitor of another client
+
+A visitor signed in to the application in another client is not one of the fund's applicants. Whichever of the site's
+pages they open, the node shows them `elsewhere.html` in its place, which says **You are signed in elsewhere**, with a
+**Sign out** button and a link back to the application. Once they sign out, the page reloads, and shows them the page
+they asked for, as it shows anyone not signed in.
+
+The site names the page as its placeholder when kdn declares it, so it has the site's look and the fund's words (the
+copy's `elsewhere` namespace). A site that names none gets a plain page in its client's words, as the [member sites
+page](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/member-sites.md#who-is-shown-its-pages) explains.
+
 ## What you see
 
 Open the home page signed out, and choose **Riverbend Community Fund grants** on the card **A member site: the grants
@@ -119,6 +131,8 @@ Then join as a reviewer, from the card on the application's home page, and open 
 
 - **On a public reference site,** the card is on the home page of anyone not signed in. If you already joined the demo
   from the application, choose **I have applied before** on the sign-in page instead.
+- **Signed in to the application in another client,** open the site: its pages say **You are signed in elsewhere**.
+  Choose **Sign out**, and the page opens.
 - **On a test instance of your own,** start it with `KDR_SITES=grants`, run the **grants-demo** simulation, and log out.
   A test instance sends no mail: open `/kda/fixture/simulatedEmails` in another tab, and the code is in the newest mail
   to your address.

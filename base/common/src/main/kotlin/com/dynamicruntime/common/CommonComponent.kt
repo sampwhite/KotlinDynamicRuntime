@@ -413,7 +413,12 @@ class CommonComponent : ComponentDefinition {
      */
     override fun fragments(cxt: KdrCxt): List<FragmentSource> =
         buildList {
-            addAll(fragmentFiles(AFRAG.auth, shownOn = "the sign-in, register and claim pages"))
+            addAll(
+                fragmentFiles(
+                    AFRAG.auth,
+                    shownOn = "the sign-in, register and claim pages, and a member site's placeholder for a visitor of another client",
+                ),
+            )
             addAll(fragmentFiles(AFRAG.profile, shownOn = "the profile page"))
             addAll(fragmentFiles(HFRAG.home, shownOn = "the app bar and home page, the forms listing and the Documents page, and every \"What is this?\" link"))
             // The pages with no UI-config of their own (issue #1337), named by the home config after its own file.

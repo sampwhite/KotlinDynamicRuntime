@@ -162,6 +162,21 @@ To add or change your budget, use [the fund's application](/wa/), signed in with
 # +sample
 **A sample.** This is what an application's page shows once you sign in and start one. This application is made up.
 
+/- The site's own placeholder (issue #2023): what a visitor signed in to the application in another client sees in place
+   of each page. -/
+/-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
+# @elsewhere
+# +title You are signed in elsewhere
+# +body
+You are signed in to the fund's application as someone other than an applicant. These pages are for the fund's
+applicants, so they are not shown to you while you are signed in that way.
+
+Sign out to apply for a grant, or to follow the applications you have made.
+
+
+# +signOut Sign out
+# +back Back to the application
+
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @decision
 # +approved Approved

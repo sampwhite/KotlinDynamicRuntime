@@ -110,6 +110,23 @@
 /- The way back as well as a resend (issue #565): it unlocks the address. -/
 # +resend Change the address or send a new code
 
+/- A member site's stand-in for its pages (issue #2023), for a visitor signed in to the application in another client:
+   rendered by the server, in the site's client's words, with ${client} the name of the visitor's client and
+   ${siteClient} the name of the site's. A site with a look of its own shows its own page instead. -/
+/-where none: shown only to a visitor of another client, on a member site that has no placeholder page of its own. -/
+# @otherClient
+# +title You are signed in elsewhere
+# +body
+You are signed in to the application in **${client}**. This site is for the members of **${siteClient}**, so its pages
+are not shown to you while you are signed in there.
+
+Sign out to use this site, or go back to the application.
+
+
+# +signOut Sign out
+# +back Back to the application
+# +signOutFailed Signing out did not work. Please try again.
+
 /- Error messages (issue #108). The backend renders these server-side from KdrException's KdrMsg and marks the
    response errorFromFragment=true. Markdown is allowed here (unlike the earlier note): it is safe because the
    substituted ${...} params are run through sanitizeForDisplay, so a param cannot inject a link. The frontend

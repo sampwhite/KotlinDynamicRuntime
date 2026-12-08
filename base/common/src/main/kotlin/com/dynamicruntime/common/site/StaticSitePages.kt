@@ -6,7 +6,6 @@ import com.dynamicruntime.common.context.DebugTagDef
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.http.request.ContentData
-import com.dynamicruntime.common.http.request.ContentServer
 import com.dynamicruntime.common.http.request.LogRequest
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.util.sha256Hex
@@ -37,13 +36,15 @@ object SITEDBG {
  * - **Its pages are pinned** ([EmbedPin]): a script tag marked `data-kdr-pin` names this node's `embed.js` by its hashed
  *   address and integrity hash. `_debug=rawSitePages` ([SITEDBG.rawPages]) serves them as written instead, as another
  *   web server would, so one website can be tried both ways.
+ * - **It can serve one of its pages at any address** ([SitePages]), so a site may name one as its placeholder
+ *   ([SiteDef.placeholderPage]).
  * - **Every file revalidates**: `Cache-Control: no-cache`, with an `ETag` of the bytes sent, answered with a 304 when
  *   the browser's copy is current. A pinned page must not be kept past a node's upgrade, or it would ask for a script
  *   the node no longer serves under the hash it names, whose new bytes would then fail the page's integrity check.
  *
  * The files and the script are fixed for the node's life, so each response is made once and kept.
  */
-class StaticSitePages(private val resourceDir: String) : ContentServer {
+class StaticSitePages(private val resourceDir: String) : SitePages {
     /** A response made once: the bytes or text, and their hash. */
     private class Served(val content: ContentData)
 
@@ -61,7 +62,12 @@ class StaticSitePages(private val resourceDir: String) : ContentServer {
             handler.sendRedirect(handler.target + "/")
             return true
         }
-        val file = fileOf(handler.appPath) ?: return false
+        return servePage(cxt, handler, handler.appPath)
+    }
+
+    /** Serves the file [appPath] names, whatever path [handler]'s request asked for: a page, or any other file. */
+    override fun servePage(cxt: KdrCxt, handler: RequestHandler, appPath: String): Boolean {
+        val file = fileOf(appPath) ?: return false
         val mimeType = mimeTypes[file.substringAfterLast('.').lowercase()] ?: return false
         val raw = cxt.hasDebug(SITEDBG.rawPages)
         val key = (if (raw) "raw:" else "pinned:") + file
