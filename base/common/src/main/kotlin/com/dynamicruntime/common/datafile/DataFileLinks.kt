@@ -59,6 +59,7 @@ import kotlin.time.Instant
  *
  * Themes: #DFILE, #DTABL.
  */
+@Suppress("ConstPropertyName")
 object DataFileLinks {
     private const val tranLinkFile = "linkDataFile"
 

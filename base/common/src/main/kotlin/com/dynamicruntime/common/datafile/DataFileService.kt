@@ -78,6 +78,7 @@ import kotlin.time.Instant
  *
  * Theme: #DFILE.
  */
+@Suppress("ConstPropertyName")
 object DataFileService {
     private const val tranBegin = "beginDataFileUpload"
     private const val tranChunk = "dataFileChunk"
@@ -172,7 +173,7 @@ object DataFileService {
         val gedraId = gedraService.intern(cxt.mkGedraId(GedraDataType.dataFile, cxt.client, GedraIdContext.ui))
         val now = cxt.instanceNow()
         val expires = now + DFILE.uploadHours.hours
-        val file = linkedMapOf<String, Any?>(
+        val file = linkedMapOf(
             DFILE.name to fileName?.trim()?.takeIf { it.isNotEmpty() },
             DFILE.kind to kind.id,
             DFILE.mimeType to kind.mimeType,
@@ -239,7 +240,7 @@ object DataFileService {
         requireLive(cxt, upload)
         val chunkSize = upload[GDU.chunkSize].toOptLong() ?: DFILE.chunkBytes.toLong()
         val declared = upload[GDU.declaredSize].toOptLong() ?: 0L
-        if (offset < 0 || offset >= declared || offset % chunkSize != 0L) {
+        if (offset !in 0..<declared || offset % chunkSize != 0L) {
             throw KdrException.mkInput("A chunk begins at a multiple of $chunkSize below $declared, not at $offset.")
         }
         val expected = minOf(chunkSize, declared - offset)
@@ -817,7 +818,7 @@ object DataFileService {
                 (linked == null || ((forms[row.gedraId.fullId] ?: 0) > 0) == linked)
         })
         val users = UserService.get(cxt)
-        val names = page.rows.mapNotNull { it.userId }.distinct().associateWith { users.queryByUserId(cxt, it)?.name }
+        val names = page.rows.map { it.userId }.distinct().associateWith { users.queryByUserId(cxt, it)?.name }
         val items = page.rows.map { row ->
             // While it uploads, when it stops being taken, so a page tells an abandoned upload from one under way.
             val expires = fileOf(row)[DFILE.expiresAt].takeIf { fileOf(row)[DFILE.status] == DFSTAT.uploading }

@@ -60,6 +60,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
  *
  * Theme: #DOCDR.
  */
+@Suppress("BlockingMethodInNonBlockingContext")
 class EndpointSkillExamplesTest : StringSpec({
 
     val cxt = KdrCxt.mkSimpleCxt("test")
@@ -379,7 +380,7 @@ class EndpointSkillExamplesTest : StringSpec({
     "the skill's handler walks its list to the end by next" {
         val handler = endpoint(cursorExample(), "/thing/list").handler
         val seen = mutableListOf<Any?>()
-        var after: String? = null
+        @Suppress("CanBeVal") var after: String? = null
         while (true) {
             val page = handler(cxt, mapOf(EP.limit to 2, EP.after to after)) as ListPage
             seen.addAll(page.items.map { it.toJsonMapOrEmpty()["id"] })
