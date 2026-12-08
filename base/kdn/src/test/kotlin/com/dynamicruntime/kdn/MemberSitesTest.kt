@@ -102,7 +102,7 @@ class MemberSitesTest : StringSpec({
     // The site's client rewords its placeholder's title (issue #2023), which a visitor of another client then reads, and
     // its body with a value the page does not supply, whose shipped words are shown instead.
     val placeholderTitle = "For the program's applicants"
-    val placeholderCopy = mapOf(SITEPH.title to placeholderTitle, SITEPH.body to "Ask \${nosuch} for help.")
+    val placeholderCopy = mapOf(SITEPH.title to placeholderTitle, SITEPH.body to $$"Ask ${nosuch} for help.")
     createClient(grantsClient, copy = mapOf(SITEPH.namespace to placeholderCopy))
     createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around.")))
 
