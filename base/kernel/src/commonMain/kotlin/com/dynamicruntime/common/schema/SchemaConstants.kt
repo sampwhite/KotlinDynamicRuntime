@@ -259,6 +259,14 @@ object SCH {
     const val userLabels = "g-userLabels"
 
     /**
+     * On a `g-derived` list of [SFMT.user] fields, `true`: the server adds each person whose write changes the rest of
+     * the entry's data, and never removes one (issue #1937) -- everyone who has assessed a claim, say, so that none of
+     * them approves it. A write by the system, or one that changes nothing else, leaves the list as it is. Refused
+     * anywhere but such a list.
+     */
+    const val writers = "g-writers"
+
+    /**
      * On a column of a table's row type ([fileRows]), the expression its value is **computed** from (issue #1952), in
      * the script language, written bare and naming the row's other columns: `quantity * unitPrice`. A computed column
      * is never typed into: a grid works it out as a row's cells change, and every read of a table -- a save, its

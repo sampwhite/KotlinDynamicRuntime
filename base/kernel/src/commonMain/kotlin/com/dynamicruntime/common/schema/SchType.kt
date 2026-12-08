@@ -74,6 +74,11 @@ class SchType(
      */
     val userLabels: List<String> = emptyList(),
     /**
+     * Custom `g-writers` keyword (resolved, issue #1937): whether this `g-derived` list of [SFMT.user] fields is filled
+     * by the server with every person whose write changes the rest of the entry's data. False on every other type.
+     */
+    val writers: Boolean = false,
+    /**
      * Custom `g-fileRows` keyword (resolved, issue #1882): the type of one row of the CSV table a table field holds,
      * whose properties are its columns. Null on every other type. Like [itemType], a `$ref` is bound in the
      * resolution pass, so it is set after construction there.

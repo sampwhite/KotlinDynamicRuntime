@@ -42,6 +42,10 @@ class AssistantTaughtTest : StringSpec({
         SCH.userLabels to notTaught(
             "A user field (issue #1937) is not a kind the trait designer offers yet: written by hand, from the reference.",
         ),
+        SCH.writers to notTaught(
+            "A list of who wrote an entry (issue #1937) is a user field, which the trait designer does not offer yet: written " +
+                "by hand, from the reference.",
+        ),
         SCH.derived to notTaught("The platform's: a value something other than a person fills in."),
         SCH.onWrite to notTaught("The platform's: functions run on a write, which no client's trait declares."),
         SCH.schemaDocument to notTaught("The platform's: a value that is itself a schema."),

@@ -148,14 +148,15 @@ private fun ResolutionScope.checkApprovalAuthority(def: WfDef, task: WfTask, res
 
 /**
  * The facts about the person a task's rules may name where a listing evaluates them (issues #1594, #1702): the request's,
- * the row's (`kdr:isOwner`), and what the task's resolved `viewerCfacts` functions emit -- from [resolved], the list just
- * resolved, not the task's stored one, since a trial resolves without assigning. What a CTA filter and an approval step's
- * rule are both held to.
+ * the row's (`kdr:isOwner`), what the task's resolved `viewerCfacts` functions emit, and the facts its `ctaFilter` functions
+ * hold for particular users (`isAssessor`, issue #1937) -- from [resolved], the list just resolved, not the task's stored
+ * one, since a trial resolves without assigning. What a CTA filter and an approval step's rule are both held to.
  */
 @Suppress("CollectionConcatenationToBuildCollection")
 private fun ResolutionScope.personFacts(resolved: List<WfFunction>): Set<String> =
     SchemaService.get(cxt).cfactsFor(client).requestNames + RCF.all +
-        resolved.filter { it.event == WfEventType.viewerCfacts }.flatMap { ViewerCfactsFn.of(it).emittedCfacts }
+        resolved.filter { it.event == WfEventType.viewerCfacts }.flatMap { ViewerCfactsFn.of(it).emittedCfacts } +
+        resolved.filter { it.event == WfEventType.ctaFilter }.flatMap { CtaFilterFn.of(it).namedFacts }
 
 /**
  * Whether one of [task]'s own **resolved** `viewerCfacts` functions can emit [WFC.reviewer] (issues #787, #856) -- the

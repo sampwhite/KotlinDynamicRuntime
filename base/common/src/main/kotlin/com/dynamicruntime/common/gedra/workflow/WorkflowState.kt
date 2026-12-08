@@ -128,6 +128,17 @@ fun workflowStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, WFS.stateBu
             items { type = SCT.string }
         }
         property(WFS.ctaPoolTakes, "Whether anyone in the pool may take the CTA while nobody is assigned it.") { type = SCT.boolean }
+        property(WFS.ctaNamedFacts, "The client's facts the CTA holds for particular users, each with whom it holds for.") {
+            type = SCT.array
+            items {
+                type = SCT.kObject
+                property(WFS.namedFact, "The client's fact.", required = true)
+                property(WFS.namedUsers, "The ids of the users it holds for.", required = true) {
+                    type = SCT.array
+                    items { type = SCT.integer }
+                }
+            }
+        }
         property(WFS.eligible, "Whether the form meets every eligibility test of the workflow.") { type = SCT.boolean }
         property(WFS.eligibilityFailures, "The eligibility tests the form fails, in the workflow's order; empty when eligible.") {
             type = SCT.array
@@ -401,6 +412,12 @@ object WorkflowStateDeriver : GedraStateDeriver {
                             data[WFS.ctaPoolFact] = p.fact
                             p.labels.takeIf { it.isNotEmpty() }?.let { l -> data[WFS.ctaPoolLabels] = l }
                             if (p.takes) data[WFS.ctaPoolTakes] = true
+                        }
+                        // And the facts it holds for particular users (issue #1937): who assessed it, on its approval.
+                        if (assigned.named.isNotEmpty()) {
+                            data[WFS.ctaNamedFacts] = assigned.named.map { (fact, users) ->
+                                mapOf(WFS.namedFact to fact, WFS.namedUsers to users)
+                            }
                         }
                     }
                 }

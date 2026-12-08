@@ -38,6 +38,7 @@ object SchGKeywords {
         SCH.fileRows to SchKeywordShape("a schema object", SchShapeForm.Node),
         SCH.fileMaxRows to SchKeywordShape("a whole number of rows", SchShapeForm.NumberLike),
         SCH.userLabels to textList,
+        SCH.writers to boolean,
         SCH.computed to text,
         SCH.derived to SchKeywordShape("true, false or an object", SchShapeForm.Either(SchShapeForm.Flag, SchShapeForm.Obj)),
         SCH.counter to text,
@@ -84,6 +85,8 @@ object SchGKeywords {
         SCH.userLabels to "On a field of format '${SFMT.user}', the labels a user must hold every one of to be named in " +
             "it. A test of the person named, not of whoever names them; unset, any enabled user of the form's client. A " +
             $$"label may be a template reading the trait's other fields (`region-${region}`), worked out for each form.",
+        SCH.writers to "On a derived list of fields of format '${SFMT.user}', true: the server adds each person whose save " +
+            "changes the rest of the entry, and never removes one -- everyone who assessed a claim, so none of them approves it.",
         SCH.computed to "On a column of a CSV table's row type, the expression its value is worked out from, naming the " +
             "row's other columns (`quantity * unitPrice`): never typed into, and worked out again wherever the table is read.",
         SCH.outerWhitespace to "What to do with leading and trailing whitespace on a string: 'trim' it, 'reject' a " +
@@ -133,6 +136,7 @@ object SchGKeywords {
         SCH.fileRows to SchKeywordPlace.schema,
         SCH.fileMaxRows to SchKeywordPlace.schema,
         SCH.userLabels to SchKeywordPlace.schema,
+        SCH.writers to SchKeywordPlace.schema,
         SCH.computed to SchKeywordPlace.schema,
         SCH.derived to SchKeywordPlace.schema,
         SCH.counter to SchKeywordPlace.schema,

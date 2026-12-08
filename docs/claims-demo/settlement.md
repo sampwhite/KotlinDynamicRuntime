@@ -6,15 +6,15 @@ The settlement decides a claim, in three steps. First the claim is routed: it is
 regions, the Northwest or the Southwest, and maybe to one adjuster there. Then an adjuster assesses it, recommending
 that it be paid, and how much, or declined, and why. The adjuster it was given to does that, or, when it was given to
 nobody, any adjuster of its region. Last, the outcome is approved. An adjuster may approve a payment of up to $5,000,
-and a larger one waits for a claims manager. Once an assessment is saved nobody can change it, so what was approved is
-what stays on the record.
+and a larger one waits for a claims manager, but nobody approves an outcome they assessed. Once an assessment is saved
+nobody can change it, so what was approved is what stays on the record.
 
 Four pieces of configuration go into it:
 
 - [the assessment trait](#the-assessment-trait), in the `base` bundle, which works out whether the amount is over the
-  limit;
+  limit, and keeps who saved it;
 - [the handling trait](#the-handling-trait), in the `base` bundle, which says where the claim is handled;
-- [the facts](#the-facts) of an approval and of who assesses a claim, in the `base` bundle;
+- [the facts](#the-facts) of an approval, of who assesses a claim, and of who assessed it, in the `base` bundle;
 - [the workflow](#workflow), in the `settlement` bundle.
 
 It builds on the conference demo's [committee review](../demo-client/committee-review.md), which explains eligibility
@@ -61,6 +61,14 @@ tests, a task that only some people may save, locks, and approval tasks.
         "title": "Over the adjusters' limit",
         "description": "Whether the amount is over what an adjuster may approve.",
         "g-derived": true
+      },
+      "assessedBy": {
+        "type": "array",
+        "title": "Assessed by",
+        "description": "Everyone who saved the assessment.",
+        "items": { "type": "string", "format": "gedra-user" },
+        "g-derived": true,
+        "g-writers": true
       }
     },
     "required": ["outcome", "reasons"],
@@ -95,6 +103,14 @@ is one function:
 
 So every assessment is stored with a yes or a no, and the workflow can ask for it. Changing the limit is changing one
 number in this script.
+
+**Who saved it is kept, not typed.** The field `assessedBy` is a list of users, as `"format": "gedra-user"` on its
+items says (the [handling trait](#the-handling-trait) explains the format). Its `"g-writers": true` asks the server to
+fill it: each time someone saves the assessment and changes it, the server adds them to the list, once. Nobody is ever
+taken off, and a save that changes nothing adds nobody. With `g-derived` as well, no form asks for it, and one sent by
+a program is ignored. So the list says everyone who had a hand in the assessment, including a claims manager who
+corrects it later, and [the approval](#who-approves-it) reads it. A list like this has to be a field of the trait's own,
+not inside another field, or the demo reports it as it loads.
 
 ## The handling trait
 
@@ -149,8 +165,8 @@ never be worked out.
 
 ## The facts
 
-An approval asserts a fact, and the assessment asks for two more, which the client declares in the `kdr:cfactDef` slot
-of its `base` bundle:
+An approval asserts a fact, and the assessment and its approval ask for three more, which the client declares in the
+`kdr:cfactDef` slot of its `base` bundle:
 
 <!-- kdr-doc: bundle=base pointer=/kdr:cfactDef -->
 ```json
@@ -172,12 +188,19 @@ of its `base` bundle:
     "description": "True for every adjuster of the claim's region.",
     "group": "claimsDemo",
     "toFrontend": false
+  },
+  {
+    "name": "isAssessor",
+    "description": "True for everyone who saved the claim's assessment.",
+    "group": "claimsDemo",
+    "toFrontend": false
   }
 ]
 ```
 
 The conference demo explains the keys under [A computed fact](../demo-client/workshop-logistics.md#a-computed-fact).
-The section [Who assesses it](#who-assesses-it) says what asserts the last two.
+The section [Who assesses it](#who-assesses-it) says what asserts `isAssignedAdjuster` and `isRegionAdjuster`, and
+[Who approves it](#who-approves-it) what asserts `isAssessor`.
 
 ## Workflow
 
@@ -239,7 +262,7 @@ Here is the whole `settlement` bundle:
           },
           {
             "id": "approveOutcome",
-            "$comment": "The computed overLimit decides who it waits on.",
+            "$comment": "The computed overLimit decides who it waits on, and nobody who assessed the claim approves it.",
             "label": "Approve the outcome",
             "traits": [],
             "saves": [],
@@ -265,13 +288,14 @@ Here is the whole `settlement` bundle:
                   "label": "A claims manager approves the outcome.",
                   "filter": "kdr:hasAdminLevel"
                 }
-              }
+              },
+              { "fn": "userInField", "trait": "assessment", "valuePath": "assessedBy", "fact": "isAssessor" }
             ],
             "approval": {
               "cfact": "settled",
               "prompt": "Read the claim and its assessment, then approve the outcome.",
               "button": "Approve the outcome",
-              "approveWhen": "(kdr:reviewer|kdr:hasAdminLevel),~kdr:isOwner",
+              "approveWhen": "(kdr:reviewer|kdr:hasAdminLevel),~kdr:isOwner,~isAssessor",
               "showTraits": ["filing", "incident", "evidence", "assessment"]
             },
             "display": {
@@ -281,6 +305,12 @@ Here is the whole `settlement` bundle:
                   "cfactExpression": "~kdr:isCta",
                   "mode": "text",
                   "text": "The claim has to be assessed before its outcome can be approved.",
+                  "disabled": true
+                },
+                {
+                  "cfactExpression": "isAssessor",
+                  "mode": "text",
+                  "text": "You assessed this claim, so someone else approves its outcome.",
                   "disabled": true
                 },
                 { "cfactExpression": "kdr:reviewer|kdr:hasAdminLevel", "mode": "default" },
@@ -372,7 +402,7 @@ as the conference demo's review has it, an adjuster could correct their own typi
 The `approveOutcome` task is an approval, and two keys decide who gives it.
 
 **Who might.** The approval's `approveWhen` admits an adjuster or an administrator, and leaves out whoever owns the
-claim.
+claim and whoever assessed it.
 
 **Who does, for this claim.** The task's `ctaFilterByValue` function reads a field of the form, and picks whom the step
 waits on by its value:
@@ -391,9 +421,19 @@ in **Waiting on you** for exactly the people its step waits on, so a manager is 
 These are approval limits by role. A third limit, for a director, would take a computed text in place of the yes or no
 (`"adjuster"`, `"manager"`, `"director"`), a label for directors, and a case for each.
 
-**What an approval does not ask.** An approval asks who the approver is, and whether they own the claim. It does not
-ask who assessed it, so an adjuster may approve a small payment they assessed themselves. An insurer that wants a
-second adjuster would give the approval to people with a label of their own.
+**Not whoever assessed it.** The task's `userInField` function reads a list of users on the form, and makes a fact
+hold for each of them while the approval is the workflow's current step:
+
+| Key | What it means |
+| --- | --- |
+| `trait`, `valuePath` | The user field it reads: the assessment's `assessedBy`, which names everyone who saved the assessment. |
+| `fact` | A fact that holds for every user the field names, and nobody else. The client declares it, as it declares the facts of `ctaFilterByUser`. |
+
+The function sets no filter of its own. Its fact, `isAssessor`, is there for the task's other keys to ask for, and
+`approveWhen` asks for it negated, `~isAssessor`. So the adjuster who assessed a claim cannot approve it, whatever the
+amount, and it waits on another adjuster instead. That goes for a claims manager too: one who corrects an assessment
+past its lock is added to `assessedBy`, so another manager, or for a small payment another adjuster, approves it. A
+claim is not in **Waiting on you** for anyone it excludes.
 
 ### What the approval shows
 
@@ -402,9 +442,10 @@ the claim's number, the incident, the evidence, and the assessment, so whoever a
 one page.
 
 The task's `display` chooses what the step shows, trying its branches in order: once approved, who approved it and
-when; before the assessment is saved, a note that it comes first; for an adjuster or a manager, what the approval
-shows, with the button for whoever the step waits on and its `label` for the other; and for the policyholder, a line
-saying that the outcome waits for approval.
+when; before the assessment is saved, a note that it comes first; for whoever assessed it, a note that someone else
+approves it, since `isAssessor` can be asked for here as in `approveWhen`; for an adjuster or a manager, what the
+approval shows, with the button for whoever the step waits on and its `label` for the other; and for the policyholder,
+a line saying that the outcome waits for approval.
 
 ### What stays open
 
@@ -432,10 +473,11 @@ step and not fill it in, and above it the step says whom it waits on: *The claim
 adjuster of the claim's region assesses it.*
 
 After **Save the assessment**, the step is read-only and says *Nothing more is needed on this step*, and the assessment
-has a line the adjuster did not type, **Over the adjusters' limit**. The link **Next: Approve the outcome** opens the
-next step. For $5,000 or less it shows the claim, its assessment, and the button **Approve the outcome**, which asks
-the adjuster to confirm. For more, in place of the button it says *A claims manager approves the outcome, since it pays
-more than $5,000.*
+has two lines the adjuster did not type, **Over the adjusters' limit** and **Assessed by**, with their name. The link
+**Next: Approve the outcome** opens the next step, which says *You assessed this claim, so someone else approves its
+outcome.* For $5,000 or less the claim is under every other adjuster's **Waiting on you**, and for them the step shows
+the claim, its assessment, and the button **Approve the outcome**, which asks the adjuster to confirm. For more, in
+place of the button it says *A claims manager approves the outcome, since it pays more than $5,000.*
 
 ## What the claims manager sees
 

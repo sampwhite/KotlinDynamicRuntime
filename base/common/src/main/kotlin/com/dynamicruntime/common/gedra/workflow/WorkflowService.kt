@@ -14,6 +14,7 @@ import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.user.checkUserFieldLabels
+import com.dynamicruntime.common.user.checkUserFieldReads
 
 /**
  * Holds the workflow registries -- the global one and each client's -- and builds them at boot with the
@@ -93,6 +94,8 @@ class WorkflowService : ServiceInitializer {
             clientDefOf = { clientService.present(it) },
             storeOf = { SchemaService.get(cxt).storeFor(it) },
         )
+        // And the user field a function reads (issue #1937) to one the trait has, since a wrong one fails open.
+        checkUserFieldReads(cxt, collector.gedraConfigs, found, onlyClient, storeOf = { SchemaService.get(cxt).storeFor(it) })
         return registries
     }
 
@@ -168,6 +171,10 @@ class WorkflowService : ServiceInitializer {
         checkUserFieldLabels(
             cxt, scratch.gedraConfigs, found, client,
             clientDefOf = { if (it == client) def else ClientService.get(cxt).present(it) },
+            storeOf = { scope -> if (scope == client && schemaStore != null) schemaStore else SchemaService.get(cxt).storeFor(scope) },
+        )
+        checkUserFieldReads(
+            cxt, scratch.gedraConfigs, found, client,
             storeOf = { scope -> if (scope == client && schemaStore != null) schemaStore else SchemaService.get(cxt).storeFor(scope) },
         )
         return built.forClient(client)

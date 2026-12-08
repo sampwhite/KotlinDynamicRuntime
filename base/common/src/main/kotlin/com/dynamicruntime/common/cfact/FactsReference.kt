@@ -8,6 +8,7 @@ import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.workflow.CFU
 import com.dynamicruntime.common.gedra.workflow.CFV
 import com.dynamicruntime.common.gedra.workflow.RCF
+import com.dynamicruntime.common.gedra.workflow.UIF
 import com.dynamicruntime.common.gedra.workflow.ULH
 import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WFD
@@ -162,7 +163,8 @@ private fun placesTable(): String {
             "The request's, those the task's functions give the person looking, and `${RCF.isOwner}`: none of the " +
                 "task's or the form's, so a list of forms can test it without reading them. A `${CFU.fn}` filter may also " +
                 "name the client's fact that holds only for the user the form assigns the task to, and its pool fact, which " +
-                "holds for every user who has the labels the form's user field requires.",
+                "holds for every user who has the labels the form's user field requires. Any filter may name the fact a " +
+                "`${UIF.fn}` function of the task holds for every user a field of the form names.",
         ),
         Triple(
             "A `${UIB.cfactExpression}` in a task's `${WFD.display}`",

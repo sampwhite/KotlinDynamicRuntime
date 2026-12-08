@@ -58,6 +58,23 @@ class UserFieldsTest {
     }
 
     @Test
+    fun aListOfWritersIsADerivedListOfUsers() {
+        val users = mapOf(SCH.type to SCT.string, SCH.format to SFMT.user)
+        val writers = mapOf(SCH.type to SCT.array, SCH.derived to true, SCH.items to users, SCH.writers to true)
+        val field = parse(writers)
+        assertTrue(field.writers)
+        assertTrue(field.itemType!!.isUser())
+        // Off a list of users, without g-derived (the server fills it), or given any value but true, it is refused.
+        val ofText = writers + (SCH.items to mapOf(SCH.type to SCT.string))
+        val notDerived = writers - SCH.derived
+        val single = users + (SCH.derived to true) + (SCH.writers to true)
+        val off = writers + (SCH.writers to false)
+        for (body in listOf(ofText, notDerived, single, off)) {
+            assertFailsWith<KdrException> { parse(body) }
+        }
+    }
+
+    @Test
     fun theUsersAValueNamesAreFoundByItsType() {
         val uses = UserFields.collect(
             matter, mapOf("summary" to "17", "handler" to "42", "watchers" to listOf("7", "", "nine")),

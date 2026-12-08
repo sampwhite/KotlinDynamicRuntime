@@ -158,6 +158,20 @@ object WFS {
     const val ctaPoolTakes = "ctaPoolTakes"
 
     /**
+     * The client's facts the [ctaTask] holds for particular users (issue #1937): a list of `{`[namedFact]`,`
+     * [namedUsers]`}`, each the users a field of the form names -- everyone who assessed a claim, held `isAssessor` on
+     * its approval, so its rule can say `~isAssessor`. Stored so a listing, which reads state alone, holds them as the
+     * gate does. Absent when the task holds none.
+     */
+    const val ctaNamedFacts = "ctaNamedFacts"
+
+    /** In a [ctaNamedFacts] entry: the client's fact it holds. */
+    const val namedFact = "fact"
+
+    /** In a [ctaNamedFacts] entry: the ids of the users it holds the fact for. */
+    const val namedUsers = "users"
+
+    /**
      * Every task is complete and valid, so there is no [ctaTask] (issue #785). Explicit rather than read from an
      * absent [ctaTask], which would be ambiguous with "not computed" -- the CTA is computed for engaged workflows
      * only, so a non-engaged entry carries neither.

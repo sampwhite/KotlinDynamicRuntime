@@ -104,9 +104,6 @@ Some of what an insurer would add is not configuration today:
   a note, and an adjuster cannot ask the policyholder for a missing document as a step that waits on the policyholder.
 - **Deadlines.** Nothing works out how long a claim has been open, so nothing can mark one as overdue, and the register
   cannot show it.
-- **An approver other than the assessor.** An approval can ask who the approver is, but not who saved an earlier step,
-  so an adjuster may approve a small payment they assessed themselves (see
-  [Who approves it](settlement.md#who-approves-it)).
 - **A policy number checked against the insurer's own records,** and **a payment made through its own accounts.**
   Each would be an integration.
 - **A mail to the policyholder** as their claim moves, since a workflow sends none.

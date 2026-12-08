@@ -38,6 +38,7 @@ import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.gedra.workflow.ctaFilterByValue
 import com.dynamicruntime.common.gedra.workflow.prefillFromOwner
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.gedra.workflow.userInField
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
@@ -118,6 +119,9 @@ object ClaimsDemo {
     /** Holds for every adjuster of the claim's region, who assess it while it names nobody (issue #1937). */
     const val isRegionAdjuster = "isRegionAdjuster"
 
+    /** Holds for everyone who saved the claim's assessment, none of whom may approve its outcome (issue #1937). */
+    const val isAssessor = "isAssessor"
+
     /** The label an adjuster carries, which the settlement's tasks ask for. */
     const val adjusterLabel = "adjuster"
 
@@ -171,6 +175,9 @@ object ClaimsDemo {
     const val amount = "amount"
     const val reasons = "reasons"
     const val overLimit = "overLimit"
+
+    /** Everyone who saved the assessment (issue #1937), a list the server keeps. */
+    const val assessedBy = "assessedBy"
 
     /** Where a claim is handled (issue #1937): its region, and the adjuster there it is assigned to, if any. */
     const val handling = "handling"
@@ -280,6 +287,7 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
         cfact(ClaimsDemo.settled, ClaimsDemo.cfactGroup, "True once the claim's outcome is approved.")
         cfact(ClaimsDemo.isAssignedAdjuster, ClaimsDemo.cfactGroup, "True for the adjuster the claim is assigned to.")
         cfact(ClaimsDemo.isRegionAdjuster, ClaimsDemo.cfactGroup, "True for every adjuster of the claim's region.")
+        cfact(ClaimsDemo.isAssessor, ClaimsDemo.cfactGroup, "True for everyone who saved the claim's assessment.")
 
         // The workflow pages are off in the shipped menu; a client with normal workflows turns them on (issue #792). A form
         // is a claim to the demo's people, and every file is evidence, so the forms and files items say so: the forms list
@@ -395,6 +403,12 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 title = "Over the adjusters' limit"
                 type = SCT.boolean
                 derived = true
+            }
+            // Filled as the assessment is saved, with each person whose save changed it, and never typed. The approval
+            // reads it, so that nobody approves an outcome they assessed.
+            property(ClaimsDemo.assessedBy, "Everyone who saved the assessment.") {
+                title = "Assessed by"
+                writers()
             }
             presentWhen(ClaimsDemo.amount, on = ClaimsDemo.outcome, value = ClaimsDemo.outcomePay)
             onWrite(computeValue(ClaimsDemo.overLimit, "(${ClaimsDemo.amount} ?: 0) > ${ClaimsDemo.adjusterLimit}"))
@@ -553,12 +567,12 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                 saveWhen("${WFC.reviewer},${WFC.isCta}")
             }
             task(ClaimsDemo.approveTask, "Approve the outcome") {
-                comment = "The computed overLimit decides who it waits on."
+                comment = "The computed overLimit decides who it waits on, and nobody who assessed the claim approves it."
                 approval(
                     ClaimsDemo.settled,
                     prompt = "Read the claim and its assessment, then approve the outcome.",
                     button = "Approve the outcome",
-                    approveWhen = "(${WFC.reviewer}|${CFACTS.hasAdminLevel}),~${RCF.isOwner}",
+                    approveWhen = "(${WFC.reviewer}|${CFACTS.hasAdminLevel}),~${RCF.isOwner},~${ClaimsDemo.isAssessor}",
                     showTraits = listOf(ClaimsDemo.filing, ClaimsDemo.incident, ClaimsDemo.evidence, ClaimsDemo.assessment),
                 )
                 function(userHasLabel { label = ClaimsDemo.adjusterLabel })
@@ -569,10 +583,19 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                     case("true", CFACTS.hasAdminLevel, "A claims manager approves the outcome, since it pays more than $5,000.")
                     otherwise(CFACTS.hasAdminLevel, "A claims manager approves the outcome.")
                 })
+                function(userInField {
+                    trait = ClaimsDemo.assessment
+                    valuePath = ClaimsDemo.assessedBy
+                    fact = ClaimsDemo.isAssessor
+                })
                 display {
                     whenCfacts(ClaimsDemo.settled) { defaultRendering() }
                     whenCfacts("~${WFC.isCta}") {
                         text("The claim has to be assessed before its outcome can be approved.")
+                        disabled = true
+                    }
+                    whenCfacts(ClaimsDemo.isAssessor) {
+                        text("You assessed this claim, so someone else approves its outcome.")
                         disabled = true
                     }
                     whenCfacts("${WFC.reviewer}|${CFACTS.hasAdminLevel}") { defaultRendering() }
