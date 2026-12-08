@@ -209,6 +209,22 @@ class ClaimsDemoTest : StringSpec({
         southwest.postData(GEP.workflowSave, assessBody(gid, *pays(100)))
     }
 
+    "routed with Assign automatically, a claim is given to an adjuster of its region, and of the new one when it moves" {
+        val gid = file()
+        engage(adjuster, gid)
+        // As the form sends it: Assign automatically checked, and Adjuster left empty, or cleared as the region changes.
+        fun autoRoute(region: String) = routeBody(gid, region).let { body ->
+            body + (GDF.entries to listOf(entry(ClaimsDemo.handling, ClaimsDemo.region to region, ClaimsDemo.autoAssign to true)))
+        }
+        adjuster.postData(GEP.workflowSave, autoRoute(ClaimsDemo.regionSouthwest))
+        dataOf(gid, ClaimsDemo.handling)[ClaimsDemo.handlingAdjuster] shouldBe southwest.userId.toString()
+        waitsOn(southwest, gid) shouldBe true
+        waitsOn(adjuster, gid) shouldBe false
+        manager.postData(GEP.workflowSave, autoRoute(ClaimsDemo.regionNorthwest))
+        dataOf(gid, ClaimsDemo.handling)[ClaimsDemo.handlingAdjuster] shouldBe adjuster.userId.toString()
+        waitsOn(adjuster, gid) shouldBe true
+    }
+
     "an assessment is an adjuster's to save" {
         val gid = routed()
         for (user in listOf(policyholder, manager)) user.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(100)))

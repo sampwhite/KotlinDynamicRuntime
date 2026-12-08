@@ -575,6 +575,29 @@ type("ExpenseData") {
   leaves the stamp out, or a program that sends another, changes nothing. A recompute passes the stored data as both, so
   it stamps only a true condition stored without a time. Checked when loaded as `computeValue` is, and the target must be
   a date-time.
+- **A user named by the server: `assignUser`** (issue #2050, `user/AssignUser.kt`) is the fourth kind. It fills a user
+  field (`gedra-user`) with, of the active users of the form's client holding the field's resolved `g-userLabels`, the one
+  with the fewest steps still waiting on them across the client's forms (`GedraDataService.openAssignedSteps`, a count
+  over the states cache), ties to the lowest user id, while an optional condition (`when`) comes out `true` exactly:
+
+  ```kotlin
+  property("region", "The region that handles it.", required = true) { option("northwest"); option("southwest") }
+  property("adjuster", "Who adjusts it.") { user("adjuster", $$"region-${region}") }
+  property("autoAssign", "Whether the region's least-loaded adjuster is named.") { type = SCT.boolean }
+  onWrite(assignUser("adjuster", condition = "autoAssign"))
+  ```
+
+  It picks when the field names someone who no longer qualifies (the region changed), or is empty on a new entry or on
+  a save changing what it reads (the condition's fields, the labels' template fields): the entry routed, or routed again.
+  Nobody qualifying leaves it empty. It keeps a user who still qualifies and one the caller names on that save (the save's
+  user check judges them), leaves an empty field empty on any other save (a step given back stays with the pool), and
+  does nothing on a save that changes no field a caller supplies (`g-derived` ones aside), so a recompute never
+  reassigns. The target is **not** `g-derived`, since a manager may still name someone by hand: it must be a single
+  user field, ungated by `g-visibleWhen`, and not in the type's `g-primaryKey`. Each change it makes is recorded in
+  `KdrCxt.locals` (`AUSR.pickedLocal`, consumed by the change it matches), so `UserFieldUsers.check` does not refuse a
+  member's save for the server's choice, while whom it names is still held to the field's rule. Nothing reassigns a
+  user disabled, or stripped of a label, until the form is saved again, and forms routed in a quick burst may all go
+  to one user, since the count is the states cache's.
 - **Published typed**: each kind's settings type and the `kdr.fn.WriteFunction` union over them are in the catalog, and
   the meta-schema types `g-onWrite`'s items with it; workflow function lists are typed the same way
   (`kdr.fn.WorkflowFunction`, `kdr.fn.WorkflowTaskFunction`).

@@ -22,7 +22,6 @@ import com.dynamicruntime.common.counter.counterTables
 import com.dynamicruntime.common.datafile.DataFileDeleteGuard
 import com.dynamicruntime.common.datafile.DataFileLinkHook
 import com.dynamicruntime.common.datafile.DataFileService
-import com.dynamicruntime.common.datafile.SummarizeTableCreation
 import com.dynamicruntime.common.datafile.dataFileSchema
 import com.dynamicruntime.common.datafile.dataFileSweepJob
 import com.dynamicruntime.common.fileref.FileRefService
@@ -111,8 +110,7 @@ import com.dynamicruntime.common.naming.OWNR
 import com.dynamicruntime.common.node.InstanceConfigService
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.operator.operatorSchema
-import com.dynamicruntime.common.schema.ComputeValueCreation
-import com.dynamicruntime.common.schema.StampWhenCreation
+import com.dynamicruntime.common.schema.coreWriteFunctionKinds
 import com.dynamicruntime.common.simulation.DesignDemo
 import com.dynamicruntime.common.simulation.DesignDemoBootService
 import com.dynamicruntime.common.simulation.simulationSchema
@@ -224,13 +222,8 @@ class CommonComponent : ComponentDefinition {
         collector.addWorkflowFunction(CtaFilterByValueCreation)
         collector.addWorkflowFunction(CtaFilterByUserCreation)
         collector.addWorkflowFunction(UserInFieldCreation)
-        // The first schema function (issue #1501): a type's `g-onWrite` usages compute a derived property from the
-        // object's own data each time it is written.
-        collector.addSchemaFunction(ComputeValueCreation)
-        // A table's summary (issue #1883): a column of a table field's CSV table summed up into a derived property.
-        collector.addSchemaFunction(SummarizeTableCreation)
-        // When a condition became true (issue #2032): the time stamped into a derived property, kept while it holds.
-        collector.addSchemaFunction(StampWhenCreation)
+        // The schema functions (issue #1501): a type's `g-onWrite` usages, run on the object's data each time it is written.
+        coreWriteFunctionKinds.forEach { collector.addSchemaFunction(it) }
         // The built-in post-write hook (issue #675): recompute derived state after every gedra data write, inside
         // its transaction. This is what makes a raw patch (not only the core details save) keep core details state fresh.
         // A counter's field holds only an id issued to the writer, stored once and never changed (issue #1849). First, so

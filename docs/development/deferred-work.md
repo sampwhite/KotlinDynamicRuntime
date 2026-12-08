@@ -628,7 +628,33 @@ When one does:
 - **Worked out on the server** as the layout is delivered: form facts change only on a save, so the view assembled
   after it is current, and no client fact needs to reach the browser.
 - **Not for an answer on the same page.** A field that follows another field as the person types is the gated trait
-  above, which the schema's `if`/`then` already says.
+  above, which the schema's `if`/`then` already says when the data must follow, and the
+  [next section](#when-a-form-wants-to-change-how-part-of-it-behaves-from-what-is-entered-in-it-without-changing-the-schema)
+  when only the form should.
+
+## When a form wants to change how part of it behaves from what is entered in it, without changing the schema
+
+The schema's `if`/`then`/`else` (`presentWhen`) makes one field follow another, but it says what the **data** may hold,
+so it binds every writer: the server's own write functions, a step taken from its pool, and a program. Some forms want
+only the **form** to follow an answer. The general case is a "use the defaults" choice that turns the part of the form
+it covers read-only, while the stored data keeps whatever the server, or an earlier save, put there. Add other such
+needs here as they come up.
+
+- **The claims demo's routing** (#2050). With **Assign automatically** set to **Yes**, nobody should choose an
+  **Adjuster**, but the field holds the server's pick (`assignUser`), which the form should still show. A schema rule
+  forbidding `adjuster` beside `autoAssign` would refuse that pick, a **Take it** on a claim nobody qualified for, and a
+  re-sent routing alike. For now, the field's description says to leave it empty unless a specific adjuster is wanted.
+
+When one is wanted:
+
+- **A test on a `g-layout` field entry over the form's own entered data**, such as `readOnlyWhen: "autoAssign"`, in the
+  expression language, judged in the browser as the person types, since the data is on the page.
+- **Presentation only**, as in the section above: the stored value stays, a write is not refused for it, and the schema
+  remains the one rule for the data.
+- **Other behaviors as needs gather** (hidden, collapsed, a note shown), each a key taking the same kind of test, so the
+  list grows without a new mechanism.
+- **Apart from the section above**, whose tests are over facts (the caller, the form's state) rather than values typed
+  on the page. One key could take either once both exist.
 
 ## When a closed choice list has to change
 

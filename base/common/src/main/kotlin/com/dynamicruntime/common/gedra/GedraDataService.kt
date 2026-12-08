@@ -372,6 +372,25 @@ class GedraDataService : ServiceInitializer {
     }
 
     /**
+     * How many steps still waiting are assigned to each user of [client] (issue #2050), across its forms, by user id; a
+     * user with none is absent. Counted by brute force over the resident [statesCache]'s rows of the client, from what
+     * the cache pulled out of each as it loaded ([StepAssignees]), so no query is made: what `assignUser` balances its
+     * choice by. Inside a write's transaction the count is the cache's, so it does not see that write's own state yet,
+     * nor any write not yet committed: forms routed at the same moment, or in a quick burst (a script, an import), are
+     * counted alike and may all go to the same user. That is close enough for spreading work over a day, and a burst
+     * evens out as the cache catches up. Empty when there is no cache.
+     */
+    fun openAssignedSteps(cxt: KdrCxt, client: String): Map<Long, Int> {
+        val cache = statesCache ?: return emptyMap()
+        cache.checkRefresh(cxt)
+        val out = HashMap<Long, Int>()
+        for (row in GedraStatesCache.rowsForClient(cache, client)) {
+            for (id in row.value.assignees.ids) out[id] = (out[id] ?: 0) + 1
+        }
+        return out
+    }
+
+    /**
      * Reads a gedra's state entries (issue #596), **scope-checked exactly as [queryGedra] reads a data row** --
      * the scope half is composed by [SqlScopeUtil], so this and a listing cannot disagree, and a row the [scope]
      * refuses returns empty rather than throwing. Served from the resident [statesCache] (issue #598). Returns

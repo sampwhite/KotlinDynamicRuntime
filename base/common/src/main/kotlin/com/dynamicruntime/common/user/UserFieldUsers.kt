@@ -221,8 +221,10 @@ object UserFieldUsers {
      *
      * A write the server sanctions for one field ([grant], issue #1937) -- a step taken by a person in its pool, or given
      * back by its assignee -- changes that field without a caller who [maySet]: the act judged who may. Whom it names is
-     * still checked. A list the server fills with who wrote the entry (`g-writers`) is not checked at all: no caller sets
-     * it, and whoever it names wrote the entry, a platform operator from outside the client included.
+     * still checked. So is a field `assignUser` filled or cleared on this write ([AUSR.pickedLocal], issue #2050): the
+     * server chose the user, so a caller who may not set the field is not refused for it, while whom it names is judged.
+     * A list the server fills with who wrote the entry (`g-writers`) is not checked at all: no caller sets it, and
+     * whoever it names wrote the entry, a platform operator from outside the client included.
      */
     fun check(cxt: KdrCxt, row: GedraDataRow, priorEntries: List<Map<String, Any?>>, grant: GedraWriteGrant? = null) {
         if (!row.kind.carriesEntries) return
@@ -250,7 +252,17 @@ object UserFieldUsers {
         fun granted(place: Place) = grant != null && place.traitId == grant.traitId && place.fieldPath == grant.field
         fun serverFilled(place: Place) =
             traitDataTypeIn(union, place.traitId)?.properties?.get(place.fieldPath.removeSuffix("[]"))?.valueType?.writers == true
-        val changedPlaces = (named.map { it.first } + cleared).filterNot { granted(it) || serverFilled(it) }
+        // What `assignUser` changed on the writes of this request (issue #2050), each record consumed by the change it
+        // matches -- the field, holding what it left there -- so a record answers for one change only.
+        @Suppress("UNCHECKED_CAST")
+        val picked = cxt.locals[AUSR.pickedLocal] as? MutableList<AssignUserPick>
+        fun serverPicked(place: Place): Boolean {
+            val holds = valuesAt(now, place)
+            val record = picked?.firstOrNull { it.field == place.fieldPath && holds == setOfNotNull(it.value) } ?: return false
+            picked.remove(record)
+            return true
+        }
+        val changedPlaces = (named.map { it.first } + cleared).distinct().filterNot { granted(it) || serverFilled(it) || serverPicked(it) }
         if (changedPlaces.isNotEmpty() && !maySet(cxt)) {
             val field = changedPlaces.first().let { "'${it.fieldPath}' of '${it.traitId}'" }
             throw KdrException("Only an editor or an administrator may change who $field names.", code = EXC.notAuthorized)

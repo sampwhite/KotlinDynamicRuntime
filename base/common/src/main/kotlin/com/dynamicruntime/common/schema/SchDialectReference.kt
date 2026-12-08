@@ -2,6 +2,7 @@
 
 package com.dynamicruntime.common.schema
 
+import com.dynamicruntime.common.context.LiteCxt
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 
 /**
@@ -9,7 +10,8 @@ import com.dynamicruntime.common.util.toJsonListOrEmpty
  * person, as a Markdown document served on the Documents page to anyone, signed in or not.
  *
  * Made from the same keyword tables the parser reads -- [SchStdKeywords] and [SchGKeywords], each keyword's shape and
- * meaning -- and from the rules and limits [SchMetaSchema] lists beside its document, so it says what the parser
+ * meaning -- from the rules and limits [SchMetaSchema] lists beside its document, and from the settings types of the
+ * `g-onWrite` function kinds the runtime registers ([coreWriteFunctionKinds], issue #2050), so it says what the parser
  * does and cannot drift from it. Depends on nothing but code, as a generated document must: its build id is a hash
  * of this text.
  *
@@ -52,6 +54,14 @@ a refused value is reported with, and how `$${SCH.errors}` gives one a message o
 [Form layouts](form-layouts.md).
 
 $${gKeywordSections()}
+
+## Functions on write
+
+A type's `$${SCH.onWrite}` lists functions run on its data each time it is written, each an object naming its kind in
+`$${SFU.fn}`. Every one may also take `$${SFU.priority}`, its place among the type's functions, lower first. These are
+the kinds the runtime has, each with the rest of its settings.
+
+$${writeFunctionSections()}
 
 ## Standard keywords that are refused
 
@@ -102,6 +112,18 @@ private fun keywordSection(heading: String, lead: String, shapes: Map<String, Sc
         "| `$keyword` | ${shape.described.replaceFirstChar { it.uppercase() }} | ${meanings[keyword].orEmpty()} |"
     }
     return (listOf(heading, "", lead, "", "| Keyword | Value | Meaning |", "|---|---|---|") + rows).joinToString("\n")
+}
+
+/** Each kind of `g-onWrite` function (issue #2050), a section of its own: what it does, and the settings it takes. */
+private fun writeFunctionSections(): String = coreWriteFunctionKinds.joinToString("\n\n") { kind ->
+    val type = parseSchemaTypes(kind.initDataDefs(LiteCxt())).getValue(kind.initDataTypeName)
+    val rows = type.properties.filterKeys { it != SFU.fn && it != SFU.priority }.map { (name, prop) ->
+        val required = if (name in type.required) "Yes" else "No"
+        val meaning = (prop.description ?: prop.valueType.description).orEmpty().replace("\n", " ").replace("|", "\\|")
+        "| `$name` | $required | $meaning |"
+    }
+    (listOf("### `${kind.fn}`", "", type.description.orEmpty(), "", "| Setting | Required | Meaning |", "|---|---|---|") + rows)
+        .joinToString("\n")
 }
 
 /** The standard keywords read more closely than a shape (issue #1606), each with the value it takes and its meaning. */
