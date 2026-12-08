@@ -538,12 +538,14 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                 trait(ClaimsDemo.assessment)
                 save(ClaimsDemo.saveAssessment, "Save the assessment", WfSaveKind.edit)
                 function(userHasLabel { label = ClaimsDemo.adjusterLabel })
-                // Waits on the adjuster the routing names, or on every adjuster of its region while it names nobody.
+                // Waits on the adjuster the routing names, or on every adjuster of its region while it names nobody, any of
+                // whom may take it, and give it back.
                 function(ctaFilterByUser {
                     trait = ClaimsDemo.handling
                     valuePath = ClaimsDemo.handlingAdjuster
                     fact = ClaimsDemo.isAssignedAdjuster
                     poolFact = ClaimsDemo.isRegionAdjuster
+                    selfAssign = true
                     label = "The claim's adjuster assesses it."
                     otherwise(ClaimsDemo.isRegionAdjuster, "An adjuster of the claim's region assesses it.")
                 })

@@ -136,6 +136,8 @@ object TraitLockGuard : GedraWriteGuard {
         val registry = WorkflowService.get(cxt).forClient(write.row.client)
         val lockedSomewhere = registry.workflows.values.any { d -> d.def.locks.any { it.traitId in write.changedTraits } }
         if (!lockedSomewhere) return null
+        // A write the server sanctions for one field (issue #1937), a step taken or given back, was judged by its own rule.
+        if (write.grant?.covers(write.changedTraits) == true) return null
         val client = write.row.client
         val held = TraitLocks.heldFor(cxt, write.row, write.states, write.changedTraits)
         if (held.isEmpty()) return null

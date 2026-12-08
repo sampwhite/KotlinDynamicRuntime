@@ -267,7 +267,7 @@ class CtaAssignment(
                     data[WFS.ctaFallbackRule].toOptStr(), data[WFS.ctaFallbackLabel].toOptStr(),
                 )
             },
-            pool = data[WFS.ctaPoolFact].toOptStr()?.let { CtaPool(it, ctaPoolLabels(data)) },
+            pool = data[WFS.ctaPoolFact].toOptStr()?.let { CtaPool(it, ctaPoolLabels(data), takes = data[WFS.ctaPoolTakes] == true) },
         )
     }
 }
@@ -290,9 +290,10 @@ class CtaAssignee(
 /**
  * Who could be assigned a step (issue #1937): anyone holding [labels], the labels the user field requires as resolved for
  * this form (`adjuster`, `region-northwest`), for whom the client's [fact] holds. What a step waits on while nobody is
- * assigned, when its rule names the fact: every Northwest adjuster, rather than one rule case per region.
+ * assigned, when its rule names the fact: every Northwest adjuster, rather than one rule case per region. With [takes],
+ * anyone in it may take the step while nobody is assigned it ([StepTakes]).
  */
-class CtaPool(val fact: String, val labels: List<String>)
+class CtaPool(val fact: String, val labels: List<String>, val takes: Boolean = false)
 
 /**
  * Whether user [userId] may still be a step's assignee (issue #1937): an active user holding every one of [labels], the

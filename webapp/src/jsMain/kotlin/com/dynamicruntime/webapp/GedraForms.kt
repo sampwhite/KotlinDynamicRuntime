@@ -1078,6 +1078,12 @@ class WorkflowCellItem(
     val reason: String? = null,
     /** For a Start that is the viewer's turn (issue #1662), the workflow's first task, which its link opens. */
     val startTask: String? = null,
+    /**
+     * Under a link of the viewer's turn, whether its step is assigned to them or waits on them as one of a pool nobody
+     * has taken it from (issue #1937): different asks, though both are theirs. Null on any other link, and on a step
+     * that is neither.
+     */
+    val note: String? = null,
 ) {
     /**
      * The task a link opens (issue #791): the current task of an engaged workflow, the last task of a finished
@@ -1142,6 +1148,10 @@ data class WorkflowCellWords(
     val waitingOnOthers: String = "Waiting on someone else",
     /** A step assigned to someone else (issue #1937), over `${'$'}{name}`, the name the viewer is shown for them. */
     val waitingOnPerson: String = $$"Waiting on ${name}",
+    /** Under a link of the viewer's turn whose step is assigned to them (issue #1937). */
+    val assignedToYou: String = "Assigned to you",
+    /** Under a link of the viewer's turn whose step waits on them as one of a pool, nobody having taken it (issue #1937). */
+    val unassigned: String = "Not taken yet",
     val waitingForApproval: String = "Waiting for approval",
     val opens: String = $$"Opens ${at}",
     val closed: String = $$"Closed ${at}",
@@ -1193,6 +1203,8 @@ data class WorkflowCellWords(
                 waitingOnOwner = t(HFRAG.wcWaitingOnOwner, shipped.waitingOnOwner),
                 waitingOnOthers = t(HFRAG.wcWaitingOnOthers, shipped.waitingOnOthers),
                 waitingOnPerson = t(HFRAG.wcWaitingOnPerson, shipped.waitingOnPerson),
+                assignedToYou = t(HFRAG.wcAssignedToYou, shipped.assignedToYou),
+                unassigned = t(HFRAG.wcUnassigned, shipped.unassigned),
                 waitingForApproval = t(HFRAG.wcWaitingForApproval, shipped.waitingForApproval),
                 opens = t(HFRAG.wcOpens, shipped.opens),
                 closed = t(HFRAG.wcClosed, shipped.closed),
@@ -1252,7 +1264,14 @@ fun workflowCellOf(
             }
             val reason = if (weighed.weight == WfWeight.waiting) waitingReasonOf(entry, reasons[id], words, now) else null
             val startTask = if (starts && weighed.weight == WfWeight.yourTurn) steps[id]?.get(WFS.ctaTask).toOptStr() else null
-            WorkflowCellItem(entry, weighed.workflow, weighed.weight, verb, reason, startTask)
+            val note = steps[id]?.takeIf { weighed.weight == WfWeight.yourTurn }?.let { step ->
+                when {
+                    step[SWF.assignedToYou] == true -> words.assignedToYou
+                    step[SWF.unassigned] == true -> words.unassigned
+                    else -> null
+                }
+            }
+            WorkflowCellItem(entry, weighed.workflow, weighed.weight, verb, reason, startTask, note)
         }
         .sortedWith(compareBy({ it.kind.ordinal }, { declared[it.workflow.workflowId]?.index ?: Int.MAX_VALUE }))
 }

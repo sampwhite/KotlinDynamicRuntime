@@ -28,6 +28,8 @@ Here is the whole `formsWords` bundle:
           "waitingOnOwner": "With the applicant",
           "waitingOnOthers": "With someone else",
           "waitingOnPerson": "With ${name}",
+          "assignedToYou": "Given to you",
+          "unassigned": "Not yet claimed",
           "waitingForApproval": "Awaiting the fund's decision",
           "yourTurnGroup": "Yours to do",
           "availableGroup": "Ready to begin",
@@ -82,6 +84,8 @@ All of it is in the `home` file, in five of its namespaces:
 | Forms: a workflow in the workflow column waiting on the form's owner, who is not you. | `home: workflowCell.waitingOnOwner` | Waiting on the owner | With the applicant |
 | Forms: a workflow in the workflow column waiting on the people its step names, who do not include you. | `home: workflowCell.waitingOnOthers` | Waiting on someone else | With someone else |
 | Forms: a workflow in the workflow column whose step is assigned to someone else, named by `${name}`. | `home: workflowCell.waitingOnPerson` | `Waiting on ${name}` | `With ${name}` |
+| Forms: under a workflow in the workflow column that is your turn, when its step is assigned to you. | `home: workflowCell.assignedToYou` | Assigned to you | Given to you |
+| Forms: under a workflow in the workflow column that is your turn, when its step waits on you as one of the people who may take it, and nobody has. | `home: workflowCell.unassigned` | Not taken yet | Not yet claimed |
 | Forms: a workflow in the workflow column waiting on an approval you may not give. | `home: workflowCell.waitingForApproval` | Waiting for approval | Awaiting the fund's decision |
 | Forms: the heading over the workflows that are your turn, in a cell's list and as the column of them in the split layout. | `home: workflowCell.yourTurnGroup` | Your turn | Yours to do |
 | Forms: the heading over the workflows you could start, in a cell's list. | `home: workflowCell.availableGroup` | Available | Ready to begin |

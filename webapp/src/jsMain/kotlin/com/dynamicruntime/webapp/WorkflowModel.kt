@@ -133,6 +133,13 @@ data class WfTaskView(
      */
     val canApprove: Boolean = false,
     /**
+     * Whether this caller may take the task from its pool (issue #1937), naming themselves in the field that assigns it:
+     * they are in the pool, and nobody who still qualifies has it. What the take endpoint enforces.
+     */
+    val canTake: Boolean = false,
+    /** Whether this caller may give the task back to its pool (issue #1937): it is assigned to them. */
+    val canRelease: Boolean = false,
+    /**
      * How the task is shown (issue #788): the one branch of its display selector that applies to this caller, chosen
      * on the backend -- the page never sees the others or their conditions. Null when the task declares no display,
      * which means its own rendering.
@@ -452,6 +459,8 @@ fun parseWorkflowView(results: Map<String, Any?>): WorkflowView? {
             canSave = t[WVF.canSave] != false,
             waitingOn = t[WVF.waitingOn].toOptStr(),
             canApprove = t[WVF.canApprove] == true,
+            canTake = t[WVF.canTake] == true,
+            canRelease = t[WVF.canRelease] == true,
             display = parseTaskDisplay(t[WFD.display]),
             approval = parseApproval(t[WVF.approval], defTypes, fieldLayouts),
             facts = t[WVF.facts].toJsonListOfStrings().toSet(),

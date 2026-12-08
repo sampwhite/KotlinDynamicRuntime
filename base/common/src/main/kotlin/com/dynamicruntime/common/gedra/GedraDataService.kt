@@ -772,8 +772,14 @@ class GedraDataService : ServiceInitializer {
     }
 
     /** Fires the registered post-write hooks (issue #675) after a data write, inside its transaction. */
-    private fun fireWriteHooks(cxt: KdrCxt, sqlCxt: SqlCxt, row: GedraDataRow, priorEntries: List<Map<String, Any?>>) {
-        val write = GedraWriteContext(sqlCxt, row, priorEntries)
+    private fun fireWriteHooks(
+        cxt: KdrCxt,
+        sqlCxt: SqlCxt,
+        row: GedraDataRow,
+        priorEntries: List<Map<String, Any?>>,
+        grant: GedraWriteGrant? = null,
+    ) {
+        val write = GedraWriteContext(sqlCxt, row, priorEntries, grant)
         for (hook in SchemaService.get(cxt).writeHooks()) {
             // Each hook its own span when timed (issue #1990), named by its class, which is looked up only then.
             if (cxt.timer == null) hook.afterWrite(cxt, write) else cxt.timed("hook", hook::class.simpleName) { hook.afterWrite(cxt, write) }
@@ -1530,7 +1536,7 @@ class GedraDataService : ServiceInitializer {
                 edit.withData(prepForSaveData(cxt, kind, edit.traitId, data, cxt.client))
             }
         }
-        return GedraPatchTarget(target.gedraId, edits, target.underLock, target.overrideReason)
+        return GedraPatchTarget(target.gedraId, edits, target.underLock, target.overrideReason, target.grant)
     }
 
     /**
@@ -1699,8 +1705,10 @@ class GedraDataService : ServiceInitializer {
             // that leaves its entry as stored is not applied), so re-sending a stored value never trips a lock. Each
             // may refuse (a throw) or hand back state to record with the write (a permitted override's trail).
             val changedTraits = outcomes.filter { it.applied }.map { it.traitId }.toSet()
-            val guarded = GedraGuardedWrite(row, changedTraits, target.overrideReason) { statesNow }
-            val stateChanges = SchemaService.get(txCxt).writeGuards().mapNotNull { it.check(txCxt, guarded) }
+            val guarded = GedraGuardedWrite(row, changedTraits, target.overrideReason, grant = target.grant) { statesNow }
+            // What a write the server sanctions records with it (issue #1937) -- the trail's event -- follows the guards'.
+            val stateChanges = SchemaService.get(txCxt).writeGuards().mapNotNull { it.check(txCxt, guarded) } +
+                listOfNotNull(target.grant?.stateChange?.takeIf { _ -> changedTraits.isNotEmpty() })
             val entries = byKey.values.toList()
             checkStoredEntries(txCxt, kind, entries)
             bind[GD.gedraId] = target.gedraId.fullId
@@ -1726,7 +1734,7 @@ class GedraDataService : ServiceInitializer {
             // exactly as on the core details save. `row` carries the post-edit entries so a deriver reads what is stored.
             val prior = row.entries
             row.entries = entries
-            fireWriteHooks(txCxt, sqlCxt, row, prior)
+            fireWriteHooks(txCxt, sqlCxt, row, prior, target.grant)
         }
         return GedraPatchResult(target.gedraId, outcomes)
     }

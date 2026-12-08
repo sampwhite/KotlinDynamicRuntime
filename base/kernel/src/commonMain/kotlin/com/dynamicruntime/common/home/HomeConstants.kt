@@ -646,6 +646,15 @@ object HFRAG {
      */
     const val wcWaitingOnPerson = "waitingOnPerson"
 
+    /** In [workflowCellNs]: under a link of the viewer's turn, a step assigned to them (issue #1937). */
+    const val wcAssignedToYou = "assignedToYou"
+
+    /**
+     * In [workflowCellNs]: under a link of the viewer's turn, a step waiting on them as one of its pool, which nobody has
+     * taken (issue #1937).
+     */
+    const val wcUnassigned = "unassigned"
+
     /** In [workflowCellNs]: an approval the viewer may not give. */
     const val wcWaitingForApproval = "waitingForApproval"
 

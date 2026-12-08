@@ -275,6 +275,15 @@ fun resolveWorkflowView(
         // Who the CTA waits on, when its filter is what keeps this caller from acting (issue #1595) -- said even of a
         // form kept to its owner, since it is who the step is for, not why this caller may not change the form.
         if (declared.def.entry == WfEntry.normal) judge.waitingOn(task)?.let { raw[WVF.waitingOn] = label(it) }
+        // Whether this caller may take the step from its pool, or give it back (issue #1937), by the rule the take and
+        // release endpoints enforce -- only on a form engaged with the workflow, which a step can be taken on.
+        if (declared.def.entry == WfEntry.normal && formFacts?.engaged == true) {
+            when (StepTakes.offer(cxt, client, judge, task)) {
+                StepTakes.Act.take -> raw[WVF.canTake] = true
+                StepTakes.Act.release -> raw[WVF.canRelease] = true
+                null -> {}
+            }
+        }
         task.approval?.let {
             raw[WVF.approval] = approvalView(task, it, declared.def.approvalShows(task))
             // Whether this caller may approve it, by the rule the approve endpoint enforces -- so the page offers the

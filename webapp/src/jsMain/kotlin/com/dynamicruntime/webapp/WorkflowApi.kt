@@ -80,6 +80,18 @@ object WorkflowApi {
     }
 
     /**
+     * Takes task [taskId] from its pool, as a person in it -- or, with [release], gives it back as the person it is
+     * assigned to (issue #1937) -- naming the caller in the field that assigns it, or clearing it. A refusal (someone
+     * took it first) comes back as the error it raised. [client] as for [fetchCoreDetailsView].
+     */
+    suspend fun takeStep(gedraId: String, workflowId: String, taskId: String, client: String? = null, release: Boolean = false) {
+        Http.sendApi(
+            "POST", pathFor(if (release) GEP.workflowRelease else GEP.workflowTake, client),
+            mapOf(GDF.gedraId to gedraId, WFD.workflowId to workflowId, GDF.taskId to taskId),
+        )
+    }
+
+    /**
      * Reverses step [stepId] of approval task [taskId] (issue #1787), and every later step and approval of the workflow
      * with it, as an administrator of the form's client, for [reason]. [stepId] is null for an approval given at once.
      */

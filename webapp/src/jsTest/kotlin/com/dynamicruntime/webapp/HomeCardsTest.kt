@@ -434,6 +434,30 @@ class WaitingOnYouTest {
         assertEquals(listOf("approve" to "Approve"), form.steps.map { it.taskId to it.actionText })
     }
 
+    /** A step of a pool says on the card whether it is assigned to the caller or not taken yet (issue #1937). */
+    @Test
+    fun aStepOfAPoolSaysWhetherItIsTheCallersOrNotTakenYet() {
+        val read = parseWaitingRead(
+            mapOf(
+                EP.items to listOf(
+                    mapOf(
+                        GDF.gedraId to "fd:acme:1",
+                        GDF.waitingSteps to listOf(
+                            step("assess", "Assess") + (SWF.assignedToYou to true),
+                            step("review", "Review") + (SWF.unassigned to true),
+                            step("approve", "Approve"),
+                        ),
+                    ),
+                ),
+            ),
+            DisplayZone.scriptEnv(),
+        )
+        assertEquals(
+            listOf("Assess (assigned to you)", "Review (not taken yet)", "Approve"),
+            read.forms.single().steps.map { it.cardText },
+        )
+    }
+
     @Test
     fun theCardShowsOnlyOnceSomethingIsKnownToWait() {
         val cards = homeCardsFrom(

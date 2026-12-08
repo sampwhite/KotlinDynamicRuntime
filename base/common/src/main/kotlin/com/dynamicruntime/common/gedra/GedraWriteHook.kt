@@ -16,7 +16,13 @@ import com.dynamicruntime.common.sql.SqlCxt
  * also where the double state-row read (recompute reads it, then `writeState` re-reads it) would be retired: the
  * already-read row rides along rather than being fetched twice.
  */
-class GedraWriteContext(val sqlCxt: SqlCxt, val row: GedraDataRow, val priorEntries: List<Map<String, Any?>>)
+class GedraWriteContext(
+    val sqlCxt: SqlCxt,
+    val row: GedraDataRow,
+    val priorEntries: List<Map<String, Any?>>,
+    /** The write the server sanctions for one field (issue #1937), when this is one; see [GedraWriteGrant]. */
+    val grant: GedraWriteGrant? = null,
+)
 
 /**
  * A component-registered action run after a gedra's data is written (issue #675), **inside the write's own

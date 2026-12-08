@@ -227,6 +227,7 @@ Here is the whole `settlement` bundle:
                 "valuePath": "adjuster",
                 "fact": "isAssignedAdjuster",
                 "poolFact": "isRegionAdjuster",
+                "selfAssign": true,
                 "label": "The claim's adjuster assesses it.",
                 "otherwise": {
                   "label": "An adjuster of the claim's region assesses it.",
@@ -313,8 +314,9 @@ manager sees a claim nobody has started on as theirs to start, since either may 
 The `route` task collects the handling trait. Its `saveWhen` admits an administrator, here a claims manager, at any time,
 and an adjuster only with `kdr:isCta`, while routing is the workflow's current step. So an adjuster routes a new claim,
 and once it is routed only a claims manager can route it again, giving it to another adjuster or moving it to the other
-region. An adjuster cannot take a claim for themselves once it has been given to someone. Its lock lets the handling
-trait be changed only through this task, so that nobody else names an adjuster.
+region. An adjuster cannot take a claim for themselves once it has been given to someone, though one routed to nobody
+can be taken, as [the next section](#who-assesses-it) says. Its lock lets the handling trait be changed only through
+this task, so that nobody else names an adjuster.
 
 **Who is named is judged again when the region changes.** A claim moved to the other region cannot keep an adjuster of
 the old one: since the label the field requires is now the new region's, saving the routing with the old adjuster still
@@ -331,12 +333,20 @@ The `assess` task's `ctaFilterByUser` function reads the user the form names, an
 | `filter` | The filter a person has to pass while the field names someone. Left out, as here, it is the `fact` alone. |
 | `label` | What the step says to anyone who does not pass that filter. |
 | `poolFact` | A fact that holds for every user who has the labels the field requires for this form: here, every adjuster of the claim's region. |
+| `selfAssign` | Whether anyone the `poolFact` holds for may take the step while the field names nobody, and the user it names give it back. It needs a `poolFact`. |
 | `otherwise` | The filter and the label while the field names nobody. |
 
 So a claim given to an adjuster waits on that adjuster alone, and one given to nobody waits on every adjuster of its
 region. A claim with no region yet waits on nobody, since its labels cannot be worked out. Only whoever the step waits
 on may save it, as with the approval below. A claim is in **Waiting on you** for exactly those people, so an adjuster
 of the Northwest is not shown the Southwest's claims.
+
+**An adjuster of the region can take a claim nobody has.** With `selfAssign`, a claim routed to a region and to nobody
+there is open to every adjuster of that region, and any of them can take it. Taking it names them in the **Adjuster**
+field, so the step waits on them alone and drops off the other adjusters' **Waiting on you**. The adjuster can give it
+back, which clears the field and opens the claim to the region again. Neither needs the routing task, which stays a
+claims manager's once a claim is routed: who may take a claim is decided by the same labels that decide who may be
+named. When two adjusters take one claim at the same moment, the second is told who took it, and the first keeps it.
 
 **An adjuster who leaves the region stops being the one.** Whether the named adjuster still has the labels the field
 requires is asked each time the step is worked out. One who is moved to the other region, or loses the `adjuster`
@@ -411,7 +421,10 @@ chosen the list says *Fill in Region first: who may be chosen depends on it.* Th
 page, which **View Info** in the forms list opens.
 
 After **Save the routing**, the claim is under **Waiting on you** for the adjuster it names, or, when it names nobody,
-for every adjuster of its region, and nobody else. The forms list shows the adjuster it names under **Adjuster**, and,
+for every adjuster of its region, and nobody else. Under its link the forms list says which: *Assigned to you*, or *Not
+taken yet*, and the home page adds the same to the step, *(assigned to you)* or *(not taken yet)*. On a claim not taken
+yet, **Assess the claim** has the button **Take it** under the line saying whom it waits on, and once it is pressed the
+step is the adjuster's to fill in, with the line *This step is assigned to you.* and the button **Give it back**. The forms list shows the adjuster it names under **Adjuster**, and,
 while the assessment waits on them, says so to everyone else in the claim's **Workflows** column: *Waiting on Ash
 Adjuster*. The link **Next: Assess the claim** opens the next step: **Outcome**, **Reasons**, and, once the outcome is
 **Pay the claim**, **Amount to pay (dollars)**. The claim's status is **Needs Review**. Any other adjuster can read the

@@ -1,0 +1,230 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GED
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.SWF
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFS
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
+import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.simulation.Simulations
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+
+/**
+ * A step taken from its pool, and given back (issue #1937): a `ctaFilterByUser` function setting `selfAssign` lets an
+ * adjuster of the claim's region take the claim's assessment while nobody is assigned it -- naming themselves in its
+ * user field, which a lock keeps to a manager's routing otherwise -- and its assignee give it back. One outside the pool
+ * is refused, and of two takes the second is, naming who took it.
+ */
+@Suppress("BlockingMethodInNonBlockingContext")
+class StepTakeTest : StringSpec({
+    val cxt = TestInstances.default("stepTake1937")
+    val client = "take1937"
+    val regional = $$"region-${region}"
+
+    val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
+        defineClient(
+            ClientDef(
+                clientId = client, name = client, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+                enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("adjuster", "region-northwest", "region-southwest"),
+            ),
+        )
+        cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
+        cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.")
+        cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.")
+        trait("HandlingEntry", "handling", setOf(GedraDataType.formDoc), "Where a claim is handled, and by whom.") {
+            property("region", "The region that handles it.", required = true) {
+                option("northwest", "Northwest")
+                option("southwest", "Southwest")
+            }
+            property("adjuster", "Who adjusts it.") { user("adjuster", regional) }
+        }
+        trait("AssessmentEntry", "assessment", setOf(GedraDataType.formDoc), "The adjuster's assessment.") {
+            property("amount", "What the claim is worth.", required = true) { type = SCT.integer }
+        }
+        workflow("settle", WfEntry.normal) {
+            label = "Settlement"
+            task("route", "Route the claim") {
+                trait("handling")
+                save("saveRouting", "Save", WfSaveKind.edit)
+                saveWhen(CFACTS.hasAdminLevel)
+            }
+            task("assess", "Assess the claim") {
+                trait("assessment")
+                save("saveAssessment", "Save", WfSaveKind.edit)
+                saveWhen("isAdjuster|${CFACTS.hasAdminLevel}")
+                function(userHasLabel { label = "adjuster"; cfact = "isAdjuster" })
+                function(
+                    ctaFilterByUser {
+                        trait = "handling"
+                        valuePath = "adjuster"
+                        fact = "isAssignedAdjuster"
+                        poolFact = "isRegionAdjuster"
+                        selfAssign = true
+                        label = "Waiting on the claim's adjuster"
+                        otherwise("isRegionAdjuster", "Waiting on an adjuster of the claim's region")
+                    },
+                )
+            }
+            // The routing is the manager's once given: an adjuster changes it only by taking the step or giving it back.
+            lock("handling", writableVia = "route")
+            lock("assessment", writableVia = "assess")
+        }
+    }
+    GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client).also { it.userId = 19372L }, config)
+    GedraConfigReload.reloadClient(cxt, client)
+
+    fun adjuster(name: String, region: String): TestUser =
+        TestUser.create(cxt, "$name@$client.test", capabilities = listOf(ROLE.editor), userClient = client, name = name).also {
+            Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, it.userId)!!, listOf("adjuster", "region-$region"))
+        }
+
+    val nora = adjuster("Nora", "northwest")
+    val ned = adjuster("Ned", "northwest")
+    val sal = adjuster("Sal", "southwest")
+    val manager = TestUser.create(cxt, "manager@$client.test", level = ROLE.admin, userClient = client, name = "Max Manager")
+
+    /** A claim the manager has routed to [region], with no adjuster: its assessment waits on the region's pool. */
+    fun claim(region: String = "northwest"): String {
+        val entries = listOf(mapOf(GE.traitId to "handling", GE.data to mapOf("region" to region)))
+        val gid = manager.postItem(GEP.formDocCreate, mapOf(GDF.entries to entries))[GDF.gedraId].toOptStr()!!
+        manager.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "settle"))
+        return gid
+    }
+
+    fun step(gid: String): Map<String, Any?> = mapOf(GDF.gedraId to gid, WFD.workflowId to "settle", GDF.taskId to "assess")
+
+    fun assessTask(gid: String, by: TestUser): Map<String, Any?> =
+        by.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to "settle"))[WFD.tasks].toJsonListOfMaps()
+            .single { it[WFD.id] == "assess" }
+
+    fun handling(gid: String): Map<String, Any?> =
+        manager.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
+            .single { it[GE.traitId] == "handling" }[GE.data].toJsonMapOrEmpty()
+
+    fun waitingFor(user: TestUser): Set<String> =
+        user.getItems(GEP.formDocs, mapOf(GDF.needsMe to true)).mapTo(HashSet()) { it[GDF.gedraId].toOptStr()!! }
+
+    /** How the step waiting on [user] in [gid] is flagged (issue #1937): assigned to them, or not taken yet. */
+    fun flags(user: TestUser, gid: String): Set<String> =
+        user.getItems(GEP.formDocs, mapOf(GDF.needsMe to true)).single { it[GDF.gedraId] == gid }[GDF.waitingSteps]
+            .toJsonListOfMaps().single().filterValues { it == true }.keys.intersect(setOf(SWF.assignedToYou, SWF.unassigned))
+
+    fun trail(gid: String): List<Map<String, Any?>> =
+        manager.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }[GDF.states]
+            .toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowEngagement }[GE.data].toJsonMapOrEmpty()[WFS.events]
+            .toJsonListOfMaps()
+
+    "a person in the pool takes the step, which then waits on them alone" {
+        val gid = claim()
+        flags(nora, gid) shouldBe setOf(SWF.unassigned)
+        // The state records that its pool may take it, which is what the flag and the button go by.
+        manager.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }[GDF.states]
+            .toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }[GE.data].toJsonMapOrEmpty()[WFS.ctaPoolTakes] shouldBe true
+        assessTask(gid, nora)[WVF.canTake] shouldBe true
+        assessTask(gid, sal).containsKey(WVF.canTake) shouldBe false
+        // Taking it is not changing the routing: that stays the manager's, which the lock holds the adjuster to.
+        val edit = mapOf(
+            GED.action to GedraEditAction.addOrMerge.name, GE.traitId to "handling", GE.data to mapOf("adjuster" to nora.userId.toString()),
+        )
+        nora.expectError(
+            EXC.conflict, GEP.patch,
+            mapOf(GPF.targets to mapOf(GedraDataType.formDoc.name to listOf(mapOf(GDF.gedraId to gid, GPF.edits to listOf(edit))))),
+        )
+        nora.postData(GEP.workflowTake, step(gid))
+        handling(gid) shouldBe mapOf("region" to "northwest", "adjuster" to nora.userId.toString())
+        waitingFor(nora).contains(gid) shouldBe true
+        waitingFor(ned).contains(gid) shouldBe false
+        flags(nora, gid) shouldBe setOf(SWF.assignedToYou)
+        assessTask(gid, nora).let {
+            it[WVF.canRelease] shouldBe true
+            it[WVF.canSave] shouldBe true
+        }
+        assessTask(gid, ned).let {
+            it.containsKey(WVF.canTake) shouldBe false
+            it[WVF.waitingOn] shouldBe "Waiting on the claim's adjuster"
+        }
+        trail(gid).last().let {
+            it[WFS.kind] shouldBe WFS.stepTakenEvent
+            it[WFS.by].toString() shouldBe nora.userId.toString()
+            it[WFS.note] shouldBe "assess"
+        }
+    }
+
+    "one outside the pool may not take it, nor anyone a step no pool takes" {
+        val gid = claim()
+        sal.expectError(EXC.notAuthorized, GEP.workflowTake, step(gid)).toString() shouldContain "not among the people"
+        nora.expectError(EXC.badInput, GEP.workflowTake, step(gid) + (GDF.taskId to "route")).toString() shouldContain
+            "not one a person takes"
+    }
+
+    "the second of two takes is refused, saying who took it" {
+        val gid = claim()
+        nora.postData(GEP.workflowTake, step(gid))
+        ned.expectError(EXC.conflict, GEP.workflowTake, step(gid)).toString() shouldContain "Already taken by Nora"
+        nora.expectError(EXC.conflict, GEP.workflowTake, step(gid)).toString() shouldContain "already taken this step"
+        // Two pressing at once: the form's lock lets one through, and the other is refused.
+        val race = claim()
+        val barrier = CyclicBarrier(2)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val outcomes = listOf(nora, ned).map { who ->
+                pool.submit(
+                    Callable {
+                        barrier.await()
+                        runCatching { who.postData(GEP.workflowTake, step(race)) }.isSuccess
+                    },
+                )
+            }.map { it.get() }
+            outcomes.count { it } shouldBe 1
+        } finally {
+            pool.shutdown()
+        }
+        handling(race)["adjuster"] shouldBe listOf(nora, ned).single { waitingFor(it).contains(race) }.userId.toString()
+    }
+
+    "the assignee gives it back to the pool, and nobody else can" {
+        val gid = claim()
+        nora.postData(GEP.workflowTake, step(gid))
+        ned.expectError(EXC.conflict, GEP.workflowRelease, step(gid)).toString() shouldContain "not assigned to you"
+        nora.postData(GEP.workflowRelease, step(gid))
+        handling(gid) shouldBe mapOf("region" to "northwest")
+        listOf(nora, ned).map { waitingFor(it).contains(gid) } shouldContainExactly listOf(true, true)
+        assessTask(gid, ned)[WVF.canTake] shouldBe true
+        trail(gid).last()[WFS.kind] shouldBe WFS.stepReleasedEvent
+        // Back in the pool, anyone in it may take it again.
+        ned.postData(GEP.workflowTake, step(gid))
+        handling(gid)["adjuster"] shouldBe ned.userId.toString()
+    }
+})

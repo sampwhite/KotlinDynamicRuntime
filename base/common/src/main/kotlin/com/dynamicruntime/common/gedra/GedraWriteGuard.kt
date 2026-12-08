@@ -7,14 +7,17 @@ import com.dynamicruntime.common.context.KdrCxt
  * they stood **under the write's lock** before the write; the trait ids the write **changes** ([changedTraits] -- an
  * edit that leaves its entry as stored is not a change, a removal is); and the [overrideReason] the writer gave to
  * override a guard, or null when they asked for no override. [deletesGedra] marks the deletion of the whole gedra,
- * whose [changedTraits] are every trait it holds and which carries no override. [states] is read on first use, so a
- * guard with nothing to check costs no state read.
+ * whose [changedTraits] are every trait it holds and which carries no override. [grant] marks a write the server
+ * sanctions for one field (issue #1937). [states] is read on first use, so a guard with nothing to check costs no state
+ * read.
  */
 class GedraGuardedWrite(
     val row: GedraDataRow,
     val changedTraits: Set<String>,
     val overrideReason: String?,
     val deletesGedra: Boolean = false,
+    /** The write the server sanctions for one field (issue #1937), when this is one; see [GedraWriteGrant]. */
+    val grant: GedraWriteGrant? = null,
     statesProvider: () -> List<Map<String, Any?>>,
 ) {
     val states: List<Map<String, Any?>> by lazy(statesProvider)

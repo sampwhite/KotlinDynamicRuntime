@@ -152,6 +152,12 @@ object WFS {
     const val ctaPoolLabels = "ctaPoolLabels"
 
     /**
+     * Whether anyone in the pool may take the [ctaTask] while nobody is assigned it, and its assignee give it back (issue
+     * #1937): `true` when the function setting the pool lets it (`selfAssign`). Absent otherwise, and with no pool.
+     */
+    const val ctaPoolTakes = "ctaPoolTakes"
+
+    /**
      * Every task is complete and valid, so there is no [ctaTask] (issue #785). Explicit rather than read from an
      * absent [ctaTask], which would be ambiguous with "not computed" -- the CTA is computed for engaged workflows
      * only, so a non-engaged entry carries neither.
@@ -265,6 +271,18 @@ object WFS {
      */
     const val approvalReversedEvent = "approvalReversed"
 
+    /**
+     * An event kind (issue #1937): a person in a step's pool took it, naming themselves in the user field that assigns
+     * it. Its [note] is the task's id; [by] is who took it.
+     */
+    const val stepTakenEvent = "stepTaken"
+
+    /**
+     * An event kind (issue #1937): the person a step was assigned to gave it back to its pool. Its [note] is the task's
+     * id; [by] is who gave it back.
+     */
+    const val stepReleasedEvent = "stepReleased"
+
     /** On an [approvalReversedEvent]: why the administrator reversed it, in their words. */
     const val reason = "reason"
 
@@ -336,6 +354,19 @@ object SWF {
      * on the current task of an engaged workflow.
      */
     const val startsWorkflow = "startsWorkflow"
+
+    /**
+     * On a step waiting on the caller (issue #1937): `true` when the step is assigned to them -- the user field of a
+     * `ctaFilterByUser` function names them -- rather than waiting on them as one of many. Absent otherwise.
+     */
+    const val assignedToYou = "assignedToYou"
+
+    /**
+     * On a step waiting on the caller (issue #1937): `true` when they may take it as one of its pool, nobody having taken
+     * it -- its pool may take it ([WFS.ctaPoolTakes]), and they are in it -- a different ask from a step assigned to them,
+     * though both are theirs to do. Absent otherwise.
+     */
+    const val unassigned = "unassigned"
 
     /** On a workflow: whether the caller is a reviewer of its current task (`WFC.reviewer` from its functions). */
     const val isReviewer = "isReviewer"

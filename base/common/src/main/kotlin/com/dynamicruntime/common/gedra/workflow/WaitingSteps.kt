@@ -339,7 +339,17 @@ class WaitingSteps(
             WFD.label to (def.label.takeIf { it.isNotBlank() }?.let { label(it) } ?: workflowId),
             WFS.ctaTask to task.id,
             SWF.actionText to SingletonWorkflows.actionText(task, facts, rules.cfacts::parse, ::label, data[WFS.ctaStep].toOptStr()),
-        ).apply { if (current == null) put(SWF.startsWorkflow, true) }
+        ).apply {
+            if (current == null) put(SWF.startsWorkflow, true)
+            // Assigned to them, or theirs to take as one of a pool nobody has taken it from (issue #1937): different asks.
+            // Only a step they could take says so -- its pool may take it, and they are in it -- as StepTakes offers it.
+            if (current != null) {
+                val holder = qualifiedAssignee(data)
+                if (holder == cxt.userProfile.userId) put(SWF.assignedToYou, true)
+                val pool = CtaAssignment.ofState(data).pool
+                if (holder == null && pool?.takes == true && assigneeChecks.inPool(pool, rules.client)) put(SWF.unassigned, true)
+            }
+        }
     }
 
     companion object {
