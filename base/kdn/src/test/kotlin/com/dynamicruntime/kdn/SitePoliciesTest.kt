@@ -18,6 +18,12 @@ import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.webasset.WAS
 import com.dynamicruntime.common.webasset.WRES
+import com.dynamicruntime.common.user.AUTHP
+import com.dynamicruntime.common.user.AFRAG
+import com.dynamicruntime.common.home.HCARD
+import com.dynamicruntime.common.mail.MailCopy
+import com.dynamicruntime.common.mail.MCOPY
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -81,6 +87,30 @@ class SitePoliciesTest : StringSpec({
         reference.instanceConfig.get(WRES.defaultKey) shouldBe GedraBranding.webResources
         ComponentImageService.get(reference).packageFile(GedraBranding.webResources, WAS.shareImage).shouldNotBeNull()
         plain.instanceConfig.get(WRES.defaultKey).shouldBeNull()
+    }
+
+    "the reference deployment promises what it does with an address, wherever one is typed and under every mail (issue #2040)" {
+        fun auth(on: KdrCxt, ns: String, key: String) = MarkdownFragmentService.get(on).resolveFragment(on, AFRAG.auth, ns, key).orEmpty()
+        fun home(on: KdrCxt, ns: String, key: String) = MarkdownFragmentService.get(on).resolveFragment(on, HFRAG.home, ns, key).orEmpty()
+        val promise = auth(reference, AUTHP.privacyNs, AUTHP.promise)
+        promise shouldContain "never sold"
+        promise.replace('\n', ' ') shouldContain "Other visitors never see it"
+        // A plain deployment promises nothing it has not said itself.
+        auth(plain, AUTHP.privacyNs, AUTHP.promise) shouldBe ""
+        // The Register card says it word for word, since a card cannot read the auth file's copy.
+        val (cardNs, cardKey) = HCARD.registerCopy.split('.')
+        home(reference, cardNs, cardKey) shouldContain promise.trim()
+        // Nothing the flavor says tells a visitor that others see their address (issue #2039).
+        for (text in listOf(promise, home(reference, cardNs, cardKey), auth(reference, "register", "intro"))) {
+            text shouldNotContain "can see the email addresses"
+        }
+        // Every mail closes with the line, under the flavor only.
+        MailCopy.render(reference, null, MCOPY.verifyCode, mapOf(MCOPY.codeParam to "123456")).text shouldContain
+            "It never sells your address"
+        MailCopy.render(plain, null, MCOPY.verifyCode, mapOf(MCOPY.codeParam to "123456")).text shouldNotContain
+            "It never sells your address"
+        // The guest page's own words are true anywhere guests are offered, so they ship.
+        auth(plain, "guest", "privacy") shouldContain "We ask for nothing"
     }
 
     "a deployment that names none has neither the links nor the pages" {

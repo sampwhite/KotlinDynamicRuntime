@@ -139,7 +139,7 @@ starts from being signed in. If you have registered before, log in instead.
    guest accounts (`HCARD.guest`, issue #1993). Its title and button are the card's own; this is its text. Empty draws
    the card with no text. -/
 # +text
-Try this site without an email address: choose a guest ID, and enter it again to come back. Anyone who enters the same
+We ask for nothing: no email, no name. Choose a guest ID, and enter it again to come back. Anyone who enters the same
 ID gets the same account, which ends some days after it is made. For an account only you can use, register instead.
 
 # @forms

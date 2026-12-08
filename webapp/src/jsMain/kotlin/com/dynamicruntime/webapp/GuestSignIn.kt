@@ -124,6 +124,11 @@ val GuestSignIn = FC<Props> {
                     className = ClassName("subtitle")
                     +t("intro", "Try this site without an email address. Choose a guest ID, and enter the same ID again to come back.")
                 }
+                // What a guest gives the site (issue #2040): nothing.
+                p {
+                    className = ClassName("subtitle privacy-promise")
+                    +t("privacy", "We ask for nothing: no email, no name. Your guest ID is all there is.")
+                }
                 p {
                     // A heads-up (issue #1904): the one thing to know before choosing an ID.
                     className = ClassName("heads-up")

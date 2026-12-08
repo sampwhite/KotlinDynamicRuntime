@@ -203,6 +203,16 @@ object ATYPE {
     const val invitationInfo = "InvitationInfo"
 }
 
+/**
+ * The `auth` file's privacy namespace (issue #2040): the deployment's promise about the addresses people give it, which
+ * the sign-in, register, and claim pages show under their forms. Empty as shipped; a deployment says its own.
+ */
+@Suppress("ConstPropertyName")
+object AUTHP {
+    const val privacyNs = "privacy"
+    const val promise = "promise"
+}
+
 /** Markdown fragment file ids for the auth-area widget-groups (each also the group's fragment namespace). */
 @Suppress("ConstPropertyName")
 object AFRAG {
