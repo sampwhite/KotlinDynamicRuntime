@@ -1,6 +1,10 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
+import io.kotest.matchers.collections.shouldNotContain
+import com.dynamicruntime.common.gedra.ImpactKind
+import com.dynamicruntime.common.gedra.GedraConfigType
+import com.dynamicruntime.common.gedra.ConfigImpact
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.endpoint.clientPath
@@ -145,5 +149,54 @@ class StampWhenFlowTest : StringSpec({
         edit(formId, mapOf("released" to true))
         val second = stamp(formId).shouldNotBeNull()
         (second.toEpochMilliseconds() - first.toEpochMilliseconds() >= 3_000_000) shouldBe true
+    }
+
+    "a recompute keeps the stamp, and finds the form current" {
+        val formId = save(mapOf("released" to true))
+        val at = stamp(formId).shouldNotBeNull()
+        val readCxt = cxt.mkSubContext("read", client)
+        val row = service().queryGedra(readCxt, formId, GedraDataType.formDoc, ReadScope.ofClient(client))!!
+        service().computedDataCurrent(cxt, row) shouldBe true
+        service().recomputeDerivedState(cxt, row)
+        stamp(formId) shouldBe at
+    }
+
+    "an unrelated change is not reported as recomputing a stamp that both configurations would make" {
+        val other = "stamp2032b"
+        fun write(stamped: Boolean, description: String) = GedraConfigService.get(cxt).writeConfig(
+            cxt.mkSubContext("setup", other),
+            gedraConfig(cxt, "main", clientNamespace(other), other) {
+                defineClient(
+                    ClientDef(
+                        clientId = other, name = other, usageType = ClientUsageType.dev,
+                        audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
+                    ),
+                )
+                trait("ReleaseEntry", trait, setOf(GedraDataType.formDoc), description) {
+                    property("released", "Whether it is released.") { type = SCT.boolean }
+                    property("releasedAt", "When it was last released.") {
+                        dateTime()
+                        derived = true
+                    }
+                    if (stamped) onWrite(stampWhen("releasedAt", "released"))
+                }
+            },
+        )
+        // Released before the stamp existed, so stored without one.
+        write(stamped = false, description = "A release.")
+        GedraConfigReload.reloadClient(cxt, other)
+        val owner = cxt.mkSubContext("stampOwner", other).also { it.userId = 20320L }
+        val entry = mapOf(GE.traitId to trait, GE.data to mapOf("released" to true))
+        service().createGedra(owner, GedraDataType.formDoc, listOf(entry))
+        // The stamp arrives; the form keeps waiting for the recompute.
+        write(stamped = true, description = "A release.")
+        GedraConfigReload.reloadClient(cxt, other)
+        // A change of wording only: under both, the form would be stamped alike, so nothing is reported for it. The two
+        // runs of the report used to stamp separately, which differed only when they fell in different milliseconds, so
+        // this guards the outcome but cannot reliably catch that race.
+        write(stamped = true, description = "A release, reworded.")
+        val latest = GedraConfigService.get(cxt).readLatest(owner, GedraId.of(GedraConfigType.configDoc, other, "main"))!!
+        ConfigImpact.reportFor(cxt, other, listOf(latest), anyTier = true).findings.map { it.kind } shouldNotContain
+            ImpactKind.valuesRecomputed
     }
 })

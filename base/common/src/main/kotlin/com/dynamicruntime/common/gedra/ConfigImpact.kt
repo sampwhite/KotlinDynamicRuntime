@@ -310,7 +310,9 @@ object ConfigImpact {
         if (nextFunctions.isEmpty() && nowFunctions.isEmpty()) return false
         val data = entry[GE.data].toJsonMapOrEmpty()
         val running = if (now == null) data else runWriteFunctions(cxt, nowFunctions, data, data)
-        return !entryDataUnchanged(entry + (GE.data to running), runWriteFunctions(cxt, nextFunctions, data, data))
+        // The next functions see what the running ones left as stored, so a value both stamp from the clock
+        // (`stampWhen`, issue #2032) is the one stamp, not two a millisecond apart that would read as a change.
+        return !entryDataUnchanged(entry + (GE.data to running), runWriteFunctions(cxt, nextFunctions, data, running))
     }
 
     /**
