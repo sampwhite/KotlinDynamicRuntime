@@ -523,6 +523,12 @@ How hard the model thinks: one of low, medium, high, xhigh, max. Higher costs mo
 
 A self-serve client's monthly budget in weighted tokens when a guest (issue #1993) switches the assistant on, in place of KDR_ASSISTANT_SELF_SERVE_BUDGET (issue #2047): the default is about $1. A guest costs nothing to make, so a guest's client starts small. An operator may change it after.
 
+### `KDR_ASSISTANT_GUEST_CEILING`
+
+**Default when unset:** 25000000
+
+The most weighted tokens the self-serve clients guests switched on may use together in a month (issue #2047): the default is about $50. Kept apart from KDR_ASSISTANT_SELF_SERVE_CEILING, so guests, who cost nothing to make, cannot use up what registered visitors' clients may spend. Checked as that one is.
+
 ### `KDR_ASSISTANT_KEY_SECRET`
 
 **Default when unset:** anthropicApiKey
@@ -575,7 +581,7 @@ A self-serve client's monthly budget in weighted tokens, when its administrator 
 
 **Default when unset:** 50000000
 
-The most weighted tokens every self-serve client together may use in a month (issue #2047): the default is about $100. Once reached, no self-serve client's assistant answers until the month turns, whatever its own budget, so the deployment's spend on clients anyone may make is a figure it chose. A client an operator made is not counted.
+The most weighted tokens every self-serve client together may use in a month (issue #2047), the clients guests switched on apart: the default is about $100. Once reached, no such client's assistant answers until the month turns, whatever its own budget -- one whose budget an operator raised included -- so the deployment's spend on clients anyone may make is a figure it chose. It is checked before each step of a turn, so a turn running when it is reached may take one more. A client an operator made is not counted.
 
 ### `KDR_ASSISTANT_TURNS_PER_HOUR`
 

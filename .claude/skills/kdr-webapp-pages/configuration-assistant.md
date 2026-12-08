@@ -126,8 +126,9 @@ a new conversation is remembered as none. Writing waits for that restore, or the
 would overwrite what it is about to read. Another tab keeps its own, and a browser refusing storage opens the page as
 before.
 
-**The operator's page**: whether this node can reach the model (provider, model, or why not), and a table of every
-client -- its switch, its monthly budget in dollars (its own, or the default), this month's use in dollars and as a
+**The operator's page**: whether this node can reach the model (provider, model, or why not); where self-serve clients
+may switch it on, what their two pools -- the clients guests switched on, and the rest -- have used this month against
+their ceilings (`selfServeSpendText`, issue #2047), which is what explains every such client refusing at once; and a table of every client -- its switch, its monthly budget in dollars (its own, or the default), this month's use in dollars and as a
 share, the model calls made, the last turn (relative time), and the share of input the prompt cache served. Each row's
 controls act at once, and each is an ordinary button: a row's control, not the page's one verb. **Switch on…** asks
 first, showing the data notice, since switching a client on acknowledges it. Set a budget in dollars -- "25", "$25", or

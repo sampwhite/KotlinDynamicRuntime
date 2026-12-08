@@ -22,6 +22,7 @@ object AENV {
     const val defaultSelfServeBudget = 2_500_000L
     const val defaultGuestBudget = 500_000L
     const val defaultSelfServeCeiling = 50_000_000L
+    const val defaultGuestCeiling = 25_000_000L
     const val defaultKeySecret = "anthropicApiKey"
 
     /**
@@ -99,10 +100,17 @@ object AENV {
     )
     val selfServeCeiling = EnvVarDef(
         "KDR_ASSISTANT_SELF_SERVE_CEILING", group = ENVGRP.assistant, defaultDoc = "$defaultSelfServeCeiling",
-        description = "The most weighted tokens every self-serve client together may use in a month (issue #2047): the " +
-            $$"default is about $100. Once reached, no self-serve client's assistant answers until the month turns, " +
-            "whatever its own budget, so the deployment's spend on clients anyone may make is a figure it chose. A client " +
-            "an operator made is not counted.",
+        description = "The most weighted tokens every self-serve client together may use in a month (issue #2047), the " +
+            $$"clients guests switched on apart: the default is about $100. Once reached, no such client's assistant " +
+            "answers until the month turns, whatever its own budget -- one whose budget an operator raised included -- so " +
+            "the deployment's spend on clients anyone may make is a figure it chose. It is checked before each step of a " +
+            "turn, so a turn running when it is reached may take one more. A client an operator made is not counted.",
+    )
+    val guestCeiling = EnvVarDef(
+        "KDR_ASSISTANT_GUEST_CEILING", group = ENVGRP.assistant, defaultDoc = "$defaultGuestCeiling",
+        description = "The most weighted tokens the self-serve clients guests switched on may use together in a month " +
+            $$"(issue #2047): the default is about $50. Kept apart from KDR_ASSISTANT_SELF_SERVE_CEILING, so guests, who " +
+            "cost nothing to make, cannot use up what registered visitors' clients may spend. Checked as that one is.",
     )
     val keySecret = EnvVarDef(
         ASST.keySecretEnvVar, group = ENVGRP.assistant, defaultDoc = defaultKeySecret,
@@ -133,8 +141,10 @@ class AssistantSettings(
     val selfServeBudget: Long = AENV.defaultSelfServeBudget,
     /** The monthly budget a guest's self-serve client switches on with ([AENV.guestBudget], issue #2047). */
     val guestBudget: Long = AENV.defaultGuestBudget,
-    /** The most every self-serve client together may use in a month ([AENV.selfServeCeiling], issue #2047). */
+    /** The most every self-serve client together may use in a month, guests' apart ([AENV.selfServeCeiling], issue #2047). */
     val selfServeCeiling: Long = AENV.defaultSelfServeCeiling,
+    /** The most the self-serve clients guests switched on may use together in a month ([AENV.guestCeiling], issue #2047). */
+    val guestCeiling: Long = AENV.defaultGuestCeiling,
 ) {
     companion object {
         fun read(cxt: KdrCxt): AssistantSettings {
@@ -164,6 +174,7 @@ class AssistantSettings(
                 selfServeBudget = count(cxt, AENV.selfServeBudget, AENV.defaultSelfServeBudget, max = Long.MAX_VALUE / 2),
                 guestBudget = count(cxt, AENV.guestBudget, AENV.defaultGuestBudget, max = Long.MAX_VALUE / 2),
                 selfServeCeiling = count(cxt, AENV.selfServeCeiling, AENV.defaultSelfServeCeiling, max = Long.MAX_VALUE / 2),
+                guestCeiling = count(cxt, AENV.guestCeiling, AENV.defaultGuestCeiling, max = Long.MAX_VALUE / 2),
             )
         }
 

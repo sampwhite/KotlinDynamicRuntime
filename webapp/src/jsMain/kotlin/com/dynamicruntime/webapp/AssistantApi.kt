@@ -149,7 +149,21 @@ class AssistantNodeStatus(
     val reason: String?,
     val defaultBudgetDollars: Double,
     val dataNotice: String,
+    /** What self-serve clients have used this month against their ceilings (issue #2047); null where none are offered. */
+    val selfServe: SelfServeSpendView? = null,
 )
+
+/** The self-serve pools this month (issue #2047), in dollars: the clients guests switched on apart from the rest. */
+class SelfServeSpendView(val usedDollars: Double, val ceilingDollars: Double, val guestUsedDollars: Double, val guestCeilingDollars: Double)
+
+/**
+ * The operator's line on the self-serve pools (issue #2047): what each has used of its ceiling this month, and that at a
+ * ceiling those clients' assistants stop until the month turns, whatever their own budgets. Pure.
+ */
+fun selfServeSpendText(spend: SelfServeSpendView): String =
+    "Self-serve clients have used ${dollarsText(spend.usedDollars)} of ${dollarsText(spend.ceilingDollars)} this month, and " +
+        "the clients guests switched on ${dollarsText(spend.guestUsedDollars)} of ${dollarsText(spend.guestCeilingDollars)}. " +
+        "At its ceiling, a pool's assistants stop until the month turns, whatever their own budgets."
 
 /** The operator's listing: the node's status and every client's line. */
 class AssistantClientsRead(val status: AssistantNodeStatus, val clients: List<AssistantClientLine>)
@@ -178,6 +192,12 @@ fun parseAssistantClients(envelope: Map<String, Any?>): AssistantClientsRead {
             reason = summary.getOptStr(ASST.reason),
             defaultBudgetDollars = summary[ASST.defaultMonthlyBudgetDollars].toOptDoubleOrNull() ?: 0.0,
             dataNotice = summary.getOptStr(ASST.dataNotice).orEmpty(),
+            selfServe = SelfServeSpendView(
+                summary[ASST.selfServeUsedDollars].toOptDoubleOrNull() ?: 0.0,
+                summary[ASST.selfServeCeilingDollars].toOptDoubleOrNull() ?: 0.0,
+                summary[ASST.guestUsedDollars].toOptDoubleOrNull() ?: 0.0,
+                summary[ASST.guestCeilingDollars].toOptDoubleOrNull() ?: 0.0,
+            ).takeIf { summary[ASST.selfServeOffered] == true },
         ),
         envelope[EP.items].toJsonListOfMaps().map(::parseAssistantClientLine),
     )

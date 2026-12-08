@@ -48,6 +48,18 @@ fun assistantOperatorSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, ASST.roo
             required = true,
         ) { type = SCT.number }
         property(ASST.dataNotice, "What is sent to Anthropic, which switching a client on acknowledges.", required = true)
+        property(ASST.selfServeOffered, "Whether self-serve clients may switch the assistant on themselves.", required = true) {
+            type = SCT.boolean
+        }
+        property(
+            ASST.selfServeUsedDollars, "What self-serve clients, guests' apart, have used this month, in dollars (issue #2047).",
+            required = true,
+        ) { type = SCT.number }
+        property(ASST.selfServeCeilingDollars, "Their monthly ceiling, in dollars.", required = true) { type = SCT.number }
+        property(
+            ASST.guestUsedDollars, "What the self-serve clients guests switched on have used this month, in dollars.", required = true,
+        ) { type = SCT.number }
+        property(ASST.guestCeilingDollars, "Their monthly ceiling, in dollars.", required = true) { type = SCT.number }
     }
     type(ASST.clientType) {
         type = SCT.kObject
@@ -93,7 +105,7 @@ fun assistantOperatorSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, ASST.roo
         val items = (names.keys + rows.keys).sorted().map { client ->
             clientInfo(service, client, names[client], rows[client], usage[client], month)
         }
-        ListPage(items, items.size, false, summary = service.status())
+        ListPage(items, items.size, false, summary = service.status() + service.selfServeSummary(c))
     }
     itemEndpoint(
         ASST.clientSetPath,

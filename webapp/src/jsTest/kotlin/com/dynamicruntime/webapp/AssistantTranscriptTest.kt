@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -476,5 +477,21 @@ class AssistantTranscriptTest {
             assertNull(it.lastUsedAt)
             assertEquals(0.5, it.cacheHitRatio)
         }
+        // No self-serve on that node: no pools to show.
+        assertNull(clients.status.selfServe)
+        // Where it is offered, both pools and their ceilings (issue #2047).
+        val offered = parseAssistantClients(
+            mapOf(
+                EP.items to emptyList<Any>(),
+                EP.summary to mapOf(
+                    ASST.selfServeOffered to true, ASST.selfServeUsedDollars to 12.5, ASST.selfServeCeilingDollars to 100.0,
+                    ASST.guestUsedDollars to 3.0, ASST.guestCeilingDollars to 50.0,
+                ),
+            ),
+        )
+        val spend = assertNotNull(offered.status.selfServe)
+        val words = selfServeSpendText(spend)
+        assertTrue("\$12.50 of \$100.00" in words, words)
+        assertTrue("\$3.00 of \$50.00" in words, words)
     }
 }

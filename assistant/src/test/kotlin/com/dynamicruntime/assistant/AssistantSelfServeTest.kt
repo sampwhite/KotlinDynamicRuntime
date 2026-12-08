@@ -7,6 +7,7 @@ import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.UPF
+import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.CLD
@@ -171,6 +172,27 @@ class AssistantSelfServeTest : StringSpec({
         // The next month starts afresh.
         capped.instanceConfig.clock.advanceBy(32.days)
         cappedService.selfServeCeilingReached(capped, other) shouldBe false
+    }
+
+    "guests' clients have a pool and a ceiling of their own, so guests cannot use up visitors' clients' (issue #2047)" {
+        val pools = boot("assistantGuestPool2047", selfServe = true, extra = mapOf(AENV.guestCeiling.name to "1000"))
+        val poolService = AssistantService.get(pools)
+        val (guestClient, guest) = ownClient(pools, guestAddressOf("pool2047"))
+        guest.postData(ACNV.switchOnPath, mapOf(ASST.acknowledgeDataNotice to true))
+        poolService.clientRow(pools, guestClient).shouldNotBeNull()[ASST.guestClient] shouldBe true
+        val (visitorClient, visitor) = ownClient(pools, "visitor@pool2047.test")
+        visitor.postData(ACNV.switchOnPath, mapOf(ASST.acknowledgeDataNotice to true))
+        poolService.clientRow(pools, visitorClient).shouldNotBeNull()[ASST.guestClient] shouldBe null
+        // The guest's client passes the guests' ceiling: guests' clients stop, a visitor's goes on.
+        poolService.recordUsage(pools, guestClient, poolService.settings.model, ModelUsage(outputTokens = 1_000))
+        poolService.selfServeCeilingReached(pools, guestClient) shouldBe true
+        poolService.selfServeCeilingReached(pools, visitorClient) shouldBe false
+        // The operator sees both pools against their ceilings.
+        val operator = TestUser.createOperator(pools, "ops@pool2047.test")
+        val summary = operator.client.sendJsonGetRequest(ASST.clientsPath)[EP.summary].toJsonMapOrEmpty()
+        summary[ASST.selfServeOffered] shouldBe true
+        (summary[ASST.guestUsedDollars] as Number).toDouble() shouldBe PRICE.dollarsOf(poolService.usedThisMonth(pools, guestClient))
+        (summary[ASST.selfServeUsedDollars] as Number).toDouble() shouldBe 0.0
     }
 
     "a client an operator has set is not offered, whether switched off or on" {
