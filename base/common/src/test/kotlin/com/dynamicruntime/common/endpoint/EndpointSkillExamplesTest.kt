@@ -20,7 +20,11 @@ import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.parseSchemaTypes
+import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.startup.SchemaCollector
+import com.dynamicruntime.common.user.DeclaredPrincipal
+import com.dynamicruntime.common.user.ServicePrincipalDef
+import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.util.Sha256
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import io.kotest.assertions.throwables.shouldThrow
@@ -388,6 +392,28 @@ class EndpointSkillExamplesTest : StringSpec({
         for (after in listOf(CursorToken.encode("otherQuery", listOf("a")), CursorToken.encode(queryId, listOf(5)))) {
             shouldThrow<KdrException> { handler(cxt, mapOf(EP.limit to 2, EP.after to after)) }.code shouldBe EXC.badInput
         }
+    }
+
+    // Transcribed from the skill's actsAs example (issue #2033).
+    "an endpoint acting as a service principal says so, and the principal names its client" {
+        val component = object : ComponentDefinition {
+            override val providerName: String = "acmeComponent"
+
+            override fun servicePrincipals(cxt: KdrCxt): List<ServicePrincipalDef> =
+                listOf(ServicePrincipalDef("svc-videos", "acme", "Reads acme's released videos for anyone."))
+        }
+        val principals = component.servicePrincipals(cxt)
+        fun releasedVideos(c: KdrCxt): List<Map<String, Any?>> = listOf(mapOf("id" to c.userProfile.client))
+        val module = schemaModule(cxt, "acme") {
+            type("Video") { type = SCT.kObject; property("id", "The video's form.") }
+            listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video", actsAs = "svc-videos") { c, _ ->
+                // c acts as svc-videos, which reads acme as an editor does: this filter is all that narrows what anyone sees.
+                releasedVideos(c)
+            }
+        }
+        endpoint(module, "/demo/acme/videos").actsAs shouldBe principals.single().name
+        principals.single().client shouldBe "acme"
+        ServicePrincipals.checkDeclared(principals.map { DeclaredPrincipal(it, "acmeComponent") })
     }
 
     // Transcribed from the skill's options-provider example.

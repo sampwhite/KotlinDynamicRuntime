@@ -152,8 +152,10 @@ class AuthFormHandler(
         val user = userService.queryByLoginId(cxt, loginId)
         // A username whose user is at example.com, asked for by a caller who may not use that domain (issue #1992), is
         // answered as an unknown one: refusing it here, after the lookup, would say which usernames are developers'.
-        // So is a guest's user (issue #1993), whose address no mail reaches.
-        if (user != null && (AddressRules.exampleRefused(cxt, user.primaryId) || isGuestAddress(user.primaryId))) {
+        // So is a guest's user (issue #1993), and a service principal's (issue #2033), whose addresses no mail reaches.
+        if (user != null && (AddressRules.exampleRefused(cxt, user.primaryId) || isGuestAddress(user.primaryId) ||
+                isPrincipalAddress(user.primaryId))
+        ) {
             requireSendAllowed(cxt, loginId)
             return
         }

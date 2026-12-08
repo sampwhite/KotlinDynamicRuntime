@@ -1254,6 +1254,16 @@ reword a message they cannot get to show. Then:
   addresses one by position; and for a workflow made from a template, `display` would have to join what an overlay may
   change, with a merge rule for a list whose entries have no ids.
 
+## When several anonymous endpoints exist, or one whose filter the caller can shape
+<!-- Theme: #SVCPR -->
+
+From #2033, which built service principals: an `actsAs` endpoint reads its client as an editor does, and what it returns
+is narrowed only by its own filter, fixed in its code. With one such endpoint that is easy to review; with several, or
+with one whose filter takes the caller's input, one slip shows a form nobody meant to show.
+
+- **A read scope that names the form types and traits a principal may read**, applied where the read scope becomes SQL,
+  declared with the principal. The guarantee then sits in the read path, not in each endpoint's filter.
+
 ## When a program or another service needs more than an API key gives it
 <!-- Theme: #APIKR -->
 

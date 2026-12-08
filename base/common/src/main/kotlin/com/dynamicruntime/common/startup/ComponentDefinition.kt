@@ -10,6 +10,7 @@ import com.dynamicruntime.common.flavor.FlavorDef
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.uiblock.UiBlockSource
+import com.dynamicruntime.common.user.ServicePrincipalDef
 import com.dynamicruntime.common.webasset.WebResourcesDef
 
 /**
@@ -174,6 +175,13 @@ interface ComponentDefinition : KdrProvider {
      * serves under its content root (`/cp`) while it is live. Declaring one opens nothing: only a live site does.
      */
     fun sites(cxt: KdrCxt): List<SiteDef> = emptyList()
+
+    /**
+     * The service principals this component declares (issue #2033): users an anonymous endpoint acts as, each named and
+     * of a client this component defines in code. The boot checks them and makes each one's user row; an endpoint acts as
+     * one with `actsAs`. Declared beside the client, by the code that defines it.
+     */
+    fun servicePrincipals(cxt: KdrCxt): List<ServicePrincipalDef> = emptyList()
 
     /**
      * The `_debug` words this component reads (issue #1334), each declared once as a [DebugTagDef] beside the code

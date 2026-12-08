@@ -51,9 +51,10 @@ class InProcessScope private constructor(val label: String, private val allowed:
  * keyed request sets no cookie, and what it may not reach is [refusal]'s to say.
  *
  * A call made in this process for a user (issue #1524, `InProcessCaller`) carries one too: a key with no row, named
- * for the call, whose [inProcess] scope narrows it further. It is everything a key is held to and less.
+ * for the call, whose [inProcess] scope narrows it further. It is everything a key is held to and less. So does a request
+ * whose endpoint acts as a service principal (issue #2033): a read-only key with no row, named for the principal.
  *
- * Theme: #APIKR.
+ * Themes: #APIKR, #SVCPR.
  */
 class ApiKeyAccess(
     val keyId: String,
@@ -65,6 +66,11 @@ class ApiKeyAccess(
     val viaToken: Boolean = false,
     /** For a call made in this process (issue #1524): what it may reach. Null for a key a program presented. */
     val inProcess: InProcessScope? = null,
+    /**
+     * For a request acting as a service principal (issue #2033): the principal's name. Such a key has no row and is
+     * always [read][AKEY.read]-only, and nothing a handler calls under it may create, change, or delete a form.
+     */
+    val servicePrincipal: String? = null,
 ) {
     val isReadOnly: Boolean get() = access == AKEY.read
 
@@ -477,8 +483,8 @@ class ApiKeyService : ServiceInitializer {
      * the cache has nothing to reload for it. A failure is logged and nothing else happens.
      */
     fun noteUse(cxt: KdrCxt, access: ApiKeyAccess) {
-        // A call made in this process (issue #1524) has no key row to stamp.
-        if (access.inProcess != null) return
+        // A call made in this process (issue #1524), or acting as a service principal (issue #2033), has no key row to stamp.
+        if (access.inProcess != null || access.servicePrincipal != null) return
         val nowMs = cxt.now().toEpochMilliseconds()
         val stamped = maxOf(access.lastUsedAt?.toEpochMilliseconds() ?: 0L, lastUseWritten[access.keyId] ?: 0L)
         if (nowMs - stamped < lastUseIntervalMs) return
