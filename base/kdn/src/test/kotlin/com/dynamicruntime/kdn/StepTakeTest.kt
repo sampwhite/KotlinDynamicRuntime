@@ -47,6 +47,7 @@ import java.util.concurrent.Executors
  * user field, which a lock keeps to a manager's routing otherwise -- and its assignee give it back. One outside the pool
  * is refused, and of two takes the second is, naming who took it.
  */
+@Suppress("BlockingMethodInNonBlockingContext")
 class StepTakeTest : StringSpec({
     val cxt = TestInstances.default("stepTake1937")
     val client = "take1937"

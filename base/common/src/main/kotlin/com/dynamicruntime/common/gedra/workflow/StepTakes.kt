@@ -42,6 +42,7 @@ import com.dynamicruntime.common.util.toOptStr
  * What a page offers ([offer]) is the same rule asked of the form as the view reads it, so the button and the refusal
  * agree.
  */
+@Suppress("EnumEntryName")
 object StepTakes {
     /** What a caller may do with a step's assignment. */
     enum class Act { take, release }
@@ -65,9 +66,9 @@ object StepTakes {
         if (selfAssignFn(task) == null || task.id != judge.ctaTaskId || !cxt.userProfile.isRowBacked) return null
         val cta = judge.cta ?: return null
         val holder = holderOf(cta, checks)
-        return when {
-            holder == cxt.userProfile.userId -> Act.release
-            holder == null && cta.pool?.let { checks.inPool(it, client) } == true -> Act.take
+        return when (holder) {
+            cxt.userProfile.userId -> Act.release
+            null if cta.pool?.let { checks.inPool(it, client) } == true -> Act.take
             else -> null
         }
     }
