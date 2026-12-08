@@ -348,6 +348,13 @@ class AssistantTranscriptTest {
         // An author with no name of their own is grouped under their address.
         val unnamed = ConversationSummary("u1", "Unnamed", false, false, null, own = false, authorEmail = "lee@x.test")
         assertEquals(listOf("lee@x.test's" to listOf("u1")), shape(conversationGroups(listOf(unnamed), null, null)))
+        // Two authors shown by one name, their addresses withheld (issue #2046), stay two groups: they are told apart by id.
+        val one = ConversationSummary("x1", "One", false, false, null, own = false, authorName = "An administrator", authorId = 7)
+        val two = ConversationSummary("x2", "Two", false, false, null, own = false, authorName = "An administrator", authorId = 8)
+        assertEquals(
+            listOf("An administrator's" to listOf("x1"), "An administrator's" to listOf("x2")),
+            shape(conversationGroups(listOf(one, two), null, null)),
+        )
 
         // Another's opens for review only, saying who held it as the forms list shows an owner; the person's own says nothing.
         reviewOnlyOf(theirs("p1", "Pat"))!!.let {

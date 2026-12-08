@@ -14,7 +14,9 @@ import com.dynamicruntime.common.gedra.GedraConfigOrigin
 import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.sql.PF
+import com.dynamicruntime.common.user.AuthUserRow
 import com.dynamicruntime.common.user.SandboxAccess
+import com.dynamicruntime.common.user.UserFieldUsers
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.user.isGuestAddress
 import com.dynamicruntime.common.util.toOptLong
@@ -74,6 +76,9 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
             required = true,
         ) { type = SCT.boolean }
         property(ACNV.authorName, "The name of the administrator who held it, when they have one that is not their address.")
+        property(ACNV.authorId, "The user id of the administrator who held it, which tells two of one name apart (issue #2046).") {
+            type = SCT.integer
+        }
         property(
             ACNV.authorEmail,
             "The address of the administrator who held it; absent when their user can no longer be read, or when the caller " +
@@ -297,6 +302,7 @@ fun summaryOf(
         put(ACNV.title, row[ACNV.title])
         put(ACNV.running, row[ATBL.runningTurnId] != null)
         put(ACNV.own, userId == person.userId)
+        userId?.let { put(ACNV.authorId, it) }
         author?.name?.let { put(ACNV.authorName, it) }
         author?.email?.let { put(ACNV.authorEmail, it) }
         put(ACNV.readOnly, row[ACNV.readOnly] == true || row[ATBL.toolsetVersion] != version)
@@ -315,8 +321,9 @@ class ConversationAuthor(val name: String?, val email: String?)
  * The author of each of [rows] that can still be read, by user id, each read once, as the caller on [cxt] may see them
  * (issue #2046): never an address [VisitorPrivacy] withholds from a visitor of a shared demo (issue #2039), nor a guest's
  * placeholder address (issue #1993), which nothing shows. The name is the one others see the author by -- their own, a
- * visitor's `Visitor <userId>`, a guest's `Guest <id>` -- and, when there is neither a name nor an address to show,
- * the plain "An administrator".
+ * visitor's `Visitor <userId>`, a guest's `Guest <id>` -- never one that looks like an address while the address is
+ * withheld; and, when there is neither a name nor an address to show, a visitor's `Visitor <userId>` or else the plain
+ * "An administrator". Each summary also carries the author's id ([ACNV.authorId]), which the picker groups by.
  *
  * Themes: #VPRIV, #GUEST.
  */
@@ -325,8 +332,12 @@ fun authorsOf(cxt: KdrCxt, rows: List<Map<String, Any?>>): Map<Long, Conversatio
     return rows.mapNotNull { it[PF.userId].toOptLong() }.distinct().mapNotNull { userId ->
         users.queryByUserId(cxt, userId)?.let { user ->
             val email = VisitorPrivacy.shownAddress(cxt, user)?.takeUnless { isGuestAddress(it) }
-            val shown = user.shownName().trim().takeIf { it.isNotEmpty() && it != user.primaryId }
-            val name = shown ?: if (email == null) AUTHOR.unnamed else null
+            // A name that is, or looks like, an address is withheld with the address, as a user field withholds one.
+            val shown = user.shownName().trim().takeIf {
+                it.isNotEmpty() && it != user.primaryId && (email != null || !UserFieldUsers.looksLikeAddress(it))
+            }
+            val unnamed = if (user.joinedAs != null) "${AuthUserRow.visitorNamePrefix}$userId" else AUTHW.unnamed
+            val name = shown ?: if (email == null) unnamed else null
             userId to ConversationAuthor(name, email)
         }
     }.toMap()
@@ -334,7 +345,7 @@ fun authorsOf(cxt: KdrCxt, rows: List<Map<String, Any?>>): Map<Long, Conversatio
 
 /** What a conversation's author is called when there is neither a name nor an address to show (issue #2046). */
 @Suppress("ConstPropertyName")
-object AUTHOR {
+object AUTHW {
     const val unnamed = "An administrator"
 }
 

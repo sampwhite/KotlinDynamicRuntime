@@ -1321,6 +1321,19 @@ class AssistantTurnsTest : StringSpec({
         }
         seen.toString() shouldNotContain "bob@$client.test"
         seen.toString() shouldNotContain "guest.invalid"
+        // Each says whose it is by id, which the picker groups by.
+        seen.getValue("bob2046")[ACNV.authorId].toOptLong() shouldBe bob.userId
+        // A visitor who named themself with an address is shown as a visitor, not by it.
+        val cara = asVisitor(TestUser.create(cxt, "cara@$client.test", level = ROLE.admin, userClient = client, name = "cara@work.test"))
+        AssistantStore.insertConversation(
+            cxt,
+            mapOf(
+                ACNV.conversationId to "cara2046", "client" to client, PF.userId to cara.userId, ACNV.title to "cara2046",
+                ATBL.toolsetVersion to AssistantPrompt.versionOf(cxt, client),
+            ),
+        )
+        ada.getItems(ACNV.conversationsPath).single { it[ACNV.conversationId] == "cara2046" }[ACNV.authorName] shouldBe
+            "Visitor ${cara.userId}"
         // Their own address is theirs to see.
         ada.getItems(ACNV.conversationsPath).single { it[ACNV.conversationId] == "ada2046" }[ACNV.authorEmail] shouldBe
             "ada@$client.test"

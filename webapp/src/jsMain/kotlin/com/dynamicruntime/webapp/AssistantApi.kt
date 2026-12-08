@@ -78,8 +78,10 @@ class ConversationSummary(
     val own: Boolean = true,
     /** The author's name, when they have one that is not their address, as the forms list's User column has it. */
     val authorName: String? = null,
-    /** The author's address; null when their user can no longer be read. */
+    /** The author's address; null when their user can no longer be read, or it is withheld from the caller (issue #2046). */
     val authorEmail: String? = null,
+    /** The author's user id (issue #2046), which tells two authors of one name apart; null from an older node. */
+    val authorId: Long? = null,
 ) {
     /** Who held it, in one line: their name, else their address. */
     val authorLabel: String get() = authorName ?: authorEmail ?: "A former administrator"
@@ -108,6 +110,7 @@ fun parseConversationSummary(map: Map<String, Any?>): ConversationSummary = Conv
     map.getOptStr(ACNV.conversationId).orEmpty(), map.getOptStr(ACNV.title).orEmpty(), map[ACNV.running] == true,
     map[ACNV.readOnly] == true, map.getOptStr(ACNV.updatedAt), map[ACNV.own] == true,
     map.getOptStr(ACNV.authorName)?.ifBlank { null }, map.getOptStr(ACNV.authorEmail)?.ifBlank { null },
+    map[ACNV.authorId].toOptLongOrNull(),
 )
 
 /** [results], a conversation read's answer. Pure. */

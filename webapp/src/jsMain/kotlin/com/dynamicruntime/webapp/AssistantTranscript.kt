@@ -343,8 +343,10 @@ fun conversationGroups(conversations: List<ConversationSummary>, openId: String?
     if (others.isEmpty()) return listOf(ConversationGroup(null, mine))
     return buildList {
         if (mine.isNotEmpty()) add(ConversationGroup("Yours", mine))
-        for ((author, theirs) in others.groupBy { it.authorLabel }) {
-            add(ConversationGroup("$author's", theirs.map { it.conversationId to it.title }))
+        // By author, not by the name shown (issue #2046): two authors may be shown by one name once their addresses are
+        // withheld. An older node sends no id, and its names then stand for the author.
+        for (theirs in others.groupBy { it.authorId?.toString() ?: it.authorLabel }.values) {
+            add(ConversationGroup("${theirs.first().authorLabel}'s", theirs.map { it.conversationId to it.title }))
         }
     }
 }

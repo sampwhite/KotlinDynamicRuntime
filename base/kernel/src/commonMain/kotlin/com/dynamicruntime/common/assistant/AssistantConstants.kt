@@ -187,6 +187,12 @@ object ACNV {
 
     /** The address of the administrator who held a conversation (issue #1941). */
     const val authorEmail = "authorEmail"
+
+    /**
+     * The user id of the administrator who held a conversation (issue #2046): what the picker groups another's
+     * conversations by, since two authors may be shown by one name once their addresses are withheld.
+     */
+    const val authorId = "authorId"
     const val messages = "messages"
     const val turns = "turns"
     const val status = "status"
