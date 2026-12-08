@@ -183,6 +183,11 @@ cannot pass, or gets a copy per client, as every endpoint of the `gedra` section
   requests and nothing else, and a handler or workflow hook running under it is refused a form's create, change, state
   change, import, or delete (`ServicePrincipals.refuseWrite`). Other writes are not guarded, so its handler should only
   read. No use is recorded for it, and no cookie is set or renewed; a key the real caller sent is recorded as used.
+- **What its endpoints read** (#2034). `SiteForms.ofTypes` lists the forms of some ftypes in the principal's client,
+  each with the traits the endpoint names and its approvals, and refuses an ftype that does not say who may set it
+  (`setWhen`), since anyone could make their form one of a type anyone may set. `SiteForms.file` serves a file one of
+  those forms names in one of those traits, when the endpoint's filter keeps that form, and answers 404 for every
+  other. The filter itself stays in the endpoint's code.
 
 ## How long a key lasts
 

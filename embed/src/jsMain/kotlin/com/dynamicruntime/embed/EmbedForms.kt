@@ -3,10 +3,9 @@ package com.dynamicruntime.embed
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.SFORM
 import com.dynamicruntime.common.gedra.UF
-import com.dynamicruntime.common.gedra.workflow.WFD
-import com.dynamicruntime.common.gedra.workflow.WFS
-import com.dynamicruntime.common.gedra.workflow.currentApprovals
+import com.dynamicruntime.common.gedra.formApprovals
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
@@ -17,35 +16,26 @@ import com.dynamicruntime.common.util.toOptStr
  *
  * A form is `{ id, client, createdAt, updatedAt, traits, columns }`: `traits` is each trait's id to its data, as
  * `createForm` takes them, and `columns` the client's forms-list columns for it, each a `label` and the `value` shown.
- * Asked for with its state, a form also has `approvals`: each approval task given in a workflow the form is in, as
- * `{ workflow, task, approvedAt }`, counting only those of the form's current time in the workflow, as the app does.
+ * Asked for with its state, a form also has `approvals`, as [formApprovals] gives them. The keys are [SFORM]'s, which a
+ * backend endpoint answering a site's visitors shapes its forms with too (issue #2034).
  */
 object EmbedForms {
     /** One stored form, from the backend's row; with [states], the form's state entries, its approvals too. */
     fun formOf(row: Map<String, Any?>, states: List<Map<String, Any?>>? = row[GDF.states]?.toJsonListOfMaps()): Map<String, Any?> {
         val form = linkedMapOf(
-            "id" to row[GDF.gedraId],
-            "client" to row[GDF.client],
-            "createdAt" to row[GDF.createdAt],
-            "updatedAt" to row[GDF.updatedAt],
-            "traits" to row[GDF.entries].toJsonListOfMaps().mapNotNull { entry ->
+            SFORM.id to row[GDF.gedraId],
+            SFORM.client to row[GDF.client],
+            SFORM.createdAt to row[GDF.createdAt],
+            SFORM.updatedAt to row[GDF.updatedAt],
+            SFORM.traits to row[GDF.entries].toJsonListOfMaps().mapNotNull { entry ->
                 entry[GE.traitId].toOptStr()?.let { it to entry[GE.data] }
             }.toMap(),
-            "columns" to row[GDF.displayValues].toJsonListOfMaps().map { mapOf("label" to it[UF.label], "value" to it[UF.value]) },
+            SFORM.columns to row[GDF.displayValues].toJsonListOfMaps().map {
+                mapOf(SFORM.label to it[UF.label], SFORM.value to it[UF.value])
+            },
         )
-        if (states != null) form["approvals"] = approvalsOf(states)
+        if (states != null) form[SFORM.approvals] = formApprovals(states)
         return form
-    }
-
-    /** The approvals that count among a form's [states], for each workflow that has any: see the class doc. */
-    fun approvalsOf(states: List<Map<String, Any?>>): List<Map<String, Any?>> {
-        val workflows = states.filter { it[GE.traitId].toOptStr() == WFS.workflowApproval }
-            .mapNotNull { it[GE.data].toJsonMapOrEmpty()[WFD.workflowId].toOptStr() }.distinct()
-        return workflows.flatMap { workflow ->
-            currentApprovals(states, workflow).map { (task, data) ->
-                mapOf("workflow" to workflow, "task" to task, "approvedAt" to data[WFS.approvedAt])
-            }
-        }
     }
 
     /**

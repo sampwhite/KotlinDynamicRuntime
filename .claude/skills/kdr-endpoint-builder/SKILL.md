@@ -383,6 +383,49 @@ listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video"
 - **Behind the env gate it is still refused** unless its path is on the gate's allow list (`EGATE.allowList`), which
   the deployment's flavor adds. The operator's record of the anonymous surface names the principal beside the path.
 
+### Forms of some ftypes, and a file one of them names: `SiteForms` (issue #2034)
+
+What such an endpoint lists is nearly always the same: some of the client's forms, picked by their ftype, and the files
+those forms name. The two parts every one of them needs are written once, in `SiteForms`. They read as whoever the
+`KdrCxt` holds, so under `actsAs` they read as the principal. What stays in the endpoint is its filter, in code.
+
+```kotlin
+// The filter both endpoints share: an accepted talk marked public.
+fun isShown(form: SiteForm): Boolean = form.isApproved("review", "accept") && form.data("acmeTalk")["public"] == true
+
+listEndpoint("/demo/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
+    SiteForms.ofTypes(c, setOf("talk"), setOf("acmeTalk")).filter(::isShown)
+        .sortedBy { it.data("acmeTalk")["at"].toString() }.map { it.toMap() }
+}
+fileDownloadEndpoint(
+    "/demo/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
+    inputFields = { field("fileId", "The file.", required = true) },
+) { c, request -> SiteForms.file(c, request["fileId"].toOptStr().orEmpty(), setOf("talk"), setOf("acmeTalk"), ::isShown) }
+```
+
+- **`ofTypes(cxt, ftypes, traits)`** reads the live forms of those ftypes on the forms listing's own path, so the
+  read scope applies as for any reader, within the client the context acts in (a caller who may read every client
+  reads only that one). Each comes back as a `SiteForm`:
+  - its `row`;
+  - the data of the named traits it holds (`data(traitId)`), and no others, not even its ftype;
+  - the approvals that count (`approvals`, `isApproved(workflow, task)`), only those of its current time in each
+    workflow.
+
+  `toMap()` is the shape the embed script gives a visitor's own forms (the kernel's `SFORM` keys:
+  `id`, `createdAt`, `updatedAt`, `traits`, `approvals`), and `SiteForms.formType` is its schema type, for
+  `outputRef`. Every form of the types is read, so filter and order them in code.
+- **Both refuse, as a fault of the endpoint's code:**
+  - an ftype the client does not define, or one that does not say who may set it (`setWhen`), since a type anyone may
+    set lets anyone who writes a form make theirs one the endpoint shows to everyone;
+  - a trait the client's forms do not have, which would otherwise read as data nobody filled in;
+  - a trait with a primary key, which a form may hold several entries of, where a `SiteForm` has one per trait.
+- **`file(cxt, fileId, ftypes, traits, shown)`** serves the file when a form of those ftypes that `shown` keeps names
+  it in one of `traits` (the check `/files/usedBy` makes, narrowed). Pass the listing's own filter as `shown`, so a
+  form the listing leaves out opens none of its files. Only the forms that link the file are read and judged, since a
+  player asks for a video a range at a time. It sends ranges, the file's type, its `ETag`, and `private, no-cache`, as
+  `/files/content` does. **Anything else is a 404**, worded as for a file that does not exist, so a file's existence
+  leaks nothing.
+
 ## Signatures
 
 - `HttpMethod` — enum `GET` / `POST` / `PUT` (kernel).

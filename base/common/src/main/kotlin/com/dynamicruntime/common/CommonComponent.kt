@@ -69,6 +69,7 @@ import com.dynamicruntime.common.gedra.report.ReportService
 import com.dynamicruntime.common.gedra.report.reportHistoryJob
 import com.dynamicruntime.common.gedra.report.reportHistoryTables
 import com.dynamicruntime.common.gedra.report.reportSchema
+import com.dynamicruntime.common.gedra.siteFormSchema
 import com.dynamicruntime.common.gedra.stateRecomputeJob
 import com.dynamicruntime.common.gedra.uniqueClaimsJob
 import com.dynamicruntime.common.gedra.valueClaimTables
@@ -350,6 +351,8 @@ class CommonComponent : ComponentDefinition {
         collector.addModule(MarkdownFragmentService.schema(cxt))
         // The choices of a form's type (issue #1902), which a core trait names, so on every kind of node.
         collector.addModule(ftypeSchema(cxt))
+        // A form as a site's page shows it (issue #2034), for the output of an endpoint answering a site's visitors.
+        collector.addModule(siteFormSchema(cxt))
         // Gedra data (issue #310): the form-document endpoints and the two tables under them.
         collector.addModule(gedraSchema(cxt), appOnly)
         // The global admin state surface (issue #600): read/replace a gedra's state, on `/admin/…`. Registered

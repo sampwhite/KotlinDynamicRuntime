@@ -59,6 +59,7 @@ import kotlin.time.Instant
  *
  * Themes: #DFILE, #DTABL.
  */
+@Suppress("ConstPropertyName")
 object DataFileLinks {
     private const val tranLinkFile = "linkDataFile"
 
@@ -316,6 +317,24 @@ object DataFileLinks {
         val file = GedraDataService.get(cxt).queryGedra(cxt, fileId, GedraDataType.dataFile, ReadScope.unrestricted) ?: return null
         val holders = queryLinks(cxt, mapOf(GDL.fileId to fileId), ::byFileStmt).mapNotNull { it[GDL.holderId].toOptStr() }.distinct()
         return if (holders.isNotEmpty() && formsIn(cxt, holders, ReadScopeRules.forCaller(cxt)).isNotEmpty()) file else null
+    }
+
+    /**
+     * The data file [fileId] when live forms the caller may read name it in one of [traitIds], and [admits] accepts
+     * those forms; null otherwise, for a file that is not there and one no such form names alike (issue #2034). What
+     * `SiteForms.file` asks: the check `/files/usedBy` makes, narrowed to the traits and the forms an endpoint chose. One
+     * query of the file's links, and only the forms that link it, from the cache, which holds only live ones.
+     */
+    fun fileNamedBy(cxt: KdrCxt, fileId: String, traitIds: Set<String>, admits: (List<GedraDataRow>) -> Boolean): GedraDataRow? {
+        val id = fileIdOf(cxt, fileId) ?: return null
+        val holders = queryLinks(cxt, mapOf(GDL.fileId to id), ::byFileStmt)
+            .filter { it[GDL.traitId].toOptStr() in traitIds }
+            .mapNotNull { it[GDL.holderId].toOptStr() }
+            .distinct()
+        if (holders.isEmpty()) return null
+        val forms = formsIn(cxt, holders, ReadScopeRules.forCaller(cxt)).values.toList()
+        if (forms.isEmpty() || !admits(forms)) return null
+        return GedraDataService.get(cxt).queryGedra(cxt, id, GedraDataType.dataFile, ReadScope.unrestricted)
     }
 
     /**

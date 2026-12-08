@@ -219,6 +219,11 @@ The `files` section is any signed-in user's, and how far a caller reaches is the
 `usedBy` answers each field of a live form the caller may read that names the file, and how many live forms they may
 not read use it too.
 
+**An endpoint answering a site's visitors** (#2034), acting as a service principal, reads files more narrowly than
+that: `SiteForms.file` serves one only when a form the endpoint would list names it, in a trait the endpoint names, and
+answers 404 for any other, worded as for a file that does not exist. A principal is an editor of its client, so the
+rules above would open every file of the client to it.
+
 ## Listing files
 
 `GET /files/list` (#1863) lists the live data files the caller may read **within the client they act in**, most
