@@ -151,7 +151,8 @@ private fun putAt(root: MutableMap<String, Any?>, segments: List<Any>, value: An
 /**
  * How the rows of a page's lists are numbered in the data it sends (issue #2029). A page that adds and removes rows
  * leaves gaps (`lines[0]`, `lines[2]`), and may leave a row it added blank, so the embed closes them: **the rows a page
- * has are sent in the order of their indexes, numbered from 0, and a row whose controls hold no answer is left out.**
+ * has are sent in the order of their indexes, numbered from 0, and a blank row is left out**: one whose text is all empty,
+ * with nothing chosen. A lone checkbox is yes or no either way, so a row that has one is never blank ([fillsRow]).
  * What the server and the kernel say about a row is then said about it by the page's own index ([toPage]).
  *
  * A list is known by its path in the page's own numbering (`budget.lines`, `t.groups[3].members`), each to its rows'
@@ -202,7 +203,7 @@ class RowIndexes private constructor(private val kept: Map<String, Map<Int, Int>
     }
 
     companion object {
-        /** The numbering of [values]' lists, by the page's names: each row kept when anything under it holds an answer. */
+        /** The numbering of [values]' lists, by the page's names: each row kept unless everything under it is blank. */
         fun of(values: Map<String, Any?>): RowIndexes {
             val answered = LinkedHashMap<String, MutableMap<Int, Boolean>>()
             for ((name, value) in values) {
@@ -211,7 +212,7 @@ class RowIndexes private constructor(private val kept: Map<String, Map<Int, Int>
                 for ((k, seg) in segments.withIndex()) {
                     if (seg !is Int) continue
                     val rows = answered.getOrPut(nameOf(traitId, pathOf(segments.subList(0, k)))) { HashMap() }
-                    rows[seg] = rows[seg] == true || holdsAnswer(value)
+                    rows[seg] = rows[seg] == true || fillsRow(value)
                 }
             }
             return RowIndexes(
@@ -270,8 +271,19 @@ fun checkForm(plan: EmbedPlan, data: Map<String, Map<String, Any?>>): FormCheck 
     return FormCheck(entries, problems)
 }
 
+/**
+ * Whether [value], under a row of a list, keeps the row ([RowIndexes]): a text that is not empty, a choice, or a lone
+ * checkbox's yes or no. Unlike [holdsAnswer], an unchecked box counts, so a row of yes-or-no questions answered no stays.
+ */
+private fun fillsRow(value: Any?): Boolean = when (value) {
+    null -> false
+    is String -> value.isNotEmpty()
+    is List<*> -> value.any { fillsRow(it) }
+    else -> true
+}
+
 /** Whether [value] holds anything a visitor answered: a text that is not empty, a checked box, or a choice. */
-internal fun holdsAnswer(value: Any?): Boolean = when (value) {
+private fun holdsAnswer(value: Any?): Boolean = when (value) {
     null, false -> false
     is String -> value.isNotEmpty()
     is Map<*, *> -> value.values.any { holdsAnswer(it) }
@@ -411,7 +423,10 @@ fun filledControl(control: FormControl, value: Any?): FormControl {
         FormControl(control.name, control.kind, value, checked, selected)
     return when (control.kind) {
         in notRead, "hidden" -> control
-        "checkbox" -> with(checked = if (value is List<*>) value.any { textOf(it) == control.value } else value == true || value == control.value)
+        "checkbox" -> {
+            val checked = if (value is List<*>) value.any { textOf(it) == control.value } else value == true || value == control.value
+            with(checked = checked)
+        }
         "radio" -> with(checked = value != null && textOf(value) == control.value)
         "select-multiple" -> with(selected = (value as? List<*>)?.map(::textOf) ?: listOfNotNull(value?.let(::textOf)))
         else -> if (value is Map<*, *> || value is List<*>) control else with(value = textOf(value))

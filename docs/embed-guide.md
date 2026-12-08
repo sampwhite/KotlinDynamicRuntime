@@ -183,10 +183,11 @@ The page is the form's layout, so it shows the fields you choose, in your order 
 **Rows of a list may be numbered with gaps.** A page that adds and removes rows, such as the lines of a budget, can give
 each new row the next number and never reuse one, so `lines[0]`, `lines[2]`, and `lines[5]` are three rows once the
 rows between them were removed. The script closes the gaps: it sends the rows in the order of their numbers, numbered
-from 0, and leaves out a row whose controls hold no answer, such as one the visitor added and left blank. A problem with
-a row is still shown at the row's own controls, by the number your page gave it, so the error element for
-`budget.lines[5].item` shows the problem the server found with the third line. When every row is left out, the list is
-not sent at all, and a list the workflow requires is reported at the list's own name, `budget.lines`.
+from 0, and leaves out a blank row, such as one the visitor added and left empty: a row whose text is all empty, with
+nothing chosen. A lone checkbox is yes or no either way, so a row that has one is never blank. A problem with a row is
+still shown at the row's own controls, by the number your page gave it, so the error element for `budget.lines[5].item`
+shows the problem the server found with the third line. When every row is left out, the list is not sent at all, and a
+list the workflow requires is reported at the list's own name, `budget.lines`.
 
 **A form type can also be chosen on the page.** When the workflow collects different traits for each form type and the
 form has no `data-kdr-ftype`, a control named `kdr:ftype.ftype` (a select or a radio group, say) picks the type. The form

@@ -79,7 +79,7 @@
           <tfoot><tr><th scope="row" data-kdr-copy="form.total">Total</th><td id="budgetTotal"></td></tr></tfoot>
         </table>
         <div id="budgetNext">
-          <div data-kdr-copy="form.next">
+          <div id="budgetNextWords" data-kdr-copy="form.next">
             <p>List what the grant pays for, a line for each thing and what it costs. Once it has a line, your
               application moves on to review.</p>
           </div>
@@ -170,6 +170,8 @@
       // Its budget page, until the fund has decided.
       $("budgetLink").href = budgetHref;
       $("budgetNext").hidden = !!decision;
+      // What adding a budget does, until it has a line; then only the way to change it.
+      $("budgetNextWords").hidden = lines.length > 0;
 
       $("form").hidden = false;
       site.refillCopy();

@@ -95,7 +95,8 @@ class EmbedSendTest {
     @Test
     fun anEditSaveSendsTheFormsIdAndNamesItInTheItem() = GlobalScope.promise {
         val calls = Recorded(savedEdit)
-        val sent = sendForm(calls, "grants", planFor(engaged = true), mapOf("budget.lines[0].item" to "Paint", "budget.lines[0].cost" to "120"))
+        val values = mapOf("budget.lines[0].item" to "Paint", "budget.lines[0].cost" to "120")
+        val sent = sendForm(calls, "grants", planFor(engaged = true), values)
         assertEquals(listOf("save grants budget list saveBudget $formId"), calls.log)
         assertEquals(mapOf("budget" to mapOf("lines" to listOf(mapOf("item" to "Paint", "cost" to 120L)))), calls.sent)
         assertEquals(mapOf(GDF.gedraId to formId), assertIs<FormSent.Saved>(sent).item)
@@ -108,10 +109,8 @@ class EmbedSendTest {
         val values = mapOf("budget.lines[0].item" to "Paint")
         assertIs<FormSent.Saved>(sendForm(calls, "grants", plan, values))
         assertIs<FormSent.Saved>(sendForm(calls, "grants", plan, values))
-        assertEquals(
-            listOf("engage grants budget $formId", "save grants budget list saveBudget $formId", "save grants budget list saveBudget $formId"),
-            calls.log,
-        )
+        val save = "save grants budget list saveBudget $formId"
+        assertEquals(listOf("engage grants budget $formId", save, save), calls.log)
         // Nothing is engaged or saved while the page's own check finds a problem.
         val idle = Recorded(savedEdit)
         assertIs<FormSent.Invalid>(sendForm(idle, "grants", planFor(engaged = false), mapOf("budget.lines[0].cost" to "5")))
@@ -123,7 +122,11 @@ class EmbedSendTest {
         val calls = Recorded {
             throw ApiError(
                 "Refused.", false, 400, null, null,
-                mapOf(EP.failures to listOf(mapOf(GE.traitId to "budget", EP.failurePath to "data.lines[1].cost", EP.failureMessage to "Too much."))),
+                mapOf(
+                    EP.failures to listOf(
+                        mapOf(GE.traitId to "budget", EP.failurePath to "data.lines[1].cost", EP.failureMessage to "Too much."),
+                    ),
+                ),
             )
         }
         // The page removed its row 1, so the data's row 1 is the page's row 2.
@@ -151,7 +154,8 @@ class EmbedSendTest {
         val missing = checkPage(planFor(engaged = true), mapOf("budget.lines[0].item" to "Paint", "budget.lines[4].cost" to "3"))
         assertEquals(listOf("budget.lines[4].item"), missing.problems.map { it.name })
         // Every row removed: the list the layout requires is missing, at the list.
-        assertEquals(listOf("budget.lines"), checkPage(planFor(engaged = true), mapOf("budget.lines[0].item" to "")).problems.map { it.name })
+        val none = checkPage(planFor(engaged = true), mapOf("budget.lines[0].item" to ""))
+        assertEquals(listOf("budget.lines"), none.problems.map { it.name })
     }
 
     @Test
@@ -163,6 +167,11 @@ class EmbedSendTest {
         assertEquals("t.x", rows.toPage("t.x"))
         // A row the page does not have keeps its number.
         assertEquals("t.g[7]", rows.toPage("t.g[7]"))
+        // A lone checkbox is yes or no either way, so a row of them left unticked is kept; empty text alone is blank.
+        val boxes = RowIndexes.of(mapOf("t.r[0].coming" to true, "t.r[1].coming" to false, "t.r[2].note" to "", "t.r[3].coming" to false))
+        assertEquals("t.r[1].coming", boxes.toDense("t.r[1].coming"))
+        assertNull(boxes.toDense("t.r[2].note"))
+        assertEquals("t.r[2].coming", boxes.toDense("t.r[3].coming"))
     }
 
     @Test

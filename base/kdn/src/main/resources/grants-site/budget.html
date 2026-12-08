@@ -119,8 +119,11 @@
     // Each row's number, which only grows: a removed row's is never used again, so its controls' names never repeat.
     let next = 0;
 
+    /** A cost as the applicant may type it, `$1,200`, as the whole dollars the save takes: `1200`. */
+    const plainCost = text => String(text).replace(/[$,\s]/g, "");
+
     /** A dollar amount as the applicant typed it: `$1,200` is 1200. */
-    const amountOf = text => Number(String(text).replace(/[$,\s]/g, "")) || 0;
+    const amountOf = text => Number(plainCost(text)) || 0;
 
     /** Shows the total of the rows' costs. */
     function total() {
@@ -155,6 +158,10 @@
 
     $("addLine").onclick = () => addRow().focus();
     form.addEventListener("input", total);
+    // A cost typed as `$1,200` is sent as 1200, as the total reads it: embed.js reads the controls after this runs.
+    form.addEventListener("submit", () => {
+      for (const input of form.querySelectorAll("input[data-field=cost]")) input.value = plainCost(input.value);
+    });
 
     /** Names the application whose budget it is, in the head band and the title. */
     function named(application) {

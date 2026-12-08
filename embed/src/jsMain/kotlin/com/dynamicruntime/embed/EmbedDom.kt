@@ -142,7 +142,7 @@ object EmbedDom {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    failed(form, e)
+                    failed(form, e, "The form could not be loaded.")
                 }
             }
         }
@@ -234,13 +234,13 @@ object EmbedDom {
             throw e
         } catch (e: Throwable) {
             show(form, emptyList())
-            failed(form, e)
+            failed(form, e, "The form could not be sent.")
         }
     }
 
-    /** Says on [form] that [e] stopped it, and dispatches [KDRE.failed]. */
-    private fun failed(form: HTMLFormElement, e: Throwable) {
-        showFormError(form, e.message ?: "The form could not be sent.")
+    /** Says on [form] that [e] stopped it, in [fallback]'s words when it has none, and dispatches [KDRE.failed]. */
+    private fun failed(form: HTMLFormElement, e: Throwable, fallback: String) {
+        showFormError(form, e.message ?: fallback)
         setState(form, FormState.failed)
         dispatch(form, KDRE.failed, mapOf("error" to EmbedJs.errorOf(e)))
     }
