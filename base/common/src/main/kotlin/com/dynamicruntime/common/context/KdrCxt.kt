@@ -28,6 +28,7 @@ import kotlin.time.Instant
  * Kotlin. Notably, the old `shard` concept is intentionally not carried over, and
  * instance config / user profile / schema store are placeholder stubs for now.
  */
+@Suppress("CollectionConcatenationToBuildCollection")
 class KdrCxt(
     /** Short name for this context, used as the prefix of its logging id. */
     cxtName: String,
@@ -525,6 +526,7 @@ class KdrCxt(
      *  [now] on [KdrCxtBase]. */
     override fun now(): Instant = instanceNow() + nowTimeOffsetInSeconds.seconds
 
+    @Suppress("ConstPropertyName")
     companion object {
         /** The first span of a timer [startTimer] starts: the time from the context's making to the timer's. */
         const val beforeTimingSpan = "beforeTiming"
