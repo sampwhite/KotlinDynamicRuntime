@@ -16,7 +16,7 @@ from the application's home page does.
 
 ## The pages
 
-The site has six pages, each plain HTML with no build step:
+The site has seven pages, each plain HTML with no build step:
 
 | Page | What it does |
 | --- | --- |
@@ -25,6 +25,7 @@ The site has six pages, each plain HTML with no build step:
 | `apply.html` | Starts an application: its own form, in its own markup, which `embed.js` checks and sends to the demo's `apply` workflow. |
 | `forms.html` | Lists the visitor's applications, each with its kind of project, and the steps it has taken toward the fund's decision. |
 | `form.html` | Shows one application: where it stands, what it asks for and why, its budget, and the fund's decision with the reviewer's notes once the decision is final. |
+| `budget.html` | Adds an application's budget, or changes it: a row for each line, with its item and cost, under a running total ([below](#the-budget)). |
 | `elsewhere.html` | Shown in place of every other page to a visitor signed in to the application in another client ([below](#a-visitor-of-another-client)). |
 
 They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share, and
@@ -50,9 +51,9 @@ arrive:
 ```
 
 When a page loads, it calls `kdr.fillCopy("grantsSite")`, which puts the fund's words into each such element. The file
-has a namespace for each page (`welcome`, `signIn`, `apply`, `forms`, and `form`), one, `site`, for the header and
-footer every page shares, and three for words more than one page shows: `types`, the kinds of project the fund pays for;
-`journey`, the steps an application goes through; and `decision`, the fund's decision. The [embed
+has a namespace for each page (`welcome`, `signIn`, `apply`, `forms`, `form`, `budget`, and `elsewhere`), one, `site`,
+for the header and footer every page shares, and three for words more than one page shows: `types`, the kinds of project
+the fund pays for; `journey`, the steps an application goes through; and `decision`, the fund's decision. The [embed
 guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-clients-words-on-the-page)
 says how much Markdown each kind of element shows.
 
@@ -61,10 +62,31 @@ your own, sign in as the demo's administrator, open **My client** from the menu,
 panel, or type some of the site's words into its **Find** box. The next visitor to the site reads the new words.
 
 **The site links to the application, and the application to the site.** Every page's footer sends the fund's staff and
-reviewers to the application at `/wa/`, and an application's page says that its budget is added there. The
-application's home page has a card pointing to the site, on a deployment that serves it. A visitor who is not signed
-in sees one, and so does everyone in the demo itself (its staff, its reviewers, and an applicant who joined through the
-application), whose card invites them to see what an applicant sees.
+reviewers to the application at `/wa/`. The application's home page has a card pointing to the site, on a deployment
+that serves it. A visitor who is not signed in sees one, and so does everyone in the demo itself (its staff, its
+reviewers, and an applicant who joined through the application), whose card invites them to see what an applicant sees.
+
+## The budget
+
+An application's next step is its budget, a list of what the grant pays for. The demo's `budget` workflow collects it,
+a `normal` workflow whose one save edits the application, and which needs at least one line. The site's `budget.html`
+is that workflow's form, in the site's look: a row for each line, its **Item** and its **Cost (dollars)**, with
+**Remove** beside it, **Add a line** below the rows, and the total under them as the applicant types. **Save the
+budget** saves it, and goes back to the application's page.
+
+The page reaches it two ways: the application's page has **Add or change the budget** under its budget until the fund
+has decided, and while the budget is the step an application is on, its **Budget** stone, on the application's page and
+on **My applications**, is a link to it.
+
+The form is the page's own markup, which `embed.js` sends as it sends the apply page's, with the application's id in its
+`data-kdr-id`, so it edits that application rather than starting one. The first time, `embed.js` engages the
+application with the budget workflow, which a `normal` workflow needs before it saves. It fills the rows from the lines
+the application has, after the page adds a row for each. Each new row takes the next number, and a removed one leaves a
+gap, so the page never renumbers its rows: `embed.js` sends them closed up, and leaves out a row left blank. The
+[embed guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#a-form-that-edits-one-that-exists)
+says how.
+
+Once the budget has a line, the application's stones move on to **Under review**.
 
 ## The fund's decision
 
@@ -92,6 +114,8 @@ has to be:
 - **The apply page can be filled in** as usual, under a note saying the visitor signs up first. Its button says **Sign
   up and start the application**, and takes them to sign up, keeping what they typed in the browser. Once they are
   signed up, the apply page opens again with the form filled in as they left it, and they start it.
+- **The budget page shows a sample's budget,** under the same kind of note, with lines to add and remove and nothing to
+  save. A sample application's **Budget** stone opens the budget of that sample.
 
 The samples are in `samples.js`, the demo's own data rather than the fund's words, so only the notes about them are in
 the copy file.
@@ -119,6 +143,9 @@ demo**. The site's welcome page opens.
    out the kind or the case, and the page says that each is required.
 3. Choose **See it**. The application's page shows what you typed, and under **Where it stands**, that it is on its
    **Budget** step. **Back to my applications** lists it, with the same steps.
+4. Choose the **Budget** stone, or **Add or change the budget**. Type an item and its cost, choose **Add a line** for
+   another, and watch the total. Choose **Save the budget**. The application's page opens again, with the lines under
+   **Budget** and its stones on **Under review**. The application's form in `/wa/` shows the same lines.
 
 Then join as a reviewer, from the card on the application's home page, and open the forms list there.
 
@@ -137,5 +164,5 @@ Then join as a reviewer, from the card on the application's home page, and open 
   A test instance sends no mail: open `/kda/fixture/simulatedEmails` in another tab, and the code is in the newest mail
   to your address.
 
-The site's pages are where an applicant starts. Adding a budget, and following an application's steps, are still the
-application's, signed in with the same address.
+The site's pages are where an applicant starts an application, adds its budget, and follows it to the fund's decision.
+The review itself is the reviewers', in the application.

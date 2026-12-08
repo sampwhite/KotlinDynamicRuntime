@@ -134,11 +134,20 @@ object EmbedApi {
 
     /**
      * [client]'s workflow [workflow], as a page that draws its own form needs it ([EmbedView]): what each task collects
-     * and how it saves. Null when the visitor has no such workflow; one they may not see is refused (a 404).
+     * and how it saves, and, asked against the form [gedraId] (issue #2029), that form's data and whether it is in the
+     * workflow yet. Null when the visitor has no such workflow; one they may not see is refused (a 404).
      */
-    suspend fun formView(client: String, workflow: String): EmbedView? {
-        val path = clientPath(GEP.workflowView, client) + queryString(mapOf(WFD.workflowId to workflow))
-        return embedViewOf(Http.getApi(path)[EP.results].toJsonMapOrEmpty())
+    suspend fun formView(client: String, workflow: String, gedraId: String? = null): EmbedView? {
+        val params = mapOf(WFD.workflowId to workflow, GDF.gedraId to gedraId).filterValues { it != null }
+        return embedViewOf(Http.getApi(clientPath(GEP.workflowView, client) + queryString(params))[EP.results].toJsonMapOrEmpty())
+    }
+
+    /**
+     * Engages the form [gedraId] in [client] with the `normal` workflow [workflow] (issue #2029), which its saves need;
+     * refused, with the reasons, when the form fails the workflow's eligibility tests.
+     */
+    suspend fun engage(client: String, workflow: String, gedraId: String) {
+        Http.sendApi("POST", clientPath(GEP.workflowEngage, client), mapOf(GDF.gedraId to gedraId, GDF.workflowId to workflow))
     }
 
     /**
@@ -148,9 +157,17 @@ object EmbedApi {
      */
     suspend fun createForm(
         client: String, workflow: String, task: String, save: String, traits: Map<String, Any?>,
+    ): Map<String, Any?> = saveForm(client, workflow, task, save, null, traits)
+
+    /**
+     * Runs [client]'s [workflow]'s [save] of its [task] with the [traits] it collects: a create, or with [gedraId] an
+     * edit of that form (issue #2029), which answers `saved` and the form's `gedraId`.
+     */
+    suspend fun saveForm(
+        client: String, workflow: String, task: String, save: String, gedraId: String?, traits: Map<String, Any?>,
     ): Map<String, Any?> {
         val entries = traits.map { (traitId, data) -> mapOf(GE.traitId to traitId, GE.data to data) }
-        val body = mapOf(GDF.workflowId to workflow, GDF.taskId to task, GDF.saveId to save, GDF.entries to entries)
-        return Http.sendApi("POST", clientPath(GEP.workflowSave, client), body)[EP.results].toJsonMapOrEmpty()
+        val body = mapOf(GDF.workflowId to workflow, GDF.taskId to task, GDF.saveId to save, GDF.gedraId to gedraId, GDF.entries to entries)
+        return Http.sendApi("POST", clientPath(GEP.workflowSave, client), body.filterValues { it != null })[EP.results].toJsonMapOrEmpty()
     }
 }

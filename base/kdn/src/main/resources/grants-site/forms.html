@@ -73,8 +73,8 @@
     const site = grantsSite;
     const { $, client } = site;
 
-    /** [form]'s card, linking to its page at [href]; a sample's is tagged as one. */
-    function cardOf(form, href, sample) {
+    /** [form]'s card, linking to its page at [href], and its budget page at [budgetHref]; a sample's is tagged one. */
+    function cardOf(form, href, budgetHref, sample) {
       const kind = site.kindOf(form);
       const card = document.createElement("article");
       card.className = sample ? "app sample" : "app";
@@ -99,7 +99,7 @@
       facts.textContent = [site.dollars(amount), where, new Date(form.createdAt).toLocaleDateString()]
         .filter(Boolean).join(" · ");
 
-      card.append(head, facts, site.trackElement(form));
+      card.append(head, facts, site.trackElement(form, budgetHref));
       return card;
     }
 
@@ -111,7 +111,10 @@
 
     if (!(await site.ready)) {
       $("sampleNote").hidden = false;
-      return showAll(site.samples.map(form => cardOf(form, "form.html?sample=" + encodeURIComponent(form.id), true)));
+      return showAll(site.samples.map(form => {
+        const sample = "?sample=" + encodeURIComponent(form.id);
+        return cardOf(form, "form.html" + sample, "budget.html" + sample, true);
+      }));
     }
     try {
       const page = await kdr.myForms({ client, limit: 50, withApprovals: true });
@@ -119,7 +122,10 @@
         $("empty").hidden = false;
         return;
       }
-      showAll(page.forms.map(form => cardOf(form, "form.html?id=" + encodeURIComponent(form.id), false)));
+      showAll(page.forms.map(form => {
+        const id = "?id=" + encodeURIComponent(form.id);
+        return cardOf(form, "form.html" + id, "budget.html" + id, false);
+      }));
     } catch (e) {
       site.showError("error", e);
     }

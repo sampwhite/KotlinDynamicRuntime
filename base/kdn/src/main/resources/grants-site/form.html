@@ -2,8 +2,8 @@
 <!--
   The grants demo's member site (issues #2007 and #2022): one of the visitor's applications (`kdr.getForm`), by the id in
   the address, `form.html?id=...`. Its project under its kind's drawing; the stones it has crossed; what it asks for and
-  why; its budget's lines, once it has some; and the fund's decision, with the reviewer's notes, once a reviewer has
-  committed it (asked for with the form's approvals).
+  why; its budget's lines, once it has some, with a way to its budget page (budget.html) until it is decided; and the
+  fund's decision, with the reviewer's notes, once a reviewer has committed it (asked for with the form's approvals).
 
   With `?sample=...` instead, it shows one of the sample applications (samples.js) the applications page shows a visitor
   who is not signed in, under a note saying it is a sample and made up.
@@ -78,9 +78,13 @@
           <tbody id="budgetRows"></tbody>
           <tfoot><tr><th scope="row" data-kdr-copy="form.total">Total</th><td id="budgetTotal"></td></tr></tfoot>
         </table>
-        <div data-kdr-copy="form.next">
-          <p>To add or change your budget, use <a href="/wa/">the fund's application</a>, signed in with the same email
-            address.</p>
+        <div id="budgetNext">
+          <div data-kdr-copy="form.next">
+            <p>List what the grant pays for, a line for each thing and what it costs. Once it has a line, your
+              application moves on to review.</p>
+          </div>
+          <p><a class="button secondary" id="budgetLink" href="budget.html" data-kdr-copy="form.budgetLink">Add or
+            change the budget</a></p>
         </div>
       </section>
     </div>
@@ -103,8 +107,8 @@
     const site = grantsSite;
     const { $, client } = site;
 
-    /** Draws [form]: one of the visitor's own, or a sample. */
-    function show(form) {
+    /** Draws [form]: one of the visitor's own, or a sample, whose budget page is at [budgetHref]. */
+    function show(form, budgetHref) {
       const proposal = site.traitOf(form, "proposal");
       const kind = site.kindOf(form);
 
@@ -117,7 +121,7 @@
       $("kind").replaceWith(Object.assign(site.kindElement("p", kind), { className: "kicker" }));
       $("where").textContent = site.neighborhoods[proposal.neighborhood] || "";
 
-      $("track").append(site.trackElement(form));
+      $("track").append(site.trackElement(form, budgetHref));
 
       // The decision, and the reviewer's notes with it: the applicant reads both once the decision is committed.
       const decision = site.decisionOf(form);
@@ -163,6 +167,9 @@
         $("budgetTotal").textContent = site.dollars(total);
         $("budgetTable").hidden = false;
       }
+      // Its budget page, until the fund has decided.
+      $("budgetLink").href = budgetHref;
+      $("budgetNext").hidden = !!decision;
 
       $("form").hidden = false;
       site.refillCopy();
@@ -174,7 +181,7 @@
       const sample = site.sample(sampleId);
       if (!sample) return site.showError("error", { message: "There is no such sample." });
       $("sampleNote").hidden = false;
-      return show(sample);
+      return show(sample, "budget.html?sample=" + encodeURIComponent(sample.id));
     }
     if (!(await site.ready)) {
       $("signInFirst").hidden = false;
@@ -183,7 +190,7 @@
     const id = params.get("id");
     if (!id) return site.showError("error", { message: "No application is named in this address." });
     try {
-      show(await kdr.getForm({ client, id, withApprovals: true }));
+      show(await kdr.getForm({ client, id, withApprovals: true }), "budget.html?id=" + encodeURIComponent(id));
     } catch (e) {
       site.showError("error", e);
     }

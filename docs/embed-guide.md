@@ -80,7 +80,7 @@ the site's calls. The calls below use these:
 | `myForms` | `GET /gedra/<client>/formDocs` |
 | `getForm` | `GET /gedra/<client>/formDoc`, and with `withApprovals`, `GET /gedra/<client>/formDoc/states` |
 | `copy`, `fillCopy` | `GET /app/site/copy` |
-| A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info` when the form names no client |
+| A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info` when the form names no client; for [a form that edits one](#a-form-that-edits-one-that-exists) in a `normal` workflow, `POST /gedra/<client>/workflow/engage` too |
 
 ## A page of a member site
 
@@ -166,10 +166,11 @@ The page is the form's layout, so it shows the fields you choose, in your order 
 
 | Attribute | On | What it does |
 |---|---|---|
-| `data-kdr-form` | the form | The id of the workflow that creates the form. Required. |
+| `data-kdr-form` | the form | The id of the workflow that creates the form, or, with `data-kdr-id`, edits it. Required. |
 | `data-kdr-client` | the form | The client whose workflow it is. Left out, the signed-in visitor's own client. |
-| `data-kdr-task` | the form | The task that creates the form. Left out, the workflow's first task with a save that creates. |
-| `data-kdr-save` | the form | That save, by id. Left out, the task's first save that creates. |
+| `data-kdr-id` | the form | The id of a form that exists, which this one edits ([below](#a-form-that-edits-one-that-exists)). Left out, the form creates one. |
+| `data-kdr-task` | the form | The task that saves the form. Left out, the workflow's first task with a save that creates, or, with `data-kdr-id`, that edits. |
+| `data-kdr-save` | the form | That save, by id. Left out, the task's first save that creates, or, with `data-kdr-id`, that edits. |
 | `data-kdr-ftype` | the form | The form type your page fixes. It is sent as the form's type, even if a control on your page names another. |
 | `data-kdr-dev` | the form | Reports on the browser's console what your markup lacks or names wrong (below). |
 | `data-kdr-error-for` | any element in the form | Shows the problem with the field it names, such as `inquiry.useCase`. |
@@ -178,6 +179,14 @@ The page is the form's layout, so it shows the fields you choose, in your order 
 **A control's `name` is the trait's id, a dot, and the field's path** in that trait's data: `inquiry.useCase`, or
 `kdr:name.name` for the form's name. A path reaches into an object with a dot and into a list with an index:
 `contact.city`, `items[0].qty`. A control whose name has no dot, such as a newsletter box of your own, is not sent.
+
+**Rows of a list may be numbered with gaps.** A page that adds and removes rows, such as the lines of a budget, can give
+each new row the next number and never reuse one, so `lines[0]`, `lines[2]`, and `lines[5]` are three rows once the
+rows between them were removed. The script closes the gaps: it sends the rows in the order of their numbers, numbered
+from 0, and leaves out a row whose controls hold no answer, such as one the visitor added and left blank. A problem with
+a row is still shown at the row's own controls, by the number your page gave it, so the error element for
+`budget.lines[5].item` shows the problem the server found with the third line. When every row is left out, the list is
+not sent at all, and a list the workflow requires is reported at the list's own name, `budget.lines`.
 
 **A form type can also be chosen on the page.** When the workflow collects different traits for each form type and the
 form has no `data-kdr-ftype`, a control named `kdr:ftype.ftype` (a select or a radio group, say) picks the type. The form
@@ -214,7 +223,7 @@ with a `detail` in plain JavaScript:
 
 | Event | When | `detail` |
 |---|---|---|
-| `kdr:saved` | The form was created. | `item`, the form; its id is `item.gedraId`. |
+| `kdr:saved` | The form was saved. | `item`: the form created, or, for a form that edits one, `{ gedraId }` naming it. Its id is `item.gedraId` either way. |
 | `kdr:invalid` | Something entered is wrong, and is now shown. | `problems`, each a `name` and a `message`. |
 | `kdr:unsaved` | The workflow still needs a trait your page sent nothing for. | `unmetTraits`, their ids. |
 | `kdr:failed` | It failed for another reason, such as nobody being signed in. | `error`, as a call's rejection is. |
@@ -235,6 +244,46 @@ and shows the form's problems on the page as a submit would.
 
 **A form your page adds later** is picked up when your code calls `kdr.attachForms()`. The script picks up the forms
 already on the page by itself.
+
+### A form that edits one that exists
+
+A form can also change a form the visitor already has, through a task's `edit` save: a budget for an application, say,
+in a workflow of its own. Give the form a `data-kdr-id` naming the form it edits, as `myForms` gives its `id`. Your page
+usually sets it from its own address, and then calls `kdr.loadForm(form)`:
+
+```html
+<form id="budget" data-kdr-form="budget" data-kdr-client="grantsdemo">
+  ...
+</form>
+<script>
+  const form = document.getElementById("budget");
+  form.setAttribute("data-kdr-id", new URLSearchParams(location.search).get("id"));
+  kdr.loadForm(form);
+</script>
+```
+
+**Its controls are filled from the form's data**, the data of the traits the task collects: a text box with its text, a
+checkbox or radio button checked when the data holds its value, a multi-select with the values the data lists. Only
+controls whose field has a value are changed. A form whose markup already has `data-kdr-id` is filled as it is picked
+up, and `kdr.loadForm(form)` fills one whose page names the form later.
+
+**A page that draws rows adds them first.** Before it fills the controls, the script dispatches `kdr:loaded` on the
+form, with each trait's data in `detail.data`, by trait id. A listener that adds a row for each line, named `lines[0]`
+to `lines[n]`, has them filled as the other controls are:
+
+```js
+form.addEventListener("kdr:loaded", e => {
+    const lines = (e.detail.data.budget || {}).lines || [];
+    lines.forEach(() => addRow());
+});
+```
+
+**A `normal` workflow the form is not in yet is engaged first.** Such a workflow saves a form only once it is engaged
+with it, so the first submit engages the form, then saves it. A form already engaged is not engaged again. The
+workflow's eligibility tests still apply: a form that fails them is not engaged, and the form fails with the reasons.
+
+**It submits as a form that creates does**: the same check, the same problems shown on the same fields, and the same
+events, but `kdr:saved` names the form saved rather than holding it.
 
 ## The calls
 
@@ -257,6 +306,7 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.fillCopy(file)` | A member site's page only: puts the words of `file` into each element marked `data-kdr-copy`. Resolves with how many it filled. |
 | `kdr.createForm({ client, workflow, task, save, traits })` | Creates a form through a client's creation workflow: its id, the task and save that create, and the data of each trait the save collects, by trait id. Resolves with the save's answer: `saved` says whether the form was created, `item` is the form when it was (its id is `item.gedraId`), and, when it was not, `unmetTraits` lists the traits it still needs. |
 | `kdr.checkForm(form)` | Checks a form your markup gives (above) without sending it, and shows its problems on the page. Resolves with `valid`, `problems` (each a `name` and a `message`), and the development report's `missing` and `unknown`. |
+| `kdr.loadForm(form)` | Fills a form that edits one that exists (its `data-kdr-id`, [above](#a-form-that-edits-one-that-exists)) from that form's data, after dispatching `kdr:loaded`. Resolves with the data, each trait's by trait id. |
 | `kdr.attachForms()` | Picks up the forms with `data-kdr-form` your page added since the script loaded. |
 
 A visitor's whole journey, from a new address to a form:

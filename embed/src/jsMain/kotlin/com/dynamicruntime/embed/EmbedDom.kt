@@ -2,12 +2,7 @@ package com.dynamicruntime.embed
 
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.context.UserProfile
-import com.dynamicruntime.common.endpoint.EP
-import com.dynamicruntime.common.gedra.workflow.WSF
-import com.dynamicruntime.common.util.toJsonListOfMaps
-import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toOptStr
-import com.dynamicruntime.webapp.ApiError
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.launch
@@ -15,6 +10,7 @@ import org.w3c.dom.CustomEvent
 import org.w3c.dom.CustomEventInit
 import org.w3c.dom.Element
 import org.w3c.dom.HTMLFormElement
+import org.w3c.dom.HTMLOptionElement
 import org.w3c.dom.HTMLSelectElement
 import org.w3c.dom.asList
 import org.w3c.dom.events.Event
@@ -38,6 +34,12 @@ object KDRA {
     /** On the form: the form type the page fixes, sent as the form's type without a control of its own. */
     const val ftype = "data-kdr-ftype"
 
+    /**
+     * On the form (issue #2029): the id of a form that exists, which this one edits through the task's `edit` save, its
+     * controls filled from the form's data. Set by the page, from its address, before `kdr.loadForm(form)`.
+     */
+    const val id = "data-kdr-id"
+
     /** On the form: report on the console what the page's markup lacks or names wrong ([FormMismatch]). */
     const val dev = "data-kdr-dev"
 
@@ -57,8 +59,14 @@ object KDRA {
 /** The events a picked-up form dispatches (issue #1977); each bubbles, with its `detail` in plain JavaScript. */
 @Suppress("ConstPropertyName")
 object KDRE {
-    /** The form was created: `detail.item` is it, its id `detail.item.gedraId`. */
+    /** The form was saved: `detail.item` is the form created, or for an edit names the form saved, its id `detail.item.gedraId`. */
     const val saved = "kdr:saved"
+
+    /**
+     * A form that edits one that exists has its data (issue #2029), and its controls are filled from it once every
+     * listener has run: `detail.data` is each trait's data, by id, so a page adds the rows its lists need first.
+     */
+    const val loaded = "kdr:loaded"
 
     /** Something the visitor entered is wrong, now shown on the page: `detail.problems`, each a `name` and a `message`. */
     const val invalid = "kdr:invalid"
@@ -74,8 +82,16 @@ object KDRE {
 @Suppress("EnumEntryName")
 private enum class FormState { submitting, saved, invalid, unsaved, failed }
 
-/** Where a picked-up form submits: the client, and the plan of what its workflow creates. */
-private class FormTarget(val client: String, val plan: EmbedPlan)
+/** Where a picked-up form submits: the client, and the plan of what its workflow saves; [key] is its place in the cache. */
+private class FormTarget(val client: String, val plan: EmbedPlan, val key: String)
+
+/** The calls a page's form makes: the server's. */
+private object ServerCalls : FormCalls {
+    override suspend fun engage(client: String, workflowId: String, gedraId: String) = EmbedApi.engage(client, workflowId, gedraId)
+
+    override suspend fun save(client: String, plan: EmbedPlan, entries: Map<String, Map<String, Any?>>): Map<String, Any?> =
+        EmbedApi.saveForm(client, plan.workflowId, plan.taskId, plan.saveId, plan.gedraId, entries)
+}
 
 /**
  * The DOM half of picking up a form from a site's own markup (issue #1977): reading its controls, showing problems on
@@ -118,6 +134,51 @@ object EmbedDom {
         }
         form.addEventListener("input", clear)
         form.addEventListener("change", clear)
+        // A form whose markup names the form it edits is filled at once; one whose page names it later, on kdr.loadForm.
+        if (attr(form, KDRA.id) != null) {
+            embedScope.launch {
+                try {
+                    load(form)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    failed(form, e)
+                }
+            }
+        }
+    }
+
+    /**
+     * Fills [form], which names the form it edits ([KDRA.id]), from that form's data (issue #2029): dispatches
+     * [KDRE.loaded], then sets each control the data has a value for. Resolves with the data, each trait's by id: what
+     * `kdr.loadForm(form)` does.
+     */
+    suspend fun load(form: HTMLFormElement): Map<String, Any?> {
+        attr(form, KDRA.id) ?: error("The form names no form to edit: give it ${KDRA.id}.")
+        val data = targetOf(form).plan.current
+        dispatch(form, KDRE.loaded, mapOf("data" to data))
+        fill(form, controlValuesOf(data))
+        return data
+    }
+
+    /** Sets each of [form]'s controls that [values] (by control name) has a value for, as [filledControl] says. */
+    private fun fill(form: HTMLFormElement, values: Map<String, Any?>) {
+        val elements = form.elements
+        for (i in 0 until elements.length) {
+            val el: dynamic = elements.item(i) ?: continue
+            val control = controlOf(el) ?: continue
+            if (!values.containsKey(control.name)) continue
+            val filled = filledControl(control, values[control.name])
+            if (control.kind == "checkbox" || control.kind == "radio") {
+                el.checked = filled.checked
+            } else if (control.kind == "select-multiple") {
+                (el as HTMLSelectElement).options.asList().forEach {
+                    (it as HTMLOptionElement).selected = it.value in filled.selected
+                }
+            } else if (filled.value != control.value) {
+                el.value = filled.value
+            }
+        }
     }
 
     /**
@@ -127,10 +188,10 @@ object EmbedDom {
     suspend fun check(form: HTMLFormElement): Map<String, Any?> {
         val plan = targetOf(form).plan
         val controls = controlsOf(form)
-        val data = dataOf(plan, controls)
-        val problems = checkForm(plan, data).problems
+        val values = valuesOf(plan, controls)
+        val problems = checkPage(plan, values).problems
         show(form, problems)
-        val mismatch = mismatchOf(plan, controls.map { it.name }.filter { it.isNotEmpty() }, data)
+        val mismatch = mismatchOf(plan, controls.map { it.name }.filter { it.isNotEmpty() }, RowIndexes.of(values).dataOf(values))
         return mapOf(
             "valid" to problems.isEmpty(),
             "problems" to problems.map { mapOf("name" to it.name, "message" to it.message) },
@@ -139,44 +200,49 @@ object EmbedDom {
         )
     }
 
-    /** [controls] as each trait's data, a lone checkbox read as [plan]'s field under it holds (a list, or yes or no). */
-    private fun dataOf(plan: EmbedPlan, controls: List<FormControl>): Map<String, Map<String, Any?>> =
-        dataByTrait(valuesOf(controls) { isListField(plan, it) })
+    /** [controls]' values by name, a lone checkbox read as [plan]'s field under it holds (a list, or yes or no). */
+    private fun valuesOf(plan: EmbedPlan, controls: List<FormControl>): Map<String, Any?> =
+        valuesOf(controls) { isListField(plan, it) }
 
-    /** Submits [form], which its submit listener has marked submitting: checks it, and creates the form when nothing is wrong. */
+    /**
+     * Submits [form], which its submit listener has marked submitting: checks it, and saves it when nothing is wrong
+     * ([sendForm]), engaging a form it edits with its workflow first when it is not in it yet.
+     */
     private suspend fun submit(form: HTMLFormElement) {
         try {
             val target = targetOf(form)
-            val check = checkForm(target.plan, dataOf(target.plan, controlsOf(form)))
-            show(form, check.problems)
-            if (check.problems.isNotEmpty()) {
-                return invalid(form, check.problems)
-            }
-            val plan = target.plan
-            val answer = EmbedApi.createForm(target.client, plan.workflowId, plan.taskId, plan.saveId, check.entries)
-            if (answer[WSF.saved] == true) {
-                setState(form, FormState.saved)
-                dispatch(form, KDRE.saved, mapOf("item" to answer[WSF.item]))
-            } else {
-                val unmet = answer[WSF.unmetTraits].toJsonListOfStrings()
-                showFormError(form, "This form could not be saved: it still needs ${unmet.joinToString(", ")}.")
-                setState(form, FormState.unsaved)
-                dispatch(form, KDRE.unsaved, mapOf("unmetTraits" to unmet))
+            when (val sent = sendForm(ServerCalls, target.client, target.plan, valuesOf(target.plan, controlsOf(form)))) {
+                is FormSent.Invalid -> {
+                    show(form, sent.problems)
+                    invalid(form, sent.problems)
+                }
+                is FormSent.Saved -> {
+                    show(form, emptyList())
+                    // A form edited has new data, which the next load asks for afresh.
+                    if (target.plan.gedraId != null) targets.remove(target.key)
+                    setState(form, FormState.saved)
+                    dispatch(form, KDRE.saved, mapOf("item" to sent.item))
+                }
+                is FormSent.Unsaved -> {
+                    show(form, emptyList())
+                    showFormError(form, "This form could not be saved: it still needs ${sent.unmetTraits.joinToString(", ")}.")
+                    setState(form, FormState.unsaved)
+                    dispatch(form, KDRE.unsaved, mapOf("unmetTraits" to sent.unmetTraits))
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            // A save the server refused over particular fields is shown on them, as the page's own check is.
-            val refused = refusedProblems((e as? ApiError)?.extraData?.get(EP.failures).toJsonListOfMaps())
-            if (refused.isNotEmpty()) {
-                show(form, refused)
-                return invalid(form, refused)
-            }
             show(form, emptyList())
-            showFormError(form, e.message ?: "The form could not be sent.")
-            setState(form, FormState.failed)
-            dispatch(form, KDRE.failed, mapOf("error" to EmbedJs.errorOf(e)))
+            failed(form, e)
         }
+    }
+
+    /** Says on [form] that [e] stopped it, and dispatches [KDRE.failed]. */
+    private fun failed(form: HTMLFormElement, e: Throwable) {
+        showFormError(form, e.message ?: "The form could not be sent.")
+        setState(form, FormState.failed)
+        dispatch(form, KDRE.failed, mapOf("error" to EmbedJs.errorOf(e)))
     }
 
     private fun invalid(form: HTMLFormElement, problems: List<FormProblem>) {
@@ -186,18 +252,21 @@ object EmbedDom {
 
     /**
      * Where [form] submits: its client (the signed-in visitor's own, when the form names none) and the plan of its
-     * workflow, asked of the server once for each visitor and every form naming the same. The first time for each form
-     * marked [KDRA.dev], it reports what the form's markup lacks or names wrong.
+     * workflow, asked of the server once for each visitor and every form naming the same, and, for a form that edits
+     * one ([KDRA.id]), until it is saved. The first time for each form marked [KDRA.dev], it reports what the form's
+     * markup lacks or names wrong.
      */
     private suspend fun targetOf(form: HTMLFormElement): FormTarget {
         val workflow = attr(form, KDRA.form) ?: error("The form's ${KDRA.form} names no workflow.")
         val me = EmbedApi.me()
         val client = attr(form, KDRA.client) ?: signedInClient(me)
         val ftype = attr(form, KDRA.ftype)
-        val key = listOf(me[UPF.authId].toOptStr(), client, workflow, attr(form, KDRA.task), attr(form, KDRA.save), ftype).joinToString("|")
+        val id = attr(form, KDRA.id)
+        val names = listOf(me[UPF.authId].toOptStr(), client, workflow, attr(form, KDRA.task), attr(form, KDRA.save), ftype, id)
+        val key = names.joinToString("|")
         val target = targets[key] ?: run {
-            val view = EmbedApi.formView(client, workflow) ?: error("Workflow '$workflow' is not offered to this visitor.")
-            FormTarget(client, planOf(view, attr(form, KDRA.task), attr(form, KDRA.save), ftype))
+            val view = EmbedApi.formView(client, workflow, id) ?: error("Workflow '$workflow' is not offered to this visitor.")
+            FormTarget(client, planOf(view, attr(form, KDRA.task), attr(form, KDRA.save), ftype, id), key)
                 .also { targets[key] = it }
         }
         if (form.hasAttribute(KDRA.dev) && form.asDynamic().kdrReported != true) {
@@ -219,7 +288,8 @@ object EmbedDom {
     /** The development report ([FormMismatch]) for [form], on the console, when it finds anything. */
     private fun report(form: HTMLFormElement, plan: EmbedPlan) {
         val controls = controlsOf(form)
-        val mismatch = mismatchOf(plan, controls.map { it.name }.filter { it.isNotEmpty() }, dataOf(plan, controls))
+        val values = valuesOf(plan, controls)
+        val mismatch = mismatchOf(plan, controls.map { it.name }.filter { it.isNotEmpty() }, RowIndexes.of(values).dataOf(values))
         val where = "[kdr] form '${plan.workflowId}'"
         if (mismatch.isEmpty) {
             console.info("$where: its controls match the workflow.")
@@ -236,18 +306,20 @@ object EmbedDom {
     /** [form]'s controls as [FormControl]s: the enabled ones with a name and a type (not an `object`, which has none). */
     private fun controlsOf(form: HTMLFormElement): List<FormControl> {
         val elements = form.elements
-        return (0 until elements.length).mapNotNull { i ->
-            val el: dynamic = elements.item(i) ?: return@mapNotNull null
-            val name = el.name as? String
-            val kind = el.type as? String
-            if (name.isNullOrEmpty() || kind == null || el.disabled == true) return@mapNotNull null
-            val selected = if (el is HTMLSelectElement && (el as HTMLSelectElement).multiple) {
-                (el as HTMLSelectElement).selectedOptions.asList().map { it.asDynamic().value as String }
-            } else {
-                emptyList()
-            }
-            FormControl(name, kind, el.value as? String ?: "", el.checked == true, selected)
+        return (0 until elements.length).mapNotNull { i -> elements.item(i)?.let { controlOf(it) } }
+    }
+
+    /** The element [el] as a [FormControl], or null when it is not an enabled control with a name and a type. */
+    private fun controlOf(el: dynamic): FormControl? {
+        val name = el.name as? String
+        val kind = el.type as? String
+        if (name.isNullOrEmpty() || kind == null || el.disabled == true) return null
+        val selected = if (el is HTMLSelectElement && (el as HTMLSelectElement).multiple) {
+            (el as HTMLSelectElement).selectedOptions.asList().map { it.asDynamic().value as String }
+        } else {
+            emptyList()
         }
+        return FormControl(name, kind, el.value as? String ?: "", el.checked == true, selected)
     }
 
     /** Every name a problem may be shown at: the controls', and the [KDRA.errorFor] elements'. */

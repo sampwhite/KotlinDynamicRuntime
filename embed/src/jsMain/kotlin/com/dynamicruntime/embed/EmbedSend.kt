@@ -1,0 +1,60 @@
+package com.dynamicruntime.embed
+
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.workflow.WSF
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOfStrings
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+import com.dynamicruntime.webapp.ApiError
+
+/** The calls sending a form makes (issue #2029): `EmbedApi`'s on a page, and answers of their own in the tests. */
+interface FormCalls {
+    /** Engages the form [gedraId] in [client] with its `normal` workflow [workflowId]. */
+    suspend fun engage(client: String, workflowId: String, gedraId: String)
+
+    /** Runs [plan]'s save in [client] with [entries], each trait's id to its data, and returns the save's answer. */
+    suspend fun save(client: String, plan: EmbedPlan, entries: Map<String, Map<String, Any?>>): Map<String, Any?>
+}
+
+/** What came of sending a form. */
+sealed class FormSent {
+    /** Saved: [item] is the form created, or for an edit, `{ gedraId }` naming the form saved. */
+    class Saved(val item: Map<String, Any?>) : FormSent()
+
+    /** Not saved, since the workflow still needs the traits [unmetTraits], which the page sent nothing for. */
+    class Unsaved(val unmetTraits: List<String>) : FormSent()
+
+    /** Not sent, or refused, over what the visitor entered: [problems], each at its control as the page names it. */
+    class Invalid(val problems: List<FormProblem>) : FormSent()
+}
+
+/**
+ * Sends the page's [values] (its controls' values, by name) through [plan]'s save in [client] (issues #1977, #2029):
+ * checks them, with the page's lists closed up ([RowIndexes]); for a form that edits one in a `normal` workflow it is
+ * not in yet ([EmbedPlan.engage]), engages it, once; then saves. A save the server refuses over particular fields is
+ * [FormSent.Invalid], at those fields; any other failure, such as an engage the workflow's eligibility tests refuse, is
+ * thrown.
+ */
+suspend fun sendForm(calls: FormCalls, client: String, plan: EmbedPlan, values: Map<String, Any?>): FormSent {
+    val rows = RowIndexes.of(values)
+    val check = checkForm(plan, rows.dataOf(values))
+    if (check.problems.isNotEmpty()) return FormSent.Invalid(rows.onPage(check.problems))
+    val answer = try {
+        val id = plan.gedraId
+        if (id != null && plan.engage) {
+            calls.engage(client, plan.workflowId, id)
+            plan.engage = false
+        }
+        calls.save(client, plan, check.entries)
+    } catch (e: ApiError) {
+        val refused = refusedProblems(e.extraData[EP.failures].toJsonListOfMaps())
+        if (refused.isEmpty()) throw e
+        return FormSent.Invalid(rows.onPage(refused))
+    }
+    if (answer[WSF.saved] != true) return FormSent.Unsaved(answer[WSF.unmetTraits].toJsonListOfStrings())
+    // A create answers with the form; an edit with its id alone.
+    val item = plan.gedraId?.let { mapOf(GDF.gedraId to (answer[GDF.gedraId].toOptStr() ?: it)) } ?: answer[WSF.item].toJsonMapOrEmpty()
+    return FormSent.Saved(item)
+}

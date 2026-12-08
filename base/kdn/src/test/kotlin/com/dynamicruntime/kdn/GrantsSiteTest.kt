@@ -80,7 +80,7 @@ class GrantsSiteTest : StringSpec({
         html shouldNotContain "src=\"/wa/${EMBED.scriptFile}\""
         // The rest of the tag is as written: its site, and the pin marker, which the browser ignores.
         html shouldContain "data-kdr-site=\"${GrantsSite.name}\""
-        for (file in listOf("sign-in.html", "apply.html", "forms.html", "form.html")) {
+        for (file in listOf("sign-in.html", "apply.html", "forms.html", "form.html", "budget.html")) {
             browser().sendGetRequestRaw("/cp/$file").rptResponseData.orEmpty() shouldContain "integrity=\"${script.integrity}\""
         }
     }

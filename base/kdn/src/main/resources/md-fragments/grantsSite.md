@@ -157,10 +157,28 @@ You are trying this out signed out. Fill it in, and when you start it, you sign 
 # +total Total
 # +notes Notes from the reviewer
 # +next
-To add or change your budget, use [the fund's application](/wa/), signed in with the same email address.
+List what the grant pays for, a line for each thing and what it costs. Once it has a line, your application moves on to
+review.
+# +budgetLink Add or change the budget
 # +back Back to my applications
 # +sample
 **A sample.** This is what an application's page shows once you sign in and start one. This application is made up.
+
+/- An application's budget page (issue #2029): its lines, which the applicant adds, changes, and removes. -/
+/-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
+# @budget
+# +title Your budget
+# +intro A line for each thing the grant pays for, and what it costs.
+# +heading What the grant pays for
+# +item Item
+# +cost Cost (dollars)
+# +remove Remove
+# +addLine Add a line
+# +save Save the budget
+# +back Back to the application
+# +sample
+**A sample.** This is what an application's budget page shows once you sign in and start one. This budget is made up,
+and saves nothing.
 
 /- The site's own placeholder (issue #2023): what a visitor signed in to the application in another client sees in place
    of each page. -/

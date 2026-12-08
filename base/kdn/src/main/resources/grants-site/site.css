@@ -488,6 +488,17 @@ ol.track li.done .stone::after {
   font: 700 11px/1.1rem var(--sans);
 }
 ol.track li.current { color: var(--ink); }
+/* The stone it is on, when it has a page of its own (the budget's): the stone and its words are one link. */
+ol.track li > a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .35rem;
+  color: inherit;
+  text-decoration-color: var(--ochre);
+  text-underline-offset: 3px;
+}
+ol.track li > a:hover .stone { border-color: var(--river-deep); }
 ol.track li.current .stone {
   background: var(--ochre-pale);
   border-color: var(--ink);
@@ -550,6 +561,26 @@ table.budget { width: 100%; border-collapse: collapse; margin: 0 0 .8rem; font-f
 table.budget td, table.budget th { padding: .45rem .2rem; border-bottom: 1px solid var(--line); text-align: left; }
 table.budget td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 table.budget tfoot th, table.budget tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); font-weight: 700; }
+
+/* The budget page's lines (issue #2029): an item and a cost to type on each row, a way to remove it, and the total. */
+table.budget.lines { margin-top: .6rem; }
+table.budget.lines thead th { font: 600 13px/1.3 var(--sans); color: var(--muted); border-bottom: 2px solid var(--line); }
+table.budget.lines td { vertical-align: top; }
+table.budget.lines td:nth-child(2), table.budget.lines th:nth-child(2) { width: 9rem; text-align: right; }
+table.budget.lines td:nth-child(2) input { text-align: right; font-variant-numeric: tabular-nums; }
+table.budget.lines td:last-child { width: 1%; white-space: nowrap; }
+table.budget.lines tfoot td:nth-child(2) { padding-right: .8rem; font-variant-numeric: tabular-nums; }
+table.budget.lines .error { min-height: 0; margin: .2rem 0 0; }
+button.removeLine {
+  background: none;
+  border: 0;
+  padding: .6rem .3rem;
+  font: 14px/1.2 var(--sans);
+  color: var(--river-deep);
+  text-decoration: underline;
+  cursor: pointer;
+}
+#addLine { margin: .2rem 0 .4rem; }
 
 @media (prefers-reduced-motion: reduce) {
   ol.track li.current .stone { animation: none; }

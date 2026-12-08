@@ -1,0 +1,223 @@
+<!doctype html>
+<!--
+  The grants demo's member site (issue #2029): an application's budget, by the id in the address, `budget.html?id=...`.
+  A row for each line, its item and its cost, which the applicant adds and removes, under a running total; saved through
+  the budget workflow's own save, it goes back to the application's page.
+
+  The form edits the application (data-kdr-id, set here from the address), so embed.js engages it with the budget
+  workflow the first time, and fills the rows from the lines it has: it says what it has first (kdr:loaded), and the
+  page adds a row for each before they are filled. Rows are named by a number that only grows, `budget.lines[3].item`,
+  so a removed one leaves a gap, which embed.js closes, as it leaves out a row left blank.
+
+  With `?sample=...`, or signed out, it shows a sample application's budget (samples.js) under a note saying it is a
+  sample and made up, as the other pages do. Its rows can be added and removed, and it saves nothing.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Budget · Riverbend Community Fund</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="/wa/embed.js" crossorigin="anonymous" data-kdr-site="grants" data-kdr-pin></script>
+  <script defer src="site.js"></script>
+  <script defer src="samples.js"></script>
+</head>
+<body>
+<header class="site">
+  <div class="inner">
+    <a class="brand" href="index.html">
+      <svg class="mark" aria-hidden="true"><use href="art.svg#mark"/></svg>
+      <span><span data-kdr-copy="site.brand">Riverbend Community Fund</span>
+        <span class="tagline" data-kdr-copy="site.tagline">Small grants for neighborhood projects</span></span></a>
+    <nav class="who"></nav>
+  </div>
+</header>
+
+<main class="page">
+  <section class="pageHead">
+    <div class="inner narrow formHead">
+      <svg aria-hidden="true"><use href="art.svg#stepBudget"/></svg>
+      <div>
+        <p class="kicker" id="project"></p>
+        <h1 data-kdr-copy="budget.title">Your budget</h1>
+        <p data-kdr-copy="budget.intro">A line for each thing the grant pays for, and what it costs.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="inner narrow">
+    <p class="note" id="signInFirst" hidden><a href="sign-in.html" data-kdr-copy="forms.signInFirst">Sign in to see your
+      applications.</a></p>
+    <div class="note sample" id="sampleNote" hidden>
+      <div data-kdr-copy="budget.sample">
+        <p><strong>A sample.</strong> This is what an application's budget page shows once you sign in and start one.
+          This budget is made up, and saves nothing.</p>
+      </div>
+      <p><a href="sign-in.html" data-kdr-copy="forms.sampleSignIn">Sign up or sign in to start your own.</a></p>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+
+    <form id="budget" class="application" data-kdr-form="budget" data-kdr-client="grantsdemo" novalidate hidden>
+      <fieldset class="step">
+        <legend><span data-kdr-copy="budget.heading">What the grant pays for</span></legend>
+        <table class="budget lines">
+          <thead>
+            <tr>
+              <th scope="col" data-kdr-copy="budget.item">Item</th>
+              <th scope="col" data-kdr-copy="budget.cost">Cost (dollars)</th>
+              <th scope="col"><span class="visuallyHidden" data-kdr-copy="budget.remove">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody id="lines"></tbody>
+          <tfoot><tr><th scope="row" data-kdr-copy="form.total">Total</th><td id="total"></td><td></td></tr></tfoot>
+        </table>
+        <p class="error" data-kdr-error-for="budget.lines"></p>
+        <button type="button" class="button secondary" id="addLine" data-kdr-copy="budget.addLine">Add a line</button>
+      </fieldset>
+
+      <p class="error" data-kdr-error></p>
+      <div class="actions">
+        <button class="primary" type="submit" id="save" data-kdr-copy="budget.save">Save the budget</button>
+        <a class="button secondary" id="back" href="forms.html" data-kdr-copy="budget.back">Back to the application</a>
+      </div>
+    </form>
+  </div>
+</main>
+
+<footer class="site">
+  <svg class="wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 22 C150 6 300 36 450 22 C600 8 750 34 900 20 C1020 9 1110 26 1200 18 V40 H0 Z"/>
+  </svg>
+  <div class="inner" data-kdr-copy="site.staff">
+    <p>Do you work for the fund, or review applications? Use <a href="/wa/">the fund's application</a> instead.</p>
+  </div>
+</footer>
+
+<template id="lineRow">
+  <tr>
+    <td>
+      <label class="visuallyHidden" data-kdr-copy="budget.item">Item</label>
+      <input type="text" data-field="item">
+      <p class="error" data-field="item"></p>
+    </td>
+    <td>
+      <label class="visuallyHidden" data-kdr-copy="budget.cost">Cost (dollars)</label>
+      <input inputmode="numeric" data-field="cost">
+      <p class="error" data-field="cost"></p>
+    </td>
+    <td><button type="button" class="removeLine" data-kdr-copy="budget.remove">Remove</button></td>
+  </tr>
+</template>
+
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    const site = grantsSite;
+    const { $, client } = site;
+    const form = $("budget");
+
+    // Each row's number, which only grows: a removed row's is never used again, so its controls' names never repeat.
+    let next = 0;
+
+    /** A dollar amount as the applicant typed it: `$1,200` is 1200. */
+    const amountOf = text => Number(String(text).replace(/[$,\s]/g, "")) || 0;
+
+    /** Shows the total of the rows' costs. */
+    function total() {
+      let sum = 0;
+      for (const input of form.querySelectorAll("input[data-field=cost]")) sum += amountOf(input.value);
+      $("total").textContent = site.dollars(sum);
+    }
+
+    /** Adds a row, with [line]'s item and cost when given (a sample's), and returns its first input. */
+    function addRow(line) {
+      const n = next++;
+      const row = $("lineRow").content.firstElementChild.cloneNode(true);
+      for (const el of row.querySelectorAll("[data-field]")) {
+        const name = "budget.lines[" + n + "]." + el.dataset.field;
+        if (el.tagName === "P") {
+          el.setAttribute("data-kdr-error-for", name);
+        } else {
+          el.name = name;
+          el.id = "line" + n + el.dataset.field;
+          el.previousElementSibling.htmlFor = el.id;
+          if (line) el.value = line[el.dataset.field] ?? "";
+        }
+      }
+      row.querySelector(".removeLine").onclick = () => {
+        row.remove();
+        total();
+        if (!$("lines").rows.length) addRow().focus();
+      };
+      $("lines").append(row);
+      return row.querySelector("input");
+    }
+
+    $("addLine").onclick = () => addRow().focus();
+    form.addEventListener("input", total);
+
+    /** Names the application whose budget it is, in the head band and the title. */
+    function named(application) {
+      const name = site.traitOf(application, "kdr:name").name || "(untitled)";
+      $("project").textContent = name;
+      document.title = "Budget · " + name + " · Riverbend Community Fund";
+    }
+
+    /** Shows a sample's budget: its rows to add to and remove, and nothing to save. */
+    function showSample(sample) {
+      named(sample);
+      $("sampleNote").hidden = false;
+      $("save").hidden = true;
+      $("back").href = "form.html?sample=" + encodeURIComponent(sample.id);
+      // A sample saves nothing: embed.js's own submit, which would be refused, never runs.
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+      const lines = site.traitOf(sample, "budget").lines || [];
+      lines.forEach(addRow);
+      if (!lines.length) addRow();
+      total();
+      form.hidden = false;
+      site.refillCopy();
+    }
+
+    const params = new URLSearchParams(location.search);
+    const sampleId = params.get("sample");
+    if (sampleId) {
+      const sample = site.sample(sampleId);
+      return sample ? showSample(sample) : site.showError("error", { message: "There is no such sample." });
+    }
+    if (!(await site.ready)) {
+      // Signed out, the budget of a sample that has one.
+      return showSample(site.samples.find(s => (site.traitOf(s, "budget").lines || []).length) || site.samples[0]);
+    }
+    const id = params.get("id");
+    if (!id) return site.showError("error", { message: "No application is named in this address." });
+    const applicationPage = "form.html?id=" + encodeURIComponent(id);
+    $("back").href = applicationPage;
+
+    // A row for each line the application has, added before embed.js fills them; at least one to start with.
+    form.addEventListener("kdr:loaded", e => {
+      const lines = (e.detail.data.budget || {}).lines || [];
+      $("lines").textContent = "";
+      next = 0;
+      for (let i = 0; i < Math.max(lines.length, 1); i++) addRow();
+    });
+    // Saved, back to the application's page, where the stones have moved on.
+    form.addEventListener("kdr:saved", () => { location.href = applicationPage; });
+
+    form.setAttribute("data-kdr-id", id);
+    try {
+      const [application] = await Promise.all([kdr.getForm({ client, id }), kdr.loadForm(form)]);
+      named(application);
+      total();
+      form.hidden = false;
+      site.refillCopy();
+    } catch (e) {
+      site.showError("error", e);
+    }
+  });
+</script>
+</body>
+</html>

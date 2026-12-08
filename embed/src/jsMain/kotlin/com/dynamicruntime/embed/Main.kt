@@ -43,6 +43,8 @@ private fun countIn(options: Map<String, Any?>, key: String, call: String): Int?
  *     traits: { "kdr:name": { name: "Our grant program" }, inquiry: { useCase: "..." } } });
  * const page = await kdr.myForms({ client: "acme" });
  * const form = await kdr.getForm({ client: "acme", id: page.forms[0].id });
+ * budgetForm.setAttribute("data-kdr-id", form.id); // a form that edits this one (issue #2029)
+ * const data = await kdr.loadForm(budgetForm);     // its controls filled from the form's data
  * await kdr.fillCopy("grantsSite"); // a member site's page: its client's words into each data-kdr-copy element
  * ```
  */
@@ -98,6 +100,12 @@ private fun facade(): dynamic {
         call {
             val element = form as? HTMLFormElement ?: error("checkForm needs a form element.")
             EmbedDom.check(element)
+        }
+    }
+    kdr.loadForm = { form: dynamic ->
+        call {
+            val element = form as? HTMLFormElement ?: error("loadForm needs a form element.")
+            EmbedDom.load(element)
         }
     }
     kdr.attachForms = { EmbedDom.attachAll() }
