@@ -28,7 +28,9 @@
    and the sign-in before this one (a switch between users is none) -- are absolute, each labeled with its zone. `canDoTitle` heads what the user may
    do here, one line per thing, chosen from the `can*` keys: every client, else their own client (`canAdministerOrg`
    for one confined to an organization), else their own address's users (an administrator in `public`); an editor's,
-   as far; an operator's; opening the sandbox; and, for a user who administers and edits no client, their own forms. -/
+   as far; an operator's; opening the sandbox; and, for a user who administers and edits no client, their own forms.
+   A guest (issue #1995) is shown its `guestId` in place of the address and when its account ends (`guestEnds`), with
+   `guestComeBack` under them. -/
 /-where none: the Profile page, the same for every client. -/
 # @account
 # +title Your account
@@ -43,6 +45,9 @@
 # +registered Registered
 # +previousSignIn Previous sign-in
 # +timeZone Time zone
+# +guestId Guest ID
+# +guestEnds Account ends
+# +guestComeBack To come back, choose Continue as a guest and enter this guest ID again. Anyone who enters it gets this account.
 # +personal Personal
 # +business Business
 # +everyClient across every client

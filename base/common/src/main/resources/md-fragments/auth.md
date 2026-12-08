@@ -77,6 +77,20 @@
 # +finish Claim and sign in
 # +loginLink Claim an account created for you
 
+/- Continuing as a guest (issue #1995): the auth flow's guest mode, where the deployment offers guest accounts (issue
+   #1993). A guest ID and nothing else, which makes the account the first time and signs back in to it after, so the
+   warning says plainly that the ID is the whole credential. `link` is the way to it from the login and register
+   pages. -/
+/-where none: seen before signing in, so in the deployment's words. -/
+# @guest
+# +title Continue as a guest
+# +intro Try this site without an email address. Choose a guest ID, and enter the same ID again to come back.
+# +warning Anyone who enters this ID gets this account. For an account only you can use, register with your email.
+# +idLabel Guest ID
+# +idHelp 3 to 40 letters, digits, hyphens, or underscores. Capitals don't matter.
+# +submit Continue
+# +link Continue as a guest
+
 /-where none: seen before signing in, so in the deployment's words. -/
 # @verify
 # +expiresNote The code expires in fifteen minutes.

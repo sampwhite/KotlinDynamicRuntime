@@ -133,6 +133,15 @@ Join a demo client with a user of your own email. Each one is shared with everyo
 Register a user of your own with your email address. Most of this site, the walk-through in its documents included,
 starts from being signed in. If you have registered before, log in instead.
 
+/-where none: seen before signing in, so in the deployment's words. -/
+# @guestCard
+/- The guest card's body (issue #1995): a home card for a visitor who has not signed in, where the deployment offers
+   guest accounts (`HCARD.guest`, issue #1993). Its title and button are the card's own; this is its text. Empty draws
+   the card with no text. -/
+# +text
+Try this site without an email address: choose a guest ID, and enter it again to come back. Anyone who enters the same
+ID gets the same account, which ends some days after it is made. For an account only you can use, register instead.
+
 # @forms
 /- What a forms-listing row with no workflows shows in the workflow column (issue #791). A client overlays it:
    "Coming Soon...", a link to the workflow pages, "No workflows available." -/

@@ -473,6 +473,9 @@ its kind and size, and an image or a `<video preload="metadata">` in place (`.da
   the label between **Upload…** and the note. A list of files says them once, above its bounds; a layout `hint` replaces
   them; a field that cannot be filled in leaves them out. Only a table field uploaded as a file, outside a form page,
   says them in its control.
+- **A guest is not offered an upload** (issue #1995): the field says why (`guestNoUploads`) in place of **Upload…**,
+  which the server would refuse, and still offers **Remove** for a file the field holds. Told by the shell's facts
+  (`ShellFacts.guest`).
 - **A pick is judged by its first bytes before anything is sent** (`judgePick`, the kernel's `FileKindSniff` over the
   field's kinds), so a JPEG named `.png`, a PDF picked for a photo, or a file past the field's size is refused in the
   browser with what it is. The kind found, not the browser's guess at a type, is what the upload is sent as.

@@ -28,7 +28,7 @@ class MenuReferenceTest : StringSpec({
     val cfacts = setOf(
         CFACTS.loggedIn, CFACTS.app, CFACTS.anonymous, CFACTS.signInOpenToEveryone, CFACTS.clientHasWaitingWorkflows,
         CFACTS.administersClient, CFACTS.clientHasSandbox, CFACTS.selfServeClient, CFACTS.inSandbox, CFACTS.isDeploymentAdmin,
-        CFACTS.isEditor, CFACTS.isDeploymentOperator,
+        CFACTS.isEditor, CFACTS.isDeploymentOperator, CFACTS.guestSignInOffered,
     )
     fun row(id: String) = "| `$id` |"
 
@@ -52,7 +52,7 @@ class MenuReferenceTest : StringSpec({
     }
 
     "a card whose body is copy is named, with its copy key, as reworded through copy" {
-        page shouldContain "The platform's are\n**Register** (`${HCARD.registerCopy}`)."
+        page shouldContain "The platform's are\n**Register** (`${HCARD.registerCopy}`) and **Continue as a guest** (`${HCARD.guestCopy}`)."
     }
 
     "every page the listed menu items and cards open is one the guide names, with the New form" {

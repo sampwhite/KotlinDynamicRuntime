@@ -27,6 +27,8 @@ class AuthFeatures(
      * test access (issue #1149).
      */
     val codeReadBack: Boolean,
+    /** Whether a visitor may continue as a guest, with a guest ID and no email (issues #1993, #1995). */
+    val guestSignIn: Boolean = false,
 )
 
 /** The auth widget-group's construction manifest: where its copy lives, which features are on, and who (if
@@ -54,6 +56,7 @@ fun authConfigFrom(config: UiConfig): AuthConfig = AuthConfig(
         passwordLogin = config.features[AFEAT.passwordLogin] == true,
         googleLogin = config.features[AFEAT.googleLogin] == true,
         codeReadBack = config.features[AFEAT.codeReadBack] == true,
+        guestSignIn = config.features[AFEAT.guestSignIn] == true,
     ),
     user = UserProfile.fromUserInfo(config.state[AFLD.userInfo].toJsonMapOrEmpty()),
     googleClientId = config.state[AFLD.googleClientId] as? String ?: "",
@@ -229,6 +232,14 @@ object AuthApi {
      */
     suspend fun loginByGoogle(credential: String): UserProfile =
         userFrom(Http.sendApi("POST", AEP.loginByGoogle, mapOf(AFLD.googleCredential to credential)))
+
+    /**
+     * Signs in as the guest [guestId] names (issues #1993, #1995): the ID is the whole credential, so this makes the guest
+     * the first time and signs back in to it after. Refused where guests are not offered, to a caller already signed in,
+     * and for a guest that has ended.
+     */
+    suspend fun signInAsGuest(guestId: String): UserProfile =
+        userFrom(Http.sendApi("POST", AEP.guestSignIn, mapOf(AFLD.guestId to guestId)))
 
     /** Logs a returning user in by password (familiar devices only; failure raises the opaque message). */
     suspend fun loginByPassword(loginId: String, password: String): UserProfile =

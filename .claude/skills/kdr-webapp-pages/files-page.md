@@ -9,6 +9,8 @@ file store browser (`file-store-page.md`), which shows a bucket's objects and kn
   (`seesClientForms`), so the two menu entries (`HMENU.files`, `HMENU.clientFiles`) never show together. Offered only to
   a client whose forms can hold files (`kdr:clientHoldsFiles`, remembered per entry union), since anywhere else the
   page could only say there are none. The listing is held to the client the caller acts in, however far their reach.
+- **A guest uploads nothing** (issue #1995), so its page lists no files of its own; a form's file field says why in
+  place of **Upload…** (`forms-listing.md`).
 - **Only the latest read is drawn** (`asked`): an answer to a read a later filter replaced is dropped, so the rows always
   belong to the filter shown.
 - **A growing listing** (`ShowMore.kt`): the first `listingBatch`, then more; a change of filter starts over. Filters are

@@ -38,6 +38,7 @@ class RouteTableTest {
         assertRoute("/login", HP.page to HMENU.pageLogin)
         assertRoute("/register", HP.page to HMENU.pageRegister)
         assertRoute("/claim", HP.page to HMENU.pageClaim)
+        assertRoute("/guest", HP.page to HMENU.pageGuest)
         assertRoute("/profile", HP.page to HMENU.pageProfile)
         assertRoute("/users", HP.page to HMENU.pageUsers)
         assertRoute("/users/42", HP.page to HMENU.pageUsers, HP.user to "42")

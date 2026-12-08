@@ -262,6 +262,8 @@ val App = FC<Props> {
                                 pageRegister -> AuthFlow { mode = pageRegister }
                                 pageInvite -> InvitePage {}
                                 pageClaim -> AuthFlow { mode = pageClaim }
+                                // Continuing as a guest (issue #1995): a guest ID and no email, its own page.
+                                HMENU.pageGuest -> GuestSignIn {}
                                 pageProfile -> Profile {}
                                 pageUsers -> Users {}
                                 pageEnv -> EnvReferencePage {}
@@ -450,6 +452,7 @@ private fun currentPage(): String {
         params[HP.page] == pageRegister -> pageRegister
         params[HP.page] == pageInvite -> pageInvite
         params[HP.page] == pageClaim -> pageClaim
+        params[HP.page] == HMENU.pageGuest -> HMENU.pageGuest
         params[HP.page] == pageProfile -> pageProfile
         params[HP.page] == pageUsers -> pageUsers
         params[HP.page] == pageEnv -> pageEnv

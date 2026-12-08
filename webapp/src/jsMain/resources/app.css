@@ -1838,6 +1838,14 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
     color: var(--text);
     cursor: pointer;
 }
+/* A guest account (issue #1995): a chip on every page that the account is temporary, dashed in the accent colour so it
+   reads unlike the shared demo's dotted one, and in words, not colour alone. */
+.guest-chip {
+    background: transparent;
+    border: 1px dashed var(--accent-bright);
+    color: var(--text);
+    cursor: pointer;
+}
 /* The public home page (issue #1324): under the intro, a section each for the demos and the person's own client.
    A demo is a card of its own. */
 /* The home page's walk-through note and demos (issues #1324, #1794), set apart from the cards above them. */

@@ -102,6 +102,12 @@ class HomeConfig(
      * note that what they do there, other visitors see.
      */
     val sharedDemo: Boolean = false,
+    /**
+     * For a guest's user (issue #1995): the guest ID they come back with, and when the account ends -- what the bar's
+     * Guest chip and Profile say, and what keeps a guest from controls it would be refused. Null for anyone else.
+     * Theme: #GUEST.
+     */
+    val guest: GuestFacts? = null,
     /** The ids of the documents that are the deployment's privacy policy and terms of service (issue #1711); null for none. */
     val privacyPolicy: String? = null,
     val termsOfService: String? = null,
@@ -221,6 +227,7 @@ fun homeConfigFrom(config: UiConfig): HomeConfig {
             SandboxOf(it, config.state[HFLD.sandboxOfName] as? String ?: it, stranded = config.state[HFLD.sandboxStranded] == true)
         },
         sharedDemo = config.state[HFLD.sharedDemo] == true,
+        guest = guestFactsFrom(config.state[HFLD.guestId], config.state[HFLD.guestExpiresAt]),
         privacyPolicy = (config.state[HFLD.privacyPolicy] as? String)?.ifBlank { null },
         termsOfService = (config.state[HFLD.termsOfService] as? String)?.ifBlank { null },
         about = siteAboutOf(config.state[HFLD.about] as? String, config.state[HFLD.aboutTitle] as? String),

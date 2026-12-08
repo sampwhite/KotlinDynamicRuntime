@@ -519,6 +519,15 @@ val AuthFlow = FC<AuthFlowProps> { props ->
                     +t("claim", "loginLink", "Claim an account created for you")
                 }
             }
+            // Continuing as a guest (issue #1995), where the deployment offers it: a guest ID and no email, its own page.
+            // Theme: #GUEST.
+            if (!claim && config?.features?.guestSignIn == true) {
+                Button {
+                    type = "link"
+                    onClick = { navigate(listOf("page" to HMENU.pageGuest)) }
+                    +t(GUESTW.ns, GUESTW.link, "Continue as a guest")
+                }
+            }
         }
     }
 }

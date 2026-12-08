@@ -101,6 +101,7 @@ served.
 | `login` | `/wa/login` | Logging in. |
 | `register` | `/wa/register` | Registering. |
 | `claim` | `/wa/claim` | Claiming an account an administrator created. |
+| `guest` | `/wa/guest` | Continuing as a guest, with a guest ID and no email. Where the deployment offers guests. |
 | `reports` | `/wa/reports` | Reports. For an administrator. |
 | `users` | `/wa/users` | The client's users. For an administrator or an editor. |
 | `clients` | `/wa/clients` | The client's own page: its configuration. For an administrator. |
@@ -183,7 +184,7 @@ draws cards the same way, so a card may appear there as well as on Home.
 A card whose body is copy is the exception: it names a key of the `home` copy file in `textCopy`, and the page
 draws that key's words in place of its `text`, so an overlay's `text` changes nothing there. Reword such a card's
 body as any copy is reworded, with the copy editor. The platform's are
-**Register** (`registerCard.text`).
+**Register** (`registerCard.text`) and **Continue as a guest** (`guestCard.text`).
 
 A card's condition decides only from facts that are cheap to know. A card whose words depend on the client's data, such
 as what waits on the reader, names a `kind`, and the page reads that data when it draws the card. This overlay
@@ -221,7 +222,7 @@ session, never to a client's people.
 | `myClient` | My client |  | Opens `clients` | Administrators of this client alone: `kdr:administersClient,~kdr:isDeploymentAdmin,kdr:app` |
 | `myCustomer` | My customer |  | Opens `customers` | Administrators of a customer's root client: `kdr:administersCustomer,~kdr:isDeploymentAdmin,kdr:app` |
 | `reports` | Reports |  | Opens `reports` | Administrators: `kdr:administersClient,kdr:app` |
-| `apiKeys` | API keys |  | Opens `apiKeys` | Administrators: `kdr:administersClient,kdr:app` |
+| `apiKeys` | API keys |  | Opens `apiKeys` | Administrators who are not guests: `kdr:administersClient,~kdr:guest,kdr:app` |
 | `forms` | My forms |  | Opens `forms` | Signed-in people who are neither administrators nor editors: `kdr:loggedIn,~kdr:seesClientForms,kdr:app` |
 | `clientForms` | Forms |  | Opens `forms` | Administrators and editors: `kdr:seesClientForms,kdr:app` |
 | `files` | My files |  | Opens `files` | Signed-in people who are neither administrators nor editors, where forms hold files: `kdr:loggedIn,~kdr:seesClientForms,kdr:clientHoldsFiles,kdr:app` |
@@ -240,6 +241,7 @@ menu above does. A component's cards, such as the configuration assistant's, are
 | Id | Title | Shown to |
 |---|---|---|
 | `register` | Register | `kdr:anonymous,kdr:signInOpenToEveryone,kdr:app` |
+| `guest` | Continue as a guest | `kdr:anonymous,kdr:guestSignInOffered,kdr:app` |
 | `waiting` | Waiting on you | `kdr:loggedIn,kdr:clientHasWaitingWorkflows,kdr:app` |
 | `drafts` | Unpublished drafts | `kdr:administersClient,kdr:clientHasSandbox,kdr:app` |
 | `checklist` | Getting started | `kdr:administersClient,kdr:selfServeClient,~kdr:inSandbox,kdr:app` |
