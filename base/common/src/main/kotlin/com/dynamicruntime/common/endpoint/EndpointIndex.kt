@@ -105,6 +105,7 @@ private fun notesOf(ep: KdrEndpoint): List<String> = listOfNotNull(
     "per client".takeIf { hasClientCopy(ep) },
     "published".takeIf { ep.publicApi },
     "session only".takeIf { ep.sessionOnly },
+    ep.actsAs?.let { "acts as `$it`" },
     "test only".takeIf { ep.forTestingOnly },
 )
 

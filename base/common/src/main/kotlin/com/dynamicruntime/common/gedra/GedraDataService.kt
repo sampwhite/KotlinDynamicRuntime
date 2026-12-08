@@ -35,6 +35,7 @@ import com.dynamicruntime.common.sql.SqlTopicUtil
 import com.dynamicruntime.common.sql.cache.SqlTableCache
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
+import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.util.mkUniqueId
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOrEmpty
@@ -529,6 +530,7 @@ class GedraDataService : ServiceInitializer {
          */
         creationWorkflowId: com.dynamicruntime.common.gedra.workflow.WfRef? = null,
     ): GedraDataRow {
+        ServicePrincipals.refuseWrite(cxt, "create a form") // a principal only reads (issue #2033)
         requireEntryKind(kind)
         // Its steps are timed (issue #1990), under a request's timer when it has one.
         // At most one entry per trait -- or per primary-key value, for a keyed trait (issue #487) -- refused
@@ -1047,6 +1049,7 @@ class GedraDataService : ServiceInitializer {
         row: GedraDataRow,
         change: (List<Map<String, Any?>>) -> List<Map<String, Any?>>,
     ): List<Map<String, Any?>> {
+        ServicePrincipals.refuseWrite(cxt, "change a form's state") // a principal only reads (issue #2033)
         val txCxt = cxt.mkTransactionSubContext(tranStateChange)
         val sqlCxt = SqlTopicService.mkSqlCxt(txCxt, gedraDataTopic)
         val table = gedraStatesTable(txCxt)
@@ -1134,6 +1137,7 @@ class GedraDataService : ServiceInitializer {
         docs: List<Map<String, Any?>>,
         opts: GedraImportOptions,
     ): GedraImportResult {
+        ServicePrincipals.refuseWrite(cxt, "import forms") // a principal only reads (issue #2033)
         requireEntryKind(kind)
         val union = clientUnion(cxt, kind)
         val variants = union?.variants
@@ -1400,6 +1404,7 @@ class GedraDataService : ServiceInitializer {
      * still be enabled, so a second concurrent delete changes no rows and simply reports nothing to do.
      */
     fun deleteGedra(cxt: KdrCxt, fullId: String, kind: GedraDataType, scope: ReadScope): Boolean {
+        ServicePrincipals.refuseWrite(cxt, "delete a form") // a principal only reads (issue #2033)
         val row = queryGedra(cxt, fullId, kind, scope) ?: return false
 
         val sqlCxt = SqlTopicService.mkSqlCxt(cxt, gedraDataTopic)
@@ -1482,6 +1487,7 @@ class GedraDataService : ServiceInitializer {
         scope: ReadScope,
         allowAdditionalTraits: Boolean = false,
     ): List<GedraPatchResult> {
+        ServicePrincipals.refuseWrite(cxt, "change a form") // a principal only reads (issue #2033)
         targetsByKind.keys.forEach { requireEntryKind(it) }
         val ordered = kindApplyOrder.mapNotNull { kind -> targetsByKind[kind]?.let { kind to it } }
         val patchCxt = cxt.mkSubContext("patch", oneClient(cxt, ordered))

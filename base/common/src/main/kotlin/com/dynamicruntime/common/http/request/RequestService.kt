@@ -17,6 +17,7 @@ import com.dynamicruntime.common.user.AKEY
 import com.dynamicruntime.common.user.AUTHC
 import com.dynamicruntime.common.user.AccessTokenService
 import com.dynamicruntime.common.user.ApiKeyService
+import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.user.AuthTiming
 import com.dynamicruntime.common.user.UserAuthCookie
 import com.dynamicruntime.common.user.ENVA
@@ -522,7 +523,7 @@ class RequestService : ServiceInitializer {
     /**
      * The body of [handleRequest], once the context root has been recognized: auth, the section gate, dispatch.
      *
-     * Themes: #APIKR, #CLCPY, #SECGT.
+     * Themes: #APIKR, #CLCPY, #SECGT, #SVCPR.
      */
     @KdrPrivate
     fun dispatch(cxt: KdrCxt, handler: RequestHandler, focus: ContextFocus) {
@@ -582,6 +583,12 @@ class RequestService : ServiceInitializer {
         // the caller's env auth, and whether it is in debug, are only known once the session is restored.
         startLogCapture(cxt, handler)
         startTiming(cxt, handler)
+        // An endpoint that acts as a service principal (issue #2033) answers as it, whoever called: bound here, before the
+        // section gate, which then judges the principal. Its endpoint is static (the boot refuses a client's copy), so it
+        // is the one found below.
+        if (focus == ContextFocus.api) {
+            cxt.getGlobalSchema().endpoints["$appPath:$method"]?.actsAs?.let { ServicePrincipals.bind(cxt, it) }
+        }
 
         // Enforce the section's required role against the acting profile (restored by extractAuth). The test
         // goes through RoleLadder rather than plain set membership, so a higher privilege satisfies a lower
@@ -678,8 +685,9 @@ class RequestService : ServiceInitializer {
             return
         }
 
-        // A keyed request answered without an error is a use of the key (issue #1402); a refused one is not.
-        cxt.apiKey?.let { ApiKeyService.getOrNull(cxt)?.noteUse(cxt, it) }
+        // A keyed request answered without an error is a use of the key (issue #1402); a refused one is not. Under a
+        // service principal (issue #2033), the key is the one the real caller sent.
+        (cxt.actsAsCall?.callerKey ?: cxt.apiKey)?.let { ApiKeyService.getOrNull(cxt)?.noteUse(cxt, it) }
         // A polled endpoint's call is counted rather than logged (issue #1395) -- unless the caller asked to see what
         // the request did with a `_debug` tag, `captureLogs` among them, which writes its line as any request's does.
         val endpoint = cxt.request?.endpoint

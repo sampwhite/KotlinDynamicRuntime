@@ -156,6 +156,7 @@ object EGATE {
     const val path = "path"
     const val source = "source"
     const val component = "component"
+    const val actsAs = "actsAs"
 
     // Where an entry of the anonymous surface comes from.
     const val sourceGate = "gate"
@@ -818,8 +819,15 @@ object EnvGate {
      * the API root, and where it comes from ([EGATE.sourceGate], [EGATE.sourceHealth], [EGATE.sourceAllowList],
      * [EGATE.sourceSite]) -- for an allow-list entry flavors added, also the [component] or components that added it,
      * comma-separated, and for a member site's, the sites. Reads as `GET /kda/health`; a site's pages as `* /cp/` and every path under it.
+     * [actsAs] names the service principal the endpoint answers as (issue #2033), when it acts as one.
      */
-    data class AnonymousPath(val method: String, val path: String, val source: String, val component: String? = null) {
+    data class AnonymousPath(
+        val method: String,
+        val path: String,
+        val source: String,
+        val component: String? = null,
+        val actsAs: String? = null,
+    ) {
         override fun toString(): String = "$method $path"
     }
 
@@ -831,7 +839,7 @@ object EnvGate {
      * outside this repository adds shows here, where the generated endpoint reference never sees it. Sorted by path, then
      * method.
      *
-     * Theme: #ENVAT.
+     * Themes: #ENVAT, #SVCPR.
      */
     fun anonymousSurface(cxt: KdrCxt): List<AnonymousPath> {
         val config = cxt.instanceConfig
@@ -848,12 +856,17 @@ object EnvGate {
             .filter { it.name == EGATE.allowList && it.added && it.applied }
             .groupBy({ normalizeEntry(it.value.toString()) }, { it.component })
             .mapValues { (_, components) -> components.distinct().joinToString(", ") }
+        // An endpoint acting as a service principal (issue #2033) is said to: whoever calls, it answers as that user.
+        val endpoints = cxt.getGlobalSchema().endpoints
+        fun actsAs(method: String, path: String) = endpoints["$path:$method"]?.actsAs
         val allowed = allowList(config).map {
-            AnonymousPath(it.substringBefore(' '), api + it.substringAfter(' '), EGATE.sourceAllowList, addedBy[it])
+            val (method, path) = it.substringBefore(' ') to it.substringAfter(' ')
+            AnonymousPath(method, api + path, EGATE.sourceAllowList, addedBy[it], actsAs(method, path))
         }
         // A live member site's calls, and the pages of the one served under the content root (issue #2006).
         val sites = siteCalls(config).map { (call, names) ->
-            AnonymousPath(call.substringBefore(' '), api + call.substringAfter(' '), EGATE.sourceSite, names.joinToString(", "))
+            val (method, path) = call.substringBefore(' ') to call.substringAfter(' ')
+            AnonymousPath(method, api + path, EGATE.sourceSite, names.joinToString(", "), actsAs(method, path))
         } + listOfNotNull(
             MemberSites.pagesSite(config)?.let { AnonymousPath(EGATE.anyMethod, "${contentRoot(config)}/*", EGATE.sourceSite, it.name) },
         )
@@ -892,6 +905,7 @@ object EnvGate {
             property(EGATE.path, "The path, under the API root.", required = true) { presentation = PRES.identifier }
             property(EGATE.source, "Why it answers: the gate's own path, the health section, or the allow list.", required = true)
             property(EGATE.component, "The components whose flavor contributions added the entry to the allow list, if any did.")
+            property(EGATE.actsAs, "The service principal the endpoint answers as, whoever calls, when it acts as one.")
         }
         type(EGATE.surfaceType) {
             type = SCT.kObject
@@ -911,7 +925,10 @@ object EnvGate {
             mapOf(
                 EGATE.gate to mode(c.instanceConfig).name,
                 EGATE.entries to anonymousSurface(c).map {
-                    mapOf(EGATE.method to it.method, EGATE.path to it.path, EGATE.source to it.source, EGATE.component to it.component)
+                    mapOf(
+                        EGATE.method to it.method, EGATE.path to it.path, EGATE.source to it.source,
+                        EGATE.component to it.component, EGATE.actsAs to it.actsAs,
+                    )
                 },
             )
         }

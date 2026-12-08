@@ -186,6 +186,15 @@ them:
 How to make, use, and exchange a key is in [API keys and access tokens](../api-keys-and-tokens.md). The workflow
 assistant calls the API for the user it works for in the same way, and reaches only the endpoints its work needs.
 
+## Service principals
+
+An endpoint that [Endpoints](endpoints.md) marks "acts as" answers as a service principal, whoever calls it: anonymous,
+signed in, or with a key. A service principal is a user a component declares in the code that defines its client, at an
+address no mail reaches, so it never signs in. It reads its client as an `$${ROLE.editor}` does, every form and user, and
+only reads, as a key with `$${AKEY.read}` access does: it makes GET requests, and may not create, change, or delete a form
+however the endpoint's code tries. The endpoint's own filter decides what it returns. Behind the env gate, it answers
+only when its path is on the gate's allow list.
+
 ## Asking why a caller is refused
 
 Add `_debug=$${SS.explainAccess.name}` to a call of the endpoint catalog, `GET $${SchemaService.catalogPath}` or `GET /schema/endpoint`,

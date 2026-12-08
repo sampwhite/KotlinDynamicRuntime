@@ -140,6 +140,9 @@ private fun copyFor(endpoint: KdrEndpoint, client: String): KdrEndpoint {
         // reach what only a session may, and one that dropped `keyExchange` would refuse the exchange to read-only keys.
         sessionOnly = endpoint.sessionOnly,
         keyExchange = endpoint.keyExchange,
+        // And the principal it acts as (issue #2033), which the boot refuses on a copy: carried so a copy is refused
+        // rather than quietly running as its caller.
+        actsAs = endpoint.actsAs,
         // And how its answer and its input travel (issue #1403): the copy shares the output schema, which a bare
         // answer's is the result's own type, and a form body is read only where the endpoint says so.
         bareResponse = endpoint.bareResponse,

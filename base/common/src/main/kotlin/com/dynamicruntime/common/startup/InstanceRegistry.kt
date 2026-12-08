@@ -16,6 +16,9 @@ import com.dynamicruntime.common.site.DeclaredSite
 import com.dynamicruntime.common.site.MemberSites
 import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.uiblock.UIB
+import com.dynamicruntime.common.user.DeclaredPrincipal
+import com.dynamicruntime.common.user.SVCP
+import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.uiblock.UiBlockSource
 import com.dynamicruntime.common.webasset.DeclaredWebResources
 import com.dynamicruntime.common.util.toOptStr
@@ -154,6 +157,7 @@ object InstanceRegistry {
             val images = mutableListOf<DeclaredComponentImage>()
             val webResources = mutableListOf<DeclaredWebResources>()
             val sites = mutableListOf<DeclaredSite>()
+            val principals = mutableListOf<DeclaredPrincipal>()
             for (component in loaded) {
                 // With the component in hand, so what it contributes is held to its owner root (issue #950).
                 collector.contributingAs(cxt, component) {
@@ -170,6 +174,8 @@ object InstanceRegistry {
                     }
                     // The member sites it declares (issue #2006), with who declared them.
                     component.sites(cxt).mapTo(sites) { DeclaredSite(it, component.providerName) }
+                    // The service principals it declares (issue #2033), with who declared them.
+                    component.servicePrincipals(cxt).mapTo(principals) { DeclaredPrincipal(it, component.providerName) }
                     // Same loop, so every config is present before any service binds -- which is what lets
                     // SchemaService compile them, and #301 assemble over them, with nothing left to arrive.
                     for (config in component.gedraConfigs(cxt)) {
@@ -215,6 +221,9 @@ object InstanceRegistry {
             // The member sites (issue #2006), checked and the live ones resolved, before any service reads them.
             config.put(SITE.registryKey, sites.toList())
             MemberSites.checkBoot(config, sites)
+            // The service principals (issue #2033), checked as declared; against the clients and endpoints by their service.
+            ServicePrincipals.checkDeclared(principals)
+            config.put(SVCP.registryKey, principals.toList())
             // The deployment's default web resources package (issue #1779) must be one a component declares.
             WRES.defaultFault(config.get(WRES.defaultKey).toOptStr(), webResources.mapTo(HashSet()) { it.def.id })?.let {
                 throw KdrException("Web resources: $it")

@@ -345,6 +345,44 @@ issue #1153) are the second server on it, and the images components ship (`conte
 the third -- whose rooted names hold a separator of their own, which `addressOf`'s `nameSeps` says -- and a fourth
 should be too rather than answer those questions again.
 
+## Acting as a service principal: `actsAs` (issue #2033)
+
+An endpoint anyone may call, signed in or not, that reads a client's forms -- a list of released videos for a public
+page -- has to answer as *someone*: the read scope, the gates on fields, and a workflow hook all ask who is acting. So it
+acts as a **service principal**: a user declared by name in the code that defines its client, and bound for the request
+whoever calls.
+
+```kotlin
+// In the component that defines the client "acme" in code (its gedraConfigs):
+override fun servicePrincipals(cxt: KdrCxt): List<ServicePrincipalDef> =
+    listOf(ServicePrincipalDef("svc-videos", "acme", "Reads acme's released videos for anyone."))
+
+// In the same component's schema module:
+listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video", actsAs = "svc-videos") { c, _ ->
+    // c acts as svc-videos, which reads acme as an editor does: this filter is all that narrows what anyone sees.
+    releasedVideos(c)
+}
+```
+
+- **It answers the same to everyone.** The dispatcher binds the principal before the section gate, in place of the
+  caller, and drops env auth, so an anonymous caller, a signed-in one, and one with a key get one answer. The real caller
+  is on `cxt.actsAsCall`, and the request log names both (`as principal 'svc-videos' for user 12`).
+- **It reads forms and writes none.** It is bound as a read-only key with no row, so the endpoint is a GET, and
+  anything its handler calls that would create, change, or delete a form is refused (`ServicePrincipals.refuseWrite`).
+  Nothing else is guarded: a handler that writes anything else (configuration, a user, a file) does so, so an `actsAs`
+  handler should only read. No cookie is set or renewed for the caller on that request.
+- **It reads the whole client**, as an editor: every form and user. **The handler's filter is the only fence**, so keep
+  it fixed in code and do not let the caller's input widen it.
+- **The boot refuses** a principal whose name is not lower-case letters, digits, and hyphens, or is declared twice; one
+  in `public`, `hub`, a sandbox, or a client not defined in code; and an `actsAs` naming no declared principal, on a
+  method other than GET, on an endpoint copied per client (every one in the `gedra` section, and a client-shaped one),
+  or in a section the principal cannot pass (an editor of its client). Only `listEndpoint` and `fileDownloadEndpoint`
+  take it.
+- **The boot makes its user**: at `<name>@principal.invalid`, which no mail reaches, an editor of its client. An
+  administrator may disable it, and its endpoints then refuse (403) until it is enabled again.
+- **Behind the env gate it is still refused** unless its path is on the gate's allow list (`EGATE.allowList`), which
+  the deployment's flavor adds. The operator's record of the anonymous surface names the principal beside the path.
+
 ## Signatures
 
 - `HttpMethod` — enum `GET` / `POST` / `PUT` (kernel).

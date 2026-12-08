@@ -136,6 +136,7 @@ import com.dynamicruntime.common.uiblock.UiBlockSource
 import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.user.AccessTokenService
 import com.dynamicruntime.common.user.ApiKeyService
+import com.dynamicruntime.common.user.ServicePrincipalService
 import com.dynamicruntime.common.user.UserFieldHook
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.user.accessTokenSchema
@@ -560,6 +561,8 @@ class CommonComponent : ComponentDefinition {
             // API keys (issue #1402): the lookup every keyed request makes, through its in-memory cache.
             service(::ApiKeyService, roles = setOf(BOOT.app)),
             service(::AccessTokenService, roles = setOf(BOOT.app)),
+            // Service principals (issue #2033): checked against the clients and endpoints, and their users made.
+            service(::ServicePrincipalService, roles = setOf(BOOT.app)),
             // GedraService before the data service that reads it, though the ordering is a courtesy rather
             // than a requirement: every service is published into the config before any `checkInit` runs.
             service(::GedraService, roles = setOf(BOOT.app)),

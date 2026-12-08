@@ -283,6 +283,21 @@ class KdrEndpoint(
      * option rather than as the record of a decision. Set where a `KdrEndpoint` is constructed directly.
      */
     val validateOutput: Boolean = false,
+    /**
+     * The **service principal** this endpoint acts as (issue #2033), by name, or null for one that runs as its caller.
+     * Whoever calls -- anonymous, signed in, or with a key -- the dispatcher binds the principal for the request, before
+     * the section gate, so the endpoint answers the same to everyone: as a user of the principal's client who reads it as
+     * an editor does, and may not create, change, or delete a form. The real caller is kept beside it, for the request log
+     * ([com.dynamicruntime.common.context.KdrCxt.actsAsCall]). The handler's own filter, fixed in its code, is what
+     * narrows what it returns.
+     *
+     * A component declares the principal (`ComponentDefinition.servicePrincipals`), and the boot refuses an endpoint
+     * naming one nobody declared, one that is not a GET, one copied per client, and one in a section the principal could
+     * not pass (`ServicePrincipals.checkBoot`). Behind the env gate, its path still has to be on the gate's allow list.
+     *
+     * Theme: #SVCPR.
+     */
+    val actsAs: String? = null,
 ) {
     init {
         if (inputFields != null && inputTypeRef != null) {
@@ -586,8 +601,13 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
         cursorPaged: Boolean = false,
         /** Refused to an API key, open to a signed-in session only (issue #1402); see [KdrEndpoint.sessionOnly]. */
         sessionOnly: Boolean = false,
+        /** The service principal it acts as, whoever calls (issue #2033); see [KdrEndpoint.actsAs]. */
+        actsAs: String? = null,
         handler: KdrEndpointHandler,
     ) {
+        if (actsAs != null && clientShaped) {
+            throw KdrException("List endpoint '$path' acts as '$actsAs' and is client-shaped; a principal is of one client.")
+        }
         if (cursorPaged && noLimit) {
             throw KdrException("List endpoint '$path' is cursor-paged and has no limit; a cursor pages by a page size.")
         }
@@ -606,7 +626,7 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
             KdrEndpoint(path, method, EndpointKind.list, namespace, description, fields, typeRef, !noLimit, output,
                 forTestingOnly, handler, publicApi = publicApi, tags = tags, clientShaped = clientShaped,
                 needsClientConfig = needsClientConfig, hasMore = reportsHasMore, hasNumAvailable = reportsNumAvailable,
-                summaryRef = summaryRef, cursorPaged = cursorPaged, sessionOnly = sessionOnly),
+                summaryRef = summaryRef, cursorPaged = cursorPaged, sessionOnly = sessionOnly, actsAs = actsAs),
         )
     }
 
@@ -638,6 +658,8 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
         tags: Set<String> = emptySet(),
         /** Sync this node's client configuration before serving (issue #618); see [KdrEndpoint.needsClientConfig]. */
         needsClientConfig: Boolean = false,
+        /** The service principal it acts as, whoever calls (issue #2033); see [KdrEndpoint.actsAs]. */
+        actsAs: String? = null,
         handler: KdrEndpointHandler,
     ) {
         val output = SchTypeBuilder(cxt, namespace).also {
@@ -647,7 +669,7 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
         val (fields, typeRef) = captureInput(inputRef, inputFields)
         endpoints.add(
             KdrEndpoint(path, method, EndpointKind.file, namespace, description, fields, typeRef, false, output,
-                forTestingOnly, handler, publicApi = publicApi, tags = tags, needsClientConfig = needsClientConfig),
+                forTestingOnly, handler, publicApi = publicApi, tags = tags, needsClientConfig = needsClientConfig, actsAs = actsAs),
         )
     }
 

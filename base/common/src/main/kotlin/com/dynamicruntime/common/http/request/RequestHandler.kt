@@ -530,9 +530,15 @@ class RequestHandler : WebRequest {
      * and a node logging at info would otherwise drop the line and its spans with it.
      */
     fun logSuccess(cxt: KdrCxt, code: Int) {
-        val line = { "$code ${logRequestSummary()} (${cxt.durationMs()} ms)${timingSuffix()}" }
+        val line = { "$code ${logRequestSummary()}${actsAsSuffix(cxt)} (${cxt.durationMs()} ms)${timingSuffix()}" }
         if (timer != null) LogRequest.info(cxt, line) else LogRequest.debug(cxt, line)
     }
+
+    /**
+     * Who the request acted as and for, when its endpoint acts as a service principal (issue #2033): the line's acting
+     * user is the principal, so the real caller is named beside it.
+     */
+    private fun actsAsSuffix(cxt: KdrCxt?): String = cxt?.actsAsCall?.let { " ${it.logText()}" }.orEmpty()
 
     /** The request's timed spans for its log line (issue #1990), or nothing when it was not timed. */
     private fun timingSuffix(): String = timer?.let { " timing: ${it.summary()}" }.orEmpty()
@@ -548,7 +554,7 @@ class RequestHandler : WebRequest {
         val code = kdrE?.code ?: EXC.internalError
         // The log always gets the real exception (its message is the raw text, or a KdrMsg's key path) plus the
         // stack; only the *wire* message is fragment-rendered.
-        LogRequest.error(cxt, "Error for request ${logRequestSummary()}.${timingSuffix()}", t)
+        LogRequest.error(cxt, "Error for request ${logRequestSummary()}${actsAsSuffix(cxt)}.${timingSuffix()}", t)
         val rendered = clientMessage(cxt, t, kdrE)
         val extraData = errorExtraData(cxt, kdrE)
         try {

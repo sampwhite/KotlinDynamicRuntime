@@ -3,6 +3,7 @@ package com.dynamicruntime.common.context
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.logging.RequestLogCapture
+import com.dynamicruntime.common.user.ActsAsCall
 import com.dynamicruntime.common.user.ApiKeyAccess
 import com.dynamicruntime.common.user.UserAuthCookie
 import com.dynamicruntime.common.util.splitComma
@@ -27,6 +28,7 @@ import kotlin.time.Instant
  * Kotlin. Notably, the old `shard` concept is intentionally not carried over, and
  * instance config / user profile / schema store are placeholder stubs for now.
  */
+@Suppress("CollectionConcatenationToBuildCollection")
 class KdrCxt(
     /** Short name for this context, used as the prefix of its logging id. */
     cxtName: String,
@@ -257,11 +259,21 @@ class KdrCxt(
     /**
      * The API key this request authenticated with (issue #1402), or null for a session or nobody. Set by the session
      * extractor when the request carries `Authorization: Bearer kdr_…`; the dispatcher then refuses a read-only key
-     * anything but a GET and any key a session-only endpoint, and writes no cookie.
+     * anything but a GET and any key a session-only endpoint, and writes no cookie. Under a service principal (issue
+     * #2033) it is the principal's read-only key with no row, and the one the caller sent is on [actsAsCall].
      *
      * Theme: #APIKR.
      */
     var apiKey: ApiKeyAccess? = null
+
+    /**
+     * Who really called, when the request's endpoint acts as a service principal (issue #2033) and [userProfile] and
+     * [apiKey] are the principal's: for the request log and for limiting a caller's rate. Null for every other request.
+     * Set by `ServicePrincipals.bind`.
+     *
+     * Theme: #SVCPR.
+     */
+    var actsAsCall: ActsAsCall? = null
 
     /**
      * Whether this request may use the **test surface** (issue #1149): the node is a test instance *and* env auth is
@@ -355,6 +367,7 @@ class KdrCxt(
         sub.envAuthDebug = envAuthDebug
         sub.isDirect = isDirect
         sub.apiKey = apiKey // how the caller authenticated is a fact about the request too
+        sub.actsAsCall = actsAsCall // and who really called, under a service principal (issue #2033)
         sub.debug = debug // debug tags travel with the request
         sub.logCapture = logCapture // so does a capture of its log lines, which is shared, not copied
         sub.shareTimer(timerOf, timerThread) // and its timer, likewise
@@ -513,6 +526,7 @@ class KdrCxt(
      *  [now] on [KdrCxtBase]. */
     override fun now(): Instant = instanceNow() + nowTimeOffsetInSeconds.seconds
 
+    @Suppress("ConstPropertyName")
     companion object {
         /** The first span of a timer [startTimer] starts: the time from the context's making to the timer's. */
         const val beforeTimingSpan = "beforeTiming"
