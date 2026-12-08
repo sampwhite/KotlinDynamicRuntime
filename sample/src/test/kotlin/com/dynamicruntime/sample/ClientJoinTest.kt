@@ -289,6 +289,11 @@ class ClientJoinTest : StringSpec({
         ada.getItems(UADEP.users).first { it[ADF.userId].toOptLong() == bobId }[ADF.primaryId] shouldBe null
         ada.expectError(EXC.notAuthorized, UADEP.userRemind, mapOf(ADF.userId to bobId))
 
+        // With env auth -- the deployment's own people, who may become anyone -- even a visitor sees the address.
+        ada.client.alwaysWithTestAccess()
+        ada.getItems(UADEP.users).first { it[ADF.userId].toOptLong() == bobId }[ADF.primaryId] shouldBe "bob@vpriv2039.test"
+        ada.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HFLD.demoVisitor] shouldBe null
+
         // The deployment's own administrators are no visitors: they see the address, and find Bob by it in either field.
         val root = TestUser.createFullAdmin(reference, "root@vpriv2039.test")
         root.getItems(ADEP.users, mapOf(ADF.search to "bob@vpriv")).map { it[ADF.primaryId] } shouldContain "bob@vpriv2039.test"

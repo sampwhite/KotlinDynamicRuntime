@@ -81,7 +81,9 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   visitors read them later. Invite, remind, and creating a user at another address are refused, and not offered. A
   further user a visitor makes for themselves in the demo is a visitor's too (`ClientJoin.joinedDemoName` asks the
   person, not only the user), so switching to it is no way out. Profile's name help says a visitor with no name is shown
-  as one (`profile.nameHelpVisitor`).
+  as one (`profile.nameHelpVisitor`). A session with env auth is never veiled, even acting as a visitor: it is the
+  deployment's own people, who may already become anyone (and the Users page's **Become** sends the address). So to see
+  the veil on a local node, browse as an ordinary user (the **ENV** chip in the bar).
 - **The "Shared demo" chip** in the bar, while the shell config's `state.sharedDemo` is true, is the standing note on
   every page that what you do there other visitors see; clicked, it says so (`sharedDemoNoteText`).
 - **Where joining is not offered**, or for a caller outside `public`, both endpoints answer 404, and the page shows

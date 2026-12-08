@@ -22,7 +22,8 @@ object VPRV {
  * address is hidden ([AuthUserRow.toAdminInfo]), a search never matches one, and a report or a prefill leaves it out. And
  * a visitor **mails nobody** through user administration: no invitation, no reminder, and no user made at an address but
  * their own. Everyone else -- the client's own users, a deployment's administrators, a visitor in a client they made
- * themselves -- is untouched.
+ * themselves -- is untouched. So is a session with env auth ([KdrCxt.isEnvAuthEffective]), even acting as a visitor:
+ * it is the deployment's own people, who may already become anyone (the `becomeUser` fixture, which needs the address).
  *
  * Asked once per context: the answer is kept in its locals, keyed by the acting user, so a listing of many rows asks it
  * once.
@@ -36,8 +37,9 @@ object VisitorPrivacy {
      */
     class Veil(val ownIdentityId: String?, val demo: String)
 
-    /** The caller's [Veil], or null when they are no visitor of a shared demo. */
+    /** The caller's [Veil], or null when they are no visitor of a shared demo, or the session has env auth. */
     fun veilOf(cxt: KdrCxt): Veil? {
+        if (cxt.isEnvAuthEffective) return null
         val key = "${VPRV.veilKey}:${cxt.userProfile.userId}"
         val known = cxt.locals[key]
         if (known != null) return known as? Veil
