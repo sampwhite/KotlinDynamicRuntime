@@ -6,7 +6,11 @@ file store browser (`file-store-page.md`), which shows a bucket's objects and kn
 
 - **Named for whose files it lists**, as the forms listing is: **My files** for a caller who reads their own,
   **Files** for one who reads every file of the client -- an administrator of it or an editor -- by the same fact
-  (`seesClientForms`), so the two menu entries (`HMENU.files`, `HMENU.clientFiles`) never show together. Offered only to
+  (`seesClientForms`), so the two menu entries (`HMENU.files`, `HMENU.clientFiles`) never show together. **Its heading
+  is its menu entry's label** (`filesPageName`, issue #1940), so a client that renames `files` to "My evidence" has a
+  page called that; the shipped words are the fallback. Its line under the heading is the `home` file's `files`
+  namespace (`introOwn`, `introClient`), and every mention of a form on the page -- the use filter, the **Used by**
+  counts, why a file is kept -- is in the client's word for one (`FormWords`, `forms-listing.md`). Offered only to
   a client whose forms can hold files (`kdr:clientHoldsFiles`, remembered per entry union), since anywhere else the
   page could only say there are none. The listing is held to the client the caller acts in, however far their reach.
 - **A guest uploads nothing** (issue #1995), so its page lists no files of its own; a form's file field says why in

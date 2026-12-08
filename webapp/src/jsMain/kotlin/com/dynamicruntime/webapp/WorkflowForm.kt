@@ -189,6 +189,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     val isEdit = gedraId != null
     // A link in the workflow's copy to a document opens it in the app (issue #1136).
     val shellFacts = useShellFacts()
+    // What the client calls a form (issue #1940): the page's own sentences about the form say it in that word.
+    val form = shellFacts.formWords.form
     val copyLinks = shellFacts.copyLinkResolver()
 
     // Seed every task's fields from its current entries (empty for a creation view). Trait ids are unique across
@@ -571,7 +573,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                         // the rest of the page may be behind; with none wired there is nothing to report.
                         if (refreshed != null) {
                             refreshError = refreshed.failureOrNull()?.let { userFacingError(it) }
-                                ?: DisplayError.expected("The form no longer resolves.")
+                                ?: DisplayError.expected("The $form no longer resolves.")
                         }
                         updateStored { it + sent }
                     }
@@ -810,7 +812,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                     div {
                         className = ClassName("row")
                         Popconfirm {
-                            title = "Approve this form?"
+                            title = "Approve this $form?"
                             description = "Only an administrator can reverse an approval."
                             okText = approval.button.ifBlank { "Approve" }
                             cancelText = "Cancel"
@@ -823,7 +825,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                                         WorkflowApi.approve(gid, wf.workflowId, task.id, props.client, approval.currentStep)
                                         props.onApproveSettled?.invoke(task.id, null)
                                     } catch (e: Throwable) {
-                                        settleFailure(task.id, e, "Couldn't approve the form.")
+                                        settleFailure(task.id, e, "Couldn't approve the $form.")
                                     } finally {
                                         approvingTask = null
                                     }
@@ -1056,7 +1058,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             if (designSession == null && task.traits.isNotEmpty() && task.traits.all { sectionHidden(task, it) }) {
                 p {
                     className = ClassName("subtitle")
-                    +"There is nothing to fill in here. The form is given its id when you save it."
+                    +"There is nothing to fill in here. The $form is given its id when you save it."
                 }
             }
             task.traits.forEach { traitSection(task, it) }
@@ -1173,7 +1175,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         className = ClassName("card wide")
         // The page's title (issue #719): the workflow's own label when its definition gives one, else the
         // generic title. Inline markdown, the phrase renderer a task label's copy already goes through.
-        val title = wf.label.ifBlank { if (isEdit) "Edit form" else "New form" }
+        val title = wf.label.ifBlank { if (isEdit) shellFacts.formWords.editFormText else shellFacts.formWords.newFormText }
 
         // One header line, shared with the raw editor (issues #719, #726): the back link, the title beside
         // it, and the actions right-aligned. The back link (issue #671 for the create fill-out, #694 for the
@@ -1259,7 +1261,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 Select {
                     value = design.drawnFtype ?: ""
                     options = choiceOptions(drawnFtypeChoices(design, isEdit))
-                    asDynamic()["aria-label"] = "The form type this page is drawn for"
+                    asDynamic()["aria-label"] = "The $form type this page is drawn for"
                     style = js("({ minWidth: 260 })")
                     onChange = { v -> onDrawn(v?.toString().orEmpty()) }
                 }
@@ -1268,7 +1270,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
         // What the core details are (issue #1571): what every form carries, which is not all of its data -- unless the
         // workflow's own help, just below, says it in the client's words.
-        coreDetailsNote(wf)?.let { note ->
+        coreDetailsNote(wf, shellFacts.formWords)?.let { note ->
             p {
                 className = ClassName("subtitle")
                 +note
@@ -1283,7 +1285,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             }
         }
         // Why a normal workflow's tasks cannot be worked on here (issue #791), when they cannot.
-        workflowNote(wf, shellFacts.workflowWords)?.let { note ->
+        workflowNote(wf, shellFacts.workflowWords, shellFacts.formWords)?.let { note ->
             p {
                 className = ClassName("subtitle")
                 +note
@@ -1346,10 +1348,10 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 +"Some required sections are empty — they are marked above."
             }
         }
-        counterError?.let { errorText("Couldn't get this form's id.", it) }
+        counterError?.let { errorText("Couldn't get this $form's id.", it) }
         (runError ?: refusedAtField.takeIf { uniqueChecks.refusedShown })
-            ?.let { errorText(if (isEdit) "Couldn't save the form." else "Couldn't create the form.", it) }
-        refreshError?.let { errorText("Saved, but couldn't reload the form, so what it shows may be out of date.", it) }
+            ?.let { errorText(if (isEdit) "Couldn't save the $form." else "Couldn't create the $form.", it) }
+        refreshError?.let { errorText("Saved, but couldn't reload the $form, so what it shows may be out of date.", it) }
         designSession?.let { session ->
             DesignInspector {
                 this.session = session
@@ -1380,17 +1382,17 @@ private fun ChildrenBuilder.designFramed(
  * a creation or core details workflow) -- or, for any view, that the form is kept to its owner from this caller (issue #1433). Pure,
  * and covered under `jsNodeTest`.
  */
-fun workflowNote(wf: WorkflowView, words: WorkflowCellWords = WorkflowCellWords()): String? = when {
+fun workflowNote(wf: WorkflowView, words: WorkflowCellWords = WorkflowCellWords(), formWords: FormWords = FormWords()): String? = when {
     // Kept to its owner (issue #1433): said once for the whole form, whatever kind of workflow draws it.
     wf.keptToOwner -> TraitLockCopy.keptToOwner
     !wf.isNormal || wf.canWork -> null
     // In the workflow cell's words (issue #1691), beside the page's Start.
     wf.canEngage -> words.notStarted
-    wf.engaged == false && wf.eligible == false -> "This form cannot be put into this workflow yet:"
+    wf.engaged == false && wf.eligible == false -> "This ${formWords.form} cannot be put into this workflow yet:"
     wf.phase == WfPhase.lifetimeOnly.name -> "This workflow has closed. What it recorded stands, and it can no longer be changed."
     // Engaged and open, but no step here is this caller's to save (issue #856): each step says so for itself.
     wf.engaged == true -> null
-    else -> "This form is not in this workflow, and it is not taking new forms."
+    else -> "This ${formWords.form} is not in this workflow, and it is not taking new ${formWords.forms}."
 }
 
 /**
@@ -1399,9 +1401,9 @@ fun workflowNote(wf: WorkflowView, words: WorkflowCellWords = WorkflowCellWords(
  * when the workflow has no help of its own (`workflowHelp` copy, issue #1221): a client that explains its core details
  * in its own words replaces the platform's line. Pure, and covered under `jsNodeTest`.
  */
-fun coreDetailsNote(wf: WorkflowView): String? =
+fun coreDetailsNote(wf: WorkflowView, words: FormWords = FormWords()): String? =
     if (wf.entry == WfEntry.coreDetails.name && wf.help.isBlank()) {
-        "Core details: what every form has. Each workflow keeps its own."
+        "Core details: what every ${words.form} has. Each workflow keeps its own."
     } else {
         null
     }
@@ -1430,6 +1432,7 @@ external interface LoadStateCardProps : Props {
  * hand-rolling the same scaffolding that differs only in the heading text.
  */
 val LoadStateCard = FC<LoadStateCardProps> { props ->
+    val form = useShellFacts().formWords.form
     div {
         className = ClassName("card wide")
         h1 { +props.title }
@@ -1440,7 +1443,7 @@ val LoadStateCard = FC<LoadStateCardProps> { props ->
                 +"Loading…"
             }
         } else {
-            errorText(props.errorLead ?: "Couldn't load the form.", err)
+            errorText(props.errorLead ?: "Couldn't load the $form.", err)
         }
     }
 }

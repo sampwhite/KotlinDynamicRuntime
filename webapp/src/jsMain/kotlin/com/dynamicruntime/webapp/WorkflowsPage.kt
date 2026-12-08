@@ -46,6 +46,7 @@ private val workflowsScope = MainScope()
  * Reached from the Workflows menu item, which a client turns on; the route itself always exists, like the others.
  */
 val WorkflowsPage = FC<Props> {
+    val formWords = useShellFacts().formWords
     var entries by useState<List<WorkflowAggregateEntry>?>(null)
     // The search keywords' words (issue #1600), as the caller's client says them, and the cell's "Yours" and "Anyone's".
     var keywordWords by useState<List<CtaKeywordWords>>(emptyList())
@@ -138,7 +139,7 @@ val WorkflowsPage = FC<Props> {
         if (loaded.isEmpty()) {
             p {
                 className = ClassName("subtitle")
-                +"There are no workflows for your forms."
+                +"There are no workflows for your ${formWords.forms}."
             }
             return@div
         }
@@ -181,7 +182,7 @@ val WorkflowsPage = FC<Props> {
                             key = "${entry.client}|${entry.workflowId}".unsafeCast<Key>()
                             td {
                                 MarkdownInline { source = entry.label }
-                                workflowPhaseText(entry.phase).takeIf { it.isNotEmpty() }?.let { note ->
+                                workflowPhaseText(entry.phase, formWords).takeIf { it.isNotEmpty() }?.let { note ->
                                     span {
                                         className = ClassName("wf-cell-cat")
                                         +" $note"

@@ -81,9 +81,10 @@ fun fileKindChoices(): List<SchOption> =
 fun fileStatusChoices(): List<SchOption> =
     listOf(SchOption(filesAny, "Any status"), SchOption(DFSTAT.ready, "Ready"), SchOption(DFSTAT.uploading, "Uploading"))
 
-/** Whether a form uses the file, as the use filter offers it. */
-fun fileUseChoices(): List<SchOption> =
-    listOf(SchOption(filesAny, "Used or not"), SchOption("true", "Used by a form"), SchOption("false", "Used by no form"))
+/** Whether a form uses the file, as the use filter offers it, in the client's [words] for a form (issue #1940). */
+fun fileUseChoices(words: FormWords = FormWords()): List<SchOption> = listOf(
+    SchOption(filesAny, "Used or not"), SchOption("true", "Used by ${words.aForm}"), SchOption("false", "Used by no ${words.form}"),
+)
 
 /** A filter's chosen [value] as the listing takes it: null for [filesAny]. */
 fun filterValue(value: String?): String? = value?.takeIf { it != filesAny && it.isNotEmpty() }
@@ -101,12 +102,9 @@ fun fileStatusText(status: String?): String = when (status) {
     else -> status ?: "—"
 }
 
-/** How many forms use a file, in words: `No form`, `1 form`, `3 forms`. */
-fun fileUsedByText(forms: Int): String = when (forms) {
-    0 -> "No form"
-    1 -> "1 form"
-    else -> "$forms forms"
-}
+/** How many forms use a file, in the client's [words] for a form (issue #1940): `No form`, `1 form`, `3 forms`. */
+fun fileUsedByText(forms: Int, words: FormWords = FormWords()): String =
+    if (forms == 0) "No ${words.form}" else words.count(forms)
 
 /**
  * Whether row [row] offers Remove: only a file no live form uses, since the server refuses the others -- an upload under
@@ -124,11 +122,11 @@ fun fileSavedAsSpreadsheetCopy(view: DataFileView): Boolean = view.readable && v
 fun spreadsheetCopyName(view: DataFileView): String =
     view.title.let { if (it.lowercase().endsWith(".${FileKinds.csv.extension}")) it else "$it.${FileKinds.csv.extension}" }
 
-/** Why a file a form uses has no Remove: the forms keep it. */
-fun fileKeptText(row: FileRow): String? = when {
+/** Why a file a form uses has no Remove: the forms keep it. In the client's [words] for a form (issue #1940). */
+fun fileKeptText(row: FileRow, words: FormWords = FormWords()): String? = when {
     row.forms == 0 -> null
-    row.forms == 1 -> "A form uses it; remove it from that form to delete it."
-    else -> "${row.forms} forms use it; remove it from them to delete it."
+    row.forms == 1 -> "${words.aFormCapitalized} uses it; remove it from that ${words.form} to delete it."
+    else -> "${row.forms} ${words.forms} use it; remove it from them to delete it."
 }
 
 /**
@@ -171,9 +169,6 @@ fun fileUsesFrom(item: Map<String, Any?>): FileUses = FileUses(
     hidden = item[DFILE.hiddenForms].toOptLong()?.toInt() ?: 0,
 )
 
-/** What the uses say of the forms the caller may not read, or null when there are none. */
-fun fileHiddenUsesText(hidden: Int): String? = when (hidden) {
-    0 -> null
-    1 -> "And 1 form you may not open."
-    else -> "And $hidden forms you may not open."
-}
+/** What the uses say of the forms the caller may not read, or null when there are none, in the client's [words]. */
+fun fileHiddenUsesText(hidden: Int, words: FormWords = FormWords()): String? =
+    if (hidden == 0) null else "And ${words.count(hidden)} you may not open."

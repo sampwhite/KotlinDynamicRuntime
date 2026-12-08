@@ -59,11 +59,12 @@ class WaitingRead(val total: Int, val forms: List<WaitingForm>)
 
 /**
  * The forms listing's answer to `needsMe` as a [WaitingRead] (issue #1637): each row named as the listing names it
- * ([formHeading], through the columns the answer carries, read in [env]) -- "A form" when it has no name -- with its
+ * ([formHeading], through the columns the answer carries, read in [env]) -- "A form", in the client's [words] for one
+ * (issue #1940), when it has no name -- with its
  * `waitingSteps`. A row with no step, or a step with no workflow or task, is left out. Pure, and covered under
  * `jsNodeTest`.
  */
-fun parseWaitingRead(resp: Map<String, Any?>, env: ScriptEnv): WaitingRead {
+fun parseWaitingRead(resp: Map<String, Any?>, env: ScriptEnv, words: FormWords = FormWords()): WaitingRead {
     val columns = ListingColumn.listFrom(resp[EP.summary].toJsonMapOrEmpty()[GDF.columns])
     val forms = resp[EP.items].toJsonListOfMaps().mapNotNull { item ->
         val steps = item[GDF.waitingSteps].toJsonListOfMaps().mapNotNull { step ->
@@ -79,7 +80,7 @@ fun parseWaitingRead(resp: Map<String, Any?>, env: ScriptEnv): WaitingRead {
         }
         if (steps.isEmpty()) return@mapNotNull null
         val summary = summarizeForm(item, null)
-        WaitingForm(summary.gedraId, formHeading(summary, columns, env) ?: "A form", steps)
+        WaitingForm(summary.gedraId, formHeading(summary, columns, env) ?: words.aFormCapitalized, steps)
     }
     return WaitingRead((resp[EP.numAvailable] as? Number)?.toInt() ?: forms.size, forms)
 }
@@ -97,11 +98,13 @@ fun waitingListingRoute(client: String? = null): List<Pair<String, String>> =
  * refresh, so a step taken elsewhere leaves it. [client], for a caller who sees across clients, confines the read to their
  * own client: Home asks about where they are, never every form of the deployment.
  */
-fun useWaitingOnYou(cards: List<HomeCard>, decidedAt: Int, client: String?): WaitingRead? =
-    useCardRead(cards.any { it.kind == HCARD.kindWaitingOnYou }, decidedAt, client, "what waits on you") {
+fun useWaitingOnYou(cards: List<HomeCard>, decidedAt: Int, client: String?): WaitingRead? {
+    val words = useShellFacts().formWords
+    return useCardRead(cards.any { it.kind == HCARD.kindWaitingOnYou }, decidedAt, client, "what waits on you") {
         val query = mapOf(GDF.needsMe to true, EP.limit to WAIT.shownForms) + listOfNotNull(client?.let { EI.client to it })
-        parseWaitingRead(Http.getApi(GEP.formDocs + queryString(query)), DisplayZone.scriptEnv())
+        parseWaitingRead(Http.getApi(GEP.formDocs + queryString(query)), DisplayZone.scriptEnv(), words)
     }
+}
 
 /**
  * The "Waiting on you" card's body (issue #1637): each form, linked to its step, then a link to all of them -- in

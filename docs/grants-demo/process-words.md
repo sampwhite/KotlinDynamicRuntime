@@ -17,6 +17,9 @@ Here is the whole `formsWords` bundle:
       "fileId": "home",
       "content": {
         "forms": {
+          "form": "application",
+          "forms": "applications",
+          "aForm": "an application",
           "noWorkflows": "No steps yet",
           "waitingToggle": "Needs you",
           "whatIsThis": "Each row is one **application**: a request for a grant, and everything entered for it. **Contains** lists its parts.\n\nAn application goes through **steps**: its budget, and a reviewer's score. Each is something somebody does, and the column beside the application shows where it stands in each."
@@ -57,15 +60,45 @@ Here is the whole `formsWords` bundle:
         }
       }
     }
+  ],
+  "kdr:uiBlockDef": [
+    {
+      "blockId": "homeMenu",
+      "content": {
+        "menu": [
+          { "id": "forms", "label": "My applications" },
+          { "id": "clientForms", "label": "Applications" }
+        ]
+      }
+    },
+    {
+      "blockId": "homeCards",
+      "content": {
+        "cards": [
+          { "id": "waiting", "text": "Applications with a step that is yours to take." },
+          {
+            "id": "edit",
+            "title": "The fund's applications",
+            "text": "You see and work on every application to the fund, and see who its people are.",
+            "jumpLabel": "The fund's applications",
+            "links": [
+              { "label": "Applications", "action": "forms" },
+              { "label": "Users", "action": "users" }
+            ]
+          }
+        ]
+      }
+    }
   ]
 }
 ```
 
-All of it is in the `home` file, in five of its namespaces:
+Its words are in the `home` file, in five of its namespaces. Beside them, the bundle renames the menu's two items that
+open the forms list, and rewords two of Home's cards, as the end of [The words](#the-words) explains.
 
 | Namespace | What it holds |
 | --- | --- |
-| `forms` | The forms list's own words: its filter, its explanation, and what a form in no workflow shows. |
+| `forms` | The forms list's own words: what the app calls a form, its filter, its explanation, and what a form in no workflow shows. |
 | `workflowCell` | The workflow column's links and headings, and the line on a workflow's page before a form begins it. |
 | `formEntries` | What a form calls each entry of a list. |
 | `ftype` | What a form says under its type when the type can't be changed later. |
@@ -77,6 +110,9 @@ All of it is in the `home` file, in five of its namespaces:
 | --- | --- | --- | --- |
 | Forms: the workflow column of a form that is in no workflow. | `home: forms.noWorkflows` | — | No steps yet |
 | Forms: the filter above the list onto the forms waiting on you. | `home: forms.waitingToggle` | Waiting on you | Needs you |
+| Forms: the word for a form in the forms list's buttons, its count, and what it says when it is empty, and on a workflow's page and the Files page. | `home: forms.form` | form | application |
+| Forms: the word for forms, in the forms list's count and what it says when it is empty, and on the Files page. | `home: forms.forms` | forms | applications |
+| Forms: the word for a form with its article, in the forms list's Create a form button and on a workflow's page. | `home: forms.aForm` | a form | an application |
 | Forms: what "What is this?" beside the heading explains. | `home: forms.whatIsThis` | A **form** is one document: what was entered… | Each row is one **application**: a request for… |
 | Forms: the link in the workflow column that starts a workflow on a form, and the button that starts it on the workflow's page. | `home: workflowCell.start` | Start | Begin |
 | Forms: the link in the workflow column to a workflow that is your turn, when its step names nothing more specific. | `home: workflowCell.continue` | Continue | Pick up |
@@ -120,16 +156,25 @@ these words. It rewords them anyway, as it does the words for a form's type belo
 says them when a type can't be changed once saved. The demo's applications have no types, so its people never see
 these words. It rewords them anyway, as it rewords every key a client is likely to reword.
 
-**Some words are not copy.** The menu's **My forms** is a menu item, which a client renames on its **Menu** panel,
-beside **Copy** on its page under **Clients**. A few of the forms list's words are still the app's own, with no key to
-reword: its **New form** and **Create a form** buttons and its count of forms among them. So the fund's applicants
-still read "form" there.
+**One word for a form.** The keys `forms.form`, `forms.forms`, and `forms.aForm` are what the app calls a form, and
+the sentences an applicant or a reviewer meets that name one are made from them: the forms list's **Create an
+application** and **New application**, its count of applications, what it says when it is empty, and a step's page. So
+the demo sets the three rather than each sentence. Several of those sentences are keys too (each one's note says it
+follows the word), for a client that wants one worded otherwise.
+
+**Some words are not copy.** The menu's **My forms** is a menu item, not copy, so the bundle renames it in a
+`kdr:uiBlockDef` slot instead: **My applications** for an applicant, and **Applications** for a reviewer, who lists every
+application. The forms list is headed by the item that opens it, so its heading follows. A client renames its menu's
+items on its **Menu** panel, beside **Copy** on its page under **Clients**. Home's cards are data in the same way, so the
+bundle's `homeCards` entry rewords the two that name forms: **Waiting on you**, which a reviewer sees when an
+application waits on them, and the card every reviewer has, now **The fund's applications**. An entry names a card by
+its `id` and changes only the keys it gives, except `links`, which it replaces whole.
 
 ## What you see
 
-Join the demo as an applicant (see [Try it](README.md#try-it)), and open your forms from the menu.
+Join the demo as an applicant (see [Try it](README.md#try-it)), and open **My applications** from the menu.
 
-1. Choose **Create a form**, and type a project's name and an amount. Under **Proposal**, choose its **Kind of
+1. Choose **Create an application**, and type a project's name and an amount. Under **Proposal**, choose its **Kind of
    project** and say **Why it matters** (both required here), and choose **Create the application**.
 2. In the forms list, the application's workflow column offers **Begin** on its **Budget** step, and says its
    **Review** is **With someone else**. On a narrow screen the column folds to counts: **1 ready to begin · 1 with

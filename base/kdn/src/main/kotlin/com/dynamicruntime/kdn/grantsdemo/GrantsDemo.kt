@@ -31,8 +31,13 @@ import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.home.HCARD
+import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.home.HomeCardLink
+import com.dynamicruntime.common.home.homeCard
+import com.dynamicruntime.common.home.menuItem
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.mail.MCOPY
 import com.dynamicruntime.common.naming.clientNamespace
@@ -45,6 +50,7 @@ import com.dynamicruntime.common.simulation.SimulationReport
 import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.simulation.simulationEndpoint
 import com.dynamicruntime.common.test.SIM
+import com.dynamicruntime.common.uiblock.UiRoute
 import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.util.toOptStr
@@ -454,8 +460,9 @@ fun grantsDemoHomeWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                     "The **Riverbend Community Fund** gives small grants to neighborhood projects: a garden, a mural, a " +
                         "repair café. Ask for up to $5,000, say what it pays for, and the fund's reviewers score your " +
                         "application.\n\n" +
-                        "To apply, open your forms from the menu and choose **Create a form**. Each application then shows " +
-                        "its next step to **Begin**. Reviewers find the applications waiting for them under **To score**.",
+                        "To apply, open **My applications** from the menu and choose **Create an application**. Each " +
+                        "application then shows its next step to **Begin**. Reviewers find the applications waiting for " +
+                        "them under **To score**.",
                 )
             }
         }
@@ -464,8 +471,34 @@ fun grantsDemoHomeWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
 /** The `formsWords` bundle: what the forms list, a workflow's page, a form, and a report call things. */
 fun grantsDemoFormsWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.client): GedraConfig =
     gedraConfig(cxt, GrantsDemo.formsWordsConfig, clientNamespace(client), client) {
+        // What the fund calls a form (issue #1940): an application, in the menu's items that open the forms list, which
+        // its heading follows, and in the three words every sentence of the app's about a form follows.
+        uiBlockOverlay(HMENU.block) {
+            items(HFLD.menu) {
+                menuItem(HMENU.forms, label = "My applications")
+                menuItem(HMENU.clientForms, label = "Applications")
+            }
+        }
+        // And in Home's two cards that name forms, which are data as the menu is.
+        uiBlockOverlay(HCARD.block) {
+            items(HCARD.cards) {
+                homeCard(HCARD.waiting, text = "Applications with a step that is yours to take.")
+                homeCard(
+                    HCARD.edit, "The fund's applications",
+                    "You see and work on every application to the fund, and see who its people are.",
+                    jumpLabel = "The fund's applications",
+                    links = listOf(
+                        HomeCardLink("Applications", UiRoute(HMENU.pageForms)),
+                        HomeCardLink("Users", UiRoute(HMENU.pageUsers)),
+                    ),
+                )
+            }
+        }
         fragmentOverlay(HFRAG.home) {
             namespace(HFRAG.formsNs) {
+                key(HFRAG.formWord, "application")
+                key(HFRAG.formsWord, "applications")
+                key(HFRAG.aFormWord, "an application")
                 key(HFRAG.noWorkflows, "No steps yet")
                 key(HFRAG.waitingToggle, "Needs you")
                 key(

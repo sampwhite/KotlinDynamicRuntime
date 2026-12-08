@@ -106,7 +106,10 @@ val EditFormPage = FC<Props> {
     // them.
     val editedSinceSave = useRef(false)
 
-    val entryLabel = useShellFacts().entryLabel
+    val shellFacts = useShellFacts()
+    val entryLabel = shellFacts.entryLabel
+    // The client's word for a form (issue #1940): the raw editor is reached from a form's own page.
+    val words = shellFacts.formWords
     // A unique field (issue #1851): asked about as it is left, of the form's owner's other forms.
     val uniqueChecks = useUniqueChecks(
         gedraId = gedraId,
@@ -239,7 +242,7 @@ val EditFormPage = FC<Props> {
         if (dirty) {
             val form = gedraId
             LeaveGuard.arm({ h -> h[HP.page] == pageEditForm && h[HP.gedra] == form }) {
-                LeaveGuard.confirmLeave("You have unsaved changes on this form. Leave the page and lose them?")
+                LeaveGuard.confirmLeave("You have unsaved changes on this ${words.form}. Leave the page and lose them?")
             }
         } else {
             LeaveGuard.disarm()
@@ -258,7 +261,7 @@ val EditFormPage = FC<Props> {
         // form flashed, carrying the listing's search and sort. The back link is the same target without the
         // flash. Every arm gets the back link from here, so none draws its own.
         val formUp = !loadingSchema && loadError == null && id != null && !notFound && targetType != null
-        formsEditorHeader(title = { +"Edit form" }) {
+        formsEditorHeader(title = { +words.editFormText }) {
             if (formUp) {
                 Button {
                     onClick = { navigate(formsListingReturn(routeParams(), id)) }
@@ -291,18 +294,18 @@ val EditFormPage = FC<Props> {
                 className = ClassName("subtitle")
                 +"Loading…"
             }
-            loadError != null -> errorText("Couldn't load the form to edit.", loadError!!)
+            loadError != null -> errorText("Couldn't load the ${words.form} to edit.", loadError!!)
             id == null -> p {
                 className = ClassName("subtitle")
-                +"No form was named to edit."
+                +"No ${words.form} was named to edit."
             }
             notFound -> p {
                 className = ClassName("subtitle")
-                +"That form is not one you can edit."
+                +"That ${words.form} is not one you can edit."
             }
             cat == null || patchEp == null || targetType == null -> p {
                 className = ClassName("subtitle")
-                +"This account's surface has no way to edit forms."
+                +"This account's surface has no way to edit ${words.forms}."
             }
             else -> {
                 if (keptToOwner) {
@@ -316,7 +319,7 @@ val EditFormPage = FC<Props> {
                         className = ClassName("subtitle")
                         +("Change an entry's fields, add a section for a new trait, or switch a section to delete. " +
                             "Save sends only the sections you leave in place; Reset drops what you have changed; " +
-                            "Done returns to the forms listing.")
+                            "Done returns to the list of ${words.forms}.")
                     }
                 }
 
@@ -574,7 +577,7 @@ val EditFormPage = FC<Props> {
                         +it
                     }
                 }
-                (runError ?: refusedAtField.takeIf { uniqueChecks.refusedShown })?.let { errorText("Couldn't save the form.", it) }
+                (runError ?: refusedAtField.takeIf { uniqueChecks.refusedShown })?.let { errorText("Couldn't save the ${words.form}.", it) }
             }
         }
     }

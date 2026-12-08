@@ -14,7 +14,7 @@ import react.use
  * - [formsEntryLabel] is the label of **the menu entry that opens the forms listing**, as this caller's menu has it
  *   -- the shipped words, or a client's own if its configuration renamed the entry. The page takes its name from
  *   that, so the two cannot differ. Null when the caller's menu has no such entry (a client hid it), or the shell
- *   has not been told.
+ *   has not been told. [filesEntryLabel] is the same for the entry that opens the Files page (issue #1940).
  * - [seesClientForms] is whether the caller's listings reach beyond their own rows (`HFEAT.seesClientForms`): what
  *   the name falls back on. True for a client's administrator and for an editor (issue #1432), false for everyone
  *   else -- and **null until the shell has been told**, which is a moment after a hard reload, or for good when its
@@ -46,6 +46,7 @@ import react.use
 data class ShellFacts(
     val seesClientForms: Boolean? = null,
     val formsEntryLabel: String? = null,
+    val filesEntryLabel: String? = null,
     val docs: List<HomeLink> = emptyList(),
     val sourceRepoBase: String? = null,
     val privacyPolicy: String? = null,
@@ -72,6 +73,8 @@ data class ShellFacts(
     val entryLabel: String = HFRAG.defaultEntryLabel,
     /** What a form says under a type that can't be changed later (issue #1904), from the shell's copy. As shipped until it arrives. */
     val ftypeWords: FtypeWords = FtypeWords(),
+    /** What the client calls a form, and its sentences about forms (issue #1940), from the shell's copy. As shipped until it arrives. */
+    val formWords: FormWords = FormWords(),
     /**
      * For a guest's user (issue #1995): its guest ID and when it ends -- what Profile says, and what keeps an upload and
      * an API key from being offered to a guest. Null for anyone else, and until the shell has been told.
@@ -112,7 +115,8 @@ fun useShellFacts(): ShellFacts = use(ShellFactsContext)
  */
 fun shellFactsOf(config: HomeConfig, shellCopy: Copy? = null): ShellFacts = ShellFacts(
     seesClientForms = config.seesClientForms,
-    formsEntryLabel = config.menu.firstOrNull { (it.action as? UiRoute)?.page == HMENU.pageForms }?.label?.ifBlank { null },
+    formsEntryLabel = menuLabelOf(config, HMENU.pageForms),
+    filesEntryLabel = menuLabelOf(config, HMENU.pageFiles),
     docs = config.links,
     sourceRepoBase = config.sourceRepoBase,
     privacyPolicy = config.privacyPolicy,
@@ -138,6 +142,7 @@ fun shellFactsOf(config: HomeConfig, shellCopy: Copy? = null): ShellFacts = Shel
     fieldBoundWords = shellCopy?.let { FieldBoundWords.of(it) } ?: FieldBoundWords(),
     entryLabel = shellCopy?.opt(HFRAG.formEntriesNs, HFRAG.formEntryLabel)?.ifBlank { null } ?: HFRAG.defaultEntryLabel,
     ftypeWords = shellCopy?.let { FtypeWords.of(it) } ?: FtypeWords(),
+    formWords = shellCopy?.let { FormWords.of(it) } ?: FormWords(),
     guest = config.guest,
     demoVisitor = config.demoVisitor,
 )
@@ -177,3 +182,16 @@ fun ShellFacts.copyLinkResolver(): (String) -> String = docLinkResolver("", docs
  */
 fun formsListingName(facts: ShellFacts): String =
     facts.formsEntryLabel ?: if (facts.seesClientForms == false) "My forms" else "Forms"
+
+/**
+ * What the Files page is called for this caller (issue #1940): the menu entry's own label, as [formsListingName] does
+ * for the forms list, so a client that renames its Files entry "My evidence" has a page called that. Otherwise the
+ * shipped words, "My files" for a caller who sees only their own and "Files" for one who sees their client's. Pure,
+ * covered under `jsNodeTest`.
+ */
+fun filesPageName(facts: ShellFacts): String =
+    facts.filesEntryLabel ?: if (facts.seesClientForms == true) "Files" else "My files"
+
+/** The label of the caller's menu entry that routes to [page], or null where the menu has none. */
+private fun menuLabelOf(config: HomeConfig, page: String): String? =
+    config.menu.firstOrNull { (it.action as? UiRoute)?.page == page }?.label?.ifBlank { null }

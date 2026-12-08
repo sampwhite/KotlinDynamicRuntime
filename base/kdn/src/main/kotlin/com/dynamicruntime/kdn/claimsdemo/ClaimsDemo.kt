@@ -39,9 +39,12 @@ import com.dynamicruntime.common.gedra.workflow.ctaFilterByValue
 import com.dynamicruntime.common.gedra.workflow.prefillFromOwner
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.gedra.workflow.userInField
+import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.home.HomeCardLink
+import com.dynamicruntime.common.home.homeCard
 import com.dynamicruntime.common.home.menuItem
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
@@ -52,6 +55,7 @@ import com.dynamicruntime.common.simulation.SimulationReport
 import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.simulation.simulationEndpoint
 import com.dynamicruntime.common.test.SIM
+import com.dynamicruntime.common.uiblock.UiRoute
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.assignUser
 import com.dynamicruntime.common.util.toOptStr
@@ -305,6 +309,21 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 menuItem(HMENU.clientFiles, label = "Evidence")
             }
         }
+        // Home's cards are data too, so the two that say "forms" are reworded the same way (issue #1940).
+        uiBlockOverlay(HCARD.block) {
+            items(HCARD.cards) {
+                homeCard(HCARD.waiting, text = "Claims with a step that is yours to take.")
+                homeCard(
+                    HCARD.edit, "Your client's claims",
+                    "You see and work on every claim in your client, and see who its people are.",
+                    jumpLabel = "Your client's claims",
+                    links = listOf(
+                        HomeCardLink("Claims", UiRoute(HMENU.pageForms)),
+                        HomeCardLink("Users", UiRoute(HMENU.pageUsers)),
+                    ),
+                )
+            }
+        }
 
         trait(ClaimsDemo.incidentEntry, ClaimsDemo.incident, setOf(GedraDataType.formDoc), "What happened, when, and where.") {
             title = "Incident"
@@ -468,13 +487,16 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                         "assesses the claim and approves a payment of up to $5,000, while a larger one waits for a claims " +
                         "manager. The demo is shared with everyone who joins it: as an adjuster or a claims " +
                         "manager, you see the claims every visitor makes, and they see yours.\n\n" +
-                        "As a policyholder, open **My claims** from the menu, and choose **Create a form** to report an " +
+                        "As a policyholder, open **My claims** from the menu, and choose **Create a claim** to report an " +
                         "incident. As an adjuster, this page lists the claims you can assess under **Waiting on you**, and " +
                         "as a claims manager, so does each payment over $5,000, for you to approve. " +
                         "[The demo's pages](/docs/claims-demo/README.md) show the configuration behind each step.",
                 )
             }
             namespace(HFRAG.formsNs) {
+                key(HFRAG.formWord, "claim")
+                key(HFRAG.formsWord, "claims")
+                key(HFRAG.aFormWord, "a claim")
                 key(
                     HFRAG.explanation,
                     "Each row is one **claim**: an incident a policyholder reported, and everything added to it since. Its " +

@@ -163,6 +163,53 @@ step that somebody does: filling in part of the form, or approving it. One form 
 since each one works on the parts of the form it needs. Where the listing has a workflow column, it shows where the
 form stands in each.
 
+/- What the client calls a form (issue #1940): the word, its plural, and with its article. The app's sentences about
+   forms use them -- the keys after them, a count ("1 form", "12 forms"), a confirmation, an error -- so a client whose
+   forms are claims sets these three and the app says "claim" throughout. The sentences that are keys follow them, so
+   their notes say none: each is a template over `${form}`, `${forms}`, and `${aForm}`, reworded only by a client that
+   wants other words entirely. -/
+/-where Forms: the word for a form in the forms list's buttons, its count, and what it says when it is empty, and on a
+   workflow's page and the Files page. -/
+# +form form
+/-where Forms: the word for forms, in the forms list's count and what it says when it is empty, and on the Files
+   page. -/
+# +forms forms
+/-where Forms: the word for a form with its article, in the forms list's Create a form button and on a workflow's
+   page. -/
+# +aForm a form
+/-where none: follows the client's word for a form; the forms list's button that makes one. -/
+# +newForm New ${form}
+/-where none: follows the client's word for a form; a workflow's page's title, editing, while it loads. -/
+# +editForm Edit ${form}
+/-where none: follows the client's word for a form; the heading over a form opened from the list. -/
+# +viewForm View ${form}
+/-where none: follows the client's word for a form; the button that deletes a form opened from the list. -/
+# +deleteForm Delete ${form}
+/-where none: follows the client's word for a form; the button an empty forms list offers. -/
+# +createFirst Create ${aForm}
+/-where none: follows the client's word for a form; the list of a person's own forms, while it has none. -/
+# +noneYet You haven't created any ${forms} yet.
+/-where none: follows the client's word for a form; the list, for an account that may list no forms at all. -/
+# +noneToList This account has no ${forms} to list.
+/-where none: follows the client's word for a form; the list, when a search leaves nothing in it. -/
+# +noneMatch No ${forms} match your search.
+/-where none: a workflow's own forms list, an administrator's page; `${state}` is the state it lists. -/
+# +noneInState No ${forms} are ${state} here.
+
+/- The Files page's words (issue #1940). Its heading is its menu item's, as the forms list's is; this is the line under
+   it, for a person who sees only their own files (`introOwn`) and one who sees every file of their client
+   (`introClient`). -/
+/-where none: follows the client's word for a form; the Files page's line under its heading. -/
+# @files
+# +introOwn
+The files you uploaded for ${forms}, and the ${forms} that use each. A file no ${form} uses can be removed here, and is
+removed by itself after a while; one ${aForm} uses is taken out of the ${form} first.
+
+
+# +introClient
+Every file uploaded for your client's ${forms}, and the ${forms} that use each. A file no ${form} uses can be removed
+here, and is removed by itself after a while; one ${aForm} uses is taken out of the ${form} first.
+
 
 /-where none: the workflow column's finer words (tips, and states a form seldom shows); its links, headings, waiting
    lines, and counts are located one by one. -/

@@ -17,6 +17,8 @@ private val creationScope = MainScope()
  * client-configured, guided path; the picker is the generic developer one.
  */
 val CreationPage = FC<Props> {
+    // What the client calls a form (issue #1940), for the title the page has while it loads.
+    val words = useShellFacts().formWords
     var workflow by useState<WorkflowView?>(null)
     var noWorkflow by useState(false)
     var loading by useState(true)
@@ -52,9 +54,9 @@ val CreationPage = FC<Props> {
     val toggleDesign = useDesignViewSwitch { reread() }
 
     when {
-        loading -> LoadStateCard { title = "New form" }
+        loading -> LoadStateCard { title = words.newFormText }
         loadError != null -> LoadStateCard {
-            title = "New form"
+            title = words.newFormText
             this.loadError = loadError
         }
         // No creation workflow: the generic trait picker, unchanged.
