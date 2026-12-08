@@ -73,8 +73,8 @@ object SingletonWorkflows {
                     // reads state alone, so it shows who the step is for as of the last recompute. Permission (the approve
                     // endpoint, the judge) works the rule out again from the form's data.
                     val passes = passesCta(cxt, cfacts, client, CtaAssignment.ofState(data), callerFacts + viewerFacts, assignees)
-                    // The CTA's task facts, from state: available, the CTA, complete as stored, never approved.
-                    val taskFacts = stateCtaTaskFacts(data, passes, task)
+                    // The CTA's task facts, from state: available, the CTA, complete as stored, the approvals given.
+                    val taskFacts = stateCtaTaskFacts(data, passes, def)
                     out[WFS.ctaTask] = task.id
                     // What the action's display branches read: the caller's facts, the task's, and the viewer's for it.
                     val actionFacts = buildSet {

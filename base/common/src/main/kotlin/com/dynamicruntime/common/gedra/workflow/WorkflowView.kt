@@ -555,8 +555,15 @@ class WorkflowTaskJudge(
     private val keywordFacts: Set<String> by lazy { setOfNotNull(CTAK.of(cta?.keyword)?.workflowCfact) }
 
     /**
-     * [task]'s own facts, the caller's viewer facts for it, the workflow's CTA keyword fact, and [WFC.passesCtaFilter]
-     * when the caller passes its CTA filter rule.
+     * The cfacts of the workflow's approvals given so far, whole and by step ([WorkflowApprovals.cfacts]), on every task
+     * (issue #2056), since an approval is about the workflow -- what the state's deriver stores in its own cfacts. So a later task can
+     * wait on an earlier approval: a `saveWhen`, a display branch, and so a lock's `writableVia`, can name its cfact.
+     */
+    private val approvalFacts: Set<String> by lazy { WorkflowApprovals.cfacts(declared.def, approvals) }
+
+    /**
+     * [task]'s own facts, the caller's viewer facts for it, the workflow's CTA keyword fact and approval cfacts, and
+     * [WFC.passesCtaFilter] when the caller passes its CTA filter rule.
      */
     fun taskFacts(task: WfTask): Set<String> {
         val own = WfTaskFacts.of(
@@ -567,6 +574,7 @@ class WorkflowTaskJudge(
             addAll(own)
             addAll(viewer.forTask(task))
             addAll(keywordFacts)
+            addAll(approvalFacts)
             // On the CTA, the facts it holds for the caller in particular (issue #1937): one who assessed the claim.
             if (task.id == ctaTaskId) cta?.let { addAll(it.namedFactsFor(cxt.userProfile.userId)) }
             if (passesFilter(task)) add(WFC.passesCtaFilter)

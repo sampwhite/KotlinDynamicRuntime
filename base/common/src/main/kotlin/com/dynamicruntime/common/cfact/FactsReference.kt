@@ -53,7 +53,8 @@ from the declarations themselves.
   is signed in, how far their administration reaches, and whether the node is a test instance.
 - **A task.** As a task is shown, the platform works out facts about it, such as whether it is the one to do next
   (`$${WFC.isCta}`). A task's own functions add facts about the person looking at it: `$${ULH.fn}` gives
-  `$${WFC.reviewer}` to a user with the label it names.
+  `$${WFC.reviewer}` to a user with the label it names. Every task of a workflow also has the fact of each approval
+  the workflow was given, so a later task can wait on an earlier approval.
 - **A form.** Facts about a form are kept with it and worked out again whenever it is saved: whether its core details
   are complete, what the core details workflow's functions concluded from its data, and what its workflows say about
   it, such as `$${WSC.finished}`.
