@@ -288,8 +288,19 @@ none of its own.
   (`docContentRoot` in `HomeApi.docLinkResolver`, `contentRootPrefix()`), like `/wa/...` under the app's, rather than
   read as a repository path and sent to GitHub.
 - **The Register page says what the address is for, where it is typed** (issue #1698): the auth file's `register.intro`,
-  empty in core, drawn above the form as the Log in page draws `login.intro`. The `reference` flavor repeats the card's
-  promise there, since both Register buttons on the home page come straight to the form.
+  empty in core, drawn above the form as the Log in page draws `login.intro`.
+- **The deployment's promise about an address** (issue #2040): the auth file's `privacy.promise` (`AUTHP`), empty in
+  core, drawn under the form on the Log in, Register, and claim pages alike (`.privacy-promise`), since each takes an
+  address. The `reference` flavor's says only what its privacy policy does: the address signs you in and is never sold,
+  shared for anyone else's use, or used for marketing, other visitors never see it (issue #2039), and it is erased with
+  everything else. The Register card's second paragraph is the same words, since a card reads only the `home` file;
+  `SitePoliciesTest` holds the two together. Every mail closes with the deployment's `common.privacyNote`, after the
+  footer and the deployment's line, empty in core. The guest page says `guest.privacy` ("We ask for nothing"), shipped,
+  since it is true wherever guests are offered, and the guest card leads with it.
+- **That it is a demonstration, so to enter nothing real** (issue #2040): the `reference` flavor's `login.intro`, `register.intro`,
+  and `guest.notice`, the same words (empty in core), which only its privacy policy said before. A sign-in page's intro and the guest notice
+  are drawn as heads-ups (`.heads-up.auth-intro`, issue #1904): a word to take in before typing, never a new color or
+  font.
 - **The sign-in, Register, and claim fields are typed on phones and filled by password managers** (issues #1785, #1790,
   #1805).
   The address field takes `textField(..., email = true)`: the email keyboard (`inputmode="email"`), no leading capital,

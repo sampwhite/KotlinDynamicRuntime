@@ -50,6 +50,11 @@
 # +accentStyle color: #4f46e5; font-weight: bold;
 /-where Mail: the style of a phrase a mail sets in a quieter gray, such as an aside. -/
 # +mutedStyle color: #777777;
+/- What the deployment promises about the address a mail went to (issue #2040), after the footer and the deployment's
+   line, on every mail. Empty as shipped, so it is left out: it is a deployment's to say, and to keep true -- the
+   `reference` flavor says its own. -/
+/-where none: the deployment's promise about the reader's address, not a client's to reword. -/
+# +privacyNote
 /-where none: a public test deployment's own warning. -/
 # +testDeploymentNote This deployment is for testing and development only, and its data may be reset at any time.
 

@@ -86,10 +86,22 @@
 # +title Continue as a guest
 # +intro Try this site without an email address. Choose a guest ID, and enter the same ID again to come back.
 # +warning Anyone who enters this ID gets this account. For an account only you can use, register with your email.
+/- What a guest gives the site (issue #2040): nothing, which is true wherever guests are offered. -/
+# +privacy We ask for nothing: no email, no name. Your guest ID is all there is.
+/- A word about this deployment above the guest page's words, as `login.intro` is above the sign-in form (issue #2040):
+   that it is a demonstration, say. Empty as shipped, so nothing shows. Markdown. -/
+# +notice
 # +idLabel Guest ID
 # +idHelp 3 to 40 letters, digits, hyphens, or underscores. Capitals don't matter.
 # +submit Continue
 # +link Continue as a guest
+
+/- What the deployment promises about the addresses people give it (issue #2040), under the sign-in, register, and
+   claim forms: every place an address is typed. Empty as shipped, so nothing shows: it is a deployment's to say, and to
+   keep true -- the `reference` flavor says its own. Markdown. -/
+/-where none: seen before signing in, so in the deployment's words. -/
+# @privacy
+# +promise
 
 /-where none: seen before signing in, so in the deployment's words. -/
 # @verify

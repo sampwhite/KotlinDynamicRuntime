@@ -247,6 +247,12 @@ on, acknowledging the data notice, with a monthly budget of `KDR_ASSISTANT_SELF_
 unless you set another. Anyone may sign up for such a client, so the spending grows with the number that switch it
 on. A client a visitor joins, such as the conference demo, has the assistant only where an operator switched it on.
 
+**Optional: guest accounts.** Set `KDR_GUEST_SIGN_IN=true` to let a visitor try the site with a guest ID they choose and
+no email address. The ID is the whole credential, so anyone who types it gets that account: it suits a site whose data
+is reset, as a reference instance's is. A guest ends `KDR_GUEST_DAYS` after it was made (30 unless you set another),
+may not invite people, have API keys, or upload files, and `KDR_GUEST_DAILY_MAX` bounds how many are made a day. On a
+public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
+
 A test instance refuses to start in `dev` unless it is a public test deployment. A public test deployment refuses to
 start unless `KDR_TRUST_ENV_AUTH_HEADER` is set, and refuses `KDR_ASSUME_ENV_AUTH` unless `KDR_BIND_ADDRESS` is a
 loopback address. So a mistake in these settings stops the start, with a log line saying why, rather than leaving a

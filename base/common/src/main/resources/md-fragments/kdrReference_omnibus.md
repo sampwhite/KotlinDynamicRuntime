@@ -31,7 +31,9 @@ nothing you add here lasts, and nothing you do can break anything for long. To f
 [start here](/docs/start-here.md).
 
 /- The Register card's body (issue #1652), shown only to a visitor who has not signed in: what registering here is for,
-   and what the address is used for, which once sat in the intro and so was read by the signed-in too. -/
+   and what the address is used for, which once sat in the intro and so was read by the signed-in too. Its second
+   paragraph is the `auth` file's `privacy.promise`, word for word (issue #2040), since a card cannot read another
+   file's copy; `SitePoliciesTest` holds the two together. -/
 # @registerCard
 # +text
 To try it, register a user of your own with your email address. Once you are signed in, your home page offers demo
@@ -39,12 +41,11 @@ clients to join, a conference's call for talks among them, as one of their peopl
 a client of your own to build forms and workflows in. [The walk-through](/docs/walk-through.md) takes you through
 both, a step at a time.
 
-Your email address is used only to sign you in and for mail about your account here, such as a verification code.
-It is not shared with anyone outside this site, and it is not used for marketing or to contact you about anything
-else. Within the site, a client's administrators can see the email addresses of its users, so joining a demo shows
-yours to the demo's administrators, as its join page explains.
+Your email address is used only to sign you in, with the codes you ask for, and for mail about your account here.
+It is never sold, never shared for anyone else's use, and never used for newsletters or marketing. Other visitors
+never see it. Everything on this site, your account included, is erased every month, sometimes sooner.
 
-If you registered here before, log in instead. An account lasts only until the site's data is cleared.
+If you registered here before, log in instead.
 
 # @home
 
@@ -57,7 +58,7 @@ If you registered here before, log in instead. An account lasts only until the s
 # @publicHome
 # +demosIntro
 Each demo is a small organization already set up, with forms and workflows of its own. Join one as one of its people
-or as the person who runs it, with a user of your own email, and join again in another role to see the same form from
+or as the person who runs it, with a user of your own, and join again in another role to see the same form from
 the other side. Everyone who joins a demo shares it, and it is cleared with the rest of the site's data.
 # +createClientNote
 The two starter workflows are open to your client's people from the start. A workflow you make later from a template
@@ -90,25 +91,39 @@ here. When it is ready, choose **Visibility…** on its row and **Everyone** to 
 
 # !auth
 # @login
+/- The same words as the register page's and the guest page's (issue #2040). -/
 # +intro
-This site is for trying Gedra out. Anything you create here, your account included, is deleted whenever
-its data is cleared.
-/- Where a visitor types their address (issue #1698): the Register card's promise, said again at the form, since the
-   card's button and the one under the home page's title both come straight here. -/
+This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
+included, is erased every month.
 # @register
 /- Left off (issue #1699): a business account changes only how its name is labeled, which nobody trying the site
    needs. -/
 # +isEntityLabel
+/- Above the form (issue #2040): that the site is a demonstration, and so to enter nothing real, which only the privacy
+   policy said until then. The guest page says the same. -/
 # +intro
-Your email address is used only to sign you in and for mail about your account here, such as a verification code.
-It is not shared with anyone outside this site, and it is not used for marketing or to contact you about anything
-else. Within the site, a client's administrators can see the email addresses of its users, so joining a demo shows
-yours to the demo's administrators.
-
-An account lasts only until the site's data is cleared.
+This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
+included, is erased every month.
+/- What the site promises about the address typed (issues #1698, #2040), under the sign-in, register, and claim forms:
+   the Register card's second paragraph, word for word. It says only what is true here, and what the privacy policy
+   says: kept to sign in, never sold, shared, or used for marketing, never shown to other visitors (issue #2039), and
+   erased with everything else. -/
+# @privacy
+# +promise
+Your email address is used only to sign you in, with the codes you ask for, and for mail about your account here.
+It is never sold, never shared for anyone else's use, and never used for newsletters or marketing. Other visitors
+never see it. Everything on this site, your account included, is erased every month, sometimes sooner.
 
 /- Who every mail is from (issue #1804): the product a reference deployment presents, in place of the runtime's
    name. A client's own wording still wins over it. -/
+# @guest
+# +notice
+This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
+included, is erased every month.
+
 # !mail
 # @common
 # +fromName Gedra
+/- Under every mail (issue #2040): what the site does with the reader's address, true of every mail it sends -- a code
+   someone asked for, an invitation, a reminder. -/
+# +privacyNote This site mails only to sign people in. It never sells your address or shares it for anyone else's use, and sends no marketing.

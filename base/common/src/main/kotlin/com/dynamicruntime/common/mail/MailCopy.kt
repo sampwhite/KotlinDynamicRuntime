@@ -66,6 +66,12 @@ object MCOPY {
      */
     const val sentFrom = "sentFrom"
 
+    /**
+     * What the deployment promises about the address a mail went to (issue #2040), after the [sentFrom] line and before
+     * the [testDeploymentNote]. Empty as shipped, so it is left out; the `reference` flavor says its own.
+     */
+    const val privacyNote = "privacyNote"
+
     // The mails, one namespace each: the kernel's list (MAILNS), which the copy editor reads too (issue #1799).
     const val verifyCode = MAILNS.verifyCode
     const val verifyCodePassword = MAILNS.verifyCodePassword
@@ -189,8 +195,10 @@ object MailCopy {
         val footer = copy(MCOPY.common, MCOPY.footer)
         // The deployment's line (issue #1276), beneath the footer: only with a host to name, and a client may empty it.
         val sentFrom = copy(MCOPY.common, MCOPY.sentFrom).takeIf { MCOPY.siteHostParam in named && it.isNotBlank() }
+        // The deployment's promise about the reader's address (issue #2040), when it makes one.
+        val privacy = copy(MCOPY.common, MCOPY.privacyNote).takeIf { it.isNotBlank() }
         // Each closing line after the body, in order: the footer always, then whichever of the others apply.
-        val closing = listOfNotNull(footer, sentFrom, note)
+        val closing = listOfNotNull(footer, sentFrom, privacy, note)
 
         // The text part: the same source, rendered to plain text (issue #795).
         val forText = safe + (MCOPY.forHtmlParam to false)

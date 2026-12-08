@@ -2,6 +2,7 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.user.AUTHP
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.passwordRuleError
 import com.dynamicruntime.common.util.evalTemplate
@@ -225,7 +226,9 @@ val AuthFlow = FC<AuthFlowProps> { props ->
         if (!claim) {
             copy.opt(ns, "intro")?.takeIf { it.isNotBlank() }?.let { intro ->
                 div {
-                    className = ClassName("subtitle")
+                    // A heads-up (issue #1904): a word a person should take in before typing anything, such as a
+                    // reference deployment's that it is a demonstration (issue #2040).
+                    className = ClassName("heads-up auth-intro")
                     Markdown { source = intro }
                 }
             }
@@ -497,6 +500,15 @@ val AuthFlow = FC<AuthFlowProps> { props ->
             }
         }
 
+        // What the deployment promises about the address typed here (issue #2040): under the form in every mode, since
+        // each takes an address. Empty as shipped; a deployment says its own (the `reference` flavor does). Markdown.
+        copy.opt(AUTHP.privacyNs, AUTHP.promise)?.takeIf { it.isNotBlank() }?.let { promise ->
+            div {
+                className = ClassName("subtitle privacy-promise")
+                Markdown { source = promise }
+            }
+        }
+
         // Switch between the modes: register and claim offer the way back to login; login offers both.
         div {
             className = ClassName("row")
@@ -531,5 +543,3 @@ val AuthFlow = FC<AuthFlowProps> { props ->
         }
     }
 }
-
-
