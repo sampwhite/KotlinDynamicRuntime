@@ -37,6 +37,8 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlin.time.Duration.Companion.days
+import com.dynamicruntime.common.user.guestAddressOf
 
 /**
  * The assistant offered to self-serve clients (issue #1568): where a deployment switches it on for them
@@ -46,17 +48,21 @@ import io.kotest.matchers.string.shouldContain
  */
 class AssistantSelfServeTest : StringSpec({
     val budget = 1_234_567L
-    fun boot(name: String, selfServe: Boolean, withModel: Boolean = true): KdrCxt = Startup.mkTestBootCxt(
-        name, name,
-        buildMap {
-            if (withModel) put(AssistantService.modelConfigKey, ScriptedModel(emptyList()))
-            if (selfServe) {
-                put(AENV.selfServe.name, "true")
-                put(AENV.selfServeBudget.name, budget.toString())
-            }
-        },
-        additionalComponents = listOf(AssistantComponent()),
-    )
+    val guestBudget = 123_456L
+    fun boot(name: String, selfServe: Boolean, withModel: Boolean = true, extra: Map<String, Any?> = emptyMap()): KdrCxt =
+        Startup.mkTestBootCxt(
+            name, name,
+            buildMap {
+                if (withModel) put(AssistantService.modelConfigKey, ScriptedModel(emptyList()))
+                if (selfServe) {
+                    put(AENV.selfServe.name, "true")
+                    put(AENV.selfServeBudget.name, budget.toString())
+                    put(AENV.guestBudget.name, guestBudget.toString())
+                }
+                putAll(extra)
+            },
+            additionalComponents = listOf(AssistantComponent()),
+        )
     val cxt = boot("assistantSelfServe1568", selfServe = true)
     val service = AssistantService.get(cxt)
 
@@ -132,6 +138,39 @@ class AssistantSelfServeTest : StringSpec({
         // Once on, there is nothing to switch on: a second is refused.
         admin.expectError(EXC.notAuthorized, ACNV.switchOnPath, mapOf(ASST.acknowledgeDataNotice to true))
             .toString() shouldContain ACNV.notOfferedCode
+    }
+
+    "a guest's client switches on at the guest budget, which is smaller, since a guest costs nothing to make (issue #2047)" {
+        val (client, guest) = ownClient(cxt, guestAddressOf("asst2047"))
+        guest.postData(ACNV.switchOnPath, mapOf(ASST.acknowledgeDataNotice to true))[ACNV.on] shouldBe true
+        service.clientRow(cxt, client).shouldNotBeNull()[ASST.monthlyBudget].toOptLong() shouldBe guestBudget
+    }
+
+    "once every self-serve client together has used the month's ceiling, none answers until the month turns (issue #2047)" {
+        val capped = boot("assistantCeiling2047", selfServe = true, extra = mapOf(AENV.selfServeCeiling.name to "1000"))
+        val cappedService = AssistantService.get(capped)
+        val (spender, _) = ownClient(capped, "spender@asst2047.test")
+        val (other, otherAdmin) = ownClient(capped, "other@asst2047.test")
+        otherAdmin.postData(ACNV.switchOnPath, mapOf(ASST.acknowledgeDataNotice to true))
+        cappedService.selfServeCeilingReached(capped, other) shouldBe false
+        otherAdmin.getData(ACNV.statusPath).let {
+            it[ACNV.spent] shouldBe false
+            it[ACNV.siteSpent] shouldBe null
+        }
+        // One client's use passes the ceiling, though far below its own budget: every self-serve client is spent.
+        cappedService.recordUsage(capped, spender, cappedService.settings.model, ModelUsage(outputTokens = 1_000))
+        (cappedService.usedThisMonth(capped, other) < budget) shouldBe true
+        cappedService.selfServeCeilingReached(capped, other) shouldBe true
+        otherAdmin.getData(ACNV.statusPath).let {
+            it[ACNV.spent] shouldBe true
+            it[ACNV.siteSpent] shouldBe true
+            it[ACNV.usedShare] shouldBe 1.0
+        }
+        // A client an operator made is not held to it.
+        cappedService.selfServeCeilingReached(capped, CL.hub) shouldBe false
+        // The next month starts afresh.
+        capped.instanceConfig.clock.advanceBy(32.days)
+        cappedService.selfServeCeilingReached(capped, other) shouldBe false
     }
 
     "a client an operator has set is not offered, whether switched off or on" {

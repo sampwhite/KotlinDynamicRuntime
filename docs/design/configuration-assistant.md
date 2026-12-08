@@ -108,6 +108,14 @@ page can say where. What bounds the spend is what bounds any client's: the budge
 self-serve client per person. The operator's listing shows such a row as any other: who acknowledged the notice is a
 user of the client, not an operator.
 
+Guests (issue #1993) make "one per person" cheap, since a guest costs no address, so two more bounds hold self-serve
+clients (issue #2047). A guest who switches the assistant on gets the smaller guest budget (`KDR_ASSISTANT_GUEST_BUDGET`,
+about $1). And every self-serve client together may use no more than the deployment's monthly ceiling
+(`KDR_ASSISTANT_SELF_SERVE_CEILING`, about $100, `AssistantService.selfServeCeilingReached`). Once that is reached, no
+self-serve client's assistant answers until the month turns, whatever its own budget: a message is refused as a spent
+allowance is (`budgetSpent`, with words saying it is the site's allowance), a running turn stops before its next step,
+and the status says the allowance is spent. A client an operator made is never counted or held to it.
+
 Whether a client was ever set cannot come from the table cache, which holds enabled rows only, so the service keeps its
 own answer: a client found to have a row is remembered (a row is never removed), and one found to have none is asked
 again after 30 seconds. A stale answer can only offer what the switch-on then refuses.

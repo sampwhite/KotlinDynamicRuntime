@@ -98,6 +98,7 @@ fun parseAssistantStatus(results: Map<String, Any?>): AssistantStatus = Assistan
     inSandbox = results[ACNV.inSandbox] == true,
     allowance = AllowanceView(
         results[ACNV.usedShare].toOptDoubleOrNull() ?: 0.0, results[ACNV.spent] == true, results.getOptStr(ACNV.resetsAt).orEmpty(),
+        siteSpent = results[ACNV.siteSpent] == true,
     ),
     dataNotice = results.getOptStr(ASST.dataNotice).orEmpty(),
     clientName = results.getOptStr(ACNV.clientName) ?: results.getOptStr(ASST.client).orEmpty(),

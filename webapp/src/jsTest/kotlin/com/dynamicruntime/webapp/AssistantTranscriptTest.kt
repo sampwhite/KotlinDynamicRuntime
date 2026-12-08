@@ -278,6 +278,11 @@ class AssistantTranscriptTest {
                 "Dec 31, 2026, 6:00 PM CT. An operator can raise it.",
             allowanceText(spent, "America/Chicago"),
         )
+        // The site's allowance spent (issue #2047): no operator raising this client's budget changes it, so none is offered.
+        val siteSpent = AllowanceView(1.0, spent = true, resetsAt = "2027-01-01T00:00:00.000Z", siteSpent = true)
+        val words = allowanceText(siteSpent, "UTC")
+        assertTrue(words.startsWith("This site's allowance"), words)
+        assertTrue("operator" !in words, words)
         assertEquals(0, sharePercent(Double.NaN))
     }
 

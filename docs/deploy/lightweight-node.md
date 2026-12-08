@@ -245,7 +245,10 @@ the assistant is unavailable. An operator switches it on per client. To let visi
 set `KDR_ASSISTANT_SELF_SERVE=true`: the administrator of a self-serve client (one a visitor made) may then switch it
 on, acknowledging the data notice, with a monthly budget of `KDR_ASSISTANT_SELF_SERVE_BUDGET`, about $5 a client
 unless you set another. Anyone may sign up for such a client, so the spending grows with the number that switch it
-on. A client a visitor joins, such as the conference demo, has the assistant only where an operator switched it on.
+on, and with guest accounts (below) signing up costs nothing. Two settings bound it: a guest's client switches on with
+`KDR_ASSISTANT_GUEST_BUDGET` (about $1 a month), and `KDR_ASSISTANT_SELF_SERVE_CEILING` caps what every self-serve
+client together may use in a month (about $100), after which none answers until the month turns. A client a visitor
+joins, such as the conference demo, has the assistant only where an operator switched it on.
 
 **Optional: guest accounts.** Set `KDR_GUEST_SIGN_IN=true` to let a visitor try the site with a guest ID they choose and
 no email address. The ID is the whole credential, so anyone who types it gets that account: it suits a site whose data

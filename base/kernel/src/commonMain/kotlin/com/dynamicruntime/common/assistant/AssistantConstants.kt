@@ -213,6 +213,12 @@ object ACNV {
     const val inSandbox = "inSandbox"
     const val usedShare = "usedShare"
     const val spent = "spent"
+
+    /**
+     * Beside [spent]: that what is spent is the site's allowance for every self-serve client together (issue #2047),
+     * which no operator raising this client's budget changes. Absent otherwise.
+     */
+    const val siteSpent = "siteSpent"
     const val resetsAt = "resetsAt"
 
     // --- A turn's status ---

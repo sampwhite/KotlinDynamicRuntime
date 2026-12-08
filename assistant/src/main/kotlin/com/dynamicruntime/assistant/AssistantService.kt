@@ -21,6 +21,7 @@ import com.dynamicruntime.common.sql.SqlTopicUtil
 import com.dynamicruntime.common.sql.cache.SqlCacheParams
 import com.dynamicruntime.common.sql.cache.SqlTableCache
 import com.dynamicruntime.common.sql.cache.SqlTableCacheService
+import com.dynamicruntime.common.user.GuestRules
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.util.toOptLong
 import kotlinx.datetime.DateTimeUnit
@@ -199,15 +200,17 @@ class AssistantService : ServiceInitializer {
     /**
      * Switches the assistant on for [client] as its own administrator on [cxt], where it is offered ([offeredTo]): the
      * administrator has acknowledged what is sent to the model ([acknowledgedNotice]), which is recorded as an
-     * operator's is, and the client starts with the self-serve budget. Refused when it is not offered -- and asked again
+     * operator's is, and the client starts with the self-serve budget -- the smaller guest budget when the administrator is
+     * a guest (issue #2047), who costs nothing to make. Refused when it is not offered -- and asked again
      * under the row's lock, so an operator's setting made meanwhile, off as much as on, is never written over, and a
      * second switch-on racing the first is refused rather than repeated.
+     *
+     * Theme: #GUEST.
      */
     fun switchOn(cxt: KdrCxt, client: String, acknowledgedNotice: Boolean): Map<String, Any?> {
         if (!offeredTo(cxt, client)) throw notOffered(client)
-        return setClient(
-            cxt, client, enabled = true, settings.selfServeBudget, useDefaultBudget = false, acknowledgedNotice, onlyIfUnset = true,
-        )
+        val budget = if (GuestRules.isGuest(cxt)) settings.guestBudget else settings.selfServeBudget
+        return setClient(cxt, client, enabled = true, budget, useDefaultBudget = false, acknowledgedNotice, onlyIfUnset = true)
     }
 
     /** The refusal of a switch-on where the assistant is not offered. */
@@ -388,6 +391,18 @@ class AssistantService : ServiceInitializer {
         }
         return row?.get(ASST.used).toOptLong() ?: 0
     }
+
+    /** The weighted tokens every self-serve client together has used this month (issue #2047). */
+    fun selfServeUsedThisMonth(cxt: KdrCxt): Long =
+        usageIn(cxt, monthOf(cxt.now())).filterKeys { isSelfServeClient(it) }.values.sumOf { it[ASST.used].toOptLong() ?: 0 }
+
+    /**
+     * Whether [client] -- its parent, for a sandbox -- is a self-serve client and every self-serve client together has
+     * used this month's ceiling ([AENV.selfServeCeiling], issue #2047): then its assistant answers nobody until the month
+     * turns, whatever its own budget. A client an operator made is never held to it.
+     */
+    fun selfServeCeilingReached(cxt: KdrCxt, client: String): Boolean =
+        isSelfServeClient(payerOf(client)) && selfServeUsedThisMonth(cxt) >= settings.selfServeCeiling
 
     /** The turns this node is running, by id, until each ends. */
     @KdrPrivate

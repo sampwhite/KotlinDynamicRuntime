@@ -80,7 +80,9 @@ Panels, by the rules of "Page structure" in `webapp/CLAUDE.md`:
    sandbox), where Check impact and Publish selected live. The Clients page follows a named panel (`HP.section`) while
    the sections above it fill in, until it stays put. **This page has no Publish button**, by design.
 4. **Allowance** (view): the month's use as a share of the budget, as a bar and a line (`allowanceText`), never an
-   amount -- money is the operator's -- when it starts again, and once it is used up that an operator can raise it. Use
+   amount -- money is the operator's -- when it starts again, and once it is used up that an operator can raise it. When
+   what is spent is the site's allowance for every self-serve client together (the status's `siteSpent`, issue #2047),
+   it says so instead, and offers no operator, since raising this client's budget would change nothing. Use
    is kept by the UTC month, and when it starts again is shown in the client's zone as every moment is
    (`formatTimestamp`): a client west of UTC reads the last afternoon of the month before. A failed re-read of the
    status keeps what the page had, and says so here.

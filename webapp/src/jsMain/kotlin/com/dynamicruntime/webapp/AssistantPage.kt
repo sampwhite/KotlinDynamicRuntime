@@ -490,6 +490,7 @@ val AssistantPage = FC<Props> {
                     val blocked = when {
                         notOwn != null -> notOwn
                         readOnly -> "This conversation cannot go on. Start a new one."
+                        current.allowance.siteSpent -> "This site's allowance for the assistant is used up this month."
                         current.allowance.spent -> "This month's allowance is used up."
                         !current.hasSandbox -> "Turn on the sandbox first: the assistant drafts there."
                         else -> null
