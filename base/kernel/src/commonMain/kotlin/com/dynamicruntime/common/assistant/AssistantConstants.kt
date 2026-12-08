@@ -93,6 +93,22 @@ object ASST {
     const val monthlyBudgetDollars = "monthlyBudgetDollars"
     const val usedDollars = "usedDollars"
     const val defaultMonthlyBudgetDollars = "defaultMonthlyBudgetDollars"
+
+    /**
+     * On a client's row (issue #2047): that a guest switched its assistant on, so its use counts against the guests'
+     * ceiling rather than the self-serve one. Absent otherwise.
+     */
+    const val guestClient = "guestClient"
+
+    /**
+     * In the operator's summary (issue #2047): what self-serve clients have used this month against their ceiling, in
+     * dollars, kept apart for the clients guests switched on; and whether this deployment offers self-serve at all.
+     */
+    const val selfServeOffered = "selfServeOffered"
+    const val selfServeUsedDollars = "selfServeUsedDollars"
+    const val selfServeCeilingDollars = "selfServeCeilingDollars"
+    const val guestUsedDollars = "guestUsedDollars"
+    const val guestCeilingDollars = "guestCeilingDollars"
     const val budgetIsDefault = "budgetIsDefault"
     const val month = "month"
     const val used = "used"
@@ -213,6 +229,12 @@ object ACNV {
     const val inSandbox = "inSandbox"
     const val usedShare = "usedShare"
     const val spent = "spent"
+
+    /**
+     * Beside [spent]: that what is spent is the site's allowance for every self-serve client together (issue #2047),
+     * which no operator raising this client's budget changes. Absent otherwise.
+     */
+    const val siteSpent = "siteSpent"
     const val resetsAt = "resetsAt"
 
     // --- A turn's status ---

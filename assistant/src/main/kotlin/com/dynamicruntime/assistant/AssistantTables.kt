@@ -63,6 +63,10 @@ fun assistantTables(cxt: KdrCxt): List<KdrTable> = tableModule(cxt, namespace = 
             dateTime()
         }
         column(ASST.noticeAcknowledgedBy, "The operator who did.") { type = SCT.integer }
+        column(
+            ASST.guestClient,
+            "Whether a guest switched it on (issue #2047): its use counts against the guests' ceiling, not the self-serve one.",
+        ) { type = SCT.boolean }
         primaryKey(ASST.client)
     }
     table(ATBL.usage, "A client's use of the configuration assistant in one calendar month (#1525).") {

@@ -29,6 +29,14 @@ object LogAssistant : KdrLogger("assistant")
 @Suppress("ConstPropertyName")
 object TURN {
     /**
+     * What a self-serve client is told once every self-serve client together has used this month's ceiling (issue
+     * #2047): the site's allowance, not the client's own.
+     */
+    const val selfServeCeilingWords =
+        "This site has used this month's allowance for the assistant in clients people make for themselves. It is " +
+            "available again next month."
+
+    /**
      * How long a turn's node vouches for it between renewals; it must outlast a step's model call, its retry included
      * ([callTimeoutMinutes] times two, with room to spare).
      */
@@ -99,6 +107,10 @@ object AssistantTurns {
         val budget = service.budgetOf(service.clientRow(cxt, client))
         if (service.usedThisMonth(cxt, client) >= budget) {
             throw refused("'$client' has used this month's allowance for the assistant.", EXC.tooManyRequests, ACNV.budgetSpentCode)
+        }
+        // The deployment's ceiling on every self-serve client together (issue #2047), refused as a spent allowance is.
+        if (service.selfServeCeilingReached(cxt, client)) {
+            throw refused(TURN.selfServeCeilingWords, EXC.tooManyRequests, ACNV.budgetSpentCode)
         }
         val now = cxt.now()
         if (AssistantStore.turnsStartedSince(cxt, userId, now - 1.hours) >= service.settings.turnsPerHour) {
@@ -435,6 +447,9 @@ class TurnRunner(@KdrPrivate val service: AssistantService, @KdrPrivate val cxt:
             }
             if (service.usedThisMonth(cxt, client) >= service.budgetOf(service.clientRow(cxt, client))) {
                 return end(ACNV.statusStopped, "The assistant stopped: '$client' has used this month's allowance.")
+            }
+            if (service.selfServeCeilingReached(cxt, client)) {
+                return end(ACNV.statusStopped, "The assistant stopped. ${TURN.selfServeCeilingWords}")
             }
             val problems = AssistantHistory.historyProblems(history, continuing)
             if (problems.isNotEmpty()) {

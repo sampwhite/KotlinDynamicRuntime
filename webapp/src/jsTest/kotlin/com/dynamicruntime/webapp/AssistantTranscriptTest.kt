@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -278,6 +279,11 @@ class AssistantTranscriptTest {
                 "Dec 31, 2026, 6:00 PM CT. An operator can raise it.",
             allowanceText(spent, "America/Chicago"),
         )
+        // The site's allowance spent (issue #2047): no operator raising this client's budget changes it, so none is offered.
+        val siteSpent = AllowanceView(1.0, spent = true, resetsAt = "2027-01-01T00:00:00.000Z", siteSpent = true)
+        val words = allowanceText(siteSpent, "UTC")
+        assertTrue(words.startsWith("This site's allowance"), words)
+        assertTrue("operator" !in words, words)
         assertEquals(0, sharePercent(Double.NaN))
     }
 
@@ -471,5 +477,21 @@ class AssistantTranscriptTest {
             assertNull(it.lastUsedAt)
             assertEquals(0.5, it.cacheHitRatio)
         }
+        // No self-serve on that node: no pools to show.
+        assertNull(clients.status.selfServe)
+        // Where it is offered, both pools and their ceilings (issue #2047).
+        val offered = parseAssistantClients(
+            mapOf(
+                EP.items to emptyList<Any>(),
+                EP.summary to mapOf(
+                    ASST.selfServeOffered to true, ASST.selfServeUsedDollars to 12.5, ASST.selfServeCeilingDollars to 100.0,
+                    ASST.guestUsedDollars to 3.0, ASST.guestCeilingDollars to 50.0,
+                ),
+            ),
+        )
+        val spend = assertNotNull(offered.status.selfServe)
+        val words = selfServeSpendText(spend)
+        assertTrue("\$12.50 of \$100.00" in words, words)
+        assertTrue("\$3.00 of \$50.00" in words, words)
     }
 }

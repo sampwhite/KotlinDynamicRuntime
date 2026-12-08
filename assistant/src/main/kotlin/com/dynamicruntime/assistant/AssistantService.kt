@@ -22,6 +22,7 @@ import com.dynamicruntime.common.sql.cache.SqlCacheParams
 import com.dynamicruntime.common.sql.cache.SqlTableCache
 import com.dynamicruntime.common.sql.cache.SqlTableCacheService
 import com.dynamicruntime.common.startup.ServiceInitializer
+import com.dynamicruntime.common.user.GuestRules
 import com.dynamicruntime.common.util.toOptLong
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -199,14 +200,19 @@ class AssistantService : ServiceInitializer {
     /**
      * Switches the assistant on for [client] as its own administrator on [cxt], where it is offered ([offeredTo]): the
      * administrator has acknowledged what is sent to the model ([acknowledgedNotice]), which is recorded as an
-     * operator's is, and the client starts with the self-serve budget. Refused when it is not offered -- and asked again
+     * operator's is, and the client starts with the self-serve budget -- the smaller guest budget when the administrator is
+     * a guest (issue #2047), who costs nothing to make. Refused when it is not offered -- and asked again
      * under the row's lock, so an operator's setting made meanwhile, off as much as on, is never written over, and a
      * second switch-on racing the first is refused rather than repeated.
+     *
+     * Theme: #GUEST.
      */
     fun switchOn(cxt: KdrCxt, client: String, acknowledgedNotice: Boolean): Map<String, Any?> {
         if (!offeredTo(cxt, client)) throw notOffered(client)
+        val guest = GuestRules.isGuest(cxt)
+        val budget = if (guest) settings.guestBudget else settings.selfServeBudget
         return setClient(
-            cxt, client, enabled = true, settings.selfServeBudget, useDefaultBudget = false, acknowledgedNotice, onlyIfUnset = true,
+            cxt, client, enabled = true, budget, useDefaultBudget = false, acknowledgedNotice, onlyIfUnset = true, guest = guest,
         )
     }
 
@@ -260,6 +266,8 @@ class AssistantService : ServiceInitializer {
         acknowledgedNotice: Boolean,
         /** Refuse, under the row's lock, when the client has a row already: a self-serve switch-on ([switchOn]). */
         onlyIfUnset: Boolean = false,
+        /** A guest's switch-on (issue #2047): the row is marked so its use counts against the guests' ceiling. */
+        guest: Boolean = false,
     ): Map<String, Any?> {
         if (isSandboxClient(client)) {
             throw KdrException.mkInput("'$client' is a sandbox; it goes by its parent, '${payerOf(client)}'.")
@@ -275,10 +283,10 @@ class AssistantService : ServiceInitializer {
         }
         val existed = clientRow(cxt, client) != null
         val written = try {
-            writeClient(cxt, client, enabled, monthlyBudget, useDefaultBudget, acknowledgedNotice, onlyIfUnset)
+            writeClient(cxt, client, enabled, monthlyBudget, useDefaultBudget, acknowledgedNotice, onlyIfUnset, guest)
         } catch (e: KdrException) {
             if (existed || e.code == EXC.badInput || e.code == EXC.notAuthorized || clientRow(cxt, client) == null) throw e
-            writeClient(cxt, client, enabled, monthlyBudget, useDefaultBudget, acknowledgedNotice, onlyIfUnset)
+            writeClient(cxt, client, enabled, monthlyBudget, useDefaultBudget, acknowledgedNotice, onlyIfUnset, guest)
         }
         setClients.add(client)
         unsetCheckedAt.remove(client)
@@ -295,6 +303,7 @@ class AssistantService : ServiceInitializer {
         useDefaultBudget: Boolean,
         acknowledgedNotice: Boolean,
         onlyIfUnset: Boolean = false,
+        guest: Boolean = false,
     ): Map<String, Any?> {
         val table = ATBL.table(cxt, ATBL.clients)
         val sqlCxt = SqlTopicService.mkSqlCxt(cxt, ATBL.topic)
@@ -322,6 +331,8 @@ class AssistantService : ServiceInitializer {
             val row = LinkedHashMap(prior ?: key)
             if (monthlyBudget != null) row[ASST.monthlyBudget] = monthlyBudget
             if (useDefaultBudget) row[ASST.monthlyBudget] = null
+            // Marked once, as a guest switches it on, and kept through every later set (issue #2047).
+            if (guest && prior == null) row[ASST.guestClient] = true
             if (on && !wasOn) {
                 row[ASST.noticeAcknowledgedAt] = cxt.now()
                 row[ASST.noticeAcknowledgedBy] = cxt.userProfile.userId
@@ -387,6 +398,51 @@ class AssistantService : ServiceInitializer {
             row = sqlCxt.sqlDb.queryOneStatement(cxt, stmt, mapOf(ASST.client to payerOf(client), ATBL.yearMonth to monthOf(cxt.now())))
         }
         return row?.get(ASST.used).toOptLong() ?: 0
+    }
+
+    /**
+     * What the self-serve clients have used this month (issue #2047), in two pools: the clients guests switched on
+     * ([ASST.guestClient]), and the rest. Two reads -- the month's use and the switches -- whatever the number of clients.
+     */
+    class SelfServeSpend(val guestClients: Set<String>, val guestUsed: Long, val otherUsed: Long)
+
+    /** The self-serve clients' [SelfServeSpend] this month. */
+    fun selfServeSpend(cxt: KdrCxt): SelfServeSpend {
+        val guests = clientRows(cxt).filter { it[ASST.guestClient] == true }.map { it[ASST.client].toString() }.toSet()
+        var guestUsed = 0L
+        var otherUsed = 0L
+        for ((client, row) in usageIn(cxt, monthOf(cxt.now()))) {
+            if (!isSelfServeClient(client)) continue
+            val used = row[ASST.used].toOptLong() ?: 0
+            if (client in guests) guestUsed += used else otherUsed += used
+        }
+        return SelfServeSpend(guests, guestUsed, otherUsed)
+    }
+
+    /**
+     * Whether [client] -- its parent, for a sandbox -- is a self-serve client whose pool has used this month's ceiling
+     * (issue #2047): the guests' ([AENV.guestCeiling]) for a client a guest switched on, else the self-serve one
+     * ([AENV.selfServeCeiling]). Then its assistant answers nobody until the month turns, whatever its own budget --
+     * one an operator raised included. A client an operator made is never held to either. Checked before each step, so
+     * a turn running when it is reached may take one more.
+     */
+    fun selfServeCeilingReached(cxt: KdrCxt, client: String): Boolean {
+        val payer = payerOf(client)
+        if (!isSelfServeClient(payer)) return false
+        val spend = selfServeSpend(cxt)
+        return if (payer in spend.guestClients) spend.guestUsed >= settings.guestCeiling else spend.otherUsed >= settings.selfServeCeiling
+    }
+
+    /** The operator's view of the two pools (issue #2047), in dollars: what each has used this month, and its ceiling. */
+    fun selfServeSummary(cxt: KdrCxt): Map<String, Any?> {
+        val spend = selfServeSpend(cxt)
+        return mapOf(
+            ASST.selfServeOffered to settings.selfServe,
+            ASST.selfServeUsedDollars to PRICE.dollarsOf(spend.otherUsed),
+            ASST.selfServeCeilingDollars to PRICE.dollarsOf(settings.selfServeCeiling),
+            ASST.guestUsedDollars to PRICE.dollarsOf(spend.guestUsed),
+            ASST.guestCeilingDollars to PRICE.dollarsOf(settings.guestCeiling),
+        )
     }
 
     /** The turns this node is running, by id, until each ends. */

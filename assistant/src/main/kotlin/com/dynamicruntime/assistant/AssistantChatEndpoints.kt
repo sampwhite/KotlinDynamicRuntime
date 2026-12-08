@@ -123,6 +123,11 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
         property(ACNV.spent, "Whether this month's budget is used up, so no message can be sent until it resets.", required = true) {
             type = SCT.boolean
         }
+        property(
+            ACNV.siteSpent,
+            "Beside spent: that the site's monthly allowance for every self-serve client together is what is used up (issue " +
+                "#2047), which raising this client's budget does not change. Absent otherwise.",
+        ) { type = SCT.boolean }
         property(ACNV.resetsAt, "When the month's use starts again from nothing: the start of next month, in UTC.", required = true) {
             dateTime()
         }
@@ -338,6 +343,8 @@ fun clientStatus(cxt: KdrCxt, service: AssistantService, person: AssistantPerson
     val client = person.client
     val budget = service.budgetOf(service.clientRow(cxt, client))
     val used = service.usedThisMonth(cxt, client)
+    // The deployment's ceiling on every self-serve client together (issue #2047) spends this client's allowance too.
+    val ceilingReached = service.selfServeCeilingReached(cxt, client)
     return mapOf(
         ASST.client to client,
         ACNV.on to service.isOn(cxt, client),
@@ -346,8 +353,9 @@ fun clientStatus(cxt: KdrCxt, service: AssistantService, person: AssistantPerson
         ACNV.hasSandbox to SandboxAccess.hasSandbox(cxt, client),
         ACNV.definedInCode to (ClientService.get(cxt).originOf(client) == GedraConfigOrigin.source),
         ACNV.inSandbox to (person.sandboxUser != null),
-        ACNV.usedShare to if (budget > 0) used.toDouble() / budget else 1.0,
-        ACNV.spent to (used >= budget),
+        ACNV.usedShare to if (budget > 0 && !ceilingReached) used.toDouble() / budget else 1.0,
+        ACNV.spent to (used >= budget || ceilingReached),
+        ACNV.siteSpent to ceilingReached.takeIf { it },
         ACNV.resetsAt to AssistantService.nextMonthStart(cxt.now()),
         ASST.dataNotice to DATA.notice,
     )

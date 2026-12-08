@@ -77,6 +77,13 @@ val OperatorAssistantPage = FC<Props> {
                     className = ClassName("type-hint")
                     +"A client with no budget of its own may spend ${dollarsText(node.defaultBudgetDollars)} a month. ${PNL.liveNote}"
                 }
+                // The self-serve pools against their ceilings (issue #2047): what explains every such client refusing at once.
+                node.selfServe?.let { spend ->
+                    p {
+                        className = ClassName("type-hint")
+                        +selfServeSpendText(spend)
+                    }
+                }
                 div {
                     className = ClassName("op-table-scroll")
                     table {

@@ -397,7 +397,13 @@ const val assistantPollMs = 1_500
 fun pollDelayMs(failures: Int): Int = assistantPollMs shl failures.coerceIn(0, 3)
 
 /** The allowance as the page reads it (`ACNV.statusType`): this month's use as a share of the budget, and when it resets. */
-class AllowanceView(val usedShare: Double, val spent: Boolean, val resetsAt: String)
+class AllowanceView(
+    val usedShare: Double,
+    val spent: Boolean,
+    val resetsAt: String,
+    /** That what is spent is the site's allowance for every self-serve client together (issue #2047), not this client's. */
+    val siteSpent: Boolean = false,
+)
 
 /** A share as a whole percentage, from 0 to 100: "12" for 0.123. */
 fun sharePercent(share: Double): Int = if (share.isNaN()) 0 else (share * 100).toInt().coerceIn(0, 100)
@@ -412,7 +418,11 @@ fun allowancePercent(allowance: AllowanceView): Int = sharePercent(allowance.use
  */
 fun allowanceText(allowance: AllowanceView, zone: String = DisplayZone.current): String {
     val resets = formatTimestamp(allowance.resetsAt, zone)
-    return if (allowance.spent) {
+    return if (allowance.siteSpent) {
+        // The site's, which raising this client's budget does not change (issue #2047).
+        "This site's allowance for the assistant in clients people make for themselves is used up this month, so it " +
+            "cannot be sent anything until it starts again, $resets."
+    } else if (allowance.spent) {
         "This month's allowance is used up, so the assistant cannot be sent anything until it starts again, $resets. " +
             "An operator can raise it."
     } else {
