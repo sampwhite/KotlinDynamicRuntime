@@ -1,9 +1,11 @@
 package com.dynamicruntime.embed
 
 import com.dynamicruntime.common.gedra.FTYPE
+import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SchLayout
@@ -28,14 +30,30 @@ class EmbedTask(
     val saves: List<EmbedSave>,
     /** Where the task collects its form type's traits: what it collects for each type, by id (`""` for none). */
     val byFtype: Map<String, List<EmbedTrait>> = emptyMap(),
+    /**
+     * The form's current data for the task's traits, by trait id, when the view was asked against a form (issue #2029):
+     * what the page's controls are filled from. Empty for a view with no form.
+     */
+    val entries: Map<String, Map<String, Any?>> = emptyMap(),
 )
 
 /**
  * What the embed reads of a workflow's view (`GEP.workflowView`, issue #1977): its tasks, and the field layouts whose
  * requirements a form is held to. The web app reads much more of the same answer (its `WorkflowModel`), for the pages it
  * draws. A site draws its own form, so this reads only what checking and saving one needs, by the same constants.
+ *
+ * Asked against a form (issue #2029), it also says how the workflow is entered ([entry]) and, for a `normal` workflow,
+ * whether the form is in it yet ([engaged]); each task then has the form's current data.
  */
-class EmbedView(val workflowId: String, val tasks: List<EmbedTask>, val layouts: Map<String, SchLayout>)
+class EmbedView(
+    val workflowId: String,
+    val tasks: List<EmbedTask>,
+    val layouts: Map<String, SchLayout>,
+    /** How the workflow is entered: `creation`, `coreDetails`, or `normal` (`WfEntry`). */
+    val entry: String = "",
+    /** For a `normal` workflow asked against a form: whether the form is engaged with it. Null otherwise. */
+    val engaged: Boolean? = null,
+)
 
 /**
  * A `/gedra/workflow/view` answer's `results` as an [EmbedView], or null when the caller has no such workflow. A trait's
@@ -56,15 +74,21 @@ fun embedViewOf(results: Map<String, Any?>): EmbedView? {
             traits = traitsOf(t[WFD.traits]),
             saves = t[WFD.saves].toJsonListOfMaps().map { EmbedSave(it[WFD.id].toOptStr().orEmpty(), it[WFD.kind].toOptStr().orEmpty()) },
             byFtype = t[WVF.byFtype].toJsonListOfMaps().associate { it[FTYPE.ftypeId].toOptStr().orEmpty() to traitsOf(it[WFD.traits]) },
+            entries = t[WVF.entries].toJsonListOfMaps().associate { it[GE.traitId].toOptStr().orEmpty() to it[GE.data].toJsonMapOrEmpty() },
         )
     }
-    return EmbedView(results[WFD.workflowId].toOptStr().orEmpty(), tasks, parseDeliveredLayouts(results[WVF.fieldLayouts]))
+    return EmbedView(
+        results[WFD.workflowId].toOptStr().orEmpty(), tasks, parseDeliveredLayouts(results[WVF.fieldLayouts]),
+        entry = results[WFD.entry].toOptStr().orEmpty(),
+        engaged = results[WVF.engaged] as? Boolean,
+    )
 }
 
 /**
  * What a site's form submits through (issue #1977): the workflow, the task and the save that create the form, the traits
  * that task collects ([traits], and [byFtype] for a task that collects by the form's type), the layouts they are held to,
- * and the type the page fixes ([ftype]), if any.
+ * and the type the page fixes ([ftype]), if any. For a form that edits one that exists (issue #2029), that form's id
+ * ([gedraId]), its current data ([current]), and whether it must be engaged with the workflow before the save ([engage]).
  */
 class EmbedPlan(
     val workflowId: String,
@@ -75,6 +99,15 @@ class EmbedPlan(
     val ftype: String?,
     /** What the task collects for each form type, by id (`""` for none), as [EmbedTask.byFtype]; empty when it does not vary. */
     val byFtype: Map<String, List<EmbedTrait>> = emptyMap(),
+    /** The form the save edits, or null for a save that creates one. */
+    val gedraId: String? = null,
+    /** The form's current data for the task's traits, by trait id ([EmbedTask.entries]); empty for a create. */
+    val current: Map<String, Map<String, Any?>> = emptyMap(),
+    /**
+     * Whether the form is still to be engaged with the workflow before it saves: a `normal` workflow it is not in yet.
+     * Cleared once it is, so a form is engaged once however often it is saved.
+     */
+    var engage: Boolean = false,
 ) {
     /** Every trait the task may collect: [traits], then those only some form type brings. */
     val allTraits: List<EmbedTrait> get() = (traits + byFtype.values.flatten()).distinctBy { it.traitId }
@@ -96,28 +129,35 @@ class EmbedPlan(
 
 /**
  * The plan for a form of [view]: the task named [taskId], else the first that offers a `create` save, and the save named
- * [saveId], else that task's first `create` save. With [ftype] fixed by the page, a task that collects by form type
- * collects that type's traits. Throws, with what the page should say, when nothing in the view creates a form, or when
- * the task collects by form type and offers no type [ftype].
+ * [saveId], else that task's first `create` save. With [gedraId], the form the page edits (issue #2029), it is an `edit`
+ * save instead, sent with that id, and a `normal` workflow the form is not in yet is engaged first. With [ftype] fixed by
+ * the page, a task that collects by form type collects that type's traits. Throws, with what the page should say, when
+ * nothing in the view saves the form that way, or when the task collects by form type and offers no type [ftype].
  */
-fun planOf(view: EmbedView, taskId: String?, saveId: String?, ftype: String?): EmbedPlan {
-    val creates = WfSaveKind.create.name
+fun planOf(view: EmbedView, taskId: String?, saveId: String?, ftype: String?, gedraId: String? = null): EmbedPlan {
+    val kind = if (gedraId == null) WfSaveKind.create.name else WfSaveKind.edit.name
+    val does = if (gedraId == null) "creates a form" else "edits a form"
     val task = if (taskId != null) {
         view.tasks.firstOrNull { it.id == taskId } ?: error("Workflow '${view.workflowId}' has no task '$taskId'.")
     } else {
-        view.tasks.firstOrNull { t -> t.saves.any { it.kind == creates } }
-            ?: error("Workflow '${view.workflowId}' has no task that creates a form.")
+        view.tasks.firstOrNull { t -> t.saves.any { it.kind == kind } }
+            ?: error("Workflow '${view.workflowId}' has no task that $does.")
     }
     val save = if (saveId != null) {
         task.saves.firstOrNull { it.id == saveId } ?: error("Task '${task.id}' of workflow '${view.workflowId}' has no save '$saveId'.")
     } else {
-        task.saves.firstOrNull { it.kind == creates }
-            ?: error("Task '${task.id}' of workflow '${view.workflowId}' has no save that creates a form.")
+        task.saves.firstOrNull { it.kind == kind }
+            ?: error("Task '${task.id}' of workflow '${view.workflowId}' has no save that $does.")
     }
     if (ftype != null && task.byFtype.isNotEmpty() && ftype !in task.byFtype) {
         error("Task '${task.id}' of workflow '${view.workflowId}' offers no form type '$ftype'.")
     }
-    return EmbedPlan(view.workflowId, task.id, save.id, task.traits, view.layouts, ftype, task.byFtype)
+    return EmbedPlan(
+        view.workflowId, task.id, save.id, task.traits, view.layouts, ftype, task.byFtype,
+        gedraId = gedraId,
+        current = if (gedraId == null) emptyMap() else task.entries,
+        engage = gedraId != null && view.entry == WfEntry.normal.name && view.engaged != true,
+    )
 }
 
 /** The data of the form-type trait for [ftype], which a page fixing the type sends as one of the form's traits. */

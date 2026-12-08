@@ -89,6 +89,18 @@ fun pathSegments(path: String): List<Any>? {
     return out
 }
 
+/** [segments] as a field's path: `lines[0].item` for `lines`, 0, and `item`. */
+fun pathOf(segments: List<Any>): String = buildString {
+    for (seg in segments) {
+        if (seg is Int) {
+            append("[$seg]")
+        } else {
+            if (isNotEmpty()) append('.')
+            append(seg)
+        }
+    }
+}
+
 /** A control's [name] as its trait's id and the field's path, or null when it names no field (no dot, or nothing either side). */
 fun splitName(name: String): Pair<String, String>? {
     val traitId = name.substringBefore('.', "")
@@ -136,6 +148,92 @@ private fun putAt(root: MutableMap<String, Any?>, segments: List<Any>, value: An
     }
 }
 
+/**
+ * How the rows of a page's lists are numbered in the data it sends (issue #2029). A page that adds and removes rows
+ * leaves gaps (`lines[0]`, `lines[2]`), and may leave a row it added blank, so the embed closes them: **the rows a page
+ * has are sent in the order of their indexes, numbered from 0, and a blank row is left out**: one whose text is all empty,
+ * with nothing chosen. A lone checkbox is yes or no either way, so a row that has one is never blank ([fillsRow]).
+ * What the server and the kernel say about a row is then said about it by the page's own index ([toPage]).
+ *
+ * A list is known by its path in the page's own numbering (`budget.lines`, `t.groups[3].members`), each to its rows'
+ * indexes on the page, mapped to theirs in the data.
+ */
+class RowIndexes private constructor(private val kept: Map<String, Map<Int, Int>>) {
+    /** [values]' names as the data numbers them, without those under a row left out. */
+    fun dense(values: Map<String, Any?>): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        for ((name, value) in values) toDense(name)?.let { out[it] = value }
+        return out
+    }
+
+    /** [values] as each trait's data ([dataByTrait]), its lists closed up. */
+    fun dataOf(values: Map<String, Any?>): Map<String, Map<String, Any?>> = dataByTrait(dense(values))
+
+    /** The control [name] as the data numbers it, or null when it is under a row that is left out. */
+    fun toDense(name: String): String? = renumber(name, toData = true)
+
+    /** The field [name] of the data as the page numbers it: where on the page a problem with it is shown. */
+    fun toPage(name: String): String = renumber(name, toData = false) ?: name
+
+    /** [problems], each at its field as the page numbers it. */
+    fun onPage(problems: List<FormProblem>): List<FormProblem> = problems.map { FormProblem(toPage(it.name), it.message) }
+
+    private fun renumber(name: String, toData: Boolean): String? {
+        val (traitId, path) = splitName(name) ?: return name
+        val onPage = mutableListOf<Any>()
+        val out = mutableListOf<Any>()
+        for (seg in pathSegments(path)!!) {
+            if (seg !is Int) {
+                onPage.add(seg)
+                out.add(seg)
+                continue
+            }
+            val rows = kept[nameOf(traitId, pathOf(onPage))]
+            if (toData) {
+                out.add(rows?.get(seg) ?: return null)
+                onPage.add(seg)
+            } else {
+                // A row the page does not have (a server's word about one past its rows) keeps its number.
+                val page = rows?.entries?.firstOrNull { it.value == seg }?.key ?: seg
+                out.add(page)
+                onPage.add(page)
+            }
+        }
+        return nameOf(traitId, pathOf(out))
+    }
+
+    companion object {
+        /** The numbering of [values]' lists, by the page's names: each row kept unless everything under it is blank. */
+        fun of(values: Map<String, Any?>): RowIndexes {
+            val answered = LinkedHashMap<String, MutableMap<Int, Boolean>>()
+            for ((name, value) in values) {
+                val (traitId, path) = splitName(name) ?: continue
+                val segments = pathSegments(path)!!
+                for ((k, seg) in segments.withIndex()) {
+                    if (seg !is Int) continue
+                    val rows = answered.getOrPut(nameOf(traitId, pathOf(segments.subList(0, k)))) { HashMap() }
+                    rows[seg] = rows[seg] == true || fillsRow(value)
+                }
+            }
+            return RowIndexes(
+                answered.mapValues { (_, rows) ->
+                    rows.filterValues { it }.keys.sorted().withIndex().associate { (inData, onPage) -> onPage to inData }
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The page's [values] checked against [plan] as [checkForm] checks them, with its lists closed up ([RowIndexes]) and
+ * each problem at its field as the page numbers it: what a submit sends, and shows.
+ */
+fun checkPage(plan: EmbedPlan, values: Map<String, Any?>): FormCheck {
+    val rows = RowIndexes.of(values)
+    val check = checkForm(plan, rows.dataOf(values))
+    return FormCheck(check.entries, rows.onPage(check.problems))
+}
+
 /** A problem with a form's data: the control [name] it is about, and the [message] to show. */
 class FormProblem(val name: String, val message: String)
 
@@ -171,6 +269,17 @@ fun checkForm(plan: EmbedPlan, data: Map<String, Map<String, Any?>>): FormCheck 
         failures.second.mapTo(problems) { FormProblem(nameOf(trait.traitId, it.path), it.userMessage ?: it.message) }
     }
     return FormCheck(entries, problems)
+}
+
+/**
+ * Whether [value], under a row of a list, keeps the row ([RowIndexes]): a text that is not empty, a choice, or a lone
+ * checkbox's yes or no. Unlike [holdsAnswer], an unchecked box counts, so a row of yes-or-no questions answered no stays.
+ */
+private fun fillsRow(value: Any?): Boolean = when (value) {
+    null -> false
+    is String -> value.isNotEmpty()
+    is List<*> -> value.any { fillsRow(it) }
+    else -> true
 }
 
 /** Whether [value] holds anything a visitor answered: a text that is not empty, a checked box, or a choice. */
@@ -280,4 +389,53 @@ fun refusedProblems(failures: List<Map<String, Any?>>): List<FormProblem> = fail
     val traitId = f[GE.traitId].toOptStr() ?: return@mapNotNull null
     val path = f[EP.failurePath].toOptStr().orEmpty().let { if (it == GE.data) "" else it.removePrefix("${GE.data}.") }
     FormProblem(nameOf(traitId, path), f[EP.failureUserMessage].toOptStr() ?: f[EP.failureMessage].toOptStr().orEmpty())
+}
+
+/**
+ * Each field of a form's [data] (by trait id, as a view's entries give it) by the name of the control that shows it
+ * (issue #2029): `budget.lines[0].item` to its value. A list is given under its own name too, for the checkboxes or the
+ * multi-select that show a list of choices.
+ */
+fun controlValuesOf(data: Map<String, Map<String, Any?>>): Map<String, Any?> {
+    val out = LinkedHashMap<String, Any?>()
+    fun walk(name: String, value: Any?) {
+        when (value) {
+            is Map<*, *> -> value.forEach { (k, v) -> walk("$name.$k", v) }
+            is List<*> -> {
+                out[name] = value
+                value.forEachIndexed { i, v -> walk("$name[$i]", v) }
+            }
+            else -> out[name] = value
+        }
+    }
+    for ((traitId, fields) in data) fields.forEach { (k, v) -> walk(nameOf(traitId, k), v) }
+    return out
+}
+
+/**
+ * [control] as it shows [value], the field's stored value: a checkbox checked when the value is yes or, for a list, holds
+ * the box's value; a radio button checked when the value is its own; a multi-select with the list's values selected; and
+ * any other control holding the value as text. A value of a shape the control cannot show (a list in a text box) leaves
+ * it as it is, as does a button.
+ */
+fun filledControl(control: FormControl, value: Any?): FormControl {
+    fun with(value: String = control.value, checked: Boolean = control.checked, selected: List<String> = control.selected) =
+        FormControl(control.name, control.kind, value, checked, selected)
+    return when (control.kind) {
+        in notRead, "hidden" -> control
+        "checkbox" -> {
+            val checked = if (value is List<*>) value.any { textOf(it) == control.value } else value == true || value == control.value
+            with(checked = checked)
+        }
+        "radio" -> with(checked = value != null && textOf(value) == control.value)
+        "select-multiple" -> with(selected = (value as? List<*>)?.map(::textOf) ?: listOfNotNull(value?.let(::textOf)))
+        else -> if (value is Map<*, *> || value is List<*>) control else with(value = textOf(value))
+    }
+}
+
+/** [value] as a control's text: nothing as empty, and a whole number without a decimal point. */
+private fun textOf(value: Any?): String = when (value) {
+    null -> ""
+    is Double -> if (value % 1.0 == 0.0 && kotlin.math.abs(value) < 1e15) value.toLong().toString() else value.toString()
+    else -> value.toString()
 }

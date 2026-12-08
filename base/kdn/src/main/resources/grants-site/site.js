@@ -121,8 +121,11 @@
     return { done, current: decision ? -1 : hasBudget ? 2 : 1, decision };
   }
 
-  /** The stones of [form]'s application, each done, the one it is on, or ahead; the last says the decision once made. */
-  function trackElement(form) {
+  /**
+   * The stones of [form]'s application, each done, the one it is on, or ahead; the last says the decision once made.
+   * While the budget is the stone it is on, that stone links to its budget page, at [budgetHref] (issue #2029).
+   */
+  function trackElement(form, budgetHref) {
     const { done, current, decision } = standingOf(form);
     const ol = document.createElement("ol");
     ol.className = "track";
@@ -134,7 +137,15 @@
       const stone = document.createElement("span");
       stone.className = "stone";
       stone.append(artElement(art));
-      li.append(stone, i === 3 && decision ? decisionElement("span", decision) : copyElement("span", "journey." + key, words));
+      const label = i === 3 && decision ? decisionElement("span", decision) : copyElement("span", "journey." + key, words);
+      if (key === "budget" && i === current && budgetHref) {
+        const link = document.createElement("a");
+        link.href = budgetHref;
+        link.append(stone, label);
+        li.append(link);
+      } else {
+        li.append(stone, label);
+      }
       ol.append(li);
     });
     return ol;
