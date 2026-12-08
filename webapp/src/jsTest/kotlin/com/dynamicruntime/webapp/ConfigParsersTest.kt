@@ -268,6 +268,17 @@ class ConfigParsersTest {
     // ---- authConfigFrom ----
 
     @Test
+    fun aCodeIsReadBackAsTheServerSaysWhenItIsSentNotAsThePageOpened() {
+        // Env auth turned on in another tab since the page opened: the server's answer now wins, either way.
+        assertTrue(codeReadBackNow(asked = true, whenOpened = false))
+        assertFalse(codeReadBackNow(asked = false, whenOpened = true))
+        // When it cannot be asked, the page's own answer stands.
+        assertTrue(codeReadBackNow(asked = null, whenOpened = true))
+        assertFalse(codeReadBackNow(asked = null, whenOpened = false))
+    }
+
+
+    @Test
     fun authConfigReadsFeaturesAndState() {
         val cfg = authConfigFrom(
             uiConfig(
