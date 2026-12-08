@@ -57,8 +57,9 @@ val DataFileListField = FC<DataFileListFieldProps> { props ->
     current.current = props.elements
     val latest = useRef(props)
     latest.current = props
-    val uploadsNow = useRef(uploads)
-    uploadsNow.current = uploads
+    // The uploads running, counted as they are taken rather than when the next render draws them, so a second pick
+    // made before then sees the room the first already took.
+    val running = useRef(0)
     // A file removed makes room, so what was said of the last pick -- a file left out for want of it -- no longer holds.
     val lastSize = useRef(props.elements.size)
     if (props.elements.size < (lastSize.current ?: 0) && notes.isNotEmpty()) notes = emptyList()
@@ -69,12 +70,18 @@ val DataFileListField = FC<DataFileListFieldProps> { props ->
     fun finished(upload: ListUpload, fileId: String) {
         val next = (current.current ?: emptyList()) + fileId
         current.current = next
+        running.current = (running.current ?: 1) - 1
         setUploads { list -> list.filter { it.key != upload.key } }
         latest.current?.onEmit?.invoke(next)
         latest.current?.onCommit?.invoke()
     }
 
-    fun dropped(upload: ListUpload) = setUploads { list -> list.filter { it.key != upload.key } }
+    // An upload gone without a file makes room too, so what was said of the last pick no longer holds.
+    fun dropped(upload: ListUpload) {
+        running.current = (running.current ?: 1) - 1
+        notes = emptyList()
+        setUploads { list -> list.filter { it.key != upload.key } }
+    }
 
     fun picked(files: List<Any>) {
         notes = emptyList()
@@ -93,13 +100,14 @@ val DataFileListField = FC<DataFileListFieldProps> { props ->
                     taken.add(ListUpload(0, file.asDynamic(), kind))
                 }
             }
-            val holding = (current.current?.size ?: 0) + (uploadsNow.current?.size ?: 0)
+            val holding = (current.current?.size ?: 0) + (running.current ?: 0)
             val fit = filesThatFit(taken.size, listRoom(max, holding))
             val adding = taken.take(fit.taken).map {
                 val key = nextKey.current ?: 0
                 nextKey.current = key + 1
                 ListUpload(key, it.file, it.kind)
             }
+            running.current = (running.current ?: 0) + adding.size
             setUploads { list -> list + adding }
             notes = refused + listOfNotNull(leftOutText(fit.leftOut, max))
         }
