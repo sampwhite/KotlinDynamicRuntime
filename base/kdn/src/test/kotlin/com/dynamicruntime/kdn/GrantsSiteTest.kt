@@ -52,8 +52,8 @@ import io.kotest.matchers.string.shouldNotContain
  * The grants demo's member site (issue #2007), as the `reference` flavor serves it: its pages under `/cp`, pinned to this
  * node's `embed.js` or served as written, each revalidated by its `ETag`; the copy its pages fill themselves with; a
  * visitor who signs up from it joining the demo as an applicant; the site's own placeholder for a visitor of another
- * client; and the home page's card pointing to it. On the shared
- * reference instance, which provisions the demo; `embed.js` is a placeholder on this module's test classpath.
+ * client; and the home page's card pointing to it. On the shared reference instance, which provisions the demo;
+ * `embed.js` is a placeholder on this module's test classpath.
  */
 class GrantsSiteTest : StringSpec({
 

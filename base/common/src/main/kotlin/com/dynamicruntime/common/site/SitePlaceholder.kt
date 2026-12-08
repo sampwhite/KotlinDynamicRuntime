@@ -36,6 +36,9 @@ object SITEPH {
     /** The link back to the web application. */
     const val back = "back"
 
+    /** What the page says when signing out did not work. */
+    const val signOutFailed = "signOutFailed"
+
     /** The name of the client the visitor is signed in to. */
     const val clientParam = "client"
 
@@ -50,7 +53,8 @@ object SITEPH {
  * Who sees a live site's pages (issue #2023): a visitor who is **anonymous**, or whose session's client **is the site's
  * client**. Anyone else, signed in to the application in another client, is shown a placeholder in their place, which
  * says so and offers to sign them out, since the site's pages would offer them what does not work for them, and signing
- * in from one would replace their session.
+ * in from one would replace their session. A caller an edge or an env login vouched for is signed in to no user, has
+ * no session to sign out of, and is shown the pages.
  *
  * - **Only pages** ([isPage]) are swapped: a site's stylesheets, scripts, and images are served to everyone, so a
  *   placeholder of the site's own can use its look.
@@ -58,7 +62,7 @@ object SITEPH {
  *   hands one visitor's answer to another. Each answer has an `ETag` of its own bytes.
  * - **The placeholder** is the site's own page when it names one ([SiteDef.placeholderPage]), and otherwise a plain
  *   page in the words of the site's client ([SITEPH], in the `auth` file), which its administrators reword without
- *   code.
+ *   code. Words of theirs that do not evaluate are logged, and the shipped words shown instead.
  *
  * Decided on the server, by [SiteContentService], which every site's pages pass through, so the visitor never sees the
  * real page first.
@@ -70,10 +74,14 @@ object SitePlaceholder {
         return read && (handler.target.endsWith("/") || handler.appPath.endsWith(".html", ignoreCase = true))
     }
 
-    /** Whether [cxt]'s visitor is shown [site]'s pages: anonymous, or signed in to its client. */
+    /**
+     * Whether [cxt]'s visitor is shown [site]'s pages: anonymous, signed in to its client, or not signed in to a user
+     * at all. The last is a caller an edge or an env login vouched for, who has no session to sign out of, so a
+     * placeholder would hold them at it for good.
+     */
     fun admits(cxt: KdrCxt, site: SiteDef): Boolean {
         val profile = cxt.userProfile
-        return !profile.isLoggedIn || profile.client == site.client
+        return !profile.isLoggedIn || !profile.isRowBacked || profile.client == site.client
     }
 
     /**
@@ -93,9 +101,14 @@ object SitePlaceholder {
 
     /** The default placeholder for [site], in its client's words, naming the client [cxt]'s visitor is signed in to. */
     fun defaultPage(cxt: KdrCxt, site: SiteDef): String {
-        val copy = MarkdownFragmentService.get(cxt).effectiveFragmentsFor(cxt, AFRAG.auth, site.client)?.content?.get(SITEPH.namespace)
-            ?: throw KdrException("The copy '${AFRAG.auth}: ${SITEPH.namespace}' is not on this node.")
-        fun words(key: String): String = copy[key] ?: throw KdrException("No copy '${SITEPH.namespace}.$key' in '${AFRAG.auth}'.")
+        val fragments = MarkdownFragmentService.get(cxt)
+        fun copyFor(client: String?): Map<String, String> =
+            fragments.effectiveFragmentsFor(cxt, AFRAG.auth, client)?.content?.get(SITEPH.namespace)
+                ?: throw KdrException("The copy '${AFRAG.auth}: ${SITEPH.namespace}' is not on this node.")
+        val copy = copyFor(site.client)
+        val shipped by lazy { copyFor(null) }
+        fun wordsIn(words: Map<String, String>, key: String): String =
+            words[key] ?: throw KdrException("No copy '${SITEPH.namespace}.$key' in '${AFRAG.auth}'.")
         val clients = ClientService.get(cxt)
         fun nameOf(client: String): String = clients.known(client)?.name?.ifEmpty { null } ?: client
         // Sanitized, then escaped, as a mail's values are: a client's name is substituted into Markdown the renderer reads.
@@ -103,7 +116,19 @@ object SitePlaceholder {
             SITEPH.clientParam to nameOf(cxt.userProfile.client),
             SITEPH.siteClientParam to nameOf(site.client),
         ).mapValues { (_, v) -> v.sanitizeForDisplay(SITEPH.maxParamLength).escapeMarkdown() }
-        fun text(key: String): String = escapeText(words(key).evalTemplate(params).renderMarkdownText().trim())
+        // The client's words with the names in them, or the shipped words where the client's do not evaluate (a value
+        // the page does not supply, say), so a rewording cannot take the page down.
+        fun words(key: String): String = try {
+            wordsIn(copy, key).evalTemplate(params)
+        } catch (e: KdrException) {
+            LogRequest.warn(
+                cxt,
+                "Member site '${site.name}': the copy '${SITEPH.namespace}.$key' of '${site.client}' did not evaluate " +
+                    "(${e.message}), so its shipped words are shown.",
+            )
+            wordsIn(shipped, key).evalTemplate(params)
+        }
+        fun text(key: String): String = escapeText(words(key).renderMarkdownText().trim())
 
         val requests = RequestService.get(cxt)
         val title = text(SITEPH.title)
@@ -123,18 +148,22 @@ object SitePlaceholder {
             |button { font: inherit; padding: .5rem 1.1rem; border-radius: .4rem; border: 1px solid #1c2126; background: #1c2126;
             |  color: #fff; cursor: pointer; }
             |a { color: #1d5fa8; }
+            |.failed { color: #a3261b; }
             |</style>
             |</head>
             |<body>
             |<main>
             |<h1>$title</h1>
-            |${words(SITEPH.body).evalTemplate(params).renderMarkdown()}
+            |${words(SITEPH.body).renderMarkdown()}
             |<p class="actions"><button type="button" id="signOut">${text(SITEPH.signOut)}</button>
             |<a href="/${requests.appContextRoot}/">${text(SITEPH.back)}</a></p>
+            |<p class="failed" id="signOutFailed" role="alert" hidden>${text(SITEPH.signOutFailed)}</p>
             |</main>
             |<script>
             |document.getElementById("signOut").onclick = () =>
-            |  fetch("$logout", { credentials: "same-origin" }).finally(() => location.reload());
+            |  fetch("$logout", { credentials: "same-origin" })
+            |    .then(answer => { if (!answer.ok) throw new Error(answer.status); location.reload(); })
+            |    .catch(() => { document.getElementById("signOutFailed").hidden = false; });
             |</script>
             |</body>
             |</html>

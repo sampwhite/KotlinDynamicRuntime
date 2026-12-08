@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
@@ -27,6 +28,7 @@ import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.site.SITEPH
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.site.SiteMember
+import com.dynamicruntime.common.site.SitePlaceholder
 import com.dynamicruntime.common.site.StaticSitePages
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.user.AEP
@@ -97,9 +99,11 @@ class MemberSitesTest : StringSpec({
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
         GedraConfigReload.reloadClient(cxt, client)
     }
-    // The site's client rewords its placeholder's title (issue #2023), which a visitor of another client then reads.
+    // The site's client rewords its placeholder's title (issue #2023), which a visitor of another client then reads, and
+    // its body with a value the page does not supply, whose shipped words are shown instead.
     val placeholderTitle = "For the program's applicants"
-    createClient(grantsClient, copy = mapOf(SITEPH.namespace to mapOf(SITEPH.title to placeholderTitle)))
+    val placeholderCopy = mapOf(SITEPH.title to placeholderTitle, SITEPH.body to "Ask \${nosuch} for help.")
+    createClient(grantsClient, copy = mapOf(SITEPH.namespace to placeholderCopy))
     createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around.")))
 
     fun results(h: RequestHandler): Map<String, Any?> = h.rptResponseData?.jsonMap()?.get(EP.results)?.toJsonMap() ?: emptyMap()
@@ -225,14 +229,17 @@ class MemberSitesTest : StringSpec({
         placeholder.rptResponseHeaders["etag"].shouldNotBeNull()
         val html = placeholder.rptResponseData.orEmpty()
         html shouldNotContain "Member page"
-        // The site's client's own title for it, and both clients named in the shipped words.
+        // The site's client's own title for it, and both clients named in the shipped words, since the client's own
+        // body names a value the page does not supply.
         html shouldContain "<title>$placeholderTitle</title>"
+        html shouldNotContain "Ask"
         html shouldContain "Client $grantsClient"
         html shouldContain "<strong>${ClientService.get(cxt).known(CL.public)?.name?.ifEmpty { null } ?: CL.public}</strong>"
         // A way out: signing out, and back to the application.
         html shouldContain "id=\"signOut\""
         html shouldContain "/kda${AEP.logout}"
         html shouldContain "href=\"/wa/\""
+        html shouldContain "id=\"signOutFailed\""
         // A folder's page is a page too.
         other.sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "<title>$placeholderTitle</title>"
 
@@ -244,6 +251,16 @@ class MemberSitesTest : StringSpec({
         // Signed out, the same visitor is shown the page.
         other.sendGetRequest(AEP.logout)
         other.sendGetRequestRaw("/cp/apply.html").rptResponseData.orEmpty() shouldContain "Member page /apply.html"
+    }
+
+    "a caller an edge or an env login vouched for, signed in to no user, is shown the site's pages" {
+        val vouched = cxt.mkSubContext("vouched").also { it.bindToUserProfile(UserProfile.envAuthed("staff@ms2023.test")) }
+        vouched.userProfile.isLoggedIn shouldBe true
+        SitePlaceholder.admits(vouched, grantsSite) shouldBe true
+        val signedIn = cxt.mkSubContext("signedIn").also {
+            it.bindToUserProfile(UserProfile(authId = "7", client = CL.public, isRowBacked = true))
+        }
+        SitePlaceholder.admits(signedIn, grantsSite) shouldBe false
     }
 
     "a landingFocus naming neither the application nor the content root refuses the start" {

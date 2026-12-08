@@ -99,13 +99,15 @@ not outlive the node that served it, which is why the pages revalidate too.
 
 The node shows a page of the site only to a visitor who is not signed in, or who is signed in to the site's client. A
 visitor signed in to the application in another client, such as one who works for another business on the deployment,
-is shown a placeholder in its place. The site's pages would offer them what does not work for them, and signing in from
+is shown a placeholder in its place. A visitor an edge or an env login vouched for, rather than one signed in to a
+user, has no session to sign out of, and is shown the pages. The site's pages would offer them what does not work for them, and signing in from
 one would end their session in the application.
 
 - **The default placeholder** is a plain page in the site's client's words. It names the client the visitor is signed
   in to and the site's client, and offers a **Sign out** button and a link back to the application. Its words are the
   `otherClient` namespace of the `auth` copy file, which the site's client rewords as it does any other copy (see the
-  [copy reference](reference/copy.md#a-clients-copy-overlay)).
+  [copy reference](reference/copy.md#a-clients-copy-overlay)). Words of the client's that do not evaluate, such as
+  ones naming a value the page does not supply, are logged, and the shipped words shown instead.
 - **A site's own placeholder** is one of its pages, named by `placeholderPage`. The node serves it at the address the
   visitor asked for, so a sign-out that reloads the address then shows the page itself. Write its links so they work
   from any folder of the site, or keep the site in one folder, as the grants demo's is. The boot refuses a placeholder

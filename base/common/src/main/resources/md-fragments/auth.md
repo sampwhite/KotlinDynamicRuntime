@@ -125,6 +125,7 @@ Sign out to use this site, or go back to the application.
 
 # +signOut Sign out
 # +back Back to the application
+# +signOutFailed Signing out did not work. Please try again.
 
 /- Error messages (issue #108). The backend renders these server-side from KdrException's KdrMsg and marks the
    response errorFromFragment=true. Markdown is allowed here (unlike the earlier note): it is safe because the
