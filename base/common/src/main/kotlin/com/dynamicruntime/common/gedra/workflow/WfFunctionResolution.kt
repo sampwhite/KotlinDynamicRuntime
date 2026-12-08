@@ -62,6 +62,7 @@ fun resolveWorkflowFunctions(
         for (def in bundle.workflows.values) {
             val defFunctions = bundleScope.resolveList(
                 def.workflowId, "the workflow", def.functionUsages, WfEventScope.global, collectedTraits = null,
+                def.approvalCfacts,
             )
             if (assign) def.resolvedFunctions = defFunctions
             for (task in def.tasks) {
@@ -69,7 +70,7 @@ fun resolveWorkflowFunctions(
                     def, task,
                     bundleScope.resolveList(
                         def.workflowId, "task '${task.id}'", task.functionUsages, WfEventScope.task,
-                        collectedTraits = def.traitIdsOverFtypes(task, ftypes).toSet(),
+                        collectedTraits = def.traitIdsOverFtypes(task, ftypes).toSet(), def.approvalCfacts,
                     ),
                 )
                 if (assign) task.resolvedFunctions = taskFunctions
@@ -266,6 +267,10 @@ private fun ResolutionScope.checkSaveRuleLocks(def: WfDef) {
  * Resolves one placement's usage list, dropping (with a reported problem) any that will not build.
  * [collectedTraits] is what the placement collects, for the referenced-trait check -- null on the workflow-global
  * list, whose functions read anywhere in the form rather than one task's collected traits.
+ *
+ * A function emitting one of the workflow's [approvalCfacts] is dropped too (issue #2056): every task of the workflow
+ * holds an approval's cfact once it is given, and the steps waiting on a caller read it from the workflow's stored
+ * cfacts, where a function's would be indistinguishable from it -- so a form could read as approved that nobody approved.
  */
 private fun ResolutionScope.resolveList(
     workflowId: String,
@@ -273,6 +278,8 @@ private fun ResolutionScope.resolveList(
     usages: List<WfFunctionUsage>,
     scope: WfEventScope,
     collectedTraits: Set<String>?,
+    /** The cfacts the workflow's approvals give ([WfDef.approvalCfacts]): names no function of it may emit. */
+    approvalCfacts: Set<String>,
 ): List<WfFunction> {
     if (usages.isEmpty()) {
         return emptyList()
@@ -290,6 +297,7 @@ private fun ResolutionScope.resolveList(
         )
         val creation = byFn[usage.fn]
         val undeclaredCfacts = creation?.let { it.emittedCfacts(usage) - declaredCfacts } ?: emptySet()
+        val approvalNamed = creation?.let { it.emittedCfacts(usage) intersect approvalCfacts } ?: emptySet()
         val uncollectedTraits =
             if (creation != null && collectedTraits != null) creation.referencedTraits(usage) - collectedTraits else emptySet()
         val unsuggestedLabels =
@@ -301,6 +309,8 @@ private fun ResolutionScope.resolveList(
                 drop("is '${creation.event}' (${creation.event.scope}-scoped) and does not belong on a $scope list")
             undeclaredCfacts.isNotEmpty() ->
                 drop("emits cfact(s) ${undeclaredCfacts.sorted()} the client does not declare")
+            approvalNamed.isNotEmpty() ->
+                drop("emits cfact(s) ${approvalNamed.sorted()} that an approval of the workflow gives")
             uncollectedTraits.isNotEmpty() ->
                 drop("references trait(s) ${uncollectedTraits.sorted()} the task does not collect")
             unsuggestedLabels.isNotEmpty() ->

@@ -92,12 +92,6 @@ object WorkflowApprovals {
         task.givenStepCfacts(approvals.keys) + listOfNotNull(approval.cfact.takeIf { task.isApproved(approvals.keys) })
     }
 
-    /** Every cfact [def]'s approvals can give, whole and by step: what [cfacts] answers from once each is given. */
-    fun declaredCfacts(def: WfDef): Set<String> = def.tasks.flatMapTo(LinkedHashSet()) { task ->
-        val approval = task.approval ?: return@flatMapTo emptyList()
-        task.approvalSteps.mapNotNull { it.cfact } + approval.cfact
-    }
-
     /**
      * What the workflow view shows of a form's approvals: those that count ([current], by `approvalKey`), and those
      * reversed in this engagement and not given again ([reversals], each key to its latest reversal event, issue #1787).

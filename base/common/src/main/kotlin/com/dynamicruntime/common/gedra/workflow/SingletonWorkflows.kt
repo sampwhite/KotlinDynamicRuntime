@@ -22,8 +22,9 @@ import com.dynamicruntime.common.util.toOptStr
  * cfacts and the task's `viewerCfacts` functions (a reviewer is decided by the viewer's labels), and the caller's
  * relation to the form ([RCF.isOwner]), which the row it already holds says. That is enough to
  * resolve the CTA task's display for this caller, since the facts a display chooses on are exactly these: it is the
- * CTA (so `kdr:isCta`), it is not yet approved (a CTA never is), whether it is complete (stored), and the viewer's
- * own. The acting user is the whole reason the text is fetched from the backend rather than read off the listing.
+ * CTA (so `kdr:isCta`), it is not yet approved (a CTA never is), whether it is complete (stored), the workflow's
+ * approvals given so far (stored, issue #2056), and the viewer's own. The acting user is the whole reason the text is
+ * fetched from the backend rather than read off the listing.
  */
 object SingletonWorkflows {
     /**

@@ -1058,6 +1058,18 @@ class WfDef(
     val tasksById: Map<String, WfTask> = tasks.associateBy { it.id }
 
     /**
+     * Every cfact this workflow's approvals can give, whole and by step (issues #1702, #2056): a name the workflow's own
+     * cfacts hold only once that approval is given, which every task of it then holds too. Worked out once, since a
+     * listing asks it of every form in the workflow.
+     */
+    val approvalCfacts: Set<String> by lazy {
+        tasks.flatMapTo(LinkedHashSet()) { task ->
+            val approval = task.approval ?: return@flatMapTo emptyList()
+            task.approvalSteps.mapNotNull { it.cfact } + approval.cfact
+        }
+    }
+
+    /**
      * The eligibility tests, in declaration order (issue #783) -- the order the reasons are listed in. Only a
      * [WfEntry.normal] workflow has any: creation and core details workflow are not chosen, so there is nothing to be eligible for.
      */
