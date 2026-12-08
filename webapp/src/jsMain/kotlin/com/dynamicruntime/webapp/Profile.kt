@@ -156,7 +156,9 @@ val Profile = FC<Props> {
             AuthApi.sendVerifyUser(cfg.loginId, tk, addPassword = true)
             // The dev read-back is a convenience: when it fails, the code is typed from the mail as anywhere else, and
             // the step still opens -- a failure here is no failure to save a password.
-            val devCode = if (cfg.features.codeReadBack) {
+            // Asked again now, not as the page opened: env auth may have changed since in another tab (codeReadBackNow).
+            val asked = apiResult { ProfileApi.fetchConfig() }.valueOrNull()?.features?.codeReadBack
+            val devCode = if (codeReadBackNow(asked, cfg.features.codeReadBack)) {
                 try {
                     AuthApi.fetchDevCode(cfg.loginId)
                 } catch (_: Throwable) {

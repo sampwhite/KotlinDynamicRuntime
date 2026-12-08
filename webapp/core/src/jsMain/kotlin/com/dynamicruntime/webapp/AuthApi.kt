@@ -31,6 +31,15 @@ class AuthFeatures(
     val guestSignIn: Boolean = false,
 )
 
+/**
+ * Whether a code just sent may be read back and filled in: as the server says [asked] now, when it could be asked,
+ * else as it said [whenOpened], when the page opened. Asked again at the send, because env auth -- which read-back
+ * needs (test access, issue #1149) -- may have been turned on or off since in another tab, or on another port of the
+ * same host, which shares the cookie; the bar's Env badge follows that on its next poll, and a page's config would
+ * not. Pure.
+ */
+fun codeReadBackNow(asked: Boolean?, whenOpened: Boolean): Boolean = asked ?: whenOpened
+
 /** The auth widget-group's construction manifest: where its copy lives, which features are on, and who (if
  *  anyone) is currently signed in. */
 class AuthConfig(

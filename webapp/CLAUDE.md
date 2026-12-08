@@ -285,7 +285,9 @@ Current UI-config endpoints:
   editor previews each mail as a client's copy renders it, by the same render with sample values
   (`/clientAdmin/client/copy/mailPreview`, issue #1799). The dev autofill (`fetchDevCode`) and the tests read the
   code with the kernel's `verifyCodeInMail`, out of the text part's "verification code is:" and the line after (issue
-  #1805) -- keep that phrase when rewording. `/fixture/simulatedEmails` returns both parts (`text`, `html`). The
+  #1805) -- keep that phrase when rewording. Whether to read it back is asked of the server again as the code is sent
+  (`codeReadBackNow`), not taken from the config the page opened with: env auth, which read-back needs, may have been
+  turned on or off since in another tab or on another port of the host, which share its cookie. `/fixture/simulatedEmails` returns both parts (`text`, `html`). The
   sample's acme and globex each overlay `common.footer` alone, so every mail about one of their users is
   signed by them (`SampleClients.kt`).
 
