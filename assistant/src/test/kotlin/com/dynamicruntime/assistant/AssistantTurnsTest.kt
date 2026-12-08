@@ -1,5 +1,9 @@
 package com.dynamicruntime.assistant
 
+import io.kotest.matchers.string.shouldNotContain
+import com.dynamicruntime.common.user.PERSONA
+import com.dynamicruntime.common.user.guestAddressOf
+import com.dynamicruntime.common.gedra.ClientJoinRole
 import com.dynamicruntime.common.assistant.ACNV
 import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.assistant.ATOOL
@@ -155,6 +159,7 @@ class AssistantTurnsTest : StringSpec({
         sandbox: Boolean = true,
         workflows: Int = 1,
         includedTraits: List<String> = emptyList(),
+        joinRoles: List<ClientJoinRole> = emptyList(),
     ): TestUser {
         val setup = on.mkSubContext("setup", client).also { it.userId = 15260L }
         val configs = GedraConfigService.get(on)
@@ -165,6 +170,7 @@ class AssistantTurnsTest : StringSpec({
                     ClientDef(
                         clientId = client, name = "Client $client", usageType = ClientUsageType.dev, audience = ClientAudience.internal,
                         enabledEnvironments = setOf(ENV.unit, ENV.local), sandbox = sandbox, includedTraits = includedTraits,
+                        joinRoles = joinRoles,
                     ),
                 )
                 trait("MemoEntry", "memo", setOf(GedraDataType.formDoc), "A memo.") {
@@ -1275,6 +1281,49 @@ class AssistantTurnsTest : StringSpec({
         val late = fromSandbox(admin) { admin.postData(ACNV.messagePath, message("stop2", "Again.", conversationId)) }
         late[ACNV.conversationId] shouldBe conversationId
         lastTurn(admin, conversationId)[ACNV.status] shouldBe ACNV.statusInterrupted
+    }
+
+    "a conversation's author is never an address the reader may not see: a visitor's, or a guest's placeholder (issue #2046)" {
+        val client = "vdemo2046"
+        clientWithAssistant(
+            cxt, client, joinRoles = listOf(ClientJoinRole("admin", "Administrator", PERSONA.admin, "Runs it.")),
+        )
+        val users = UserService.get(cxt)
+        /** [user], stamped a visitor who joined the demo, as a join stamps one. */
+        fun asVisitor(user: TestUser): TestUser {
+            val row = users.queryByUserId(cxt, user.userId).shouldNotBeNull()
+            row.joinedAs = "admin"
+            users.updateUser(cxt, row)
+            return user
+        }
+        val ada = asVisitor(TestUser.create(cxt, "ada@$client.test", level = ROLE.admin, userClient = client, name = "Ada"))
+        val bob = asVisitor(TestUser.create(cxt, "bob@$client.test", level = ROLE.admin, userClient = client))
+        val guest = TestUser.create(cxt, guestAddressOf("asst2046"), level = ROLE.admin, userClient = client, name = "Guest asst2046")
+        for ((id, author) in listOf("bob2046" to bob, "guest2046" to guest, "ada2046" to ada)) {
+            AssistantStore.insertConversation(
+                cxt,
+                mapOf(
+                    ACNV.conversationId to id, "client" to client, PF.userId to author.userId, ACNV.title to id,
+                    ATBL.toolsetVersion to AssistantPrompt.versionOf(cxt, client),
+                ),
+            )
+        }
+        val seen = ada.getItems(ACNV.conversationsPath).associateBy { it[ACNV.conversationId] }
+        // Another visitor: by the name others see them by, with no address.
+        seen.getValue("bob2046").let {
+            it[ACNV.authorName] shouldBe "Visitor ${bob.userId}"
+            it.containsKey(ACNV.authorEmail) shouldBe false
+        }
+        // A guest: by their name, never the placeholder address.
+        seen.getValue("guest2046").let {
+            it[ACNV.authorName] shouldBe "Guest asst2046"
+            it.containsKey(ACNV.authorEmail) shouldBe false
+        }
+        seen.toString() shouldNotContain "bob@$client.test"
+        seen.toString() shouldNotContain "guest.invalid"
+        // Their own address is theirs to see.
+        ada.getItems(ACNV.conversationsPath).single { it[ACNV.conversationId] == "ada2046" }[ACNV.authorEmail] shouldBe
+            "ada@$client.test"
     }
 })
 

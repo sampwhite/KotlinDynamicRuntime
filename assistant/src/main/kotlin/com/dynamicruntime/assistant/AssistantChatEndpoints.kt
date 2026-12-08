@@ -11,10 +11,12 @@ import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.GedraConfigOrigin
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.user.SandboxAccess
 import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.user.isGuestAddress
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 
@@ -72,7 +74,11 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
             required = true,
         ) { type = SCT.boolean }
         property(ACNV.authorName, "The name of the administrator who held it, when they have one that is not their address.")
-        property(ACNV.authorEmail, "The address of the administrator who held it; absent when their user can no longer be read.")
+        property(
+            ACNV.authorEmail,
+            "The address of the administrator who held it; absent when their user can no longer be read, or when the caller " +
+                "may not see it (a visitor of a shared demo, or a guest's, issue #2046).",
+        )
         property(ACNV.readOnly, "Whether it cannot go on: the model declined to, or it began with an earlier assistant.", required = true) {
             type = SCT.boolean
         }
@@ -301,19 +307,35 @@ fun summaryOf(
 
 /**
  * Who held a conversation (issue #1941), as the forms list's User column shows a form's owner: their [name], only when
- * they have one that is not their address, and their [email].
+ * they have one that is not their address, and their [email] -- null where the caller may not see it (issue #2046).
  */
-class ConversationAuthor(val name: String?, val email: String)
+class ConversationAuthor(val name: String?, val email: String?)
 
-/** The author of each of [rows] that can still be read, by user id, each read once. */
+/**
+ * The author of each of [rows] that can still be read, by user id, each read once, as the caller on [cxt] may see them
+ * (issue #2046): never an address [VisitorPrivacy] withholds from a visitor of a shared demo (issue #2039), nor a guest's
+ * placeholder address (issue #1993), which nothing shows. The name is the one others see the author by -- their own, a
+ * visitor's `Visitor <userId>`, a guest's `Guest <id>` -- and, when there is neither a name nor an address to show,
+ * the plain "An administrator".
+ *
+ * Themes: #VPRIV, #GUEST.
+ */
 fun authorsOf(cxt: KdrCxt, rows: List<Map<String, Any?>>): Map<Long, ConversationAuthor> {
     val users = UserService.get(cxt)
     return rows.mapNotNull { it[PF.userId].toOptLong() }.distinct().mapNotNull { userId ->
         users.queryByUserId(cxt, userId)?.let { user ->
-            val name = user.name?.trim()?.takeIf { it.isNotEmpty() && it != user.primaryId }
-            userId to ConversationAuthor(name, user.primaryId)
+            val email = VisitorPrivacy.shownAddress(cxt, user)?.takeUnless { isGuestAddress(it) }
+            val shown = user.shownName().trim().takeIf { it.isNotEmpty() && it != user.primaryId }
+            val name = shown ?: if (email == null) AUTHOR.unnamed else null
+            userId to ConversationAuthor(name, email)
         }
     }.toMap()
+}
+
+/** What a conversation's author is called when there is neither a name nor an address to show (issue #2046). */
+@Suppress("ConstPropertyName")
+object AUTHOR {
+    const val unnamed = "An administrator"
 }
 
 /** [row], a stored turn, as the page reads it. */
