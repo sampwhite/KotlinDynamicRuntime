@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.datafile.DataFileLinks
 import com.dynamicruntime.common.datafile.DataFileService
 import com.dynamicruntime.common.endpoint.SchModule
@@ -44,12 +45,14 @@ class SiteForm(val row: GedraDataRow, val traits: Map<String, Map<String, Any?>>
  * What an endpoint answering a site's anonymous visitors needs (issue #2034), written once: the forms of some ftypes,
  * and a file one of them names. Each such endpoint acts as a service principal (`actsAs`, issue #2033) and is short
  * explicit code, whose filter -- which forms, which traits, which files -- is fixed in it; these read as whoever [KdrCxt]
- * holds, and are the parts every one of them shares.
+ * holds, within the client it acts in, and are the parts every one of them shares.
+ *
+ * The filter is a predicate over a [SiteForm], so the listing and the file agree on which forms are shown:
  *
  * ```kotlin
- * val talks = SiteForms.ofTypes(c, setOf("talk"), setOf("talk"))
- *     .filter { it.isApproved("review", "accept") && it.data("talk")["public"] == true }
- *     .sortedBy { it.data("talk")["at"].toString() }
+ * fun isShown(form: SiteForm) = form.isApproved("review", "accept") && form.data("talk")["public"] == true
+ * val talks = SiteForms.ofTypes(c, setOf("talk"), setOf("talk")).filter(::isShown).sortedBy { it.data("talk")["at"].toString() }
+ * val slides = SiteForms.file(c, fileId, setOf("talk"), setOf("talk"), ::isShown)
  * ```
  *
  * Theme: #SVCPR.
@@ -65,15 +68,50 @@ object SiteForms {
     const val approvalType = "$namespace.Approval"
 
     /**
-     * The live forms of [ftypes] that [cxt]'s caller may read, with the data of [traits] and their approvals, most
-     * recently written first: on the forms listing's own path ([GedraDataService.listGedras]), so the read scope applies
-     * as for any reader, and the state as a caller is shown it. Every form of the types is read, so an endpoint filters
-     * and orders them in code.
+     * The live forms of [ftypes] that [cxt]'s caller may read in the client it acts in, with the data of [traits] and
+     * their approvals, most recently written first: on the forms listing's own path ([GedraDataService.listGedras]), so
+     * the read scope applies as for any reader, and the state as a caller is shown it. Every form of the types is read,
+     * so an endpoint filters and orders them in code.
      *
-     * Refuses an ftype the client does not define, and one that does not say who may set it (`setWhen`): a type anyone
-     * who writes a form may set it to would let anyone make their form one an endpoint answers to everyone.
+     * Refuses what [requireNamed] refuses.
      */
     fun ofTypes(cxt: KdrCxt, ftypes: Set<String>, traits: Set<String>): List<SiteForm> {
+        requireNamed(cxt, ftypes, traits)
+        val scope = clientScope(cxt)
+        val rows = GedraDataService.get(cxt).listGedras(
+            cxt, GedraDataType.formDoc, scope, Int.MAX_VALUE, rowFilter = { isOfTypes(cxt, it, ftypes) },
+        ).rows
+        return siteForms(cxt, rows, traits, scope)
+    }
+
+    /**
+     * The content of the data file [fileId] when a form [ofTypes] would answer, and that [shown] keeps, names it in one
+     * of [traits] (`/files/usedBy`'s check, narrowed), sent a range at a time with its type and caching headers, as
+     * `/files/content` sends it. Otherwise a 404, the same as for a file that does not exist, so whether a file exists is
+     * told to nobody the forms do not show it to.
+     *
+     * Only the forms that link the file are read and judged, not every form of the types: a player asks for a video a
+     * range at a time, each a request of its own. [shown] is the endpoint's filter, the one its listing applies.
+     */
+    fun file(cxt: KdrCxt, fileId: String, ftypes: Set<String>, traits: Set<String>, shown: (SiteForm) -> Boolean): StreamedContent {
+        requireNamed(cxt, ftypes, traits)
+        val row = DataFileLinks.fileNamedBy(cxt, fileId, traits) { holders ->
+            siteForms(cxt, holders.filter { isOfTypes(cxt, it, ftypes) }, traits, clientScope(cxt)).any(shown)
+        }?.takeIf { it.client == cxt.client } ?: throw KdrException("There is no such file.", code = EXC.notFound)
+        return DataFileService.contentOf(cxt, row)
+    }
+
+    /**
+     * Refuses, as a fault of the endpoint's code:
+     *
+     * - no ftype;
+     * - an ftype the client does not define;
+     * - one that does not say who may set it (`setWhen`), since a type anyone may set would let anyone who writes a form
+     *   make theirs one an endpoint answers to everyone;
+     * - a trait the client's forms do not have, which would otherwise read as data nobody filled in;
+     * - a trait keyed by a primary key, which a form may hold several entries of, where a site form has one per trait.
+     */
+    private fun requireNamed(cxt: KdrCxt, ftypes: Set<String>, traits: Set<String>) {
         if (ftypes.isEmpty()) throw KdrException("A site's forms are those of some ftypes; none was named.")
         val defined = FTypeService.get(cxt).forClient(cxt.client)
         for (ftype in ftypes) {
@@ -85,28 +123,37 @@ object SiteForms {
                 )
             }
         }
-        val scope = ReadScopeRules.forCaller(cxt)
-        val data = GedraDataService.get(cxt)
-        val rows = data.listGedras(cxt, GedraDataType.formDoc, scope, Int.MAX_VALUE, rowFilter = { ftypeOf(it.entries) in ftypes }).rows
-        val states = data.readShownStates(cxt, rows, scope)
+        val union = GedraDataService.get(cxt).entryUnion(cxt, cxt.client, GedraDataType.formDoc)
+        for (trait in traits) {
+            if (union?.variants?.byValue?.get(trait) == null) {
+                throw KdrException("The forms of '${cxt.client}' have no trait '$trait'.")
+            }
+            if (traitKeyIn(union, trait).isNotEmpty()) {
+                throw KdrException(
+                    "The trait '$trait' of '${cxt.client}' has a primary key, so a form may hold several of it; a site's " +
+                        "form shows one entry of each trait.",
+                )
+            }
+        }
+    }
+
+    /** The caller's read scope within the client it acts in: one who may read every client reads only this one here. */
+    private fun clientScope(cxt: KdrCxt): ReadScope =
+        ReadScopeRules.forCaller(cxt).takeUnless { it.isUnrestricted } ?: ReadScope.ofClient(cxt.client)
+
+    private fun isOfTypes(cxt: KdrCxt, row: GedraDataRow, ftypes: Set<String>): Boolean =
+        row.client == cxt.client && row.kind == GedraDataType.formDoc && ftypeOf(row.entries) in ftypes
+
+    /** [rows] as site forms: the data of [traits] they hold, and their approvals, from their state read in [scope]. */
+    private fun siteForms(cxt: KdrCxt, rows: List<GedraDataRow>, traits: Set<String>, scope: ReadScope): List<SiteForm> {
+        if (rows.isEmpty()) return emptyList()
+        val states = GedraDataService.get(cxt).readShownStates(cxt, rows, scope)
         return rows.map { row ->
             val shown = row.entries.mapNotNull { entry ->
                 entry[GE.traitId].toOptStr()?.takeIf { it in traits }?.let { it to entry[GE.data].toJsonMapOrEmpty() }
             }.toMap()
             SiteForm(row, shown, formApprovals(states[row.gedraId.fullId].orEmpty()))
         }
-    }
-
-    /**
-     * The content of the data file [fileId] when one of [forms] names it in one of [traits] (`/files/usedBy`'s check,
-     * narrowed), sent a range at a time with its type and caching headers, as `/files/content` sends it. Otherwise a
-     * 404, the same as for a file that does not exist, so whether a file exists is told to nobody the forms do not show
-     * it to.
-     */
-    fun file(cxt: KdrCxt, fileId: String, forms: Collection<SiteForm>, traits: Set<String>): StreamedContent {
-        val row = DataFileLinks.namedByOneOf(cxt, fileId, forms.mapTo(HashSet()) { it.id }, traits)
-            ?: throw KdrException("There is no such file.", code = EXC.notFound)
-        return DataFileService.contentOf(cxt, row)
     }
 }
 

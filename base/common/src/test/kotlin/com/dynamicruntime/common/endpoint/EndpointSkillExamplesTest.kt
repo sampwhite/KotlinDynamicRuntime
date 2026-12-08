@@ -422,17 +422,16 @@ class EndpointSkillExamplesTest : StringSpec({
 
     // Transcribed from the skill's SiteForms example (issue #2034).
     "an endpoint's site forms and their files are declared with SiteForms' output type and acting as the principal" {
-        fun talksOf(c: KdrCxt): List<SiteForm> = SiteForms.ofTypes(c, setOf("talk"), setOf("acmeTalk"))
-            .filter { it.isApproved("review", "accept") && it.data("acmeTalk")["public"] == true }
-            .sortedBy { it.data("acmeTalk")["at"].toString() }
+        fun isShown(form: SiteForm): Boolean = form.isApproved("review", "accept") && form.data("acmeTalk")["public"] == true
         val module = schemaModule(cxt, "acme") {
             listEndpoint("/demo/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
-                talksOf(c).map { it.toMap() }
+                SiteForms.ofTypes(c, setOf("talk"), setOf("acmeTalk")).filter(::isShown)
+                    .sortedBy { it.data("acmeTalk")["at"].toString() }.map { it.toMap() }
             }
             fileDownloadEndpoint(
                 "/demo/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
                 inputFields = { field("fileId", "The file.", required = true) },
-            ) { c, request -> SiteForms.file(c, request["fileId"].toOptStr().orEmpty(), talksOf(c), setOf("acmeTalk")) }
+            ) { c, request -> SiteForms.file(c, request["fileId"].toOptStr().orEmpty(), setOf("talk"), setOf("acmeTalk"), ::isShown) }
         }
         endpoint(module, "/demo/acme/talks").outputSchema.toString() shouldContain SiteForms.formType
         endpoint(module, "/demo/acme/talkFile").kind shouldBe EndpointKind.file

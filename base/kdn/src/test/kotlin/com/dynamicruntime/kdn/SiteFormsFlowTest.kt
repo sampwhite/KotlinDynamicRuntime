@@ -30,8 +30,10 @@ import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.startup.SchemaCollector
+import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.user.ServicePrincipalDef
 import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -106,6 +108,19 @@ class SiteFormsFlowTest : StringSpec({
     form("talk", "Pending", public = true, at = "2027-03-04T10:00:00Z", slides = null, accepted = false)
     val memo = form("memo", "A memo", public = true, at = "2027-02-01T10:00:00Z", slides = memoSlides)
 
+    // A talk of another client, which defines a `talk` type too.
+    val otherClient = SiteFormsFixtureComponent.otherClient
+    val otherAdmin = TestUser.create(cxt, "chief@$otherClient.test", level = ROLE.admin, userClient = otherClient)
+    val otherTalk = otherAdmin.postItem(
+        GEP.formDocCreate,
+        mapOf(
+            GDF.entries to listOf(
+                mapOf(GE.traitId to GT.ftype, GE.data to mapOf(GT.ftypeField to "talk")),
+                mapOf(GE.traitId to SiteFormsFixtureComponent.otherTalk, GE.data to mapOf("title" to "Elsewhere")),
+            ),
+        ),
+    )[GDF.gedraId].toOptStr().shouldNotBeNull()
+
     val anonymous = TestHttpClient(cxt.instanceConfig)
 
     fun file(fileId: String, range: String? = null) = try {
@@ -155,25 +170,53 @@ class SiteFormsFlowTest : StringSpec({
         }
     }
 
-    "an ftype that does not say who may set it, or that the client does not define, is refused" {
+    "a caller who may read every client reads only the one it acts in" {
+        val deploymentAdmin = TestUser.create(
+            cxt, "deploy@$client.test", level = ROLE.admin, capabilities = listOf(ROLE.allClients), userClient = client,
+        )
+        val profile = UserService.get(cxt).queryByUserId(cxt, deploymentAdmin.userId).shouldNotBeNull().toUserProfile()
+        val asClient = cxt.mkSubContext("siteForms", client).also { it.bindToUserProfile(profile) }
+        ReadScopeRules.forCaller(asClient).isUnrestricted shouldBe true
+        val ids = SiteForms.ofTypes(asClient, setOf("talk"), setOf(SiteFormsFixtureComponent.talk)).map { it.id }
+        ids.contains(later) shouldBe true
+        ids.contains(otherTalk) shouldBe false
+    }
+
+    "an ftype that does not say who may set it or the client does not define, and a trait it has none of or keys, are refused" {
         val asClient = cxt.mkSubContext("siteForms", client)
-        shouldThrow<KdrException> { SiteForms.ofTypes(asClient, setOf("talk", "open"), setOf("talk")) }.message.orEmpty() shouldContain
-            "does not say who may set it"
-        shouldThrow<KdrException> { SiteForms.ofTypes(asClient, setOf("nosuch"), setOf("talk")) }.message.orEmpty() shouldContain
-            "has no form type 'nosuch'"
+        val talk = setOf(SiteFormsFixtureComponent.talk)
+        fun refusal(ftypes: Set<String>, traits: Set<String>): String =
+            shouldThrow<KdrException> { SiteForms.ofTypes(asClient, ftypes, traits) }.message.orEmpty()
+        refusal(setOf("talk", "open"), talk) shouldContain "does not say who may set it"
+        refusal(setOf("nosuch"), talk) shouldContain "has no form type 'nosuch'"
+        refusal(setOf("talk"), setOf("${client}Talks")) shouldContain "have no trait '${client}Talks'"
+        refusal(setOf("talk"), setOf(SiteFormsFixtureComponent.yearly)) shouldContain "has a primary key"
+        // The file helper refuses the same, before it reads anything.
+        val fileRefusal = shouldThrow<KdrException> { SiteForms.file(asClient, slides1, setOf("open"), talk) { true } }
+        fileRefusal.message.orEmpty() shouldContain "does not say who may set it"
     }
 })
 
 /**
- * A fixture component (issue #2034): a client defined in code whose talks and memos share a trait, a service principal
- * of it, and two endpoints in the `fixture` section acting as it -- the accepted, public talks in order, and a file one of
- * them names in its talk.
+ * A fixture component (issue #2034): a client defined in code whose talks and memos share a trait, a second client with
+ * a `talk` type of its own, a service principal of the first, and two endpoints in the `fixture` section acting as it --
+ * the accepted, public talks in order, and a file one of them names in its talk.
  */
 class SiteFormsFixtureComponent : ComponentDefinition {
     override val providerName: String = "siteFormsFixture"
     override val ownerRoot: String = namespace
 
     override fun gedraConfigs(cxt: KdrCxt): List<GedraConfig> = listOf(
+        gedraConfig(cxt, "main", clientNamespace(otherClient), otherClient) {
+            defineClient(
+                ClientDef(
+                    clientId = otherClient, name = otherClient, usageType = ClientUsageType.dev,
+                    audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
+                ),
+            )
+            trait("TalkEntry", otherTalk, setOf(GedraDataType.formDoc), "A talk.") { property("title", "Its title.") }
+            ftype("talk", "Talk", setWhen = CFACTS.hasAdminLevel) { trait(otherTalk) }
+        },
         gedraConfig(cxt, "main", clientNamespace(client), client) {
             defineClient(
                 ClientDef(
@@ -190,6 +233,10 @@ class SiteFormsFixtureComponent : ComponentDefinition {
             }
             trait("BackstageEntry", backstage, setOf(GedraDataType.formDoc), "What only the organizers see.") {
                 property("notes", "The organizers' notes.") { dataFile(FKIND.png) }
+            }
+            trait("YearlyEntry", yearly, setOf(GedraDataType.formDoc), "One record a year.") {
+                primaryKey("year")
+                property("year", "The year.", required = true) { type = SCT.integer }
             }
             ftype("talk", "Talk", setWhen = CFACTS.hasAdminLevel) { trait(talk) }
             ftype("memo", "Memo", setWhen = CFACTS.hasAdminLevel) { trait(talk) }
@@ -216,14 +263,18 @@ class SiteFormsFixtureComponent : ComponentDefinition {
                 fileDownloadEndpoint(
                     file, "A file a listed talk names in its talk.", actsAs = principal,
                     inputFields = { field(DFILE.fileId, "The file.", required = true) },
-                ) { c, request -> SiteForms.file(c, request[DFILE.fileId].toOptStr().orEmpty(), talksOf(c), setOf(talk)) }
+                ) { c, request ->
+                    SiteForms.file(c, request[DFILE.fileId].toOptStr().orEmpty(), setOf("talk"), setOf(talk), ::isShown)
+                }
             },
         )
     }
 
-    private fun talksOf(cxt: KdrCxt): List<SiteForm> = SiteForms.ofTypes(cxt, setOf("talk"), setOf(talk))
-        .filter { it.isApproved(review, accept) && it.data(talk)["public"] == true }
-        .sortedBy { it.data(talk)["at"].toString() }
+    /** The endpoints' filter: a talk accepted in review and marked public. */
+    private fun isShown(form: SiteForm): Boolean = form.isApproved(review, accept) && form.data(talk)["public"] == true
+
+    private fun talksOf(cxt: KdrCxt): List<SiteForm> =
+        SiteForms.ofTypes(cxt, setOf("talk"), setOf(talk)).filter(::isShown).sortedBy { it.data(talk)["at"].toString() }
 
     @Suppress("ConstPropertyName")
     companion object {
@@ -231,6 +282,9 @@ class SiteFormsFixtureComponent : ComponentDefinition {
         const val client = "site2034"
         const val talk = "${client}Talk"
         const val backstage = "${client}Backstage"
+        const val yearly = "${client}Yearly"
+        const val otherClient = "site2034b"
+        const val otherTalk = "${otherClient}Talk"
         const val review = "review"
         const val accept = "accept"
         const val principal = "svc-site"

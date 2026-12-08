@@ -319,19 +319,20 @@ object DataFileLinks {
     }
 
     /**
-     * The data file [fileId] when one of [formIds] names it in one of [traitIds], and the caller may read that form; null
-     * otherwise, for a file that is not there and one no such form names alike (issue #2034). What `SiteForms.file` asks:
-     * the check `/files/usedBy` makes, narrowed to the forms and traits an endpoint chose. One query of the file's links,
-     * and the forms from the cache, which holds only live ones.
+     * The data file [fileId] when live forms the caller may read name it in one of [traitIds], and [admits] accepts
+     * those forms; null otherwise, for a file that is not there and one no such form names alike (issue #2034). What
+     * `SiteForms.file` asks: the check `/files/usedBy` makes, narrowed to the traits and the forms an endpoint chose. One
+     * query of the file's links, and only the forms that link it, from the cache, which holds only live ones.
      */
-    fun namedByOneOf(cxt: KdrCxt, fileId: String, formIds: Set<String>, traitIds: Set<String>): GedraDataRow? {
+    fun fileNamedBy(cxt: KdrCxt, fileId: String, traitIds: Set<String>, admits: (List<GedraDataRow>) -> Boolean): GedraDataRow? {
         val id = fileIdOf(cxt, fileId) ?: return null
         val holders = queryLinks(cxt, mapOf(GDL.fileId to id), ::byFileStmt)
             .filter { it[GDL.traitId].toOptStr() in traitIds }
             .mapNotNull { it[GDL.holderId].toOptStr() }
-            .filter { it in formIds }
             .distinct()
-        if (holders.isEmpty() || formsIn(cxt, holders, ReadScopeRules.forCaller(cxt)).isEmpty()) return null
+        if (holders.isEmpty()) return null
+        val forms = formsIn(cxt, holders, ReadScopeRules.forCaller(cxt)).values.toList()
+        if (forms.isEmpty() || !admits(forms)) return null
         return GedraDataService.get(cxt).queryGedra(cxt, id, GedraDataType.dataFile, ReadScope.unrestricted)
     }
 
