@@ -1062,7 +1062,7 @@ private fun choiceListProblem(type: SchType): String? {
     return when {
         !choices -> "is a list of something other than text choices ('${SCH.options}')"
         type.computed != null -> "is a computed list of choices"
-        else -> items?.options?.firstOrNull { DTAB.choiceSeparator in it.value }?.let {
+        else -> items.options?.firstOrNull { DTAB.choiceSeparator in it.value }?.let {
             "has the choice '${it.value}', whose value holds the '${DTAB.choiceSeparator}' a cell joins its choices with"
         }
     }
