@@ -15,6 +15,7 @@ import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 
 /**
@@ -29,7 +30,7 @@ import io.kotest.matchers.shouldBe
  * *example* — if you change the DSL and land here, the skill needs the same edit. Keep the code below a
  * faithful transcription of the skill's example; do not "improve" it past what the skill shows.
  *
- * The DSL itself is covered by [SchTypeBuilderTest] / [SchValidatorTest]. This is about the documentation.
+ * The DSL itself is covered by [SchStructureTest] / [SchValidatorTest]. This is about the documentation.
  *
  * Theme: #DOCDR.
  */
@@ -157,7 +158,7 @@ class SchemaSkillExamplesTest : StringSpec({
         }
         val lines = defs["fmt.Claim"].toJsonMapOrEmpty()[SCH.properties].toJsonMapOrEmpty()["lines"].toJsonMapOrEmpty()
         lines["g-fileKinds"] shouldBe listOf("csv")
-        lines["g-fileRows"] shouldBe mapOf("\$ref" to "#/\$defs/fmt.ExpenseLine")
+        lines["g-fileRows"] shouldBe mapOf($$"$ref" to $$"#/$defs/fmt.ExpenseLine")
         lines["g-fileMaxRows"] shouldBe 500
         val field = parseSchemaTypes(defs).getValue("fmt.Claim").properties.getValue("lines").valueType
         field.isDataTable() shouldBe true
@@ -216,7 +217,28 @@ class SchemaSkillExamplesTest : StringSpec({
         }
         val type = parseSchemaTypes(defs).getValue("exp.ExpenseData")
         val functions = resolveWriteFunctions(cxt, mapOf(CVF.fn to ComputeValueCreation), type).mapNotNull { it.function }
-        runWriteFunctions(cxt, functions, mapOf("perItemAmount" to 2.5, "itemCount" to 4L))["totalAmount"] shouldBe 10.0
+        runWriteFunctions(cxt, functions, mapOf("perItemAmount" to 2.5, "itemCount" to 4L), null)["totalAmount"] shouldBe 10.0
+    }
+
+    // Transcribed from the skill's "Functions on write: `g-onWrite`" section, its `stampWhen` bullet.
+    "a release is stamped, kept, and cleared as the skill shows" {
+        val defs = schemaDefs(cxt, "rel") {
+            type("ReleaseData") {
+                type = SCT.kObject
+                property("released", "Whether it is released.") { type = SCT.boolean }
+                property("releasedAt", "When it was last released; stamped, not supplied.") {
+                    dateTime()
+                    derived = true
+                }
+                onWrite(stampWhen("releasedAt", "released"))
+            }
+        }
+        val type = parseSchemaTypes(defs).getValue("rel.ReleaseData")
+        val functions = resolveWriteFunctions(cxt, mapOf(SWHEN.fn to StampWhenCreation), type).mapNotNull { it.function }
+        val held = mapOf("released" to true, "releasedAt" to "2026-11-01T10:00:00Z")
+        runWriteFunctions(cxt, functions, mapOf("released" to true), null)["releasedAt"].shouldNotBeNull()
+        runWriteFunctions(cxt, functions, mapOf("released" to true), held)["releasedAt"] shouldBe "2026-11-01T10:00:00Z"
+        runWriteFunctions(cxt, functions, mapOf("released" to false), held).containsKey("releasedAt") shouldBe false
     }
 
     // Transcribed from the skill's "Layouts: `g-layout`" section.

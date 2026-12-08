@@ -110,6 +110,7 @@ import com.dynamicruntime.common.node.InstanceConfigService
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.operator.operatorSchema
 import com.dynamicruntime.common.schema.ComputeValueCreation
+import com.dynamicruntime.common.schema.StampWhenCreation
 import com.dynamicruntime.common.simulation.DesignDemo
 import com.dynamicruntime.common.simulation.DesignDemoBootService
 import com.dynamicruntime.common.simulation.simulationSchema
@@ -224,6 +225,8 @@ class CommonComponent : ComponentDefinition {
         collector.addSchemaFunction(ComputeValueCreation)
         // A table's summary (issue #1883): a column of a table field's CSV table summed up into a derived property.
         collector.addSchemaFunction(SummarizeTableCreation)
+        // When a condition became true (issue #2032): the time stamped into a derived property, kept while it holds.
+        collector.addSchemaFunction(StampWhenCreation)
         // The built-in post-write hook (issue #675): recompute derived state after every gedra data write, inside
         // its transaction. This is what makes a raw patch (not only the core details save) keep core details state fresh.
         // A counter's field holds only an id issued to the writer, stored once and never changed (issue #1849). First, so

@@ -52,35 +52,35 @@ class SchFunctionsTest : StringSpec({
 
     "computeValue stores the script's value, coerced to the target's type" {
         val type = dataType(computeValue("total", "a * b"), computeValue("count", "b + 1"))
-        val out = runWriteFunctions(cxt, functions(type), mapOf("a" to 12.5, "b" to 4.0))
+        val out = runWriteFunctions(cxt, functions(type), mapOf("a" to 12.5, "b" to 4.0), null)
         out["total"] shouldBe 50.0
         // A whole number computed from decimals is stored as one; a fraction would be refused and cleared.
         out["count"] shouldBe 5L
-        runWriteFunctions(cxt, functions(type), mapOf("b" to 4.5)).containsKey("count") shouldBe false
+        runWriteFunctions(cxt, functions(type), mapOf("b" to 4.5), null).containsKey("count") shouldBe false
         // Unless the script rounds it, as it says.
-        runWriteFunctions(cxt, functions(dataType(computeValue("count", "round(b * 1.5)"))), mapOf("b" to 4.5))["count"] shouldBe 7L
+        runWriteFunctions(cxt, functions(dataType(computeValue("count", "round(b * 1.5)"))), mapOf("b" to 4.5), null)["count"] shouldBe 7L
     }
 
     "functions run in priority order, each seeing what the ones before it wrote" {
         val type = dataType(computeValue("count", "total + 1", priority = 2), computeValue("total", "a * b", priority = 1))
-        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "b" to 3.0))["count"] shouldBe 7L
+        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "b" to 3.0), null)["count"] shouldBe 7L
     }
 
     "a value that cannot be computed clears the target rather than failing the write" {
         val type = dataType(computeValue("total", "a * b"), computeValue("count", "a / b"))
         // An input not filled in yet: the total is cleared, whatever was stored.
-        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "total" to 99.0))["total"].shouldBeNull()
+        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "total" to 99.0), null)["total"].shouldBeNull()
         // A division by zero clears too.
-        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "b" to 0.0, "count" to 3L)).containsKey("count") shouldBe false
+        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "b" to 0.0, "count" to 3L), null).containsKey("count") shouldBe false
         // A null result clears.
         val nullable = dataType(computeValue("total", "a ?: null"))
-        runWriteFunctions(cxt, functions(nullable), mapOf("total" to 1.0)).containsKey("total") shouldBe false
+        runWriteFunctions(cxt, functions(nullable), mapOf("total" to 1.0), null).containsKey("total") shouldBe false
     }
 
     "a value the target's type does not take is cleared" {
         // Text does not coerce by default, so a number computed into it is refused and the target left empty.
         val type = dataType(computeValue("label", "a * 2"))
-        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "label" to "old")).containsKey("label") shouldBe false
+        runWriteFunctions(cxt, functions(type), mapOf("a" to 2.0, "label" to "old"), null).containsKey("label") shouldBe false
     }
 
     "a usage that cannot run on its type is refused, and the type's others still resolve" {

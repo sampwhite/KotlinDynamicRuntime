@@ -83,7 +83,7 @@ class SummarizeTableFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = setOf(table)
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>): Map<String, Any?> {
+    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?> {
         if (!field.isDataTable()) return store(cxt, data, data[table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() })
         val fileId = data[table].toOptStr()?.trim()?.takeIf { it.isNotEmpty() } ?: return data - target
         val read = DataTables.summaryRead(cxt, fileId, field) ?: return data - target

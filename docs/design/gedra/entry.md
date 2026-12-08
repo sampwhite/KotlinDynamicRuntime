@@ -530,7 +530,9 @@ not a migration:
 **Computed values are built** (#1501), and are computed **on write** and stored. The data type lists the function
 under `g-onWrite` -- `computeValue`, say, which stores a script's value over the entry's own data in a `g-derived`
 field -- so a stored or client-designed trait can carry one, not only a trait in source code. It runs on every write,
-after an edit is merged, and a value that cannot be computed clears the field rather than failing the write. A
+after an edit is merged, and a value that cannot be computed clears the field rather than failing the write. A function
+is also handed the entry as stored before the write, so one can keep what it stored: `stampWhen` (#2032) stores the time
+a condition became true, kept while it stays true and cleared when it does not, whatever a caller sends. A
 changed function reaches stored forms through the derived-state recompute, and the publish impact report counts the
 forms it would change. A derived value never takes part in whether a form is complete. This replaces the on-read
 `GedraDataDeriver` of #712, which only source code could bind, and to one trait id.

@@ -113,7 +113,7 @@ object GedraFixtureEndpoints {
         val dataType = union?.variants?.select(traitId)?.properties?.get(GE.data)?.valueType ?: return entry
         val functions = SchemaService.get(cxt).writeFunctionsFor(cxt, dataType)
         if (functions.isEmpty()) return entry
-        return entry + (GE.data to runWriteFunctions(cxt, functions, entry[GE.data].toJsonMapOrEmpty()))
+        return entry + (GE.data to runWriteFunctions(cxt, functions, entry[GE.data].toJsonMapOrEmpty(), null))
     }
 
     /**

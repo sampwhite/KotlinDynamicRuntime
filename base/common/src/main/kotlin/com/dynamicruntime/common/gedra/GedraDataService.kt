@@ -551,7 +551,7 @@ class GedraDataService : ServiceInitializer {
             entries.map { entry ->
                 val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
                 val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
-                entry + (GE.data to onWrite(traitId, gate.write(traitId, null, data)))
+                entry + (GE.data to onWrite(traitId, gate.write(traitId, null, data), null))
             }
         }
         // Interned as it is minted, so every later reader of this gedra shares one instance. The cache does
@@ -600,7 +600,7 @@ class GedraDataService : ServiceInitializer {
         val given = slots.map { it.entryIndex }.toSet()
         val filled = cxt.timed("create.counterIds") { fillCounterIds(cxt, stored, slots) }.mapIndexed { i, entry ->
             if (i !in given) return@mapIndexed entry
-            entry + (GE.data to onWrite(entry[GE.traitId].toOptStr().orEmpty(), entry[GE.data].toJsonMapOrEmpty()))
+            entry + (GE.data to onWrite(entry[GE.traitId].toOptStr().orEmpty(), entry[GE.data].toJsonMapOrEmpty(), null))
         }
         cxt.timed("create.check") { checkStoredEntries(cxt, kind, filled) }
         return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, filled, creationWorkflowId) }
@@ -948,7 +948,8 @@ class GedraDataService : ServiceInitializer {
         var changed = false
         val out = row.entries.map { entry ->
             val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
-            val next = onWrite(traitId, entry[GE.data].toJsonMapOrEmpty())
+            val data = entry[GE.data].toJsonMapOrEmpty()
+            val next = onWrite(traitId, data, data)
             if (entryDataUnchanged(entry, next)) {
                 entry
             } else {
@@ -1227,7 +1228,7 @@ class GedraDataService : ServiceInitializer {
                 // forgiving `try` above, since it is a permission rather than a malformed entry.
                 slim[GE.data] = gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty())
                 // The trait's `g-onWrite` functions (issue #1501), so an import stores what a create would.
-                slim[GE.data] = onWrite(traitId, slim[GE.data].toJsonMapOrEmpty())
+                slim[GE.data] = onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null)
                 val entryId = if (opts.preserveEntryIds) {
                     (entry[GE.entryId] as? String)?.ifBlank { null } ?: cxt.mkUniqueId()
                 } else {
@@ -1777,7 +1778,7 @@ class GedraDataService : ServiceInitializer {
         /** The caller's `g-visibleWhen` gates over the entry's data (issue #830); see [gatedWrite]. */
         gate: GatedWrite,
         /** The trait's `g-onWrite` functions over the merged data (issue #1501); see [writeFunctionsOf]. */
-        onWrite: (traitId: String, data: Map<String, Any?>) -> Map<String, Any?>,
+        onWrite: (traitId: String, data: Map<String, Any?>, stored: Map<String, Any?>?) -> Map<String, Any?>,
     ): Boolean {
         // The entry an edit names: its trait, plus its primary-key values when the trait declares a key (issue
         // #487). The key rides in the edit's own data -- a delete of a keyed trait carries a minimal `{key:
@@ -1827,7 +1828,7 @@ class GedraDataService : ServiceInitializer {
         // edit that differs only there reads as no change.
         // Then the trait's `g-onWrite` functions (issue #1501), on the merged result -- which only exists here, under the
         // lock -- and before the diff, so an edit whose computed values come out as stored still changes nothing.
-        val data = onWrite(edit.traitId, gate.write(edit.traitId, existingData, assembled))
+        val data = onWrite(edit.traitId, gate.write(edit.traitId, existingData, assembled), existingData)
         // Diff before stamp (issue #626): an update whose data equals what is stored changes nothing, so the
         // entry -- and its `updated` stamps -- is left as it is, and the edit reports not-applied. Covers a
         // `replace` with identical data and a `merge` that resolves to it. `GedraEditOutcome.applied` then means
@@ -1955,17 +1956,18 @@ class GedraDataService : ServiceInitializer {
     }
 
     /**
-     * Trait data of [kind] as its `g-onWrite` functions leave it (issue #1501), given the trait and the data a write
-     * would store: the functions of the trait's data type in [cxt]'s client -- the data's, as [clientUnion] reads it --
-     * run in order. The data unchanged for a trait whose type declares none, or that this client does not carry.
+     * Trait data of [kind] as its `g-onWrite` functions leave it (issue #1501), given the trait, the data a write would
+     * store, and the entry's data as stored before it, or null for a new entry (issue #2032): the functions of the
+     * trait's data type in [cxt]'s client -- the data's, as [clientUnion] reads it -- run in order. The data unchanged
+     * for a trait whose type declares none, or that this client does not carry.
      */
-    private fun writeFunctionsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>) -> Map<String, Any?> {
+    private fun writeFunctionsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>, Map<String, Any?>?) -> Map<String, Any?> {
         val union = clientUnion(cxt, kind)
         val schema = SchemaService.get(cxt)
-        return { traitId, data ->
+        return { traitId, data, stored ->
             val dataType = traitDataTypeIn(union, traitId)
             val functions = dataType?.let { schema.writeFunctionsFor(cxt, it) }.orEmpty()
-            if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data)
+            if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data, stored)
         }
     }
 

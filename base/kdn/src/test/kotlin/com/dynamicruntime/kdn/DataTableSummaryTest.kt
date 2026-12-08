@@ -194,7 +194,8 @@ class DataTableSummaryTest : StringSpec({
         val functions = resolveWriteFunctions(cxt, mapOf(STF.fn to SummarizeTableCreation), type).map { it.function as SchWriteFunction }
         val system = cxt.mkSubContext("recompute", client)
         system.userProfile.authId.shouldBeNull()
-        fun counted(fileId: String) = functions.first { "lineCount" in it.writes }.onWrite(system, mapOf("lines" to fileId))["lineCount"]
+        fun counted(fileId: String) =
+            functions.first { "lineCount" in it.writes }.onWrite(system, mapOf("lines" to fileId), null)["lineCount"]
 
         val linked = upload("linked.csv", "day,amount\r\n2026-11-07,7\r\n")
         create(linked)

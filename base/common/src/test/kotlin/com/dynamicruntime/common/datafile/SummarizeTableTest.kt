@@ -130,10 +130,10 @@ class SummarizeTableTest : StringSpec({
             .single().function!!
         function.reads shouldBe setOf("items")
         val items = listOf(mapOf("amount" to 1.5), mapOf("amount" to 2L), emptyMap<String, Any?>())
-        function.onWrite(cxt, mapOf("items" to items, "total" to 99))["total"] shouldBe 3.5
+        function.onWrite(cxt, mapOf("items" to items, "total" to 99), null)["total"] shouldBe 3.5
         // No list, or an empty one, is no total: the target is cleared rather than kept stale.
-        function.onWrite(cxt, mapOf("total" to 99)).containsKey("total") shouldBe false
-        function.onWrite(cxt, mapOf("items" to emptyList<Any?>(), "total" to 99)).containsKey("total") shouldBe false
+        function.onWrite(cxt, mapOf("total" to 99), null).containsKey("total") shouldBe false
+        function.onWrite(cxt, mapOf("items" to emptyList<Any?>(), "total" to 99), null).containsKey("total") shouldBe false
     }
 
     "the table must be a table field, and the column one of its rows'" {
@@ -178,7 +178,7 @@ class SummarizeTableTest : StringSpec({
             cxt, creations, dataType(summarizeTable("byNote", "items", ReportCombine.sum, "amount", groupBy = "note")),
         ).single().function!!
         // A text column's groups in alphabetical order; a row with no value there is in no group.
-        grouped.onWrite(cxt, mapOf("items" to items))["byNote"] shouldBe mapOf("a" to 2L, "b" to 1.5)
+        grouped.onWrite(cxt, mapOf("items" to items), null)["byNote"] shouldBe mapOf("a" to 2L, "b" to 1.5)
         function.reads shouldBe setOf("lines")
     }
 
@@ -195,7 +195,7 @@ class SummarizeTableTest : StringSpec({
         ).single().function!!
         // A row counted in the group of each of its choices, in the choices' order; a row with none in no group.
         val items = listOf(mapOf("tags" to listOf("taxi")), mapOf("tags" to listOf("meal", "taxi")), mapOf("amount" to 2L))
-        grouped.onWrite(cxt, mapOf("items" to items))["countsByNote"] shouldBe mapOf("meal" to 1L, "taxi" to 2L)
+        grouped.onWrite(cxt, mapOf("items" to items), null)["countsByNote"] shouldBe mapOf("meal" to 1L, "taxi" to 2L)
     }
 
     "a summary may be of the rows a condition picks (issue #1957)" {
@@ -215,9 +215,9 @@ class SummarizeTableTest : StringSpec({
             // No receipt said: the condition cannot read it, so the row is not picked.
             mapOf("amount" to 9L),
         )
-        picked.onWrite(cxt, mapOf("items" to items))["total"] shouldBe 1.5
+        picked.onWrite(cxt, mapOf("items" to items), null)["total"] shouldBe 1.5
         // None picked: no total.
-        picked.onWrite(cxt, mapOf("items" to items.drop(1), "total" to 4)).containsKey("total") shouldBe false
+        picked.onWrite(cxt, mapOf("items" to items.drop(1), "total" to 4), null).containsKey("total") shouldBe false
     }
 
     "the target must be derived and hold what the combine gives" {

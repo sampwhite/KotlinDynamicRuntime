@@ -56,7 +56,7 @@ class ComputeValueFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = (expression.paths.required + expression.paths.optional).map { it.substringBefore('.') }.toSet()
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>): Map<String, Any?> {
+    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?> {
         val value = try {
             expression.evaluate(data)
         } catch (e: KdrException) {
@@ -142,19 +142,6 @@ object ComputeValueCreation : SchFunctionCreation {
             refuse("the script reads '$it', which the type does not declare.")
         }
         return ComputeValueFn(usage.priority, target, expression, prop.valueType)
-    }
-
-    /**
-     * Whether [path] (dotted) names a property [type] declares, drilling through declared object properties. A step
-     * into a value whose type declares no properties -- a map, a list, an untyped value -- is not judged further.
-     */
-    private fun declaresPath(type: SchType, path: String): Boolean {
-        var at = type
-        for (segment in path.split('.')) {
-            if (at.properties.isEmpty()) return true
-            at = at.properties[segment]?.valueType ?: return false
-        }
-        return true
     }
 
     private val initType = SchInitTypeCache(this)
