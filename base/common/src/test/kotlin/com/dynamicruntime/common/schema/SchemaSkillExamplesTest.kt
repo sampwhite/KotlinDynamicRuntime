@@ -30,7 +30,7 @@ import io.kotest.matchers.shouldBe
  * *example* — if you change the DSL and land here, the skill needs the same edit. Keep the code below a
  * faithful transcription of the skill's example; do not "improve" it past what the skill shows.
  *
- * The DSL itself is covered by [SchTypeBuilderTest] / [SchValidatorTest]. This is about the documentation.
+ * The DSL itself is covered by [SchStructureTest] / [SchValidatorTest]. This is about the documentation.
  *
  * Theme: #DOCDR.
  */
