@@ -41,7 +41,7 @@ import kotlin.js.Promise
  * Theme: #DFILE.
  */
 
-private val dataFileScope = MainScope()
+internal val dataFileScope = MainScope()
 
 /**
  * The records of the files fields have shown or uploaded, by id, so a field shows a file without asking again: filled
@@ -353,20 +353,37 @@ external interface DataFileFieldProps : Props {
 }
 
 /**
- * A form's file field (issue #1840): picks a file of a kind the field takes, judges it by its first bytes before
- * anything is sent, uploads it with its progress shown, and sets the field to its id once it is ready -- never before,
- * since a form naming a file still uploading is refused at its save. What is held shows as [DataFileValue] does.
+ * An upload a field runs ([useDataFileUpload]): how far it has come ([sent] of [total] bytes, null when none is running),
+ * the [problem] that stopped or refused it, and the [pending] upload stopped part-way that can be resumed.
+ */
+class DataFileUpload(
+    val sent: Long?,
+    val total: Long,
+    val problem: DisplayError?,
+    val pending: PendingUpload?,
+    /** Uploads a file whose bytes are of the kind given, or takes [PendingUpload] up again. */
+    val start: (file: dynamic, kind: FileKind, resume: PendingUpload?) -> Unit,
+    /** Stops the upload running, and drops it on the server. */
+    val cancel: () -> Unit,
+    /** Drops an upload stopped part-way, on the server too; `clearProblem` also forgets what stopped it. */
+    val discardStopped: (clearProblem: Boolean) -> Unit,
+    /** Says why a file cannot be uploaded, before anything is sent. */
+    val refuse: (DisplayError) -> Unit,
+)
+
+/**
+ * The upload a file field runs (issue #1840), whole or a chunk at a time, calling [onDone] with the file's record once it
+ * is ready -- never before, since a form naming a file still uploading is refused at its save. [onDone] is always the one
+ * of the latest render: the form emits a whole object of values, so one from when the upload began would undo what was
+ * typed elsewhere while it ran.
  *
  * **An upload stopped part-way can be resumed** while the page stays open: the file's id and the browser's file are
- * kept, and Resume takes it up from where the server says it reached. A reload loses them, since a page cannot pick a
- * file again by itself, and the sweep (#1839) removes the upload left behind. The upload belongs to this component,
- * not to the form's values, which hold only a finished file's id.
+ * kept, and [DataFileUpload.start] takes it up from where the server says it reached. A reload loses them, since a page
+ * cannot pick a file again by itself, and the sweep (#1839) removes the upload left behind. A component that goes -- a
+ * section removed, the page left -- takes its upload with it: stopped, and dropped on the server, rather than finishing
+ * later into a form that is no longer there.
  */
-val DataFileField = FC<DataFileFieldProps> { props ->
-    val vt = props.type
-    // A guest uploads nothing (issue #1995): the reason in place of the picker, which the server would refuse. Theme: #GUEST.
-    val isGuest = useShellFacts().guest != null
-    val shown = useDataFile(props.value)
+fun useDataFileUpload(onDone: (DataFileView) -> Unit): DataFileUpload {
     var sent by useState<Long?>(null)
     var total by useState(0L)
     var problem by useState<DisplayError?>(null)
@@ -374,10 +391,8 @@ val DataFileField = FC<DataFileFieldProps> { props ->
     val job = useRef<Job>(null)
     val begunId = useRef<String>(null)
     val reached = useRef(0L)
-    // What the upload's end calls: the field's props as of the latest render, never those it started under -- the form
-    // emits a whole object of values, so an emit from then would undo what was typed elsewhere while it ran.
-    val latest = useRef(props)
-    latest.current = props
+    val done = useRef(onDone)
+    done.current = onDone
     val pendingNow = useRef<PendingUpload>(null)
     pendingNow.current = pending
 
@@ -386,8 +401,6 @@ val DataFileField = FC<DataFileFieldProps> { props ->
         fileId?.let { dataFileScope.launch { apiResult { DataFileApi.abort(it) } } }
     }
 
-    // A field that goes -- its section removed, the page left -- takes its upload with it: stopped, and dropped on the
-    // server, rather than finishing later into a form that is no longer there.
     useEffectOnce {
         try {
             awaitCancellation()
@@ -409,16 +422,15 @@ val DataFileField = FC<DataFileFieldProps> { props ->
         begunId.current = resume?.fileId
         job.current = dataFileScope.launch {
             try {
-                val done = DataFileApi.upload(
+                val view = DataFileApi.upload(
                     file, kind, resume,
                     onBegun = { begunId.current = it },
                     onProgress = { reached.current = it; sent = it },
                 )
-                DataFileCache.remember(done)
+                DataFileCache.remember(view)
                 begunId.current = null
                 sent = null
-                latest.current?.onEmit(done.fileId)
-                latest.current?.onCommit?.invoke()
+                done.current?.invoke(view)
             } catch (e: CancellationException) {
                 sent = null
                 throw e
@@ -439,33 +451,99 @@ val DataFileField = FC<DataFileFieldProps> { props ->
         }
     }
 
+    return DataFileUpload(
+        sent = sent,
+        total = total,
+        problem = problem,
+        pending = pending,
+        start = ::start,
+        cancel = {
+            job.current?.cancel()
+            sent = null
+            discard(begunId.current)
+            begunId.current = null
+        },
+        discardStopped = { clearProblem ->
+            discard(pending?.fileId)
+            pending = null
+            if (clearProblem) problem = null
+        },
+        refuse = { problem = it },
+    )
+}
+
+/** An upload's progress while it runs, with a way to stop it ([onCancel] after it is stopped); nothing when none is running. */
+internal fun react.ChildrenBuilder.uploadProgress(upload: DataFileUpload, onCancel: () -> Unit = {}) {
+    val uploading = upload.sent ?: return
+    div {
+        className = ClassName("data-file-progress")
+        Progress {
+            percent = uploadPercent(uploading, upload.total)
+            status = "active"
+            size = "small"
+        }
+        // Every byte sent: the server is putting the file together and checking it, which a large one takes a while.
+        if (upload.total > 0 && uploading >= upload.total) span { className = ClassName("type-hint"); +"Checking the file…" }
+        Button {
+            type = "link"
+            onClick = {
+                upload.cancel()
+                onCancel()
+            }
+            +"Cancel upload"
+        }
+    }
+}
+
+/** An upload stopped part-way, with Resume and Discard ([onDiscard] after it is dropped); nothing when there is none. */
+internal fun react.ChildrenBuilder.stoppedUpload(upload: DataFileUpload, onDiscard: () -> Unit = {}) {
+    val stopped = upload.pending ?: return
+    div {
+        className = ClassName("data-file-actions")
+        span { className = ClassName("type-hint"); +"The upload stopped at ${uploadPercent(stopped.sent, upload.total)}%." }
+        Button {
+            type = "link"
+            onClick = { upload.start(stopped.file, stopped.kind, stopped) }
+            +"Resume"
+        }
+        Button {
+            type = "link"
+            onClick = {
+                upload.discardStopped(true)
+                onDiscard()
+            }
+            +"Discard"
+        }
+    }
+}
+
+/** The first bytes of the browser's [file] judged for field [vt] ([judgePick]), before anything is sent. */
+internal suspend fun judgeFile(vt: SchType, file: Any, size: Long): PickedFile = judgePick(vt, headBytes(file.asDynamic()), size)
+
+/**
+ * A form's file field (issue #1840): picks a file of a kind the field takes, judges it by its first bytes before
+ * anything is sent, uploads it with its progress shown ([useDataFileUpload]), and sets the field to its id once it is
+ * ready. What is held shows as [DataFileValue] does. The upload belongs to this component, not to the form's values,
+ * which hold only a finished file's id.
+ */
+val DataFileField = FC<DataFileFieldProps> { props ->
+    val vt = props.type
+    // A guest uploads nothing (issue #1995): the reason in place of the picker, which the server would refuse. Theme: #GUEST.
+    val isGuest = useShellFacts().guest != null
+    val shown = useDataFile(props.value)
+    // What the upload's end calls: the field's props as of the latest render ([useDataFileUpload]).
+    val upload = useDataFileUpload { view ->
+        props.onEmit(view.fileId)
+        props.onCommit?.invoke()
+    }
+
     div {
         className = ClassName("data-file-field")
         asDynamic()["role"] = "group"
         props.describedBy?.let { asDynamic()["aria-describedby"] = it }
         props.value?.let { dataFileShown(it, shown) }
-        val uploading = sent
-        if (uploading != null) {
-            div {
-                className = ClassName("data-file-progress")
-                Progress {
-                    percent = uploadPercent(uploading, total)
-                    status = "active"
-                    size = "small"
-                }
-                // Every byte sent: the server is putting the file together and checking it, which a large one takes a while.
-                if (total > 0 && uploading >= total) span { className = ClassName("type-hint"); +"Checking the file…" }
-                Button {
-                    type = "link"
-                    onClick = {
-                        job.current?.cancel()
-                        sent = null
-                        discard(begunId.current)
-                        begunId.current = null
-                    }
-                    +"Cancel upload"
-                }
-            }
+        if (upload.sent != null) {
+            uploadProgress(upload)
         } else if (isGuest) {
             div {
                 className = ClassName("data-file-actions")
@@ -491,15 +569,14 @@ val DataFileField = FC<DataFileFieldProps> { props ->
                     disabled = false
                     primary = false
                     onPicked = { file, size ->
-                        discard(pending?.fileId)
-                        pending = null
+                        upload.discardStopped(false)
                         dataFileScope.launch {
-                            val judged = judgePick(vt, headBytes(file.asDynamic()), size)
+                            val judged = judgeFile(vt, file, size)
                             val kind = judged.kind
                             if (kind == null) {
-                                problem = DisplayError.expected(judged.problem ?: "This file cannot be uploaded here.")
+                                upload.refuse(DisplayError.expected(judged.problem ?: "This file cannot be uploaded here."))
                             } else {
-                                start(file.asDynamic(), kind, null)
+                                upload.start(file.asDynamic(), kind, null)
                             }
                         }
                     }
@@ -516,27 +593,8 @@ val DataFileField = FC<DataFileFieldProps> { props ->
                 }
             }
         }
-        pending?.let { stopped ->
-            div {
-                className = ClassName("data-file-actions")
-                span { className = ClassName("type-hint"); +"The upload stopped at ${uploadPercent(stopped.sent, total)}%." }
-                Button {
-                    type = "link"
-                    onClick = { start(stopped.file, stopped.kind, stopped) }
-                    +"Resume"
-                }
-                Button {
-                    type = "link"
-                    onClick = {
-                        discard(stopped.fileId)
-                        pending = null
-                        problem = null
-                    }
-                    +"Discard"
-                }
-            }
-        }
-        problem?.let { errorText(it) }
+        stoppedUpload(upload)
+        upload.problem?.let { errorText(it) }
         // A form draws the kinds a field takes under its label and this control together ([derivedHintLines]). Only a
         // table field uploaded as a file -- outside a form page, where the form shows no line for it -- says them here.
         if (vt.fileRowType != null) span { className = ClassName("type-hint"); +dataFileHint(vt) }

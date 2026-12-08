@@ -116,8 +116,11 @@ own photographs of the damage.
 
 In the forms list, the claim's **Workflows** column offers **Start Evidence**, which opens the workflow, and the
 **Start** button there begins it. The page has one section, **Evidence**, with **Photographs**, **Document**, and
-**What do these show?**, and one button, **Save the evidence**. Choosing **+ Add** under **Photographs** makes room for
-one. Each file is uploaded as it is chosen, and the form says which kinds it takes and how large. A photograph is shown
-on the form, and every file's name is a link that opens it.
+**What do these show?**, and one button, **Save the evidence**. **Photographs** has an **Upload…** button of its own, as
+**Document** does, and several photographs can be chosen at once. Each is uploaded with its own progress and added to
+the list once it is done, and the button then reads **Upload another…**. The form says which kinds each field takes and
+how large. Since the list holds at most four, the form shows how many it has beside the button, such as *2 of 4*, and at
+four the button goes. A photograph chosen when there is no room left is not added, and the form says so. A photograph
+is shown on the form, and every file's name is a link that opens it.
 
 Next: [Settlement](settlement.md).

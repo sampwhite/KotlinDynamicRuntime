@@ -500,8 +500,9 @@ object SL {
         lines to "How many lines a long text field's box starts with, from 1 to $maxLongTextLines " +
             "($defaultLongTextLines when unset). Only on a field the schema marks long text (`g-longText`).",
         entryLabel to "What the form heads each entry of a list with, such as `Co-speaker \${n}`, where `\${n}` " +
-            "is the entry's number, counting from 1. Unset, the form says \"Entry 1\", \"Entry 2\", and so on. Only " +
-            "on a list of entries, not a list of choices.",
+            "is the entry's number, counting from 1. Unset, the form says \"Entry 1\", \"Entry 2\", and so on. It " +
+            "also names the next entry on the list's Add button, \"Add Co-speaker 3\", which says only \"+ Add\" " +
+            "where it is unset. Only on a list of entries, not a list of choices.",
         readDescription to "The field's description where the form is read rather than filled in, such as an approval " +
             "showing it: words for whoever reads the value, in place of the `description`, which is for whoever enters " +
             "it. Unset, a form being read shows a description only for a value nobody enters (a computed or counted one).",

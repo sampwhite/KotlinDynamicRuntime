@@ -885,13 +885,30 @@ chunk's bytes until it answers, since the dispatcher holds both for the whole re
 
 ## When a trait holds a map of files
 
-A list of files draws a file control per element; a map of files (a free-form object whose values are files) is edited
-as raw JSON, ids and all, though the server links and checks it as it does any file field, and a read-only form shows
-each file under its key (issue #1840).
+A list of files uploads from its field, each file an entry once it is uploaded (issue #1938); a map of files (a
+free-form object whose values are files) is edited as raw JSON, ids and all, though the server links and checks it as it
+does any file field, and a read-only form shows each file under its key (issue #1840).
 
 - **Edit a map of files with a file control per key** *(#1840 review, deferred here 2026-11-18).* A key-and-control row
-  per entry, as the list's growing column of controls, with a way to add and remove keys. Not built because no trait
-  holds one outside a test (`DataFileLinkTest`'s `rooms`). Trigger: a client whose trait does.
+  per entry, with a way to add and remove keys. Not built because no trait holds one outside a test
+  (`DataFileLinkTest`'s `rooms`). Trigger: a client whose trait does.
+
+## When a client wants files dropped onto a list of files
+
+A list of files takes files from its **Upload…** button, several at once (issue #1938), and from nothing else.
+
+- **Take files dropped onto the list** *(#1938, deferred here 2026-12-08).* The list's area accepts files dragged from
+  the desktop, taken as a pick is: judged, held to the list's maximum, and each uploaded with its own progress
+  (`DataFileListField`). Trigger: a client whose people ask to drag photographs in.
+
+## When a client wants a list's Add button worded apart from its entries' headings
+
+A list's Add button names the next entry by the layout's `entryLabel`, "Add Co-speaker 3", and says "+ Add" without one
+(issue #1938), so the button's words follow the entries' headings.
+
+- **A layout key for the Add button's words** *(#1938, deferred here 2026-12-08).* A field entry's own words for the
+  button, such as "Invite another speaker", apart from `entryLabel`. Trigger: a client wanting wording `entryLabel`
+  cannot give.
 
 ## When a deleted form can be restored
 

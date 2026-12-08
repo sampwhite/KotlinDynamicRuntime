@@ -20,8 +20,13 @@ external interface FilePickButtonProps : Props {
     var primary: Boolean?
     /** Drawn small, beside a row of small buttons -- a data grid's bar. */
     var small: Boolean?
-    /** A file was chosen: the browser's `File`, and its size in bytes. */
+    /** A file was chosen: the browser's `File`, and its size in bytes. Unused when [onPickedFiles] is set. */
     var onPicked: (file: Any, size: Long) -> Unit
+    /**
+     * Several files may be chosen at once (issue #1938): each browser `File`, in the order the picker gave them. Set, the
+     * picker lets more than one be chosen and calls this in place of [onPicked].
+     */
+    var onPickedFiles: ((files: List<Any>) -> Unit)?
 }
 
 /**
@@ -37,12 +42,19 @@ val FilePickButton = FC<FilePickButtonProps> { props ->
         className = ClassName("file-picker")
         type = "file".unsafeCast<InputType>()
         accept = props.accept.joinToString(",")
+        val many = props.onPickedFiles
+        if (many != null) multiple = true
         onChange = { e ->
             val target = e.target.asDynamic()
-            val files = target.files
-            if (files != null && (files.length as Int) > 0) {
-                val file = files[0]
-                props.onPicked(file.unsafeCast<Any>(), (file.size as Number).toLong())
+            // The browser's `FileList`, read by index; an `Array` to Kotlin, which is how it is indexed.
+            val files = (target.files ?: emptyArray<dynamic>()).unsafeCast<Array<dynamic>>()
+            if (files.isNotEmpty()) {
+                if (many != null) {
+                    many(files.map { it.unsafeCast<Any>() })
+                } else {
+                    val file = files[0]
+                    props.onPicked(file.unsafeCast<Any>(), (file.size as Number).toLong())
+                }
             }
             target.value = ""
         }

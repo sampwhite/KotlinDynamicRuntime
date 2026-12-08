@@ -604,6 +604,12 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 .data-file-shown { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; }
 .data-file-list { display: flex; flex-direction: column; gap: 12px; max-width: 100%; }
 .data-file-list .field-label { display: block; margin-bottom: 2px; }
+/*
+ * A list of files uploading from its field (issue #1938): each file picked under the picker, its name above its progress.
+ * Its label lines up with the picker's words, not the middle of the column of uploads and notes below them.
+ */
+.data-file-upload-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; }
+.row:has(> .data-file-list-field) { align-items: baseline; }
 
 /* The Files page (issue #1863): its filters in a row that wraps, and a row's actions side by side. */
 .files-filters { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 12px; }
