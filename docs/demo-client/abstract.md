@@ -242,8 +242,9 @@ This one says the **Workflows** entry shows for anyone who is logged in to the a
 The page is titled **Write the abstract**. Until the talk has entered the workflow, it offers one button, **Start**.
 After that it shows the form: under **Abstract**, the fields **Summary**, **Duration (minutes)**, **Topics**, and
 **Co-speakers**, each with a hint such as *From 50 to 600 characters*; under **Questionnaire**, the four questions. The
-speaker does not see **Organizer's note**. Under **Co-speakers**, **+ Add** adds an entry headed **Co-speaker 1**, then
-**Co-speaker 2**, each with **Name** and **Email**. The button is **Save the abstract**.
+speaker does not see **Organizer's note**. Under **Co-speakers**, **Add Co-speaker 1** adds an entry headed **Co-speaker
+1**, with **Name** and **Email**, and the button then reads **Add Co-speaker 2**: the form names the next entry by the
+same `entryLabel` it heads the entries with. The button is **Save the abstract**.
 
 A summary that is too short is refused with the schema's own words: *A summary is at least 50 characters; give the
 audience a reason to come.* Once the abstract is saved, the forms list says **Write the abstract finished**.

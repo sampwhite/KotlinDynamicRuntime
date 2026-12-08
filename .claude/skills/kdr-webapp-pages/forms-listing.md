@@ -489,9 +489,11 @@ its kind and size, and an image or a `<video preload="metadata">` in place (`.da
   again after 1, 2, 4, and 8 seconds -- a 429 is also what a last chunk sent again gets while the first still finishes
   the file; a 409 that says where the upload is resumes there; anything else stops it with the server's message. The
   one-request upload is sent again only after a 429, since one whose answer was lost may have made the file.
-- **The upload's end emits through the field's latest props** (`latest`), never the ones it started under: the schema
+- **The upload is the hook `useDataFileUpload`** (issue #1938), which the single field and each file a list is
+  uploading both run: its end calls the `onDone` of the latest render, never the one it started under -- the schema
   form's emit closes over the values of its render, so a stale one would undo what was typed elsewhere while the file
-  went up. A field that unmounts -- its section removed, the page left -- cancels its upload and aborts it on the server.
+  went up. A component that unmounts -- its section removed, the page left -- cancels its upload and aborts it on the
+  server. `uploadProgress` and `stoppedUpload` draw its progress and its Resume and Discard for both.
 - **A CSV file's link saves a copy made safe for a spreadsheet** (`SpreadsheetCopyLink`, issue #1881), never the stored
   text, in the field and read-only alike.
 - **A table field** (`isDataTable()`, issue #1884) is `ControlKind.DataTable`. Read-only it draws `DataTableValue`
@@ -518,11 +520,24 @@ its kind and size, and an image or a `<video preload="metadata">` in place (`.da
   server's claim lease (`DFILE.finishLeaseMs`), the bar at 100% and "Checking the file…" beside it.
 - **The note names what else a kind is known as** (`FileKind.alsoKnownAs`, `dataFileKindsText`): "MP4 video (a
   QuickTime .mov too) or WebM video", since the MP4 kind takes a QuickTime movie.
-- **A list of files** draws a file control per element (`renderScalarList` asks `controlKind` of the element type), each
-  keyed by its file (`elementKeys`), so removing one above an upload leaves the upload with its own field -- by
-  position, React would hand it to the next element's; and read-only a `dataFileList`, as does a **map of files**, each
-  under its key. Editing a map of files is still the JSON
+- **A list of files uploads from its field** (issue #1938): a list whose items are files and not tables
+  (`uploadsFromField`, recognized from the schema, so no layout asks for it) draws `DataFileListField` under its label
+  (`renderFileList` in `SchemaFormLists.kt`), with no **+ Add**, whose empty entry held nothing until a file was picked
+  in it. Its **Upload…** picks several files at once (`FilePickButton.onPickedFiles`), each judged as a single field's
+  pick is, and reads **Upload another…** once the list holds a file. Each file uploads with its own progress
+  (`ListUploadRow`), kept in the component, not the form's values, and is added at the list's end once ready, in the
+  order the uploads finish; a stopped one offers Resume and Discard, and a refused one Dismiss. The files it holds are
+  drawn below it, each its link, kind, size, and preview with its ✕, keyed by its file (`elementKeys`). Read-only, a list
+  of files is a `dataFileList`, as is a **map of files**, each under its key. Editing a map of files is still the JSON
   map editor (`deferred-work.md`).
+- **A list keeps its maximum** (`maxItems`, issue #1938; the rules are pure, in `ListLimits.kt`): a file uploading
+  counts against it, only the files that fit are taken, the first picked, and the field says what it left out ("2
+  files were not added: this list holds at most 4.") and which picks it refused, by name, until a file is removed. Once
+  a bounded list holds an entry, it says its count beside its Add or picker ("3 of 4"); at the maximum the Add or
+  picker is hidden and the count stays. Every list does this, not only a list of files.
+- **A list's Add names the next entry by the layout's `entryLabel`** (`addButtonLabel`): **Add Co-speaker 3** for
+  `Co-speaker ${n}`, since its author wrote it as the noun. Without one it stays **+ Add**: the form's default entry
+  heading ("Entry 3") names no thing, and a noun guessed from the field's name eventually reads as nonsense.
 - **Verified in the browser pane** by setting the hidden `input.file-picker`'s `files` from a `DataTransfer` and
   dispatching `change`, since the OS picker cannot be driven; a playable WebM comes from a canvas through
   `MediaRecorder`, where no ffmpeg is at hand. A network failure is simulated by wrapping `window.fetch`, which every
