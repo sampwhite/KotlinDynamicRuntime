@@ -113,6 +113,52 @@ On a type declared by name in `$defs`, and refused anywhere else.
 | `g-extends` | Text | On a named type a configuration declares, the type it extends: that type plus this one's body. |
 | `g-appliesTo` | A list of text | The kinds of form a trait's entry type applies to. |
 
+## Functions on write
+
+A type's `g-onWrite` lists functions run on its data each time it is written, each an object naming its kind in
+`fn`. Every one may also take `priority`, its place among the type's functions, lower first. These are
+the kinds the runtime has, each with the rest of its settings.
+
+### `computeValue`
+
+Store the value of a script, computed over the object's own data, in one of its derived properties.
+
+| Setting | Required | Meaning |
+|---|---|---|
+| `target` | Yes | The property the value is stored in, one the type declares 'g-derived'. |
+| `script` | Yes | A script expression over the object's own properties, written bare (perItemAmount * itemCount). A null result, or one that cannot be computed, clears the target. |
+
+### `summarizeTable`
+
+Store a summary of a column of a table field's table, or of a list of objects -- how many rows, a total, an average, the least, or the greatest -- in one of the object's derived properties.
+
+| Setting | Required | Meaning |
+|---|---|---|
+| `target` | Yes | The property the summary is stored in, one the type declares 'g-derived'. |
+| `table` | Yes | The field whose rows are summed up, a property of the same type: a table field, or a list of objects with plain fields. |
+| `column` | No | The column summed up, a property of the table's row type. Absent, the rows are counted. |
+| `combine` | Yes | How the column is summed up. |
+| `groupBy` | No | A text or choice column of the table to group the rows by: the summary is then a map from each of its values to that group's summary, stored in a derived property holding a map. A row with no value there is in no group. |
+| `where` | No | Which rows are summed up: a condition on the row's columns in the expression language, such as 'receipt' or 'amount > 100'. A row counts only when it comes out true; one missing a value the condition reads is left out. |
+
+### `stampWhen`
+
+Store, in one of the object's derived properties, the time a condition over its own data became true.
+
+| Setting | Required | Meaning |
+|---|---|---|
+| `target` | Yes | The property the time is stored in, a date and time the type declares 'g-derived'. |
+| `script` | Yes | A script expression over the object's own properties, written bare (released). While it comes out true, the target holds the time it first did; otherwise the target is cleared. |
+
+### `assignUser`
+
+Name, in one of the object's user fields, the least-loaded user who may be named there, when it has none.
+
+| Setting | Required | Meaning |
+|---|---|---|
+| `target` | Yes | The user field ('format: gedra-user') to fill: with the qualifying user who has the fewest open steps assigned, when it is empty or names someone who no longer qualifies. |
+| `when` | No | A script expression over the object's own properties, written bare (autoAssign). When given, a user is named only while it comes out true. |
+
 ## Standard keywords that are refused
 
 These are valid JSON Schema, and a schema that uses one is refused, with what to write instead.

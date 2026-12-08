@@ -53,6 +53,7 @@ import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.simulation.simulationEndpoint
 import com.dynamicruntime.common.test.SIM
 import com.dynamicruntime.common.user.PERSONA
+import com.dynamicruntime.common.user.assignUser
 import com.dynamicruntime.common.util.toOptStr
 
 /*
@@ -186,6 +187,9 @@ object ClaimsDemo {
     const val regionNorthwest = "northwest"
     const val regionSouthwest = "southwest"
     const val handlingAdjuster = "adjuster"
+
+    /** Whether the claim's adjuster is chosen by the server (issue #2050): the region's adjuster with the least open work. */
+    const val autoAssign = "autoAssign"
 
     /** The most an adjuster approves, in whole dollars: a larger payment waits on a claims manager. */
     const val adjusterLimit = 5000
@@ -422,10 +426,18 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 option(ClaimsDemo.regionNorthwest, "Northwest")
                 option(ClaimsDemo.regionSouthwest, "Southwest")
             }
-            property(ClaimsDemo.handlingAdjuster, "The adjuster who assesses it. Leave it empty for any adjuster of the region.") {
+            property(ClaimsDemo.autoAssign, "Whether the region's adjuster with the fewest open steps is named, when none is.") {
+                title = "Assign automatically"
+                type = SCT.boolean
+            }
+            val adjusterDescription = "The adjuster who assesses it. Enter one if you have a specific adjuster in mind for this " +
+                "claim, otherwise leave this empty to either be assigned automatically or for others to choose."
+            property(ClaimsDemo.handlingAdjuster, adjusterDescription) {
                 title = "Adjuster"
                 user(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabel)
             }
+            // While it is yes, a save naming no adjuster, or one of another region, names the region's least-loaded one.
+            onWrite(assignUser(ClaimsDemo.handlingAdjuster, condition = ClaimsDemo.autoAssign))
         }
 
         // Numbers the incidents as their reports are saved, starting over each day.

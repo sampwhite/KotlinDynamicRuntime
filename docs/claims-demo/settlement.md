@@ -114,7 +114,8 @@ not inside another field, or the demo reports it as it loads.
 
 ## The handling trait
 
-The handling trait holds where a claim is handled: its region, and the adjuster there it is given to, if any.
+The handling trait holds where a claim is handled: its region, whether the server chooses the adjuster there, and the
+adjuster it is given to, if any.
 
 <!-- kdr-doc: bundle=base pointer=/kdr:traitDef/5 -->
 ```json
@@ -136,15 +137,21 @@ The handling trait holds where a claim is handled: its region, and the adjuster 
           { "value": "southwest", "label": "Southwest" }
         ]
       },
+      "autoAssign": {
+        "type": "boolean",
+        "title": "Assign automatically",
+        "description": "Whether the region's adjuster with the fewest open steps is named, when none is."
+      },
       "adjuster": {
         "type": "string",
         "title": "Adjuster",
-        "description": "The adjuster who assesses it. Leave it empty for any adjuster of the region.",
+        "description": "The adjuster who assesses it. Enter one if you have a specific adjuster in mind for this claim, otherwise leave this empty to either be assigned automatically or for others to choose.",
         "format": "gedra-user",
         "g-userLabels": ["adjuster", "region-${region}"]
       }
     },
-    "required": ["region"]
+    "required": ["region"],
+    "g-onWrite": [{ "fn": "assignUser", "target": "adjuster", "when": "autoAssign" }]
   }
 }
 ```
@@ -162,6 +169,22 @@ Since `region` has a closed list of choices, the demo works out every label the 
 `region-northwest` and `region-southwest`, as it loads, and checks that the client lists them in its `userLabels` (see
 [the client](client.md)). A template reading a field the trait does not have is reported then too, since it could
 never be worked out.
+
+**The server can choose the adjuster.** The type's `g-onWrite` has the function `assignUser`, which names a user in a
+user field when a save leaves it with nobody who may be named there:
+
+| Key | What it means |
+| --- | --- |
+| `fn` | The function. The function `assignUser` names, of the users who may be chosen in the field, the one with the fewest steps assigned to them that are still waiting, across the client's claims. When two have as few, it names the one whose account was made first. |
+| `target` | The user field it fills: here `adjuster`. |
+| `when` | An expression that has to be true for it to name anyone. Left out, it always may. Here it is the yes or no `autoAssign`, so it is a choice made as the claim is routed. |
+
+It names someone as the claim is routed, or routed again: when the field is empty on a save that sets the region or
+`autoAssign`, or when it names an adjuster of the other region, as it does once a claim is moved there. An adjuster who
+may still be chosen is kept, and so is one chosen on the same save. An empty field stays empty on any other save, so a
+claim an adjuster gives back goes to its region's adjusters and stays with them until a claims manager routes it again. When nobody may be chosen, the field is left empty, and the claim waits on its region as before. Who it
+names is held to the field's labels, as anyone chosen by hand is, but whoever saves the routing does not need to be
+someone who may choose an adjuster, since the server chose.
 
 ## The facts
 
@@ -350,7 +373,8 @@ this task, so that nobody else names an adjuster.
 
 **Who is named is judged again when the region changes.** A claim moved to the other region cannot keep an adjuster of
 the old one: since the label the field requires is now the new region's, saving the routing with the old adjuster still
-named is refused, and the form clears the **Adjuster** field when **Region** is changed.
+named is refused, and the form clears the **Adjuster** field when **Region** is changed. With `autoAssign`, the server
+names an adjuster of the new region in their place.
 
 ### Who assesses it
 
@@ -457,9 +481,11 @@ evidence can still be changed, so that a policyholder can send a late document, 
 
 An adjuster's forms list is **Claims**, with every claim. A claim nobody has started on shows **Start Settlement**
 highlighted, and is under **Waiting on you**, in the list and on the home page. One click starts it and opens **Route
-the claim**: **Region**, and **Adjuster**, a list of the adjusters of the region chosen, by name. Until a region is
-chosen the list says *Fill in Region first: who may be chosen depends on it.* The incident itself is on the claim's own
-page, which **View Info** in the forms list opens.
+the claim**: **Region**; **Assign automatically**; and **Adjuster**, a list of the adjusters of the region chosen, by
+name. Until a region is chosen the list says *Fill in Region first: who may be chosen depends on it.* The
+incident itself is on the claim's own page, which **View Info** in the forms list opens. With **Assign automatically**
+set to **Yes** and **Adjuster** left empty, saving names the region's adjuster with the fewest open steps, and the claim
+is theirs as if they had been chosen: the step says *This step is assigned to you.* to them.
 
 After **Save the routing**, the claim is under **Waiting on you** for the adjuster it names, or, when it names nobody,
 for every adjuster of its region, and nobody else. Under its link the forms list says which: *Assigned to you*, or *Not

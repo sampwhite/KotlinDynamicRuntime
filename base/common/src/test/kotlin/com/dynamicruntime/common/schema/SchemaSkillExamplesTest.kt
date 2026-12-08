@@ -11,6 +11,9 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.traitKeyOf
 import com.dynamicruntime.common.table.readTable
+import com.dynamicruntime.common.user.AUSR
+import com.dynamicruntime.common.user.AssignUserCreation
+import com.dynamicruntime.common.user.assignUser
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
@@ -239,6 +242,26 @@ class SchemaSkillExamplesTest : StringSpec({
         runWriteFunctions(cxt, functions, mapOf("released" to true), null)["releasedAt"].shouldNotBeNull()
         runWriteFunctions(cxt, functions, mapOf("released" to true), held)["releasedAt"] shouldBe "2026-11-01T10:00:00Z"
         runWriteFunctions(cxt, functions, mapOf("released" to false), held).containsKey("releasedAt") shouldBe false
+    }
+
+    // Transcribed from the skill's "Functions on write: `g-onWrite`" section, its `assignUser` bullet. Choosing a user
+    // needs a running node (AssignUserFlowTest); here, what the usage resolves to, and the condition holding it back.
+    "an adjuster is assigned only while the condition holds, as the skill shows" {
+        val defs = schemaDefs(cxt, "asg") {
+            type("HandlingData") {
+                type = SCT.kObject
+                property("region", "The region that handles it.", required = true) { option("northwest"); option("southwest") }
+                property("adjuster", "Who adjusts it.") { user("adjuster", $$"region-${region}") }
+                property("autoAssign", "Whether the region's least-loaded adjuster is named.") { type = SCT.boolean }
+                onWrite(assignUser("adjuster", condition = "autoAssign"))
+            }
+        }
+        val type = parseSchemaTypes(defs).getValue("asg.HandlingData")
+        val function = resolveWriteFunctions(cxt, mapOf(AUSR.fn to AssignUserCreation), type).single().function.shouldNotBeNull()
+        function.writes shouldBe setOf("adjuster")
+        function.reads shouldBe setOf("autoAssign", "region")
+        val unasked = mapOf("region" to "northwest", "autoAssign" to false)
+        runWriteFunctions(cxt, listOf(function), unasked, null) shouldBe unasked
     }
 
     // Transcribed from the skill's "Layouts: `g-layout`" section.
