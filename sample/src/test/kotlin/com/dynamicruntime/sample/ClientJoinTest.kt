@@ -6,6 +6,7 @@ import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.flavor.FLV
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.JOIN
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.simulation.DesignDemo
 import com.dynamicruntime.kdn.Startup
@@ -280,9 +281,24 @@ class ClientJoinTest : StringSpec({
         )
         UserService.get(reference).queryIdentityByAddress(reference, "stranger@vpriv2039.test") shouldBe null
 
-        // The deployment's own administrators are no visitors: they see the address.
+        // A further user Ada makes for herself there is a visitor's too: acting as it is no way out.
+        val adaB = ada.postData(UADEP.userCreate, mapOf(ADF.primaryId to "ada@vpriv2039.test", ADF.persona to PERSONA.admin, ADF.personaSuffix to "B"))[ADF.userId]
+            .toOptLong().shouldNotBeNull()
+        ada.postData(AEP.switchUser, mapOf(AFLD.userId to adaB))
+        ada.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HFLD.demoVisitor] shouldBe true
+        ada.getItems(UADEP.users).first { it[ADF.userId].toOptLong() == bobId }[ADF.primaryId] shouldBe null
+        ada.expectError(EXC.notAuthorized, UADEP.userRemind, mapOf(ADF.userId to bobId))
+
+        // The deployment's own administrators are no visitors: they see the address, and find Bob by it in either field.
         val root = TestUser.createFullAdmin(reference, "root@vpriv2039.test")
         root.getItems(ADEP.users, mapOf(ADF.search to "bob@vpriv")).map { it[ADF.primaryId] } shouldContain "bob@vpriv2039.test"
+        ids(root.getItems(ADEP.userSearch, mapOf(USF.publicName to "bob@vpriv"))) shouldContain bobId
+
+        // A report no person runs -- a stored snapshot's -- carries no address in a shared demo, whoever reads it later.
+        val bobUser = UserService.get(reference).queryByUserId(reference, bobId).shouldNotBeNull()
+        VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", SC.acme), SC.acme, bobUser) shouldBe null
+        val hubUser = UserService.get(reference).queryByUserId(reference, root.userId).shouldNotBeNull()
+        VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", CL.hub), CL.hub, hubUser) shouldBe "root@vpriv2039.test"
     }
 
     "a visitor is shown by a name, never an address: a join needs one, and none at all reads as a visitor (issue #2039)" {

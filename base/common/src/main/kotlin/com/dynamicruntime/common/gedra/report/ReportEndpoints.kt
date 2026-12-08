@@ -706,12 +706,15 @@ private class SubjectReader(val c: KdrCxt, val client: String, val scope: ReadSc
         RMETA.updatedAt to row.updatedAt,
     )
 
-    /** The owner as a report reads it; for a visitor of a shared demo, without another person's address (issue #2039). */
+    /**
+     * The owner as a report reads it: without another person's address for a visitor of a shared demo, nor any address
+     * in a shared demo's snapshot (issue #2039, [VisitorPrivacy.reportAddress]).
+     */
     private fun ownerOf(user: AuthUserRow): Map<String, Any?> = mapOf(
         RUSR.userId to user.userId,
         RUSR.name to user.name,
         RUSR.publicName to user.publicName(),
-        RUSR.email to VisitorPrivacy.shownAddress(c, user),
+        RUSR.email to VisitorPrivacy.reportAddress(c, client, user),
         RUSR.persona to user.persona,
         RUSR.org to user.org,
         RUSR.labels to user.labels,

@@ -117,8 +117,12 @@ private fun UserDateField.asSearchField(): UserSearchField =
  */
 val userSearchFields: List<UserSearchField> = listOf(
     UserSearchField(USF.email, textsOf = { listOf(it.primaryId) }, substring = true, sortOf = { it.primaryId.lowercase() }),
+    // A joined visitor's public name is never their address (issue #2039), but one who sees addresses still finds them
+    // by it here, as before; a caller it is hidden from does not ([searchUserRows]).
     UserSearchField(
-        USF.publicName, textsOf = { listOf(it.publicName()) }, substring = true, sortOf = { it.publicName().lowercase() },
+        USF.publicName,
+        textsOf = { row -> listOfNotNull(row.publicName(), row.primaryId.takeIf { row.needsRealUsername && row.publicName() != it }) },
+        substring = true, sortOf = { it.publicName().lowercase() },
     ),
     // Matches the real-world name OR the public name (username), so the console's Name box still finds an
     // account by its login handle -- the behavior the old single search box had. A row with no real name still

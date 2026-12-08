@@ -77,7 +77,11 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   `username`, which holds it) and `addressHidden` set, which the Users page shows as `hiddenAddressText` and names by
   its id (`AdminUser.ref`) wherever a call takes a user. Searches never match a hidden address, nor sort by it, and a
   `user` reference by address names only the visitor's own identity's users. Reports and a form's owner prefill leave
-  the address out. Invite, remind, and creating a user at another address are refused, and not offered.
+  the address out, and a shared demo's stored report snapshots carry none at all (`VisitorPrivacy.reportAddress`), since
+  visitors read them later. Invite, remind, and creating a user at another address are refused, and not offered. A
+  further user a visitor makes for themselves in the demo is a visitor's too (`ClientJoin.joinedDemoName` asks the
+  person, not only the user), so switching to it is no way out. Profile's name help says a visitor with no name is shown
+  as one (`profile.nameHelpVisitor`).
 - **The "Shared demo" chip** in the bar, while the shell config's `state.sharedDemo` is true, is the standing note on
   every page that what you do there other visitors see; clicked, it says so (`sharedDemoNoteText`).
 - **Where joining is not offered**, or for a caller outside `public`, both endpoints answer 404, and the page shows

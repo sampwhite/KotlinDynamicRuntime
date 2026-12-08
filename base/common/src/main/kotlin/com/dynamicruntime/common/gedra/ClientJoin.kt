@@ -203,7 +203,11 @@ object ClientJoin {
     /**
      * The name of the demo client [client] is -- or whose sandbox it is -- when the caller is a visitor who joined it
      * ([AuthUserRow.joinedAs]); null for anyone else. A user opened in a sandbox is judged as the user it acts as. What
-     * both refusals ask, once, for a page that shows both (the Clients overview row).
+     * both refusals ask, once, for a page that shows both (the Clients overview row), and what [VisitorPrivacy] asks.
+     *
+     * A further user the visitor made there for themselves -- "Create a user for me", which carries no role joined --
+     * is a visitor's too (issue #2039): the person behind it joined the demo, so it must not be a way out of what a
+     * visitor may not do.
      */
     fun joinedDemoName(cxt: KdrCxt, client: String): String? {
         val owner = sandboxParentOf(client) ?: client
@@ -213,8 +217,10 @@ object ClientJoin {
         val users = UserService.getOrNull(cxt) ?: return null
         val caller = users.queryByUserId(cxt, profile.userId) ?: return null
         val acting = caller.openedBy?.takeIf { caller.isOpenedSandboxUser }?.let { users.queryByUserId(cxt, it) } ?: caller
-        if (acting.client != owner || acting.joinedAs == null) return null
-        return def.name.ifEmpty { owner }
+        if (acting.client != owner) return null
+        val joined = acting.joinedAs != null ||
+            users.usersOfIdentity(cxt, acting.identityId).any { it.client == owner && it.joinedAs != null }
+        return if (joined) def.name.ifEmpty { owner } else null
     }
 
     /** Refuses [what], a change to [client]'s configuration, when [configEditRefusal] gives a reason. */
