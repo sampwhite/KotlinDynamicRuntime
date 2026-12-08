@@ -158,7 +158,7 @@ class SchemaSkillExamplesTest : StringSpec({
         }
         val lines = defs["fmt.Claim"].toJsonMapOrEmpty()[SCH.properties].toJsonMapOrEmpty()["lines"].toJsonMapOrEmpty()
         lines["g-fileKinds"] shouldBe listOf("csv")
-        lines["g-fileRows"] shouldBe mapOf("\$ref" to "#/\$defs/fmt.ExpenseLine")
+        lines["g-fileRows"] shouldBe mapOf($$"$ref" to $$"#/$defs/fmt.ExpenseLine")
         lines["g-fileMaxRows"] shouldBe 500
         val field = parseSchemaTypes(defs).getValue("fmt.Claim").properties.getValue("lines").valueType
         field.isDataTable() shouldBe true
