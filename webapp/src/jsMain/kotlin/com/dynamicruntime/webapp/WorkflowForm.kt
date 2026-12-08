@@ -813,7 +813,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                         className = ClassName("row")
                         Popconfirm {
                             title = "Approve this $form?"
-                            description = "Only an administrator can reverse an approval."
+                            description = approveConfirmText(approval)
                             okText = approval.button.ifBlank { "Approve" }
                             cancelText = "Cancel"
                             disabled = blocked
@@ -924,6 +924,16 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 p {
                     className = ClassName("heads-up")
                     +"Locked by ${held.joinToString(" and ") { it.label }}; it can't be changed here."
+                }
+            }
+            // An approval a saved change here would reverse (issue #2054), said where the change is made -- on a task this
+            // caller may save, and a trait not locked for them.
+            if (task.canSave && trait.traitId !in wf.lockedTraits) {
+                editReversesHere(wf.editReverses[trait.traitId].orEmpty())?.let { line ->
+                    p {
+                        className = ClassName("heads-up")
+                        +line
+                    }
                 }
             }
             if (trait.traitId in unmetTraits) {

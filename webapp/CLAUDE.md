@@ -461,8 +461,9 @@ opened by `openWhen`, which is how `MoreOptions` opens itself.
 
 A line a person should be aware of, that is neither an error nor part of a field's own description, is drawn with the
 `.heads-up` class: a step brighter than a description (`--text-dim`), behind a 2-pixel indigo bar, on a line of its own.
-The workflow form's two today are the note under a form type that can't be changed once saved (`ftypeNote`) and "Locked
-by …; it can't be changed here." Not indigo text, since that reads as a link (see Buttons and links), not bold, which
+The workflow form's three today are the note under a form type that can't be changed once saved (`ftypeNote`), "Locked
+by …; it can't be changed here.", and the approval a saved change would reverse (`editReversesHere`, which the raw editor
+also draws as `editReversesLines`, issue #2054). Not indigo text, since that reads as a link (see Buttons and links), not bold, which
 competes with a field's label, and not appended to a description, which a client writes and may make any length. An error
 stays `.error-text`.
 

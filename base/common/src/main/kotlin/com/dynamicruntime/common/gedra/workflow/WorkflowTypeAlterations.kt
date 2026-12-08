@@ -91,8 +91,7 @@ fun approvalAlterationProblem(declared: WfDeclared, store: KdrSchemaStore, trait
     val workflowStore = workflowSchemaStore(store, declared)
     for (task in approvals) {
         val approval = task.approval ?: continue
-        val shownTraits = approval.showTraits
-            ?: def.approvalShows(task).mapNotNull { def.task(it) }.flatMap { t -> t.traits.map { it.traitId } }
+        val shownTraits = def.approvalShownTraits(task)
         alterationProblem(
             approval.typeAlterations, shownTraits, workflowStore, traits,
             "Type '%s' (approval '${task.id}' of workflow '${def.workflowId}')", "The approval shows",

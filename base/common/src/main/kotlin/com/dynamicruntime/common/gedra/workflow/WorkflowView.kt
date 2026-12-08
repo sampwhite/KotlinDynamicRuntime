@@ -15,6 +15,7 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraTrait
+import com.dynamicruntime.common.gedra.formTraitName
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.collectDefClosure
@@ -27,6 +28,7 @@ import com.dynamicruntime.common.uiblock.filterByCFacts
 import com.dynamicruntime.common.user.UserFieldUsers
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
@@ -89,6 +91,8 @@ fun resolveWorkflowView(
     mayReverse: Boolean = false,
     /** In Design View, the ftypes and which of them [declared] is resolved for (issue #1903); null for any other view. */
     drawnTypes: DrawnFTypes? = null,
+    /** The approvals an edit of each of the form's traits would reverse (issue #2054), as ApprovalEdits.describe gives them. */
+    editReverses: List<Map<String, Any?>> = emptyList(),
 ): Map<String, Any?> {
     val client: String = cxt.client
     @Suppress("VariableInitializerIsRedundant2")
@@ -200,6 +204,8 @@ fun resolveWorkflowView(
             WVF.approved to (current == null),
             WFD.showTasks to shows,
         )
+        // An edit of what it shows reverses it (issue #2054): the approve's confirmation says so.
+        if (approval.reverseOnEdit) out[WFD.reverseOnEdit] = true
         // The traits it names in place of tasks (issue #1875), with the form's entries for them -- whichever workflow
         // collected them -- since no task of this workflow holds those entries for the page to read.
         approval.showTraits?.let { ids ->
@@ -209,7 +215,7 @@ fun resolveWorkflowView(
         // Its own layouts of what it shows (issue #1875), over the workflow's, for the types those traits reach.
         if (approval.typeAlterations.isNotEmpty()) {
             val approvalStore = approvalSchemaStore(clientStore, declared, task)
-            val traitIds = approval.showTraits ?: shows.mapNotNull { declared.def.task(it) }.flatMap { t -> t.traits.map { it.traitId } }
+            val traitIds = declared.def.approvalShownTraits(task)
             val seeds = traitIds.mapNotNull { id -> traitsById[id]?.dataSchema?.get(SCH.dRef).toOptStr()?.let { refName(it) } }
             val closure = collectDefClosure(seeds, approvalStore.servedDefs)
             out[WVF.fieldLayouts] = resolveDeliveredLayouts(cxt, approvalStore.layoutsFor(closure))
@@ -231,6 +237,9 @@ fun resolveWorkflowView(
                         put(WVF.reversedAt, event[WFS.at])
                         nameOf(event[WFS.by].toOptLong())?.let { put(WVF.reversedByName, it) }
                         event[WFS.reason].toOptStr()?.let { put(WVF.reversedReason, it) }
+                        // Reversed by an edit (issue #2054): the traits it changed, by the names the pages head them with.
+                        event[WFS.editedTraits].toJsonListOrEmpty().mapNotNull { it.toOptStr() }.takeIf { it.isNotEmpty() }
+                            ?.let { ids -> put(WVF.reversedEdited, ids.map { formTraitName(cxt, client, it) }) }
                         event[WFS.reversedFrom].toOptStr()
                             ?.takeIf { it != approvalKey(task.id, step.id) }
                             ?.let { approvalLabel(it) ?: it }
@@ -378,6 +387,7 @@ fun resolveWorkflowView(
         (FTYPE.optionsSource to { c: KdrCxt, _: String -> FTypeService.get(c).choicesFor(c, client, ftypeOf(formEntries)) })
     view[SCH.dDefs] = resolveOptionsSources(cxt, defs, sources)
     if (lockedTraits.isNotEmpty()) view[WVF.lockedTraits] = lockedTraits
+    if (editReverses.isNotEmpty()) view[WVF.editReverses] = editReverses
     fixedTraitsOf(cxt, formEntries).takeIf { it.isNotEmpty() }?.let { view[WVF.fixedTraits] = it }
     // The users the form's user fields name (issue #1937), as the caller may be shown them, as a form's read is told.
     UserFieldUsers.namesIn(cxt, client, GedraDataType.formDoc, formEntries).takeIf { it.isNotEmpty() }?.let { view[GDF.users] = it }

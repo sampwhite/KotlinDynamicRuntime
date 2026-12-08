@@ -209,13 +209,16 @@ class WfApprovalView(
     val shownValues: Map<String, Map<String, Any?>> = emptyMap(),
     /** Its own layouts of what it shows (issue #1875), by type name, in place of the view's; null when it has none. */
     val fieldLayouts: Map<String, SchLayout>? = null,
+    /** Whether a saved change to what it shows reverses it (issue #2054). */
+    val reverseOnEdit: Boolean = false,
 )
 
 /**
  * One step of an approval (issue #1702): its [id], its [label] (what its record says once given; null for an approval
  * given at once), whether it is [approved], and once it is, by whom and when -- and whether this caller may reverse it
  * ([canReverse], issue #1787). A step reversed in this engagement and not given again says who reversed it, when, why
- * ([reversedReason]), and, reversed along with an earlier approval, which ([reversedWith]).
+ * ([reversedReason]), and, reversed along with an earlier approval, which ([reversedWith]). One an edit reversed (issue
+ * #2054) names the traits it changed ([reversedEdited]) in place of a reason, and who saved it as [reversedByName].
  */
 class WfApprovalStepView(
     val id: String,
@@ -228,6 +231,7 @@ class WfApprovalStepView(
     val reversedAt: String? = null,
     val reversedReason: String? = null,
     val reversedWith: String? = null,
+    val reversedEdited: List<String> = emptyList(),
 )
 
 /**
@@ -286,6 +290,8 @@ data class WorkflowView(
      * workflows may lock one trait; drawn read-only and left out of a save.
      */
     val lockedTraits: Map<String, List<TraitLock>> = emptyMap(),
+    /** The approvals a saved change to each trait would reverse (issue #2054), by trait id; said where the trait is edited. */
+    val editReverses: Map<String, List<EditReverse>> = emptyMap(),
     /**
      * Whether the whole form is read-only for this caller (issue #1433): kept to its owner, and the caller an editor who
      * is neither its owner nor a reviewer of its current work. Every task then arrives unsaveable.
@@ -490,6 +496,7 @@ fun parseWorkflowView(results: Map<String, Any?>): WorkflowView? {
         engaged = results[WVF.engaged] as? Boolean,
         eligible = results[WVF.eligible] as? Boolean,
         lockedTraits = parseTraitLocks(results[WVF.lockedTraits]).groupBy { it.traitId },
+        editReverses = parseEditReverses(results[WVF.editReverses]).groupBy { it.traitId },
         keptToOwner = results[WVF.keptToOwner] == true,
         fixedTraits = results[WVF.fixedTraits].toJsonListOfStrings().toSet(),
         ineligibleReasons = results[WVF.ineligibleReasons].toJsonListOfStrings(),
@@ -553,6 +560,7 @@ fun parseApproval(
                 reversedAt = st[WVF.reversedAt].toOptStr(),
                 reversedReason = st[WVF.reversedReason].toOptStr()?.ifBlank { null },
                 reversedWith = st[WVF.reversedWith].toOptStr()?.ifBlank { null },
+                reversedEdited = st[WVF.reversedEdited].toJsonListOfStrings(),
             )
         },
         currentStep = a[WVF.currentStep].toOptStr(),
@@ -565,6 +573,7 @@ fun parseApproval(
         shownValues = a[WVF.entries].toJsonListOfMaps()
             .mapNotNull { e -> e[GE.traitId].toOptStr()?.let { it to e[GE.data].toJsonMapOrEmpty() } }.toMap(),
         fieldLayouts = ownLayouts,
+        reverseOnEdit = a[WFD.reverseOnEdit] == true,
     )
 }
 
@@ -624,11 +633,15 @@ fun givenStepLine(step: WfApprovalStepView): String? =
 /**
  * The line a step reversed and not given again shows (issue #1787), above the approval's prompt: "Approval reversed by
  * Ada on Nov 11: <reason>." -- named by its label for a step that has one, saying "with “<approval>”" when it went with
- * an earlier approval's reversal, and leaving out a name that is an email, as [approvedLine] does. Null for a step not
+ * an earlier approval's reversal, and leaving out a name that is an email, as [approvedLine] does. One an edit reversed
+ * (issue #2054) says what was changed in place of a reason: "...: Assessment was changed." Null for a step not
  * reversed. Pure, and covered under `jsNodeTest`.
  */
 fun reversedLine(step: WfApprovalStepView): String? {
-    val reason = step.reversedReason ?: return null
+    // Reversed by an edit (issue #2054): what was changed stands for the reason.
+    val reason = step.reversedReason ?: step.reversedEdited.takeIf { it.isNotEmpty() }?.let {
+        "${joinedNames(it, "and")} ${if (it.size == 1) "was" else "were"} changed"
+    } ?: return null
     val head = givenLine("${step.label ?: "Approval"} reversed", step.reversedByName, step.reversedAt).removeSuffix(".")
     val with = step.reversedWith?.let { ", with “$it”" }.orEmpty()
     return "$head$with: $reason" + (if (reason.last() in ".!?") "" else ".")
@@ -649,6 +662,18 @@ fun reversalTakesWith(view: WorkflowView, taskId: String, stepId: String): List<
         }
     }
 }
+
+/**
+ * What the approve's confirmation says about undoing [approval] (issue #2054): an administrator can reverse any approval,
+ * and one with [WfApprovalView.reverseOnEdit] is reversed by a saved change to what it shows too. Pure, and covered under
+ * `jsNodeTest`.
+ */
+fun approveConfirmText(approval: WfApprovalView): String =
+    if (approval.reverseOnEdit) {
+        "An administrator can reverse an approval, and a saved change to what it shows reverses it too."
+    } else {
+        "Only an administrator can reverse an approval."
+    }
 
 /**
  * What reversing an approval asks before it is done (issue #1787): that it has to be given again, and which later
@@ -1041,11 +1066,87 @@ class TraitLock(
  * The locks endpoint's answer (issues #857, #1433): the traits locked for this caller, and whether the whole form is
  * ([keptToOwner]) -- kept to its owner from them.
  */
-class FormLocks(val traits: List<TraitLock> = emptyList(), val keptToOwner: Boolean = false)
+class FormLocks(
+    val traits: List<TraitLock> = emptyList(),
+    val keptToOwner: Boolean = false,
+    /** The approvals a saved change to a trait would reverse (issue #2054). */
+    val editReverses: List<EditReverse> = emptyList(),
+)
 
 /** The locks endpoint's results as [FormLocks] (issue #1433). Pure, and covered under `jsNodeTest`. */
-fun parseFormLocks(results: Map<String, Any?>): FormLocks =
-    FormLocks(parseTraitLocks(results[WVF.lockedTraits]), results[WVF.keptToOwner] == true)
+fun parseFormLocks(results: Map<String, Any?>): FormLocks = FormLocks(
+    parseTraitLocks(results[WVF.lockedTraits]), results[WVF.keptToOwner] == true, parseEditReverses(results[WVF.editReverses]),
+)
+
+/**
+ * An approval given now that a saved change to a trait would reverse (issue #2054): the trait ([traitId], and its
+ * [traitName] as the pages head it), the approval's name ([approvalName], its task's label), and its workflow
+ * ([workflowId], named [workflowLabel]).
+ */
+class EditReverse(
+    val traitId: String,
+    val traitName: String,
+    val approvalName: String,
+    val workflowId: String = "",
+    val workflowLabel: String = "",
+)
+
+/** A view's or the locks endpoint's `editReverses` (issue #2054). Pure, and covered under `jsNodeTest`. */
+fun parseEditReverses(raw: Any?): List<EditReverse> = raw.toJsonListOfMaps().mapNotNull { r ->
+    val traitId = r[WFD.traitId].toOptStr() ?: return@mapNotNull null
+    val workflowId = r[WFD.workflowId].toOptStr().orEmpty()
+    EditReverse(
+        traitId, r[WVF.traitName].toOptStr() ?: humanizeFieldName(traitId), r[WVF.approvalName].toOptStr().orEmpty(),
+        workflowId, r[WFD.label].toOptStr()?.ifBlank { null } ?: workflowId,
+    )
+}
+
+/**
+ * The line under a trait a saved change to would reverse [reverses] (issue #2054), on a workflow's task: "Saving a
+ * change here reverses “Approve the outcome”, which then has to be given again." Each approval is named once, and by
+ * its workflow too when they come from more than one ([approvalNames]). Null for none. Pure, and covered under
+ * `jsNodeTest`.
+ */
+fun editReversesHere(reverses: List<EditReverse>): String? {
+    val names = approvalNames(reverses).values.distinct().ifEmpty { return null }
+    return "Saving a change here reverses ${joinedNames(names, "and")}, which then " +
+        "${if (names.size == 1) "has" else "have"} to be given again."
+}
+
+/**
+ * The raw editor's lines for [reverses] (issue #2054), one per approval, naming the traits a change to would reverse it:
+ * "Saving a change to Assessment or Evidence reverses “Approve the outcome”, which then has to be given again." An
+ * approval is told apart by its workflow as well as its name, so two workflows' approvals of one name are two lines,
+ * each naming its workflow. The traits in [locked] -- locked for this caller, who cannot save them -- are left out, and
+ * an approval left with none has no line. Pure, and covered under `jsNodeTest`.
+ */
+fun editReversesLines(reverses: List<EditReverse>, locked: Set<String> = emptySet()): List<String> {
+    val open = reverses.filter { it.traitId !in locked }
+    val names = approvalNames(open)
+    return open.groupBy { it.workflowId to it.approvalName }.map { (key, ones) ->
+        "Saving a change to ${joinedNames(ones.map { it.traitName }.distinct(), "or")} reverses ${names.getValue(key)}, " +
+            "which then has to be given again."
+    }
+}
+
+/**
+ * Each approval of [reverses], by workflow and name, as a sentence quotes it: “Approve”, or “Approve” of Settlement
+ * when the approvals come from more than one workflow, so two of one name are told apart.
+ */
+private fun approvalNames(reverses: List<EditReverse>): Map<Pair<String, String>, String> {
+    val severalWorkflows = reverses.map { it.workflowId }.distinct().size > 1
+    return reverses.associate { r ->
+        (r.workflowId to r.approvalName) to ("“${r.approvalName}”" + if (severalWorkflows) " of ${r.workflowLabel}" else "")
+    }
+}
+
+/** [names] joined for a sentence with [conjunction]: "A", "A and B", "A, B, and C" (the serial comma). */
+private fun joinedNames(names: List<String>, conjunction: String): String = when (names.size) {
+    0 -> ""
+    1 -> names.single()
+    2 -> "${names[0]} $conjunction ${names[1]}"
+    else -> "${names.dropLast(1).joinToString(", ")}, $conjunction ${names.last()}"
+}
 
 /** A view's or the locks endpoint's `lockedTraits` (issue #857). Pure, and covered under `jsNodeTest`. */
 fun parseTraitLocks(raw: Any?): List<TraitLock> = raw.toJsonListOfMaps().mapNotNull { l ->

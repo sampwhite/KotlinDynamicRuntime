@@ -95,6 +95,8 @@ val EditFormPage = FC<Props> {
     var locks by useState<List<TraitLock>>(emptyList())
     // The whole form kept to its owner from this caller (issue #1433): drawn read-only, with the reason said once.
     var keptToOwner by useState(false)
+    // The approvals a saved change to a trait would reverse (issue #2054), from the locks endpoint's answer.
+    var editReverses by useState(emptyList<EditReverse>())
     // The page's data grids (issue #1885): saved before the patch, their unsaved rows an unsaved change.
     val drafts = useTableDrafts()
     var overriding by useState(false)
@@ -148,6 +150,7 @@ val EditFormPage = FC<Props> {
         hasCoreDetails = false
         locks = emptyList()
         keptToOwner = false
+        editReverses = emptyList()
         overriding = false
         overrideReason = ""
         lockError = null
@@ -186,6 +189,7 @@ val EditFormPage = FC<Props> {
                         val answer = apiResult { WorkflowApi.fetchLocks(id) }.valueOr(FormLocks())
                         locks = answer.traits
                         keptToOwner = answer.keptToOwner
+                        editReverses = answer.editReverses
                     }
                     editScope.launch {
                         hasCoreDetails = apiResult {
@@ -339,6 +343,17 @@ val EditFormPage = FC<Props> {
                         }
                     }
                 }
+                // The approvals a saved change would reverse (issue #2054), each with the traits it stands on: those this
+                // caller can save, so not a trait a lock keeps from them, and none on a form kept to its owner.
+                if (!keptToOwner) {
+                    val unsaveable = locks.filterNot { it.canOverride }.mapTo(HashSet()) { it.traitId }
+                    for (line in editReversesLines(editReverses, unsaveable)) {
+                        p {
+                            className = ClassName("heads-up")
+                            +line
+                        }
+                    }
+                }
 
                 // Whose users a user field lists (issue #1937): the form's client, which may not be the caller's own.
                 UserFieldClientContext.Provider {
@@ -466,6 +481,7 @@ val EditFormPage = FC<Props> {
                                     apiResult { WorkflowApi.fetchLocks(id) }.valueOrNull()?.let { answer ->
                                         locks = answer.traits
                                         keptToOwner = answer.keptToOwner
+                                        editReverses = answer.editReverses
                                     }
                                 }
                             }

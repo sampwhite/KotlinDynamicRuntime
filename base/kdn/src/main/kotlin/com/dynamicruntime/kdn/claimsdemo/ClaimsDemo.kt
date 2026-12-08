@@ -608,6 +608,8 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                     button = "Approve the outcome",
                     approveWhen = "(${WFC.reviewer}|${CFACTS.hasAdminLevel}),~${RCF.isOwner},~${ClaimsDemo.isAssessor}",
                     showTraits = listOf(ClaimsDemo.filing, ClaimsDemo.incident, ClaimsDemo.evidence, ClaimsDemo.assessment),
+                    // A change to what it shows reverses it, so the outcome is approved again on what was changed.
+                    reverseOnEdit = true,
                 )
                 function(userHasLabel { label = ClaimsDemo.adjusterLabel })
                 function(ctaFilterByValue {

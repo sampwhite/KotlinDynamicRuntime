@@ -147,6 +147,14 @@ object WFD {
     const val showTraits = "showTraits"
 
     /**
+     * On an approval (issue #2054): true to have an edit of what it shows reverse it -- a save that changes a trait the
+     * approval shows ([WfDef.approvalShownTraits]) takes it away, with every later step and approval, as an
+     * administrator's reversal does, so an approval never stands for data its reviewer did not see. Absent (false), an
+     * approval stands whatever is edited after it.
+     */
+    const val reverseOnEdit = "reverseOnEdit"
+
+    /**
      * On an approval (issue #1702): its **ordered steps**, each given by a person in turn -- a step's [id], [label],
      * [prompt], [button], [approveWhen], [waiting], and optional [cfact]. Absent, the approval is one implicit step made
      * of its own [prompt], [button], and [approveWhen].
@@ -331,12 +339,29 @@ object WVF {
     const val reversedWith = "reversedWith"
 
     /**
+     * On a step [reversedAt] by an edit rather than an administrator (issue #2054): the names of the traits the edit
+     * changed, as the pages head them, in place of [reversedReason]; [reversedByName] is whoever saved it.
+     */
+    const val reversedEdited = "reversedEdited"
+
+    /**
      * On a view resolved against a form, and the locks endpoint's answer (issue #857): the traits locked for this
      * caller, each with its `traitId`, the `workflowId` and `label` of the workflow locking it, and [canOverride] --
      * so the page draws them read-only and offers an override only to whoever may make one.
      */
     const val lockedTraits = "lockedTraits"
     const val canOverride = "canOverride"
+
+    /**
+     * On a view resolved against a form, and the locks endpoint's answer (issue #2054): the approvals given now that a
+     * save changing a trait would reverse ([WFD.reverseOnEdit]), and the later approvals of their workflows that go with
+     * them, one entry per trait and approval -- its `traitId` and [traitName], the `workflowId` and `label` of the
+     * approval's workflow, and the approval's name ([approvalName]: its task's label) -- so the page can say so where the
+     * trait is edited. Absent when an edit reverses nothing. Every workflow the form is engaged with, as [lockedTraits]
+     * lists them, since an edit on one page may reverse another workflow's approval.
+     */
+    const val editReverses = "editReverses"
+    const val approvalName = "approvalName"
 
     /**
      * On a view resolved against a form, and the locks endpoint's answer (issue #1433): true when the whole form is
@@ -714,6 +739,8 @@ class WfApproval(
     val typeAlterations: Map<String, Map<String, Any?>> = emptyMap(),
     /** The basis of each layout entry the approval alters, as the workflow's [WfDef.typeBasis] (issue #1875). */
     val typeBasis: Map<String, Map<String, Any?>> = emptyMap(),
+    /** Whether an edit of what it shows reverses it (issue #2054); see [WFD.reverseOnEdit]. */
+    val reverseOnEdit: Boolean = false,
 ) {
     /**
      * The steps a person gives in turn (issue #1702): [steps], or for an approval without them one implicit step, its id
@@ -1285,6 +1312,13 @@ class WfDef(
             traitsShown?.groupingBy { it }?.eachCount()?.filterValues { it > 1 }?.keys?.firstOrNull()?.let {
                 throw KdrException.mkConv("Approval task '${task.id}' in workflow '$workflowId' shows trait '$it' twice.")
             }
+            // What it shows is what an edit reverses it on (issue #2054): showing nothing, no edit ever would.
+            if (approval.reverseOnEdit && approvalShownTraits(task).isEmpty()) {
+                throw KdrException.mkConv(
+                    "Approval task '${task.id}' in workflow '$workflowId' reverses on an edit of what it shows " +
+                        "('${WFD.reverseOnEdit}'), but shows no trait; name what it shows, or leave '${WFD.reverseOnEdit}' out.",
+                )
+            }
             // Its own layouts vary presentation only, as the workflow's do.
             for ((typeName, body) in approval.typeAlterations) {
                 val others = body.keys - SCH.layout
@@ -1394,6 +1428,16 @@ class WfDef(
         approval.showTasks?.let { return it }
         val before = tasks.takeWhile { it.id != task.id }
         return listOfNotNull(before.lastOrNull { it.traits.isNotEmpty() }?.id)
+    }
+
+    /**
+     * The traits approval task [task] shows (issues #1695, #1875): those it names ([WfApproval.showTraits]), else the
+     * traits of the tasks it shows ([approvalShows]). What its own layouts may reach, and, for one that reverses on an
+     * edit, what an edit reverses it on (issue #2054). Empty for a task that is no approval.
+     */
+    fun approvalShownTraits(task: WfTask): List<String> {
+        val approval = task.approval ?: return emptyList()
+        return approval.showTraits ?: approvalShows(task).mapNotNull { tasksById[it] }.flatMap { t -> t.traits.map { it.traitId } }
     }
 
     /**
@@ -1523,6 +1567,13 @@ object WfDefSchema {
             ) {
                 type = SCT.array
                 items { type = SCT.string }
+            }
+            property(
+                WFD.reverseOnEdit,
+                "True to have a save that changes a trait the approval shows reverse it, with every later step and " +
+                    "approval, so it is given again on what was changed. Absent, an approval stands whatever is edited after it.",
+            ) {
+                type = SCT.boolean
             }
             property(
                 WFD.types,
@@ -1707,6 +1758,7 @@ fun WfDef.toJsonMap(): Map<String, Any?> = buildMap {
                             it.approveWhen?.let { rule -> put(WFD.approveWhen, rule) }
                             it.showTasks?.let { shown -> put(WFD.showTasks, shown) }
                             it.showTraits?.let { shown -> put(WFD.showTraits, shown) }
+                            if (it.reverseOnEdit) put(WFD.reverseOnEdit, true)
                             if (it.steps.isNotEmpty()) put(WFD.steps, it.steps.map { step -> step.toJsonMap() })
                             if (it.typeAlterations.isNotEmpty()) put(WFD.types, it.typeAlterations)
                             if (it.typeBasis.isNotEmpty()) put(WFD.typeBasis, it.typeBasis)
@@ -1793,6 +1845,7 @@ fun parseWfDef(cxt: KdrCxtBase, raw: Map<String, Any?>, templateOverlay: Map<Str
                         showTraits = (am[WFD.showTraits] as? List<*>)?.mapNotNull { it.toOptStr() },
                         typeAlterations = am[WFD.types].toJsonMapOrEmpty().mapValues { it.value.toJsonMapOrEmpty() },
                         typeBasis = am[WFD.typeBasis].toJsonMapOrEmpty().mapValues { it.value.toJsonMapOrEmpty() },
+                        reverseOnEdit = am[WFD.reverseOnEdit] == true,
                     )
                 },
                 display = (t[WFD.display] as? Map<*, *>)?.toJsonMapOrEmpty(),
@@ -2010,7 +2063,8 @@ class WfTaskBuilder(private val id: String, private val label: String) {
      * templates, like a label. [approveWhen] says who may approve (issue #1595); left out, a reviewer who does not own
      * the form ([WfApproval.defaultApproveWhen]). [showTasks] names the tasks whose traits it shows above its prompt
      * (issue #1695); left out, the nearest earlier task that collects traits. [showTraits] names the traits it shows
-     * instead (issue #1875), never beside [showTasks].
+     * instead (issue #1875), never beside [showTasks]. [reverseOnEdit] has a save that changes what it shows reverse it
+     * (issue #2054).
      */
     fun approval(
         cfact: String,
@@ -2019,22 +2073,31 @@ class WfTaskBuilder(private val id: String, private val label: String) {
         approveWhen: String? = null,
         showTasks: List<String>? = null,
         showTraits: List<String>? = null,
+        reverseOnEdit: Boolean = false,
     ) {
         approval = linkedMapOf<String, Any?>(WFD.cfact to cfact, WFD.prompt to prompt, WFD.button to button).apply {
             approveWhen?.let { put(WFD.approveWhen, it) }
             showTasks?.let { put(WFD.showTasks, it) }
             showTraits?.let { put(WFD.showTraits, it) }
+            if (reverseOnEdit) put(WFD.reverseOnEdit, true)
         }
     }
 
     /**
      * Makes this an approval task given in **ordered steps** (issue #1702): each of [steps] by a person in turn, then
-     * [cfact] once every one is given. [showTasks] and [showTraits] as for a single approval.
+     * [cfact] once every one is given. [showTasks], [showTraits], and [reverseOnEdit] as for a single approval.
      */
-    fun approvalSteps(cfact: String, steps: List<WfApprovalStep>, showTasks: List<String>? = null, showTraits: List<String>? = null) {
+    fun approvalSteps(
+        cfact: String,
+        steps: List<WfApprovalStep>,
+        showTasks: List<String>? = null,
+        showTraits: List<String>? = null,
+        reverseOnEdit: Boolean = false,
+    ) {
         approval = linkedMapOf<String, Any?>(WFD.cfact to cfact).apply {
             showTasks?.let { put(WFD.showTasks, it) }
             showTraits?.let { put(WFD.showTraits, it) }
+            if (reverseOnEdit) put(WFD.reverseOnEdit, true)
             put(WFD.steps, steps.map { it.toJsonMap() })
         }
     }

@@ -319,7 +319,8 @@ Here is the whole `settlement` bundle:
               "prompt": "Read the claim and its assessment, then approve the outcome.",
               "button": "Approve the outcome",
               "approveWhen": "(kdr:reviewer|kdr:hasAdminLevel),~kdr:isOwner,~isAssessor",
-              "showTraits": ["filing", "incident", "evidence", "assessment"]
+              "showTraits": ["filing", "incident", "evidence", "assessment"],
+              "reverseOnEdit": true
             },
             "display": {
               "select": [
@@ -477,6 +478,16 @@ Approving the outcome makes the claim **Finished**, with the `singletons` entry,
 review](../demo-client/committee-review.md#workflow) does. The lock is on the assessment alone. The report and the
 evidence can still be changed, so that a policyholder can send a late document, and an adjuster can be shown it.
 
+### A change reverses the approval
+
+The approval's `reverseOnEdit` is `true`, so a saved change to anything it shows reverses it: the claim's number, the
+incident, the evidence, or the assessment. The claim is then no longer **Finished**, and the outcome waits to be
+approved again, by someone who sees the change. A late document is one such change, and so is a claims manager's
+correction of an assessment past its lock. Without `reverseOnEdit`, an approval stands whatever is changed after it.
+
+Only a change of what a person fills in counts. Saving a form unchanged reverses nothing, and neither do the fields the
+server fills, such as **Over the adjusters' limit** and **Assessed by**.
+
 ## What the adjuster sees
 
 An adjuster's forms list is **Claims**, with every claim. A claim nobody has started on shows **Start Settlement**
@@ -514,6 +525,11 @@ claim already routed and choosing another adjuster, or another region, gives it 
 A claims manager's home page lists each payment over $5,000 under **Waiting on you**, such as *INC-20261124-003 —
 Approve the outcome*. Opening it shows what the adjuster saw, with the button. Once it is pressed the step says who
 approved it, and the claim's status is **Finished**.
+
+On a settled claim's **Raw edit**, the page says what a change would do before it is saved: *Saving a change to
+Filing, Incident, Evidence, or Assessment reverses “Approve the outcome”, which then has to be given again.* After the
+save, **Approve the outcome** says who reversed it and what they changed, such as *Approval reversed by Mo Manager
+on 2026-12-08: Assessment was changed.*, and waits to be given again.
 
 ## What the policyholder sees
 

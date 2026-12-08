@@ -12,6 +12,7 @@ import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
+import kotlin.time.Instant
 
 /**
  * Approvals (issue #787): an **approval task** asks a reviewer to approve the form at a point in a normal
@@ -35,8 +36,9 @@ import com.dynamicruntime.common.util.toOptStr
  * the workflow, and a reviewer may approve again (the new record replaces the stale one). Without this, a form
  * could be disengaged, changed, and re-engaged into a Finished workflow no reviewer looked at.
  *
- * Deliberately **not** invalidated by edits made while engaged: nothing in the design ties an approval to the
- * data it saw, and a core details workflow edits the same traits. That is a policy a later change could add, with a fingerprint.
+ * **Not** invalidated by edits made while engaged, unless the approval says so: a core details workflow edits the same
+ * traits, and an approval stands whatever is edited after it. One whose `reverseOnEdit` is set ([ApprovalEdits], issue
+ * #2054) is reversed by a saved change to a trait it shows, as an administrator's reversal ([reverse]) takes it away.
  */
 object WorkflowApprovals {
     /**
@@ -300,21 +302,38 @@ object WorkflowApprovals {
                     code = EXC.conflict,
                 )
             }
-            val kept = current.filterNot { isRecordOf(it, workflowId, reversed.toSet()) }
-            // One event per approval taken away, each after every stamp already on the engagement (issue #1267), so the
-            // trail keeps their order even inside one millisecond.
-            reversed.fold(kept) { entries, k ->
-                val stamp = WorkflowEngagement.stampAfter(entries, workflowId, at)
-                val event = linkedMapOf<String, Any?>(
-                    WFS.kind to WFS.approvalReversedEvent,
-                    WFS.at to stamp,
-                    WFS.by to by,
-                    WFS.note to k,
-                    WFS.reversedFrom to key,
-                    WFS.reason to reason,
-                )
-                WorkflowEngagement.withEvent(entries, workflowId, event)
-            }
+            takeAway(current, workflowId, reversed, key, at, by, WFS.reason to reason)
+        }
+    }
+
+    /**
+     * State [entries] with the approvals [reversed] of [workflowId] taken away (issues #1787, #2054): their records
+     * removed, and an [WFS.approvalReversedEvent] appended to the trail for each, by [by] at [at], naming the one the
+     * reversal began from ([from]) and [why] -- an administrator's reason, or the traits an edit changed.
+     */
+    fun takeAway(
+        entries: List<Map<String, Any?>>,
+        workflowId: String,
+        reversed: List<String>,
+        from: String,
+        at: Instant,
+        by: Long?,
+        why: Pair<String, Any?>,
+    ): List<Map<String, Any?>> {
+        val kept = entries.filterNot { isRecordOf(it, workflowId, reversed.toSet()) }
+        // One event per approval taken away, each after every stamp already on the engagement (issue #1267), so the
+        // trail keeps their order even inside one millisecond.
+        return reversed.fold(kept) { acc, k ->
+            val stamp = WorkflowEngagement.stampAfter(acc, workflowId, at)
+            val event = linkedMapOf<String, Any?>(
+                WFS.kind to WFS.approvalReversedEvent,
+                WFS.at to stamp,
+                WFS.by to by,
+                WFS.note to k,
+                WFS.reversedFrom to from,
+                why,
+            )
+            WorkflowEngagement.withEvent(acc, workflowId, event)
         }
     }
 }

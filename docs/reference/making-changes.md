@@ -76,7 +76,8 @@ asking for more than the New form, once the form exists.
 offers no save. To show the form's answers above its button, the approval names their traits in its
 `showTraits`, and shows them as the form holds them, whichever workflow collected them. It can lay
 them out its own way in a `types` of its own. Naming none, it shows the nearest task before it that
-collects traits, or the tasks its `showTasks` names, never both lists.
+collects traits, or the tasks its `showTasks` names, never both lists. With `reverseOnEdit` set to
+`true`, a saved change to what it shows reverses the approval, so changed answers are approved again.
 [The committee review](../demo-client/committee-review.md) is a whole example.
 
 **A reviewer needs a label and the `editor` role.** The label, which the task's `userHasLabel` function
