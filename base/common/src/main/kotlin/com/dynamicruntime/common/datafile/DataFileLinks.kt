@@ -319,6 +319,23 @@ object DataFileLinks {
     }
 
     /**
+     * The data file [fileId] when one of [formIds] names it in one of [traitIds], and the caller may read that form; null
+     * otherwise, for a file that is not there and one no such form names alike (issue #2034). What `SiteForms.file` asks:
+     * the check `/files/usedBy` makes, narrowed to the forms and traits an endpoint chose. One query of the file's links,
+     * and the forms from the cache, which holds only live ones.
+     */
+    fun namedByOneOf(cxt: KdrCxt, fileId: String, formIds: Set<String>, traitIds: Set<String>): GedraDataRow? {
+        val id = fileIdOf(cxt, fileId) ?: return null
+        val holders = queryLinks(cxt, mapOf(GDL.fileId to id), ::byFileStmt)
+            .filter { it[GDL.traitId].toOptStr() in traitIds }
+            .mapNotNull { it[GDL.holderId].toOptStr() }
+            .filter { it in formIds }
+            .distinct()
+        if (holders.isEmpty() || formsIn(cxt, holders, ReadScopeRules.forCaller(cxt)).isEmpty()) return null
+        return GedraDataService.get(cxt).queryGedra(cxt, id, GedraDataType.dataFile, ReadScope.unrestricted)
+    }
+
+    /**
      * Which live forms use [file] ([DFILE.usedByType]): each field of a form the caller may read that names it, and how
      * many forms they may not read use it too.
      */

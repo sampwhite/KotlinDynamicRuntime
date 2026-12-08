@@ -11,6 +11,8 @@ import com.dynamicruntime.common.filestore.FileBucketDef
 import com.dynamicruntime.common.filestore.FileStoreService
 import com.dynamicruntime.common.filestore.fileMetaEndpoint
 import com.dynamicruntime.common.gedra.CLD
+import com.dynamicruntime.common.gedra.SiteForm
+import com.dynamicruntime.common.gedra.SiteForms
 import com.dynamicruntime.common.gedra.clientLabel
 import com.dynamicruntime.common.gedra.namableClients
 import com.dynamicruntime.common.http.request.ContentData
@@ -27,6 +29,7 @@ import com.dynamicruntime.common.user.ServicePrincipalDef
 import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.util.Sha256
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
@@ -34,6 +37,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 
 /**
@@ -414,6 +418,25 @@ class EndpointSkillExamplesTest : StringSpec({
         endpoint(module, "/demo/acme/videos").actsAs shouldBe principals.single().name
         principals.single().client shouldBe "acme"
         ServicePrincipals.checkDeclared(principals.map { DeclaredPrincipal(it, "acmeComponent") })
+    }
+
+    // Transcribed from the skill's SiteForms example (issue #2034).
+    "an endpoint's site forms and their files are declared with SiteForms' output type and acting as the principal" {
+        fun talksOf(c: KdrCxt): List<SiteForm> = SiteForms.ofTypes(c, setOf("talk"), setOf("acmeTalk"))
+            .filter { it.isApproved("review", "accept") && it.data("acmeTalk")["public"] == true }
+            .sortedBy { it.data("acmeTalk")["at"].toString() }
+        val module = schemaModule(cxt, "acme") {
+            listEndpoint("/demo/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
+                talksOf(c).map { it.toMap() }
+            }
+            fileDownloadEndpoint(
+                "/demo/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
+                inputFields = { field("fileId", "The file.", required = true) },
+            ) { c, request -> SiteForms.file(c, request["fileId"].toOptStr().orEmpty(), talksOf(c), setOf("acmeTalk")) }
+        }
+        endpoint(module, "/demo/acme/talks").outputSchema.toString() shouldContain SiteForms.formType
+        endpoint(module, "/demo/acme/talkFile").kind shouldBe EndpointKind.file
+        listOf("/demo/acme/talks", "/demo/acme/talkFile").forEach { endpoint(module, it).actsAs shouldBe "svc-talks" }
     }
 
     // Transcribed from the skill's options-provider example.

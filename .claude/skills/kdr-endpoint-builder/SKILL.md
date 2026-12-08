@@ -383,6 +383,45 @@ listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video"
 - **Behind the env gate it is still refused** unless its path is on the gate's allow list (`EGATE.allowList`), which
   the deployment's flavor adds. The operator's record of the anonymous surface names the principal beside the path.
 
+### Forms of some ftypes, and a file one of them names: `SiteForms` (issue #2034)
+
+What such an endpoint lists is nearly always the same: some of the client's forms, picked by their ftype, and the files
+those forms name. The two parts every one of them needs are written once, in `SiteForms`. They read as whoever the
+`KdrCxt` holds, so under `actsAs` they read as the principal. What stays in the endpoint is its filter, in code.
+
+```kotlin
+// The accepted, public talks, earliest first: the filter both endpoints share.
+fun talksOf(c: KdrCxt): List<SiteForm> = SiteForms.ofTypes(c, setOf("talk"), setOf("acmeTalk"))
+    .filter { it.isApproved("review", "accept") && it.data("acmeTalk")["public"] == true }
+    .sortedBy { it.data("acmeTalk")["at"].toString() }
+
+listEndpoint("/demo/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
+    talksOf(c).map { it.toMap() }
+}
+fileDownloadEndpoint(
+    "/demo/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
+    inputFields = { field("fileId", "The file.", required = true) },
+) { c, request -> SiteForms.file(c, request["fileId"].toOptStr().orEmpty(), talksOf(c), setOf("acmeTalk")) }
+```
+
+- **`ofTypes(cxt, ftypes, traits)`** reads the live forms of those ftypes on the forms listing's own path, so the
+  read scope applies as for any reader. Each comes back as a `SiteForm`:
+  - its `row`;
+  - the data of the named traits it holds (`data(traitId)`), and no others, not even its ftype;
+  - the approvals that count (`approvals`, `isApproved(workflow, task)`), only those of its current time in each
+    workflow.
+
+  `toMap()` is the shape the embed script gives a visitor's own forms (the kernel's `SFORM` keys:
+  `id`, `createdAt`, `updatedAt`, `traits`, `approvals`), and `SiteForms.formType` is its schema type, for
+  `outputRef`. Every form of the types is read, so filter and order them in code.
+- **An ftype must say who may set it** (`setWhen`), or `ofTypes` refuses it, as it refuses one the client does not
+  define. A type anyone may set lets anyone who writes a form make theirs one the endpoint shows to everyone.
+- **`file(cxt, fileId, forms, traits)`** serves the file when one of `forms` names it in one of `traits` (the
+  check `/files/usedBy` makes, narrowed). It sends ranges, the file's type, its `ETag`, and `private, no-cache`, as
+  `/files/content` does. **Anything else is a 404**, worded as for a file that does not exist, so a file's existence
+  leaks nothing. Pass it the forms the listing would show, after the filter, so a form the filter leaves out
+  opens none of its files.
+
 ## Signatures
 
 - `HttpMethod` — enum `GET` / `POST` / `PUT` (kernel).

@@ -746,8 +746,14 @@ object DataFileService {
      * The content of [fileId], sent a range at a time: shown in place when its kind is (an image, a video), else offered
      * as a download under its name. A file still uploading has none yet.
      */
-    fun content(cxt: KdrCxt, fileId: String): StreamedContent {
-        val row = viewable(cxt, fileId)
+    fun content(cxt: KdrCxt, fileId: String): StreamedContent = contentOf(cxt, viewable(cxt, fileId))
+
+    /**
+     * [content] of [row], a data file the caller has already been found to read -- by [viewable], or by a narrower rule
+     * of its own (`SiteForms.file`, issue #2034).
+     */
+    fun contentOf(cxt: KdrCxt, row: GedraDataRow): StreamedContent {
+        val fileId = row.gedraId.fullId
         val file = fileOf(row)
         val hash = file[DFILE.hash].toOptStr()
         if (file[DFILE.status] == DFSTAT.uploading || hash == null) {

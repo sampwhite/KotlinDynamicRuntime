@@ -1259,7 +1259,9 @@ reword a message they cannot get to show. Then:
 
 From #2033, which built service principals: an `actsAs` endpoint reads its client as an editor does, and what it returns
 is narrowed only by its own filter, fixed in its code. With one such endpoint that is easy to review; with several, or
-with one whose filter takes the caller's input, one slip shows a form nobody meant to show.
+with one whose filter takes the caller's input, one slip shows a form nobody meant to show. `SiteForms` (#2034) narrows
+it to forms of ftypes that say who may set them, and to the traits an endpoint names, but the rest of the filter is
+still the endpoint's.
 
 - **A read scope that names the form types and traits a principal may read**, applied where the read scope becomes SQL,
   declared with the principal. The guarantee then sits in the read path, not in each endpoint's filter.
