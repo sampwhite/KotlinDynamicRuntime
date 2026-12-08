@@ -226,7 +226,9 @@ val AuthFlow = FC<AuthFlowProps> { props ->
         if (!claim) {
             copy.opt(ns, "intro")?.takeIf { it.isNotBlank() }?.let { intro ->
                 div {
-                    className = ClassName("subtitle")
+                    // A heads-up (issue #1904): a word a person should take in before typing anything, such as a
+                    // reference deployment's that it is a demonstration (issue #2040).
+                    className = ClassName("heads-up auth-intro")
                     Markdown { source = intro }
                 }
             }

@@ -88,6 +88,9 @@
 # +warning Anyone who enters this ID gets this account. For an account only you can use, register with your email.
 /- What a guest gives the site (issue #2040): nothing, which is true wherever guests are offered. -/
 # +privacy We ask for nothing: no email, no name. Your guest ID is all there is.
+/- A word about this deployment above the guest page's words, as `login.intro` is above the sign-in form (issue #2040):
+   that it is a demonstration, say. Empty as shipped, so nothing shows. Markdown. -/
+# +notice
 # +idLabel Guest ID
 # +idHelp 3 to 40 letters, digits, hyphens, or underscores. Capitals don't matter.
 # +submit Continue

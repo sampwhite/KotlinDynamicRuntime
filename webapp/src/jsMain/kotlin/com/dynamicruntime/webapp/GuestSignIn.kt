@@ -120,6 +120,14 @@ val GuestSignIn = FC<Props> {
                 +copy.t(AERR.ns, AERR.guestSignedIn, "You are already signed in. Log out first to continue as a guest.")
             }
             else -> {
+                // The deployment's word above it all, as the sign-in pages' intro (issue #2040): that it is a
+                // demonstration, on a reference deployment. Empty as shipped.
+                copy.opt(GUESTW.ns, "notice")?.takeIf { it.isNotBlank() }?.let { notice ->
+                    div {
+                        className = ClassName("heads-up auth-intro")
+                        Markdown { source = notice }
+                    }
+                }
                 p {
                     className = ClassName("subtitle")
                     +t("intro", "Try this site without an email address. Choose a guest ID, and enter the same ID again to come back.")

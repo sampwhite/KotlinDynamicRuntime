@@ -297,6 +297,10 @@ none of its own.
   `SitePoliciesTest` holds the two together. Every mail closes with the deployment's `common.privacyNote`, after the
   footer and the deployment's line, empty in core. The guest page says `guest.privacy` ("We ask for nothing"), shipped,
   since it is true wherever guests are offered, and the guest card leads with it.
+- **That it is a demonstration, so to enter nothing real** (issue #2040): the `reference` flavor's `login.intro`, `register.intro`,
+  and `guest.notice`, the same words (empty in core), which only its privacy policy said before. A sign-in page's intro and the guest notice
+  are drawn as heads-ups (`.heads-up.auth-intro`, issue #1904): a word to take in before typing, never a new color or
+  font.
 - **The sign-in, Register, and claim fields are typed on phones and filled by password managers** (issues #1785, #1790,
   #1805).
   The address field takes `textField(..., email = true)`: the email keyboard (`inputmode="email"`), no leading capital,

@@ -990,6 +990,8 @@ h4 { margin: 16px 0 4px; font-size: var(--h4-size); font-weight: 600; color: var
 .subtitle { margin: 0; color: var(--text-muted); }
 /* The deployment's promise about the addresses people give it (issue #2040), set off from the form above it. */
 .privacy-promise { margin-top: 12px; }
+/* The deployment's word above a sign-in form or the guest page (issue #2040), drawn as a heads-up, before what follows. */
+.heads-up.auth-intro { margin: 0 0 12px; }
 /* A heads-up (issue #1904): a line a person should be aware of -- a choice that can't be undone, a trait locked -- that is
    neither an error nor part of a field's own description. A step brighter than a description, behind the indigo bar the
    lock notice has; not indigo text, which reads as a link, and not bold, which competes with a label. */

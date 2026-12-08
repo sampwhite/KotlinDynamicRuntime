@@ -111,6 +111,11 @@ class SitePoliciesTest : StringSpec({
             "It never sells your address"
         // The guest page's own words are true anywhere guests are offered, so they ship.
         auth(plain, "guest", "privacy") shouldContain "We ask for nothing"
+        // That it is a demonstration, so to enter nothing real, above the register form and the guest page: the flavor's.
+        for ((ns, key) in listOf("login" to "intro", "register" to "intro", "guest" to "notice")) {
+            auth(reference, ns, key) shouldContain "Don't enter anything real"
+            auth(plain, ns, key) shouldBe ""
+        }
     }
 
     "a deployment that names none has neither the links nor the pages" {

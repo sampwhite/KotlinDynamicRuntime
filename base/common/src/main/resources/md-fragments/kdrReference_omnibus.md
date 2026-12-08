@@ -91,13 +91,19 @@ here. When it is ready, choose **Visibility…** on its row and **Everyone** to 
 
 # !auth
 # @login
+/- The same words as the register page's and the guest page's (issue #2040). -/
 # +intro
-This site is for trying Gedra out. Anything you create here, your account included, is deleted whenever
-its data is cleared.
+This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
+included, is erased every month.
 # @register
 /- Left off (issue #1699): a business account changes only how its name is labeled, which nobody trying the site
    needs. -/
 # +isEntityLabel
+/- Above the form (issue #2040): that the site is a demonstration, and so to enter nothing real, which only the privacy
+   policy said until then. The guest page says the same. -/
+# +intro
+This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
+included, is erased every month.
 /- What the site promises about the address typed (issues #1698, #2040), under the sign-in, register, and claim forms:
    the Register card's second paragraph, word for word. It says only what is true here, and what the privacy policy
    says: kept to sign in, never sold, shared, or used for marketing, never shown to other visitors (issue #2039), and
@@ -110,6 +116,11 @@ never see it. Everything on this site, your account included, is erased every mo
 
 /- Who every mail is from (issue #1804): the product a reference deployment presents, in place of the runtime's
    name. A client's own wording still wins over it. -/
+# @guest
+# +notice
+This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
+included, is erased every month.
+
 # !mail
 # @common
 # +fromName Gedra
