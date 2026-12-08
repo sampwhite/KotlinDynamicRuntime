@@ -940,7 +940,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                                 cb(
                                     apiResult {
                                         AdminApi.searchUsers(UserSearchQuery(anyText = term), limit = maxUserSuggestions).users
-                                            .map { UserPick(userPickLabel(it.name, it.username, it.primaryId), it.primaryId) }
+                                            .map { UserPick(userPickLabel(it.name, it.username, it.shownAddress), it.ref) }
                                     }.valueOr(emptyList()),
                                 )
                             }

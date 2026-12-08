@@ -329,7 +329,7 @@ private fun demoSwitchesTests() = stringSpec {
 
     /** [by] joins the demo as [role], and the session moves to that user. */
     fun join(by: TestUser, role: String): Long =
-        by.postData(JOIN.joinPath, mapOf(JOIN.client to ConfDemo.client, JOIN.role to role, JOIN.acknowledged to true))[JOIN.userId]
+        by.postData(JOIN.joinPath, mapOf(JOIN.client to ConfDemo.client, JOIN.role to role, JOIN.acknowledged to true, JOIN.shownName to "Test Visitor"))[JOIN.userId]
             .toOptLong().shouldNotBeNull()
 
     /** A dry run of a patch giving the caller's client a cfact in a bundle of its own: a change to its configuration. */

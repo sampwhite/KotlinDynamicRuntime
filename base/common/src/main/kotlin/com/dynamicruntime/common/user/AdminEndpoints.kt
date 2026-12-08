@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.user
 
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.overseenClientField
 import com.dynamicruntime.common.gedra.sandboxParentOf
 import com.dynamicruntime.common.gedra.isSandboxClient
@@ -196,6 +197,9 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         if (!ownAddress) {
             GuestRules.requireNotGuest(c, GuestRules.ACT.createUsers)
             GuestAccounts.requireNotGuestAddress(primaryId)
+            // Nor a visitor of a shared demo, whose user at somebody else's address would mail them an invitation, and
+            // whose users there are strangers' (issue #2039, #VPRIV).
+            VisitorPrivacy.requireMayMail(c, "creating a user at another address")
         }
         // An administrator in `public` administers only their own users (issue #805), so they create only
         // users of their own -- at their own address, which is registered at once and mails nothing. Anything
@@ -293,6 +297,7 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         outputRef = ADTY.adminUser,
         inputFields = { field(ADF.userId, "Id of the unclaimed user to invite.", required = true) { type = SCT.integer } },
     ) { c, request ->
+        VisitorPrivacy.requireMayMail(c, "sending an invitation")
         val row = loadEditableUser(c, requireUserId(request))
         authHandler(c).inviteUser(c, row)
         row.toAdminInfo(c)
@@ -307,6 +312,7 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         outputRef = ADTY.adminUser,
         inputFields = { field(ADF.userId, "Id of the claimed user to remind.", required = true) { type = SCT.integer } },
     ) { c, request ->
+        VisitorPrivacy.requireMayMail(c, "sending a sign-in reminder")
         val row = loadEditableUser(c, requireUserId(request))
         authHandler(c).remindUser(c, row)
         row.toAdminInfo(c)
@@ -678,7 +684,10 @@ private fun SchModuleBuilder.userReadEndpoints(usersPath: String, searchPath: St
         val limit = (request[EP.limit] as? Number)?.toInt() ?: defaultListLimit
         // listUsers trims to the page and reports the whole-set total (issue #499), so a truncated listing says
         // how many there are. Only the page is mapped to admin info.
-        val page = userService(c).listUsers(c, request[ADF.search].toOptStr(), limit, ReadScopeRules.forUserAdmin(c))
+        // A visitor of a shared demo finds nobody by an address they may not see (issue #2039).
+        val page = userService(c).listUsers(
+            c, request[ADF.search].toOptStr(), limit, ReadScopeRules.forUserAdmin(c),
+        ) { VisitorPrivacy.hidesAddressOf(c, it) }
         ListPage(page.rows.map { it.toAdminInfo(c) }, numAvailable = page.numAvailable, hasMore = page.numAvailable > limit)
     }
 
@@ -736,7 +745,7 @@ private fun SchModuleBuilder.userReadEndpoints(usersPath: String, searchPath: St
         },
     ) { c, request ->
         val criteria = parseUserSearch(request)
-        val page = userService(c).searchUsers(c, criteria, ReadScopeRules.forUserAdmin(c))
+        val page = userService(c).searchUsers(c, criteria, ReadScopeRules.forUserAdmin(c)) { VisitorPrivacy.hidesAddressOf(c, it) }
         ListPage(
             page.rows.map { it.toAdminInfo(c) },
             numAvailable = page.numAvailable,

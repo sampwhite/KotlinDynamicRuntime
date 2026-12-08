@@ -92,8 +92,12 @@ object ClientJoin {
      * Joins [client] as its role [roleName] for the person signed in as [cxt]'s user, who has [acknowledged] the
      * disclosure, now or when they first joined the client: their user there, found or made, carrying the role's
      * labels. The endpoint then moves the session to it.
+     *
+     * The joined user has a name the other visitors see it by (issue #2039): [givenName] when given, else the one it has,
+     * else the name of the user the person joined from. With none of them, the join is refused, since a visitor is never
+     * shown to strangers by an address.
      */
-    fun join(cxt: KdrCxt, client: String, roleName: String, acknowledged: Boolean): AuthUserRow {
+    fun join(cxt: KdrCxt, client: String, roleName: String, acknowledged: Boolean, givenName: String? = null): AuthUserRow {
         val identity = joiner(cxt)
         val def = ClientService.get(cxt).present(client)?.takeIf { it.joinRoles.isNotEmpty() }
             ?: throw KdrException.mkInput("'$client' is not a client you may join.")
@@ -120,6 +124,18 @@ object ClientJoin {
                     "it is not joined again.",
             )
         }
+        // A name the other visitors see the user by (issue #2039), asked for before anything is made, so a refused join
+        // leaves no user behind.
+        val joinedFrom = cxt.userProfile.userId
+        val named = AuthUserRow.normalizeName(givenName)
+        val existingName = mine.firstOrNull { it.holds(client, role) && it.isActive }?.name?.trim()?.ifEmpty { null }
+        val fromName = users.queryByUserId(cxt, joinedFrom)?.name?.trim()?.ifEmpty { null }
+        if (named == null && existingName == null && fromName == null) {
+            throw KdrException.mkInput(
+                "Give the name the other visitors of ${def.name.ifEmpty { client }} will see you by. A visitor is never " +
+                    "shown to them by an email address.",
+            )
+        }
         val row = try {
             users.claimUser(cxt, identity, client, persona.name, role.personaSuffix, persona.defaultRoles)
         } catch (e: Exception) {
@@ -130,13 +146,13 @@ object ClientJoin {
         val missing = role.userLabels.filterNot { it in row.labels }
         // Stamped as a visitor's (issue #1668), so a deployment can tell them from the client's own users.
         val stamp = row.joinedAs != role.name
-        // The person's name, from the user they joined from, for a user that has none (issue #1689): a joined user is
-        // the same person, and without one the bar shows only their address. A name the user already has stays.
-        val joinedFrom = cxt.userProfile.userId
-        val name = if (row.name.isNullOrBlank() && row.userId != joinedFrom) {
-            users.queryByUserId(cxt, joinedFrom)?.name?.trim()?.ifEmpty { null }
-        } else {
-            null
+        // The person's name: the one they gave (issue #2039), else, for a user that has none, the user they joined from's
+        // (issue #1689) -- a joined user is the same person, and the other visitors see it by its name. A name the user
+        // already has stays unless they gave another.
+        val name = when {
+            named != null -> named.takeIf { it != row.name }
+            row.name.isNullOrBlank() && row.userId != joinedFrom -> fromName
+            else -> null
         }
         if (missing.isNotEmpty() || stamp || name != null) {
             row.labels += missing
@@ -187,7 +203,11 @@ object ClientJoin {
     /**
      * The name of the demo client [client] is -- or whose sandbox it is -- when the caller is a visitor who joined it
      * ([AuthUserRow.joinedAs]); null for anyone else. A user opened in a sandbox is judged as the user it acts as. What
-     * both refusals ask, once, for a page that shows both (the Clients overview row).
+     * both refusals ask, once, for a page that shows both (the Clients overview row), and what [VisitorPrivacy] asks.
+     *
+     * A further user the visitor made there for themselves -- "Create a user for me", which carries no role joined --
+     * is a visitor's too (issue #2039): the person behind it joined the demo, so it must not be a way out of what a
+     * visitor may not do.
      */
     fun joinedDemoName(cxt: KdrCxt, client: String): String? {
         val owner = sandboxParentOf(client) ?: client
@@ -197,8 +217,10 @@ object ClientJoin {
         val users = UserService.getOrNull(cxt) ?: return null
         val caller = users.queryByUserId(cxt, profile.userId) ?: return null
         val acting = caller.openedBy?.takeIf { caller.isOpenedSandboxUser }?.let { users.queryByUserId(cxt, it) } ?: caller
-        if (acting.client != owner || acting.joinedAs == null) return null
-        return def.name.ifEmpty { owner }
+        if (acting.client != owner) return null
+        val joined = acting.joinedAs != null ||
+            users.usersOfIdentity(cxt, acting.identityId).any { it.client == owner && it.joinedAs != null }
+        return if (joined) def.name.ifEmpty { owner } else null
     }
 
     /** Refuses [what], a change to [client]'s configuration, when [configEditRefusal] gives a reason. */
@@ -292,11 +314,17 @@ fun clientJoinSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, JOIN.namespace)
                 JOIN.acknowledged,
                 "That the caller has read that the client is a shared demo space; not needed once they have joined it.",
             ) { type = SCT.boolean }
+            field(
+                JOIN.shownName,
+                "The name the other visitors see the joined user by (issue #2039); needed when the person has none.",
+            )
         },
         sessionOnly = true,
     ) { c, request ->
         val role = request[JOIN.role].toOptStr().orEmpty()
-        val row = ClientJoin.join(c, request[JOIN.client].toOptStr().orEmpty(), role, request[JOIN.acknowledged] == true)
+        val row = ClientJoin.join(
+            c, request[JOIN.client].toOptStr().orEmpty(), role, request[JOIN.acknowledged] == true, request[JOIN.shownName].toOptStr(),
+        )
         authHandler(c).switchUser(c, row.userId)
         mapOf(JOIN.client to row.client, JOIN.role to role, JOIN.userId to row.userId)
     }

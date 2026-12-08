@@ -77,6 +77,8 @@ data class ShellFacts(
      * an API key from being offered to a guest. Null for anyone else, and until the shell has been told.
      */
     val guest: GuestFacts? = null,
+    /** Whether the caller is a visitor of a shared demo (issue #2039), shown to the others by a name, never an address. */
+    val demoVisitor: Boolean = false,
 ) {
     /** Whether these are [userId]'s facts, told by the shell: not before it has been, nor another user's (issue #1479). */
     fun describes(userId: Long): Boolean = this.userId == userId
@@ -137,6 +139,7 @@ fun shellFactsOf(config: HomeConfig, shellCopy: Copy? = null): ShellFacts = Shel
     entryLabel = shellCopy?.opt(HFRAG.formEntriesNs, HFRAG.formEntryLabel)?.ifBlank { null } ?: HFRAG.defaultEntryLabel,
     ftypeWords = shellCopy?.let { FtypeWords.of(it) } ?: FtypeWords(),
     guest = config.guest,
+    demoVisitor = config.demoVisitor,
 )
 
 /**

@@ -257,7 +257,7 @@ fun userLinksOffered(caller: UserProfile): Boolean = mayCreateForOthers(caller)
  * shipping an empty column silently. Not `private`, so that test can reach it.
  */
 fun cellValue(field: String, user: AdminUser, now: Instant): String = when (field) {
-    USF.email -> user.primaryId
+    USF.email -> user.shownAddress
     // The account's own name; an unnamed account shows the placeholder rather than the username standing in.
     USF.name -> user.name?.takeIf { it.isNotBlank() } ?: "—"
     USF.client -> user.client

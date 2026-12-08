@@ -117,8 +117,12 @@ private fun UserDateField.asSearchField(): UserSearchField =
  */
 val userSearchFields: List<UserSearchField> = listOf(
     UserSearchField(USF.email, textsOf = { listOf(it.primaryId) }, substring = true, sortOf = { it.primaryId.lowercase() }),
+    // A joined visitor's public name is never their address (issue #2039), but one who sees addresses still finds them
+    // by it here, as before; a caller it is hidden from does not ([searchUserRows]).
     UserSearchField(
-        USF.publicName, textsOf = { listOf(it.publicName()) }, substring = true, sortOf = { it.publicName().lowercase() },
+        USF.publicName,
+        textsOf = { row -> listOfNotNull(row.publicName(), row.primaryId.takeIf { row.needsRealUsername && row.publicName() != it }) },
+        substring = true, sortOf = { it.publicName().lowercase() },
     ),
     // Matches the real-world name OR the public name (username), so the console's Name box still finds an
     // account by its login handle -- the behavior the old single search box had. A row with no real name still
@@ -208,8 +212,17 @@ class UserSearchPage(val rows: List<AuthUserRow>, val numAvailable: Int)
  * update time, say) come back in a stable order rather than one the scan happened to produce -- the same
  * reason the cached gedra listing breaks ties by id.
  */
-fun searchUserRows(rows: List<AuthUserRow>, criteria: UserSearchCriteria): UserSearchPage {
+fun searchUserRows(
+    rows: List<AuthUserRow>,
+    criteria: UserSearchCriteria,
+    hidesAddress: (AuthUserRow) -> Boolean = { false },
+): UserSearchPage {
     var matched = rows.asSequence()
+    // A row whose address the caller may not see (issue #2039) offers no text that is its address -- the email, or a
+    // public name that is the address -- to any term, and sorts as having none, so neither a match nor an order tells
+    // the caller what the address is.
+    fun shownTexts(row: AuthUserRow, texts: List<String>): List<String> =
+        if (hidesAddress(row)) texts.filterNot { it.equals(row.primaryId, ignoreCase = true) } else texts
 
     for ((fieldName, term) in criteria.textTerms) {
         val field = userSearchFieldsByName[fieldName]?.takeIf { it.textsOf != null } ?: continue
@@ -220,7 +233,7 @@ fun searchUserRows(rows: List<AuthUserRow>, criteria: UserSearchCriteria): UserS
         matched = matched.filter { row ->
             // A field's texts are OR'd: the term matching any one of them (its name or its username, say)
             // matches the field.
-            textsOf(row).any { text ->
+            shownTexts(row, textsOf(row)).any { text ->
                 val value = text.lowercase()
                 if (substring) value.contains(lower) else value == lower
             }
@@ -233,7 +246,7 @@ fun searchUserRows(rows: List<AuthUserRow>, criteria: UserSearchCriteria): UserS
     criteria.anyText?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { term ->
         matched = matched.filter { row ->
             userSearchFields.any { field ->
-                field.anyTextsOf?.invoke(row)?.any { it.lowercase().contains(term) } == true
+                field.anyTextsOf?.invoke(row)?.let { shownTexts(row, it) }?.any { it.lowercase().contains(term) } == true
             }
         }
     }
@@ -247,7 +260,14 @@ fun searchUserRows(rows: List<AuthUserRow>, criteria: UserSearchCriteria): UserS
         range.before?.let { before -> matched = matched.filter { (instantOf(it) ?: return@filter false) <= before } }
     }
 
-    val field = userSearchFieldsByName[criteria.sortBy] ?: userSearchFieldsByName.getValue(USF.updatedAt)
+    val chosen = userSearchFieldsByName[criteria.sortBy] ?: userSearchFieldsByName.getValue(USF.updatedAt)
+    val field = UserSearchField(
+        chosen.name, chosen.textsOf, chosen.substring,
+        sortOf = { row ->
+            chosen.sortOf(row).takeUnless { hidesAddress(row) && it is String && it.equals(row.primaryId, ignoreCase = true) }
+        },
+        anyTextsOf = chosen.anyTextsOf,
+    )
     val sorted = matched.sortedWith(comparatorFor(field, criteria.descending)).toList()
     return UserSearchPage(sorted.take(criteria.limit), sorted.size)
 }

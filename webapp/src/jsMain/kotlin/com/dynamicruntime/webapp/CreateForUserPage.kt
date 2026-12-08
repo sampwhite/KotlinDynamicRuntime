@@ -64,7 +64,7 @@ val CreateForUserPage = FC<Props> {
     val entryLabel = useShellFacts().entryLabel
     // A unique field (issue #1851): asked about as it is left, of the picked user's forms.
     val uniqueChecks = useUniqueChecks(
-        client = picked?.client, userRef = picked?.primaryId,
+        client = picked?.client, userRef = picked?.ref,
         pathOf = { traitId, field ->
             val type = catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }
             drawnEntryField(type, values, GDF.entries, traitId, field, catalog?.formOpts(entryLabel) ?: FormOpts())
@@ -150,7 +150,7 @@ val CreateForUserPage = FC<Props> {
                 val inputType = cat.inputType(ep)
                 p {
                     className = ClassName("subtitle")
-                    +("Creating a form for ${userPickLabel(user.name, user.username, user.primaryId)} in " +
+                    +("Creating a form for ${userPickLabel(user.name, user.username, user.shownAddress)} in " +
                         "${user.client}. Add a section for each trait it should have, then create it.")
                 }
 
@@ -195,7 +195,7 @@ val CreateForUserPage = FC<Props> {
                                 createForUserScope.launch {
                                     try {
                                         // With the tokens of the ids the page asked for (issue #1849).
-                                        val made = AdminApi.createFormForUser(user.primaryId, withCounterTokens(payload, counterIds.tokens))
+                                        val made = AdminApi.createFormForUser(user.ref, withCounterTokens(payload, counterIds.tokens))
                                         val newId = made[GDF.gedraId] as? String
                                         // The ids counters gave it at save (issue #1852), for the listing to name.
                                         val givenIds = givenIdsOf(cat, ep, made)

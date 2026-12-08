@@ -6,10 +6,17 @@ import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.flavor.FLV
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.JOIN
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.simulation.DesignDemo
 import com.dynamicruntime.kdn.Startup
 import com.dynamicruntime.common.user.ADEP
+import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.endpoint.EI
+import com.dynamicruntime.common.user.USF
+import com.dynamicruntime.common.user.ADF
+import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
 import com.dynamicruntime.common.user.PERSONA
@@ -29,6 +36,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.content.UIC
@@ -50,8 +58,12 @@ class ClientJoinTest : StringSpec({
     fun joinable(user: TestUser) = user.getItems(JOIN.joinablePath)
     fun roleOf(rows: List<Map<String, Any?>>, client: String, role: String): Map<String, Any?> =
         rows.first { it[JOIN.client] == client }[JOIN.roles].toJsonListOfMaps().first { it[JOIN.name] == role }
-    fun join(user: TestUser, client: String, role: String) =
-        user.postData(JOIN.joinPath, mapOf(JOIN.client to client, JOIN.role to role, JOIN.acknowledged to true))
+    /** Joins [client] as [role], shown to the others as [name] (issue #2039); null sends none, as the person's own. */
+    fun join(user: TestUser, client: String, role: String, name: String? = "Test Visitor") =
+        user.postData(
+            JOIN.joinPath,
+            mapOf(JOIN.client to client, JOIN.role to role, JOIN.acknowledged to true) + listOfNotNull(name?.let { JOIN.shownName to it }),
+        )
 
     "the reference deployment carries all three demos, designdemo provisioned at boot" {
         val clients = ClientService.get(reference)
@@ -165,7 +177,7 @@ class ClientJoinTest : StringSpec({
     "a visitor who has joined a client joins it as another role without the acknowledgment (issue #1410)" {
         fun joined(user: TestUser, client: String) = joinable(user).first { it[JOIN.client] == client }[JOIN.joined]
         fun joinUnacknowledged(user: TestUser, client: String, role: String) =
-            user.postData(JOIN.joinPath, mapOf(JOIN.client to client, JOIN.role to role))
+            user.postData(JOIN.joinPath, mapOf(JOIN.client to client, JOIN.role to role, JOIN.shownName to "Test Visitor"))
         val visitor = TestUser.create(reference, "returning@join1410.test")
         joined(visitor, ConfDemo.client) shouldBe null
         val speaker = join(visitor, ConfDemo.client, ConfDemo.speakerRole)[JOIN.userId].toOptLong().shouldNotBeNull()
@@ -192,10 +204,10 @@ class ClientJoinTest : StringSpec({
     "a joined user takes the person's name, and the switcher names it by its role (issue #1689)" {
         val visitor = TestUser.create(reference, "pat@join1689.test", userClient = CL.public, name = "Pat Visitor")
         val publicUser = visitor.userId
-        val speaker = join(visitor, ConfDemo.client, ConfDemo.speakerRole)[JOIN.userId].toOptLong().shouldNotBeNull()
+        val speaker = join(visitor, ConfDemo.client, ConfDemo.speakerRole, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
         visitor.getData(AEP.selfInfo)[UPF.name] shouldBe "Pat Visitor"
         visitor.postData(AEP.switchUser, mapOf(AFLD.userId to publicUser))
-        val committee = join(visitor, ConfDemo.client, ConfDemo.committeeRole)[JOIN.userId].toOptLong().shouldNotBeNull()
+        val committee = join(visitor, ConfDemo.client, ConfDemo.committeeRole, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
         // The role each was joined as, by its label; none for the public user, who joined nothing.
         val roles = visitor.getData(AEP.selfUsers)[AFLD.users].toJsonListOfMaps().associate { it[UCF.userId] to it[UCF.roleLabel] }
         roles shouldBe mapOf(publicUser to null, speaker to "Speaker", committee to "Committee member")
@@ -203,7 +215,7 @@ class ClientJoinTest : StringSpec({
         // A name the joined user already has stays: a rename on the profile survives joining again.
         visitor.postData(AEP.profileSetName, mapOf(AFLD.name to "Pat (committee)"))
         visitor.postData(AEP.switchUser, mapOf(AFLD.userId to publicUser))
-        join(visitor, ConfDemo.client, ConfDemo.committeeRole)[JOIN.userId] shouldBe committee
+        join(visitor, ConfDemo.client, ConfDemo.committeeRole, name = null)[JOIN.userId] shouldBe committee
         visitor.getData(AEP.selfInfo)[UPF.name] shouldBe "Pat (committee)"
     }
 
@@ -230,5 +242,83 @@ class ClientJoinTest : StringSpec({
         visitor.selfClient() shouldBe CL.public
         visitor.expectError(EXC.notFound, JOIN.joinablePath)
         visitor.expectError(EXC.notFound, JOIN.joinPath, mapOf(JOIN.client to SC.acme, JOIN.role to PERSONA.admin, JOIN.acknowledged to true))
+    }
+
+    "a visitor of a shared demo sees no other person's address, finds nobody by one, and mails nobody (issue #2039)" {
+        val ada = TestUser.create(reference, "ada@vpriv2039.test", name = "Ada")
+        val adaId = join(ada, SC.acme, PERSONA.admin, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
+        val bob = TestUser.create(reference, "bob@vpriv2039.test", name = "Bob")
+        val bobId = join(bob, SC.acme, PERSONA.admin, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
+        // The shell says Ada is a visitor of the demo, so the Users page offers no mail.
+        ada.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HFLD.demoVisitor] shouldBe true
+
+        // The listing: Bob is there by name, with no address; Ada's own address is hers to see.
+        val rows = ada.getItems(UADEP.users).associateBy { it[ADF.userId].toOptLong() }
+        val bobRow = rows[bobId].shouldNotBeNull()
+        bobRow[ADF.primaryId] shouldBe null
+        bobRow[ADF.addressHidden] shouldBe true
+        bobRow[ADF.name] shouldBe "Bob"
+        bobRow.toString() shouldNotContain "bob@vpriv2039.test"
+        rows[adaId].shouldNotBeNull()[ADF.primaryId] shouldBe "ada@vpriv2039.test"
+        rows[adaId]!![ADF.addressHidden] shouldBe null
+        // Neither search finds Bob by his address, nor orders anyone by it; both find him by his name.
+        fun ids(items: List<Map<String, Any?>>) = items.map { it[ADF.userId].toOptLong() }
+        ids(ada.getItems(UADEP.users, mapOf(ADF.search to "bob@vpriv"))) shouldNotContain bobId
+        ids(ada.getItems(UADEP.userSearch, mapOf(EI.q to "bob@vpriv"))) shouldNotContain bobId
+        ids(ada.getItems(UADEP.userSearch, mapOf(USF.email to "bob@vpriv"))) shouldNotContain bobId
+        ids(ada.getItems(UADEP.userSearch, mapOf(EI.q to "Bob"))) shouldContain bobId
+        ada.getItems(UADEP.userSearch).toString() shouldNotContain "bob@vpriv2039.test"
+        // Nor does naming him by his address reach him: a form listing for him by address knows no such user, by id it does.
+        ada.expectError(EXC.badInput, clientPath(GEP.formDocs, SC.acme), args = mapOf(EI.user to "bob@vpriv2039.test"))
+        ada.getItems(clientPath(GEP.formDocs, SC.acme), mapOf(EI.user to bobId.toString()))
+
+        // No mail: no invitation, no reminder, and no user at another address.
+        ada.expectError(EXC.notAuthorized, UADEP.userRemind, mapOf(ADF.userId to bobId)).toString() shouldContain "sends no mail"
+        ada.expectError(EXC.notAuthorized, UADEP.userInvite, mapOf(ADF.userId to bobId))
+        ada.expectError(
+            EXC.notAuthorized, UADEP.userCreate,
+            mapOf(ADF.primaryId to "stranger@vpriv2039.test", ADF.roles to listOf(ROLE.user)),
+        )
+        UserService.get(reference).queryIdentityByAddress(reference, "stranger@vpriv2039.test") shouldBe null
+
+        // A further user Ada makes for herself there is a visitor's too: acting as it is no way out.
+        val adaB = ada.postData(UADEP.userCreate, mapOf(ADF.primaryId to "ada@vpriv2039.test", ADF.persona to PERSONA.admin, ADF.personaSuffix to "B"))[ADF.userId]
+            .toOptLong().shouldNotBeNull()
+        ada.postData(AEP.switchUser, mapOf(AFLD.userId to adaB))
+        ada.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HFLD.demoVisitor] shouldBe true
+        ada.getItems(UADEP.users).first { it[ADF.userId].toOptLong() == bobId }[ADF.primaryId] shouldBe null
+        ada.expectError(EXC.notAuthorized, UADEP.userRemind, mapOf(ADF.userId to bobId))
+
+        // With env auth -- the deployment's own people, who may become anyone -- even a visitor sees the address.
+        ada.client.alwaysWithTestAccess()
+        ada.getItems(UADEP.users).first { it[ADF.userId].toOptLong() == bobId }[ADF.primaryId] shouldBe "bob@vpriv2039.test"
+        ada.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HFLD.demoVisitor] shouldBe null
+
+        // The deployment's own administrators are no visitors: they see the address, and find Bob by it in either field.
+        val root = TestUser.createFullAdmin(reference, "root@vpriv2039.test")
+        root.getItems(ADEP.users, mapOf(ADF.search to "bob@vpriv")).map { it[ADF.primaryId] } shouldContain "bob@vpriv2039.test"
+        ids(root.getItems(ADEP.userSearch, mapOf(USF.publicName to "bob@vpriv"))) shouldContain bobId
+
+        // A report no person runs -- a stored snapshot's -- carries no address in a shared demo, whoever reads it later.
+        val bobUser = UserService.get(reference).queryByUserId(reference, bobId).shouldNotBeNull()
+        VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", SC.acme), SC.acme, bobUser) shouldBe null
+        val hubUser = UserService.get(reference).queryByUserId(reference, root.userId).shouldNotBeNull()
+        VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", CL.hub), CL.hub, hubUser) shouldBe "root@vpriv2039.test"
+    }
+
+    "a visitor is shown by a name, never an address: a join needs one, and none at all reads as a visitor (issue #2039)" {
+        val nameless = TestUser.create(reference, "nameless@vpriv2039.test")
+        // Refused before anything was made: still in public.
+        nameless.expectError(
+            EXC.badInput, JOIN.joinPath, mapOf(JOIN.client to SC.acme, JOIN.role to PERSONA.admin, JOIN.acknowledged to true),
+        ).toString() shouldContain "will see you by"
+        nameless.selfClient() shouldBe CL.public
+        // Given a name, it joins with it.
+        val joined = join(nameless, SC.acme, PERSONA.admin, name = "Nell")[JOIN.userId].toOptLong().shouldNotBeNull()
+        val users = UserService.get(reference)
+        users.queryByUserId(reference, joined).shouldNotBeNull().name shouldBe "Nell"
+        // A visitor who clears their name is shown as a visitor, not by their address.
+        nameless.postData(AEP.profileSetName, mapOf(AFLD.name to ""))
+        users.queryByUserId(reference, joined).shouldNotBeNull().publicName() shouldBe "Visitor $joined"
     }
 })

@@ -108,6 +108,11 @@ class HomeConfig(
      * Theme: #GUEST.
      */
     val guest: GuestFacts? = null,
+    /**
+     * Whether the caller is a visitor who joined this shared demo (issue #2039): they see no other person's address
+     * and mail nobody through user administration, so the Users page offers neither. Theme: #VPRIV.
+     */
+    val demoVisitor: Boolean = false,
     /** The ids of the documents that are the deployment's privacy policy and terms of service (issue #1711); null for none. */
     val privacyPolicy: String? = null,
     val termsOfService: String? = null,
@@ -228,6 +233,7 @@ fun homeConfigFrom(config: UiConfig): HomeConfig {
         },
         sharedDemo = config.state[HFLD.sharedDemo] == true,
         guest = guestFactsFrom(config.state[HFLD.guestId], config.state[HFLD.guestExpiresAt]),
+        demoVisitor = config.state[HFLD.demoVisitor] == true,
         privacyPolicy = (config.state[HFLD.privacyPolicy] as? String)?.ifBlank { null },
         termsOfService = (config.state[HFLD.termsOfService] as? String)?.ifBlank { null },
         about = siteAboutOf(config.state[HFLD.about] as? String, config.state[HFLD.aboutTitle] as? String),

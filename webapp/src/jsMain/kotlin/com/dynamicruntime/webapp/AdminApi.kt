@@ -112,7 +112,18 @@ class AdminUser(
     val openedBy: Long? = null,
     /** Beside [openedBy]: that user's client, while it still gives the sandbox user access; null once it does not. */
     val actsAsClient: String? = null,
+    /**
+     * Whether the caller may not see this user's address (issue #2039): a visitor of a shared demo reading another
+     * person's user, whose [primaryId] is then absent (read as empty). Show [shownAddress], and name the user by [ref].
+     */
+    val addressHidden: Boolean = false,
 ) {
+    /** How a call names this user (a `user` parameter takes an id or an address): its address, or its id when hidden. */
+    val ref: String get() = if (addressHidden) userId.toString() else primaryId
+
+    /** The address as shown: the user's, or that it is hidden from the caller (issue #2039). */
+    val shownAddress: String get() = if (addressHidden) hiddenAddressText else primaryId
+
     /**
      * This user's access level: the highest rung of [RoleLadder] they hold, which is what the Users page's
      * level selector reflects. Falls back to [ROLE.user] for a row holding no ladder role at all -- the
@@ -380,8 +391,12 @@ object AdminApi {
         opened = this[ADF.opened] == true,
         openedBy = this[ADF.openedBy].toOptLong(),
         actsAsClient = this[ADF.actsAsClient] as? String,
+        addressHidden = this[ADF.addressHidden] == true,
     )
 }
+
+/** What stands in for an address the caller may not see (issue #2039). */
+const val hiddenAddressText = "(address hidden)"
 
 /**
  * The console's default order: most recently edited first. One place, since the query default, the address

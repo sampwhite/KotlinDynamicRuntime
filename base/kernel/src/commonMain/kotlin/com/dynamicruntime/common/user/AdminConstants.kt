@@ -408,6 +408,12 @@ object ADF {
     const val invitationSent = "invitationSent"
 
     /**
+     * True on a user whose address the caller may not see (issue #2039): a visitor of a shared demo reading another
+     * person's user, whose [primaryId] is then absent. Absent for every other caller and user.
+     */
+    const val addressHidden = "addressHidden"
+
+    /**
      * A user's free-form **labels** (issue #786): strings an administrator applies -- `reviewer`, say -- that a
      * workflow function can test for. Not roles: a label confers no privilege on any surface, it only lets a
      * workflow decide something about the person looking at it.

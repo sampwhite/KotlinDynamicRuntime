@@ -603,11 +603,20 @@ val Profile = FC<Props> {
             panel(PRFP.name, titles.getValue(PRFP.name), kind = PanelKind.draft, dirty = nameDirty) {
                 p {
                     className = ClassName("subtitle")
-                    +t(
-                        "profile", "nameHelp",
-                        "The name you are shown under. It need not be unique, and is not how you sign in. " +
-                            "Leave it empty to be shown by your login email instead.",
-                    )
+                    // A visitor of a shared demo is never shown by an address (issue #2039), so empty is "a visitor".
+                    +if (shellFacts.demoVisitor && shellFacts.describes(user.userId)) {
+                        t(
+                            "profile", "nameHelpVisitor",
+                            "The name the other visitors see you by. It need not be unique, and is not how you sign in. " +
+                                "Leave it empty to be shown as a visitor. They never see your email address.",
+                        )
+                    } else {
+                        t(
+                            "profile", "nameHelp",
+                            "The name you are shown under. It need not be unique, and is not how you sign in. " +
+                                "Leave it empty to be shown by your login email instead.",
+                        )
+                    }
                 }
                 // A business account's name is its business's, as the Users editor labels it.
                 val nameLabel = if (user.isEntity) {
