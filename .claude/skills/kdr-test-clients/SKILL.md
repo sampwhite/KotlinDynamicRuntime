@@ -208,7 +208,15 @@ later schema rejects" test.
     while nobody who qualifies is assigned it, and its assignee give it back: `GEP.workflowTake` / `GEP.workflowRelease`
     (`gedraId`, `workflowId`, `taskId`) set or clear the field as a sanctioned write (`GedraWriteGrant`) the trait's lock
     and the editors-only rule let through; a second take is refused (409) naming the taker, and the view offers
-    `WVF.canTake` / `WVF.canRelease`. `StepTakeTest` (kdn) is the reference. A task restricting its save this way also needs its trait locked to it
+    `WVF.canTake` / `WVF.canRelease`. `StepTakeTest` (kdn) is the reference. To keep someone
+    from approving their own work (issue #1937), `function(userInField { trait = "assessment"; valuePath = "assessedBy";
+    fact = "isAssessor" })` sets no filter: it holds the client's `fact` (declared with `cfact(...)`) for every user the
+    field names -- a `writers()` list, typically -- stored on the state (`WFS.ctaNamedFacts`) while the task is the CTA,
+    and folded into the caller's facts by the gate (`WorkflowTaskJudge.taskFacts`), the listing (`passesCta`), and Waiting
+    on you, so `approveWhen = "...,~isAssessor"` and a `display` branch may name it. Its `valuePath`, as a
+    `ctaFilterByUser`'s, must name a user field or a list of them, or the load reports it (`checkUserFieldReads`): a
+    wrong one would find nobody and fail open. `SeparationOfDutiesTest` (kdn) is the reference. A task restricting its
+    save this way also needs its trait locked to it
     (`lock(..., writableVia = ...)`), or the load refuses it. `AssignedStepTest` (kdn) is the reference.
     **The filter narrows who may act** (issue #1595): it is evaluated for each caller (`passesCtaFilterRule`) into the
     task fact `kdr:passesCtaFilter` (`WFC.passesCtaFilter`), absent on the CTA for a person failing it, and `kdr:reviewer`

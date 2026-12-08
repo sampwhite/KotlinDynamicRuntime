@@ -317,6 +317,8 @@ class WaitingSteps(
             addAll(callerFacts)
             addAll(stateCtaTaskFacts(data, passesFilter = true, task))
             addAll(rules.viewer.forTask(task))
+            // The facts the step holds for the caller in particular (issue #1937), as the gate holds them.
+            if (current != null) addAll(CtaAssignment.ofState(data).namedFactsFor(cxt.userProfile.userId))
         }
         val approval = task.approval
         val saveWhen = task.saveWhen

@@ -567,6 +567,8 @@ class WorkflowTaskJudge(
             addAll(own)
             addAll(viewer.forTask(task))
             addAll(keywordFacts)
+            // On the CTA, the facts it holds for the caller in particular (issue #1937): one who assessed the claim.
+            if (task.id == ctaTaskId) cta?.let { addAll(it.namedFactsFor(cxt.userProfile.userId)) }
             if (passesFilter(task)) add(WFC.passesCtaFilter)
         }
     }

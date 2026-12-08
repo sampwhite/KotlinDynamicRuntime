@@ -37,6 +37,7 @@ import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.util.mkUniqueId
 import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toJsonStr
 import com.dynamicruntime.common.util.toOptInstant
@@ -547,11 +548,13 @@ class GedraDataService : ServiceInitializer {
         val gate = cxt.timed("create.gate") { gatedWrite(cxt, kind) }
         // Then the trait's `g-onWrite` functions (issue #1501), on the data as it will be stored, as on every write.
         val onWrite = cxt.timed("create.writeFunctions") { writeFunctionsOf(cxt, kind) }
+        // And its lists of who wrote it (`g-writers`, issue #1937): on a new entry, the person creating it.
+        val writers = writersOf(cxt, kind)
         val prepared = cxt.timed("create.prepare") {
             entries.map { entry ->
                 val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
                 val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
-                entry + (GE.data to onWrite(traitId, gate.write(traitId, null, data), null))
+                entry + (GE.data to writers(traitId, null, onWrite(traitId, gate.write(traitId, null, data), null)))
             }
         }
         // Interned as it is minted, so every later reader of this gedra shares one instance. The cache does
@@ -1698,8 +1701,11 @@ class GedraDataService : ServiceInitializer {
             // The caller's `g-visibleWhen` gates (issue #830), judged per edit against the entry as stored under this lock.
             val gate = gatedWrite(txCxt, kind)
             val onWrite = writeFunctionsOf(txCxt, kind)
+            val writers = writersOf(txCxt, kind)
             for (edit in target.edits) {
-                outcomes.add(GedraEditOutcome(edit.traitId, applyEdit(txCxt, edit, byKey, pkFieldsOf(edit.traitId), now, gate, onWrite)))
+                outcomes.add(
+                    GedraEditOutcome(edit.traitId, applyEdit(txCxt, edit, byKey, pkFieldsOf(edit.traitId), now, gate, onWrite, writers)),
+                )
             }
             // The registered guards (issue #857) -- a trait lock, say -- on the same lock, once the edits are folded in
             // memory and before anything is written. They judge the traits the edits actually **change** (an edit
@@ -1779,6 +1785,8 @@ class GedraDataService : ServiceInitializer {
         gate: GatedWrite,
         /** The trait's `g-onWrite` functions over the merged data (issue #1501); see [writeFunctionsOf]. */
         onWrite: (traitId: String, data: Map<String, Any?>, stored: Map<String, Any?>?) -> Map<String, Any?>,
+        /** The trait's lists of who wrote it (`g-writers`, issue #1937); see [writersOf]. */
+        writers: (traitId: String, existing: Map<String, Any?>?, data: Map<String, Any?>) -> Map<String, Any?>,
     ): Boolean {
         // The entry an edit names: its trait, plus its primary-key values when the trait declares a key (issue
         // #487). The key rides in the edit's own data -- a delete of a keyed trait carries a minimal `{key:
@@ -1828,7 +1836,10 @@ class GedraDataService : ServiceInitializer {
         // edit that differs only there reads as no change.
         // Then the trait's `g-onWrite` functions (issue #1501), on the merged result -- which only exists here, under the
         // lock -- and before the diff, so an edit whose computed values come out as stored still changes nothing.
-        val data = onWrite(edit.traitId, gate.write(edit.traitId, existingData, assembled), existingData)
+        // Last, who wrote it (issue #1937): judged on everything else, so an edit changing nothing adds nobody.
+        val data = writers(
+            edit.traitId, existingData, onWrite(edit.traitId, gate.write(edit.traitId, existingData, assembled), existingData),
+        )
         // Diff before stamp (issue #626): an update whose data equals what is stored changes nothing, so the
         // entry -- and its `updated` stamps -- is left as it is, and the edit reports not-applied. Covers a
         // `replace` with identical data and a `merge` that resolves to it. `GedraEditOutcome.applied` then means
@@ -1968,6 +1979,37 @@ class GedraDataService : ServiceInitializer {
             val dataType = traitDataTypeIn(union, traitId)
             val functions = dataType?.let { schema.writeFunctionsFor(cxt, it) }.orEmpty()
             if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data, stored)
+        }
+    }
+
+    /**
+     * Trait data of [kind] with its `g-writers` lists kept (issue #1937): given the trait, the entry's data as stored
+     * (null for a new entry), and the data a write would store, each such top-level field of the trait's data type holds
+     * the people it held -- whatever the write supplied, since no caller sets it -- and, when the write changes the rest
+     * of the data and is a person's, them too. A system write, or one changing nothing else, adds nobody, so a re-sent
+     * entry stays unchanged and a recompute never touches it. The data unchanged for a trait whose type has no such field.
+     */
+    private fun writersOf(
+        cxt: KdrCxt,
+        kind: GedraDataType,
+    ): (String, Map<String, Any?>?, Map<String, Any?>) -> Map<String, Any?> {
+        val union = clientUnion(cxt, kind)
+        val person = cxt.userProfile.takeIf { it.isRowBacked }?.userId?.toString()
+        return { traitId, existing, data ->
+            val fields = traitDataTypeIn(union, traitId)?.properties.orEmpty().filterValues { it.valueType.writers }.keys
+            if (fields.isEmpty()) {
+                data
+            } else {
+                val changed = existing == null ||
+                    !entryDataUnchanged(mapOf(GE.data to existing - fields), data - fields)
+                var out = data - fields
+                for (field in fields) {
+                    val prior = existing?.get(field).toJsonListOrEmpty().mapNotNull { it.toOptStr() }
+                    val held = if (changed && person != null && person !in prior) prior + person else prior
+                    if (held.isNotEmpty()) out = out + (field to held)
+                }
+                out
+            }
         }
     }
 

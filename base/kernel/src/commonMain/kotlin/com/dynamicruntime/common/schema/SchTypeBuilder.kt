@@ -619,6 +619,17 @@ open class SchTypeBuilder(
     }
 
     /**
+     * Marks this schema as **the people who wrote the entry** (issue #1937): a derived list of users of the form's client
+     * ([SCH.writers]), to which the server adds each person whose save changes the rest of the entry, never removing one.
+     */
+    fun writers() {
+        type = SCT.array
+        derived = true
+        items { user() }
+        data[SCH.writers] = true
+    }
+
+    /**
      * Marks this schema as a **table field** (issue #1882): a [dataFile] holding a CSV table, each row of which is a
      * [rowType] -- a named type, referenced, qualified with this builder's namespace when bare -- whose properties are the
      * table's columns. At most [maxRows] rows when given (else 1,000), and at most [maxSize] bytes (else the CSV kind's

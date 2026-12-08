@@ -221,7 +221,8 @@ object UserFieldUsers {
      *
      * A write the server sanctions for one field ([grant], issue #1937) -- a step taken by a person in its pool, or given
      * back by its assignee -- changes that field without a caller who [maySet]: the act judged who may. Whom it names is
-     * still checked.
+     * still checked. A list the server fills with who wrote the entry (`g-writers`) is not checked at all: no caller sets
+     * it, and whoever it names wrote the entry, a platform operator from outside the client included.
      */
     fun check(cxt: KdrCxt, row: GedraDataRow, priorEntries: List<Map<String, Any?>>, grant: GedraWriteGrant? = null) {
         if (!row.kind.carriesEntries) return
@@ -247,7 +248,9 @@ object UserFieldUsers {
         // Only a change of who is named needs a caller who may set the field; a relabeled user is only judged. So does no
         // change at the one field a sanctioned write is for (issue #1937).
         fun granted(place: Place) = grant != null && place.traitId == grant.traitId && place.fieldPath == grant.field
-        val changedPlaces = (named.map { it.first } + cleared).filterNot(::granted)
+        fun serverFilled(place: Place) =
+            traitDataTypeIn(union, place.traitId)?.properties?.get(place.fieldPath.removeSuffix("[]"))?.valueType?.writers == true
+        val changedPlaces = (named.map { it.first } + cleared).filterNot { granted(it) || serverFilled(it) }
         if (changedPlaces.isNotEmpty() && !maySet(cxt)) {
             val field = changedPlaces.first().let { "'${it.fieldPath}' of '${it.traitId}'" }
             throw KdrException("Only an editor or an administrator may change who $field names.", code = EXC.notAuthorized)
@@ -255,7 +258,8 @@ object UserFieldUsers {
         // Read from the cache alone, inside the write's transaction: it holds every active user, and one it does not
         // hold is no one a field may newly name.
         val users = UserService.get(cxt)
-        for ((place, use) in named + relabeled) {
+        // Whom a server-filled list names is whoever wrote the entry, not a choice to judge (issue #1937).
+        for ((place, use) in (named + relabeled).filterNot { serverFilled(it.first) }) {
             val problem = problemOf(place, use, use.userId?.let { users.activeUserById(cxt, it) }, row.client) ?: continue
             if (!system) throw KdrException.mkInput(problem)
             LogGedra.warn(cxt) { "A user field of '${row.gedraId}' names one it may not: $problem" }

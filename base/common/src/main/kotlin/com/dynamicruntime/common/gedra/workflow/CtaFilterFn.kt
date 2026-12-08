@@ -10,6 +10,8 @@ import com.dynamicruntime.common.schema.LogSchema
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.user.AuthUserRow
 import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toOptLongOrNull
 import com.dynamicruntime.common.util.toOptStr
 
@@ -76,6 +78,13 @@ interface CtaFilterFn : WfFunction {
      */
     val poolFacts: Set<String> get() = emptySet()
 
+    /**
+     * The client's facts this function may hold for particular users a field of the form names (issue #1937), whatever
+     * the filter: `isAssessor`, for everyone who assessed a claim. Any filter of the task may name them, and so may its
+     * `approveWhen` and `saveWhen`. Empty for a function that holds none.
+     */
+    val namedFacts: Set<String> get() = emptySet()
+
     companion object {
         /**
          * Narrows a resolved [WfFunction] to a [CtaFilterFn]. The resolution pass already checked the kind, so a
@@ -108,6 +117,14 @@ class CtaFilterParams(val entries: List<Map<String, Any?>>, val client: String) 
     /** Who could be assigned the step, when the function that set the filter has a pool of them (issue #1937). */
     var pool: CtaPool? = null
         private set
+
+    /** The client's facts held for particular users (issue #1937), each to whom it holds for; see [holdFor]. */
+    val named = LinkedHashMap<String, List<Long>>()
+
+    /** Holds the client's [fact] for [users] as well as any it already holds for -- every function's, not only the first. */
+    fun holdFor(fact: String, users: List<Long>) {
+        named[fact] = (named[fact].orEmpty() + users).distinct()
+    }
 
     /**
      * Sets the filter and its [label], the user it waits on when there is one ([assignee]), and who could be assigned it
@@ -247,7 +264,14 @@ class CtaAssignment(
     val assignee: CtaAssignee? = null,
     /** Who could be assigned it, when the function that set the filter has a pool of them (issue #1937). */
     val pool: CtaPool? = null,
+    /**
+     * The client's facts it holds for particular users (issue #1937), each fact to the ids of whom it holds for: the
+     * people who assessed a claim, `isAssessor`, on its approval. See [namedFactsFor].
+     */
+    val named: Map<String, List<Long>> = emptyMap(),
 ) {
+    /** The facts of [named] held for the user [userId]: what every surface judging this CTA adds to that caller's facts. */
+    fun namedFactsFor(userId: Long): Set<String> = named.filterValues { userId in it }.keys
     /**
      * Who it waits on in words, as one who reads [qualifies] sees it: the [filterLabel], unless the [assignee] no longer
      * qualifies ([assigneeQualifies]), when the fallback's label says it.
@@ -268,7 +292,15 @@ class CtaAssignment(
                 )
             },
             pool = data[WFS.ctaPoolFact].toOptStr()?.let { CtaPool(it, ctaPoolLabels(data), takes = data[WFS.ctaPoolTakes] == true) },
+            named = namedFactsOfState(data),
         )
+
+        /** [WFS.ctaNamedFacts] as stored in state [data]: each fact to the users it holds for. */
+        fun namedFactsOfState(data: Map<String, Any?>): Map<String, List<Long>> =
+            data[WFS.ctaNamedFacts].toJsonListOfMaps().mapNotNull { m ->
+                val fact = m[WFS.namedFact].toOptStr() ?: return@mapNotNull null
+                fact to m[WFS.namedUsers].toJsonListOrEmpty().mapNotNull { it.toOptLongOrNull() }
+            }.toMap()
     }
 }
 
@@ -346,7 +378,9 @@ fun passesCta(
     facts: Set<String>,
     checks: AssigneeChecks = AssigneeChecks(cxt),
 ): Boolean {
-    val held = cta?.pool?.takeIf { checks.inPool(it, client) }?.let { facts + it.fact } ?: facts
+    // The facts held for particular users (issue #1937): the caller's, when they are one of them -- an assessor, say.
+    val withNamed = cta?.namedFactsFor(cxt.userProfile.userId)?.let { facts + it } ?: facts
+    val held = cta?.pool?.takeIf { checks.inPool(it, client) }?.let { withNamed + it.fact } ?: withNamed
     val assignee = cta?.assignee ?: return passesCtaFilterRule(registry, cta?.filterRule, held)
     return when {
         !checks.qualifies(assignee.userId, assignee.labels) -> passesCtaFilterRule(registry, assignee.fallbackRule, held)
@@ -389,7 +423,8 @@ fun ctaAssignment(
     fns.forEach { it.computeCtaFilter(cxt, params) }
     // Any filter may name a pool's fact (issue #1937), whether or not this form has a pool: with none (its region not yet
     // set, say) the fact holds for nobody, and the filter is not dropped for naming it, which would open the step to all.
-    val personFacts = personFactNames(registry.requestNames, task) + fns.flatMap { it.poolFacts }
+    // So may any name a fact a function holds for particular users (issue #1937), held for them whatever the filter.
+    val personFacts = personFactNames(registry.requestNames, task) + fns.flatMap { it.poolFacts } + fns.flatMap { it.namedFacts }
     // A filter set with a user assigned may name the assignee's fact as well (issue #1937); one set with nobody may not.
     fun checked(filter: String?, assigneeFact: String? = null): String? = filter?.takeIf {
         val named = personFacts + listOfNotNull(assigneeFact)
@@ -418,11 +453,13 @@ fun ctaAssignment(
     val fallback = assignee?.let { checked(it.fallbackRule) }
     // Who could be assigned the step, beside the filter that may name them.
     val pool = params.pool?.takeIf { filter != null }
+    val named = params.named.filterValues { it.isNotEmpty() }
     if (step == null) {
         return CtaAssignment(
             keyword, filterRule = filter, filterLabel = label,
             assignee = assignee?.let { CtaAssignee(it.userId, it.fact, it.labels, fallback, fallback?.let { _ -> it.fallbackLabel }) },
             pool = pool,
+            named = named,
         )
     }
     fun joined(f: String?) = f?.let { "($it),(${step.effectiveApproveWhen})" } ?: step.effectiveApproveWhen
@@ -432,5 +469,6 @@ fun ctaAssignment(
             CtaAssignee(it.userId, it.fact, it.labels, joined(fallback), fallback?.let { _ -> it.fallbackLabel } ?: step.waiting)
         },
         pool = pool,
+        named = named,
     )
 }

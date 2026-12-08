@@ -40,8 +40,8 @@ import io.kotest.matchers.string.shouldMatch
 /**
  * The claims demo's process (issue #1897), as its documentation says it goes: an incident numbered as its report is filed,
  * a claim routed to a region and maybe to one adjuster there (issue #1937), an approval that waits on whoever the amount
- * calls for, and an assessment nobody changes once it is saved, but an administrator who says why. On a copy of the demo
- * of its own, with the users its simulation makes.
+ * calls for but never on whoever assessed the claim (issue #1937), and an assessment nobody changes once it is saved, but
+ * an administrator who says why. On a copy of the demo of its own, with the users its simulation makes.
  */
 class ClaimsDemoTest : StringSpec({
     val cxt = TestInstances.default("claimsDemo1897")
@@ -213,18 +213,24 @@ class ClaimsDemoTest : StringSpec({
         val gid = routed()
         for (user in listOf(policyholder, manager)) user.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(100)))
         adjuster.postData(GEP.workflowSave, assessBody(gid, *pays(100)))
-        // What the adjuster did not type: worked out from the amount as it was saved.
+        // What the adjuster did not type: worked out from the amount as it was saved, and who saved it.
         dataOf(gid, ClaimsDemo.assessment)[ClaimsDemo.overLimit] shouldBe false
+        dataOf(gid, ClaimsDemo.assessment)[ClaimsDemo.assessedBy] shouldBe listOf(adjuster.userId.toString())
     }
 
-    "a payment up to the adjusters' limit waits on an adjuster, who approves it, and the claim is finished" {
+    "a payment up to the adjusters' limit waits on another adjuster, who approves it, and the claim is finished" {
         val gid = assessed(*pays(ClaimsDemo.adjusterLimit))
-        waitsOn(adjuster, gid) shouldBe true
+        // Not on the adjuster who assessed it (issue #1937), who is told why.
+        waitsOn(adjuster, gid) shouldBe false
+        waitsOn(southwest, gid) shouldBe true
         waitsOn(manager, gid) shouldBe false
+        approvalTask(adjuster, gid)[WFD.display].toJsonMapOrEmpty()[WDSP.text] shouldBe
+            "You assessed this claim, so someone else approves its outcome."
+        adjuster.expectError(EXC.notAuthorized, GEP.workflowApprove, approvalOf(gid))
         policyholder.expectError(EXC.notAuthorized, GEP.workflowApprove, approvalOf(gid))
         manager.expectError(EXC.notAuthorized, GEP.workflowApprove, approvalOf(gid))[EP.errorMessage]
             .toString() shouldContain "An adjuster approves the outcome"
-        adjuster.postData(GEP.workflowApprove, approvalOf(gid))
+        southwest.postData(GEP.workflowApprove, approvalOf(gid))
         hasStatus(gid, FSV.finished) shouldBe true
     }
 
@@ -248,7 +254,7 @@ class ClaimsDemoTest : StringSpec({
             (ClaimsDemo.amount in it) shouldBe false
             it[ClaimsDemo.overLimit] shouldBe false
         }
-        waitsOn(adjuster, gid) shouldBe true
+        waitsOn(southwest, gid) shouldBe true
         approvalTask(policyholder, gid)[WFD.display].toJsonMapOrEmpty()[WDSP.text] shouldBe
             "The claim has been assessed, and its outcome waits for approval."
     }
@@ -256,24 +262,26 @@ class ClaimsDemoTest : StringSpec({
     "an assessment does not change once saved, before its approval or after, but by a manager who says why" {
         val gid = assessed(*pays(400))
         adjuster.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(90_000)))
-        adjuster.postData(GEP.workflowApprove, approvalOf(gid))
+        southwest.postData(GEP.workflowApprove, approvalOf(gid))
         adjuster.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(90_000)))
         adjuster.expectError(EXC.conflict, GEP.patch, patchBody(gid, mapOf(*pays(90_000))))
         manager.expectError(EXC.conflict, GEP.patch, patchBody(gid, mapOf(*pays(450))))
         manager.postData(GEP.patch, patchBody(gid, mapOf(*pays(450)), reason = "The estimate left out the tax."))
         dataOf(gid, ClaimsDemo.assessment)[ClaimsDemo.amount] shouldBe 450L
+        // The manager's correction makes them one of its assessors (issue #1937).
+        dataOf(gid, ClaimsDemo.assessment)[ClaimsDemo.assessedBy] shouldBe listOf(adjuster.userId.toString(), manager.userId.toString())
     }
 
     "the claims register says what was decided on a claim, and who approved it" {
         val gid = assessed(*pays(700))
-        adjuster.postData(GEP.workflowApprove, approvalOf(gid))
+        southwest.postData(GEP.workflowApprove, approvalOf(gid))
         val number = numberOf(gid)
         val row = manager.getItems(UADEP.reportRun, mapOf(RRUN.reportId to ClaimsDemo.claimsRegister))
             .map { it[RRUN.values].toJsonMapOrEmpty() }.single { it["number"] == number }
         row["outcome"] shouldBe ClaimsDemo.outcomePay
         row["amount"] shouldBe 700L
         row["policyholder"] shouldBe "Parker Policyholder"
-        row["approvedBy"] shouldBe adjuster.userId
+        row["approvedBy"] shouldBe southwest.userId
         row["status"] shouldBe FSV.finished
     }
 

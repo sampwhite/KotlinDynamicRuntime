@@ -465,6 +465,7 @@ fun parseNode(
     val (fileKinds, fileMaxSize) = parseDataFile(where, map, jsonType, format)
     val tableRows = parseDataTable(where, map, fileKinds, state, depth)
     val userLabels = parseUserField(where, map, jsonType, format)
+    val writers = parseWriters(where, map, jsonType, itemType, itemRefName)
     val (minBound, minExclusive) = parseBound(where, map, jsonType, lower = true)
     val (maxBound, maxExclusive) = parseBound(where, map, jsonType, lower = false)
     val schType = SchType(
@@ -481,6 +482,7 @@ fun parseNode(
         fileKinds = fileKinds,
         fileMaxSize = fileMaxSize,
         userLabels = userLabels,
+        writers = writers,
         fileRowType = tableRows.inline,
         fileMaxRows = tableRows.maxRows,
         computed = parseComputed(where, map, jsonType, format),
@@ -1060,7 +1062,7 @@ private fun choiceListProblem(type: SchType): String? {
     return when {
         !choices -> "is a list of something other than text choices ('${SCH.options}')"
         type.computed != null -> "is a computed list of choices"
-        else -> items?.options?.firstOrNull { DTAB.choiceSeparator in it.value }?.let {
+        else -> items.options?.firstOrNull { DTAB.choiceSeparator in it.value }?.let {
             "has the choice '${it.value}', whose value holds the '${DTAB.choiceSeparator}' a cell joins its choices with"
         }
     }
@@ -1189,6 +1191,33 @@ fun parseUserField(where: String, map: Map<String, Any?>, jsonType: String?, for
         }
     }
     return labels.map { it!! }
+}
+
+/**
+ * Reads `g-writers` (issue #1937): true only on a `g-derived` array whose items are inline [SFMT.user] fields, which the
+ * server fills with everyone who changes the rest of the entry. Refuses, naming [where], any other value, and the keyword
+ * anywhere else: on a field that is not derived, a caller could write the list itself.
+ */
+fun parseWriters(where: String, map: Map<String, Any?>, jsonType: String?, itemType: SchType?, itemRefName: String?): Boolean {
+    val raw = map[SCH.writers] ?: return false
+    if (raw != true) {
+        throw schemaFault(SchemaError.badValue, "$where sets '${SCH.writers}' to ${describeSchemaValue(raw)}; it is true or left out.")
+    }
+    val userItems = jsonType == SCT.array && itemRefName == null && itemType?.jsonType == SCT.string && isUserFormat(itemType.format)
+    if (!userItems) {
+        throw schemaFault(
+            SchemaError.notApplicable,
+            "$where has '${SCH.writers}', which applies to a list whose items are strings of format '${SFMT.user}': the " +
+                "people who wrote the entry.",
+        )
+    }
+    if (!map[SCH.derived].let { it == true || it is Map<*, *> }) {
+        throw schemaFault(
+            SchemaError.notApplicable,
+            "$where has '${SCH.writers}' but is not '${SCH.derived}': the server fills the list, so no caller may supply it.",
+        )
+    }
+    return true
 }
 
 /**

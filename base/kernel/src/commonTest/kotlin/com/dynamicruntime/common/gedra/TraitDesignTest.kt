@@ -171,6 +171,11 @@ class TraitDesignTest {
             SCH.fileMaxRows to Pair(text + (SCH.format to SFMT.dataFile) + (SCH.fileMaxRows to 10), null),
             // A user field (issue #1937), which the editor refuses as it does a file field.
             SCH.userLabels to Pair(text + (SCH.format to SFMT.user) + (SCH.userLabels to listOf("adjuster")), null),
+            // A list of who wrote the entry (issue #1937) is a list of users, refused as a user field is.
+            SCH.writers to Pair(
+                mapOf(SCH.type to SCT.array, SCH.items to text + (SCH.format to SFMT.user), SCH.derived to true, SCH.writers to true),
+                null,
+            ),
             SCH.schemaDocument to Pair(mapOf(SCH.type to SCT.kObject, SCH.schemaDocument to true), null),
         )
         // Kept on a text field as written, since the design owns none of them.

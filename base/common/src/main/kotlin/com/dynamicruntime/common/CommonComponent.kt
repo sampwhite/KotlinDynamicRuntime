@@ -80,6 +80,7 @@ import com.dynamicruntime.common.gedra.workflow.OwnerOnlyGuard
 import com.dynamicruntime.common.gedra.workflow.PrefillFromOwnerCreation
 import com.dynamicruntime.common.gedra.workflow.TraitLockGuard
 import com.dynamicruntime.common.gedra.workflow.UserHasLabelCreation
+import com.dynamicruntime.common.gedra.workflow.UserInFieldCreation
 import com.dynamicruntime.common.gedra.workflow.WfDefSchema
 import com.dynamicruntime.common.gedra.workflow.WorkflowParamsService
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
@@ -220,6 +221,7 @@ class CommonComponent : ComponentDefinition {
         // in the form's data.
         collector.addWorkflowFunction(CtaFilterByValueCreation)
         collector.addWorkflowFunction(CtaFilterByUserCreation)
+        collector.addWorkflowFunction(UserInFieldCreation)
         // The first schema function (issue #1501): a type's `g-onWrite` usages compute a derived property from the
         // object's own data each time it is written.
         collector.addSchemaFunction(ComputeValueCreation)
