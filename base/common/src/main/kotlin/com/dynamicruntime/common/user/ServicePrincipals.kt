@@ -15,6 +15,7 @@ import com.dynamicruntime.common.http.request.SectionAccess
 import com.dynamicruntime.common.http.request.sectionOf
 import com.dynamicruntime.common.logging.LogStartup
 import com.dynamicruntime.common.startup.ServiceInitializer
+import com.dynamicruntime.common.startup.hasClientCopy
 import java.util.concurrent.ConcurrentHashMap
 
 /** Constants for service principals (issue #2033). */
@@ -54,8 +55,9 @@ object SVCP {
  *   register, be sent a code, or be signed in to with a password nobody can set.
  * - **It reads as an editor does** ([SVCP.roles]): every form and user of its client, since what it reads is not its
  *   own. The endpoint's filter, fixed in its code, is what narrows that.
- * - **It only reads.** It is bound as a read-only API key is, so it makes GET requests and nothing else, and a handler
- *   running under it may not create, change, or delete a form ([ServicePrincipals.refuseWrite]).
+ * - **It reads forms and writes none.** It is bound as a read-only API key is, so it makes GET requests and nothing else,
+ *   and a handler running under it may not create, change, or delete a form ([ServicePrincipals.refuseWrite]). Other
+ *   writes -- configuration, users, files -- are not guarded, so a handler acting as a principal should only read.
  */
 class ServicePrincipalDef(
     /** The principal's name ([SVCP.namePattern]), unique among the declared principals, which `actsAs` names it by. */
@@ -132,8 +134,9 @@ object ServicePrincipals {
     /**
      * Refuses what the [principals] make wrong once the clients and the [endpoints] are known: a principal in a client not
      * defined in code, whose definition could then come and go with stored configuration; and an endpoint whose `actsAs`
-     * names no declared principal, is not a GET (a principal only reads), has a copy per client (a principal is of one
-     * client), or is in a section whose rules the principal does not meet, where it could never answer.
+     * names no declared principal, is not a GET (a principal only reads), gets a copy per client (a principal is of one
+     * client; every endpoint of the gedra section does), or is in a section whose rules the principal does not meet, where
+     * it could never answer.
      */
     fun checkBoot(cxt: KdrCxt, principals: List<DeclaredPrincipal>, endpoints: Collection<KdrEndpoint>) {
         fun refuse(why: String): Nothing = throw KdrException("Service principals: $why")
@@ -154,7 +157,12 @@ object ServicePrincipals {
                     "${declared.keys.sorted().joinToString(", ").ifEmpty { "none" }}.")
             }
             if (endpoint.method != HttpMethod.GET) refuse("'$where' acts as '$name' and is not a GET. A principal only reads.")
-            if (endpoint.client != null) refuse("'$where' acts as '$name' and is a client's copy. A principal is of one client.")
+            // Refused on the shared endpoint, by the rule that copies it, so the message names what the author wrote: every
+            // endpoint of the gedra section, and a client-shaped one, gets a copy per client, and the copies keep actsAs.
+            if (endpoint.client != null || hasClientCopy(endpoint)) {
+                refuse("'$where' acts as '$name' and gets a copy per client, as every endpoint of the gedra section does. A " +
+                    "principal is of one client: put the endpoint in a section of its own.")
+            }
             val rules = SectionAccess.rules[sectionOf(endpoint.path)]
             if (rules != null && !rules.admits(SVCP.roles)) {
                 refuse("'$where' acts as '$name', in the '${rules.section}' section, whose rules a principal does not meet: " +
@@ -178,7 +186,7 @@ object ServicePrincipals {
         val service = ServicePrincipalService.getOrNull(cxt)
         val def = service?.def(name)?.def ?: throw unavailable(name)
         val users = UserService.getOrNull(cxt) ?: throw unavailable(name)
-        val row = service.userIdOf(name)?.let { users.queryByUserId(cxt, it) }
+        val row = service.userIdOf(cxt, name)?.let { users.queryByUserId(cxt, it) }
         // Its roles too, which its boot gives it: one an administrator changed since would be read back by the section
         // gate's refresh, and the principal would act with them.
         if (row == null || row.isDeleted || !row.enabled || row.client != def.client || !isPrincipalAddress(row.primaryId) ||
@@ -201,13 +209,13 @@ object ServicePrincipals {
         KdrException("The service principal '$name' this endpoint acts as is not available here.", code = EXC.notAuthorized)
 
     /**
-     * Refuses (403) [action] -- "create a form", say -- when [cxt] acts as a service principal (issue #2033), which only
-     * reads. Asked where a form is created, changed, or deleted, so a handler or a workflow hook running under a
-     * principal has a reader's rights, whatever it calls.
+     * Refuses (403) [action] -- "create a form", say -- when [cxt] acts as a service principal (issue #2033), which writes
+     * no form. Asked where a form is created, changed, imported, deleted, or has its state changed, so a handler or a
+     * workflow hook running under a principal has a reader's rights over forms. Other writes are not asked about.
      */
     fun refuseWrite(cxt: KdrCxt, action: String) {
         val principal = cxt.apiKey?.servicePrincipal ?: return
-        throw KdrException("The service principal '$principal' only reads; it may not $action.", code = EXC.notAuthorized)
+        throw KdrException("The service principal '$principal' reads forms only; it may not $action.", code = EXC.notAuthorized)
     }
 }
 
@@ -216,8 +224,9 @@ object ServicePrincipals {
  * the node starts serving (issue #2033).
  *
  * A row is found by the principal's address and client. One that is missing is made, with the principal's roles; one an
- * administrator disabled is left so, and its endpoints refuse until it is enabled again; one whose roles were changed is
- * given the principal's back. A principal whose client is not on this node is skipped, and its endpoints refuse.
+ * administrator disabled is left so, and its endpoints refuse until it is enabled again, since each request reads the row
+ * afresh; one whose roles were changed is given the principal's back. A principal whose client is not on this node at
+ * boot is skipped, and found or made by the first request for it once the client is here ([userIdOf]).
  *
  * Theme: #SVCPR.
  */
@@ -238,8 +247,21 @@ class ServicePrincipalService : ServiceInitializer {
     /** The principal declared as [name], or null when none is. */
     fun def(name: String): DeclaredPrincipal? = byName[name]
 
-    /** The user id of the principal [name]'s row, or null when this node has not found or made one. */
-    fun userIdOf(name: String): Long? = userIds[name]
+    /**
+     * The user id of the principal [name]'s row, found or made on first need: at boot, or by the first request for it when
+     * its client was not on this node then. Null when [name] is declared by nobody, there are no users here, or its client
+     * is still not here.
+     */
+    fun userIdOf(cxt: KdrCxt, name: String): Long? {
+        userIds[name]?.let { return it }
+        val def = byName[name]?.def ?: return null
+        val users = UserService.getOrNull(cxt) ?: return null
+        if (ClientService.getOrNull(cxt)?.isPresent(def.client) == false) return null
+        // Made as the system, not as whoever's request found it missing.
+        val made = ensureRow(KdrCxt("servicePrincipal", cxt.instanceConfig, cxt), users, def)
+        userIds[name] = made
+        return made
+    }
 
     override fun checkInit(cxt: KdrCxt) {
         if (initialized) return
@@ -259,12 +281,12 @@ class ServicePrincipalService : ServiceInitializer {
                 LogStartup.info(cxt) { "Service principal '${def.name}': its client '${def.client}' is not on this node." }
                 continue
             }
-            ensureRow(cxt, users, def)?.let { userIds[def.name] = it }
+            userIds[def.name] = ensureRow(cxt, users, def)
         }
     }
 
-    /** The principal [def]'s user id, its row found or made; null when an administrator disabled it. */
-    private fun ensureRow(cxt: KdrCxt, users: UserService, def: ServicePrincipalDef): Long? {
+    /** The principal [def]'s user id, its row found or made, disabled or not. */
+    private fun ensureRow(cxt: KdrCxt, users: UserService, def: ServicePrincipalDef): Long {
         val address = principalAddressOf(def.name)
         fun existing(): AuthUserRow? = users.queryIdentityByAddress(cxt, address)?.let { identity ->
             users.usersOfIdentity(cxt, identity.identityId)
@@ -274,24 +296,24 @@ class ServicePrincipalService : ServiceInitializer {
             users.provisionUser(
                 cxt, address, def.client, SVCP.roles.toList(), createdAt = cxt.now(), persona = PERSONA.editor, registered = true,
             )
-            LogStartup.info(cxt) { "Service principal '${def.name}': made its user in '${def.client}'." }
+            LogAuth.info(cxt) { "Service principal '${def.name}': made its user in '${def.client}'." }
             existing()
         } catch (e: KdrException) {
             // Another node made it first.
             existing() ?: throw e
         } ?: throw KdrException("Service principal '${def.name}': its user in '${def.client}' could not be made.")
         if (!found.enabled) {
-            LogStartup.warn(cxt) { "Service principal '${def.name}' is disabled; the endpoints acting as it refuse until it is enabled." }
-            return null
+            LogAuth.warn(cxt) { "Service principal '${def.name}' is disabled; the endpoints acting as it refuse until it is enabled." }
+            return found.userId
         }
         if (found.roles.toSet() != SVCP.roles) {
             found.roles = SVCP.roles.toList()
             try {
                 users.updateUser(cxt, found, isEdit = false)
-                LogStartup.info(cxt) { "Service principal '${def.name}': its roles were changed, and are put back to ${SVCP.roles}." }
+                LogAuth.info(cxt) { "Service principal '${def.name}': its roles were changed, and are put back to ${SVCP.roles}." }
             } catch (e: KdrException) {
                 // Another node starting at once may have put them back first; if not, its endpoints refuse until a restart.
-                LogStartup.warn(cxt) { "Service principal '${def.name}': could not put its roles back: ${e.message}" }
+                LogAuth.warn(cxt) { "Service principal '${def.name}': could not put its roles back: ${e.message}" }
             }
         }
         return found.userId

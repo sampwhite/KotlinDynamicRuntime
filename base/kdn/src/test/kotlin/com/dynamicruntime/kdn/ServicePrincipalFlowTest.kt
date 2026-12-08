@@ -108,7 +108,7 @@ class ServicePrincipalFlowTest : StringSpec({
     "a write attempted under the principal is refused" {
         val anonymous = TestHttpClient(cxt.instanceConfig).sendJsonGetRequest(ServicePrincipalFixtureComponent.tryWrite)
         anonymous[EP.status] shouldBe EXC.notAuthorized
-        anonymous[EP.errorMessage].toOptStr().shouldNotBeNull() shouldContain "only reads; it may not create a form"
+        anonymous[EP.errorMessage].toOptStr().shouldNotBeNull() shouldContain "reads forms only; it may not create a form"
         ada.expectError(EXC.notAuthorized, ServicePrincipalFixtureComponent.tryWrite)
     }
 
@@ -156,7 +156,8 @@ class ServicePrincipalFlowTest : StringSpec({
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", stored), clientConfig(cxt, stored))
         refusal(listOf(DeclaredPrincipal(ServicePrincipalDef("svc-y", stored, "Stored."), "test"))) shouldContain
             "is not one defined in code"
-        // Endpoints: a principal nobody declared, a method that writes, and a section the principal cannot pass.
+        // Endpoints: a principal nobody declared, a method that writes, one copied per client, and a section the principal
+        // cannot pass.
         fun endpoint(path: String, method: HttpMethod = HttpMethod.GET, actsAs: String = ServicePrincipalFixtureComponent.principal) =
             KdrEndpoint(
                 path, method, EndpointKind.list, "svcpcheck", "A check.", null, null, true, emptyMap(), false,
@@ -164,8 +165,9 @@ class ServicePrincipalFlowTest : StringSpec({
             )
         refusal(fixture, listOf(endpoint("/fixture/svcp/a", actsAs = "svc-nobody"))) shouldContain "no loaded component declares"
         refusal(fixture, listOf(endpoint("/fixture/svcp/b", HttpMethod.POST))) shouldContain "is not a GET"
+        refusal(fixture, listOf(endpoint("/gedra/svcp/e"))) shouldContain "gets a copy per client"
         refusal(fixture, listOf(endpoint("/admin/svcp/c"))) shouldContain "whose rules a principal does not meet"
-        ServicePrincipals.checkBoot(cxt, fixture, listOf(endpoint("/fixture/svcp/d"), endpoint("/gedra/svcp/e")))
+        ServicePrincipals.checkBoot(cxt, fixture, listOf(endpoint("/fixture/svcp/d"), endpoint("/demo/svcp/f")))
     }
 })
 

@@ -172,7 +172,7 @@ An endpoint built with `actsAs` answers as a **service principal**, whoever call
 client it defines in code (`ComponentDefinition.servicePrincipals`), at an address on `principal.invalid`, which no mail
 reaches, so it never signs in. The boot makes its user, an editor of its client, and refuses a principal in a client not
 defined in code, and an `actsAs` that names no declared principal, is not a GET, or sits in a section the principal
-cannot pass (`ServicePrincipals.checkBoot`).
+cannot pass, or gets a copy per client, as every endpoint of the `gedra` section does (`ServicePrincipals.checkBoot`).
 
 - **Who it acts as.** The dispatcher binds it before the section gate (`ServicePrincipals.bind`): read afresh, refused
   once disabled, deleted, moved to another client, at another address, or holding other roles than a principal's, and
@@ -181,8 +181,8 @@ cannot pass (`ServicePrincipals.checkBoot`).
 - **Never env-authed**, as an in-process call is not, so the endpoint answers the same to every caller.
 - **Read-only.** It is recorded as a read-only key with no row (`ApiKeyAccess.servicePrincipal`), so it makes GET
   requests and nothing else, and a handler or workflow hook running under it is refused a form's create, change, state
-  change, import, or delete (`ServicePrincipals.refuseWrite`). No use is recorded for it, and no cookie is set or
-  renewed; a key the real caller sent is recorded as used.
+  change, import, or delete (`ServicePrincipals.refuseWrite`). Other writes are not guarded, so its handler should only
+  read. No use is recorded for it, and no cookie is set or renewed; a key the real caller sent is recorded as used.
 
 ## How long a key lasts
 

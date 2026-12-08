@@ -367,15 +367,17 @@ listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video"
 - **It answers the same to everyone.** The dispatcher binds the principal before the section gate, in place of the
   caller, and drops env auth, so an anonymous caller, a signed-in one, and one with a key get one answer. The real caller
   is on `cxt.actsAsCall`, and the request log names both (`as principal 'svc-videos' for user 12`).
-- **It only reads.** It is bound as a read-only key with no row, so the endpoint is a GET, and anything its handler
-  calls that would create, change, or delete a form is refused (`ServicePrincipals.refuseWrite`). No cookie is set or
-  renewed for the caller on that request.
+- **It reads forms and writes none.** It is bound as a read-only key with no row, so the endpoint is a GET, and
+  anything its handler calls that would create, change, or delete a form is refused (`ServicePrincipals.refuseWrite`).
+  Nothing else is guarded: a handler that writes anything else (configuration, a user, a file) does so, so an `actsAs`
+  handler should only read. No cookie is set or renewed for the caller on that request.
 - **It reads the whole client**, as an editor: every form and user. **The handler's filter is the only fence**, so keep
   it fixed in code and do not let the caller's input widen it.
 - **The boot refuses** a principal whose name is not lower-case letters, digits, and hyphens, or is declared twice; one
   in `public`, `hub`, a sandbox, or a client not defined in code; and an `actsAs` naming no declared principal, on a
-  method other than GET, on a client's copy, or in a section the principal cannot pass (an editor of its client). Only
-  `listEndpoint` and `fileDownloadEndpoint` take it.
+  method other than GET, on an endpoint copied per client (every one in the `gedra` section, and a client-shaped one),
+  or in a section the principal cannot pass (an editor of its client). Only `listEndpoint` and `fileDownloadEndpoint`
+  take it.
 - **The boot makes its user**: at `<name>@principal.invalid`, which no mail reaches, an editor of its client. An
   administrator may disable it, and its endpoints then refuse (403) until it is enabled again.
 - **Behind the env gate it is still refused** unless its path is on the gate's allow list (`EGATE.allowList`), which
