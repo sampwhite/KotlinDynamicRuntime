@@ -30,6 +30,7 @@ import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
@@ -62,6 +63,7 @@ class ApprovalEditTest : StringSpec({
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "Notes.") {
             property("text", "The notes.")
             property("topic", "What the notes are about.")
+            property("source", "Where the notes came from, which no one here says.")
             // Filled by the server with whoever saved the notes: a change to it alone is no one's edit.
             property("savedBy", "Everyone who saved the notes.") { writers() }
         }
@@ -204,13 +206,16 @@ class ApprovalEditTest : StringSpec({
     "a change no approval shows, and a re-sent entry, reverse nothing" {
         val gid = approvedForm()
         edit(owner, gid, "aside", "Changed.")
-        // The same notes, saved by someone else, and again whole with their fields in another order: neither changes
-        // anything, so neither adds its saver to who saved them, which is judged on the rest.
+        // The same notes, saved by someone else, and again whole with their fields in another order and a null for one
+        // left empty (issue #2060): neither changes anything, so neither adds its saver to who saved them, which is judged
+        // on the rest.
         edit(editor, gid, "notes", "Ready.")
-        save(reviewer, gid, "notes", linkedMapOf("topic" to "Roof", "text" to "Ready."), GedraEditAction.addOrReplace)
+        val resent = linkedMapOf("topic" to "Roof", "source" to null, "text" to "Ready.")
+        save(reviewer, gid, "notes", resent, GedraEditAction.addOrReplace)
         val notes = owner.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
             .single { it[GE.traitId] == "notes" }
         notes[GE.data].toJsonMapOrEmpty()["savedBy"] shouldBe listOf(owner.userId.toString())
+        notes[GE.updatedBy].toOptLong() shouldBe owner.userId
         dataOf(gid, WFS.workflowApproval).size shouldBe 3
         approvalKeys(gid) shouldBe setOf("a", "b.look", "b.sign")
         reversals(gid) shouldBe emptyList()

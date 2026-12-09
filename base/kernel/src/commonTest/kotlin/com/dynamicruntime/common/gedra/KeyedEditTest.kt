@@ -1,9 +1,11 @@
 package com.dynamicruntime.common.gedra
 
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
@@ -52,5 +54,17 @@ class KeyedEditTest {
         assertFalse(addressesEntry(listOf("year"), stored, mapOf("year" to 2025L)))
         // No key: the one entry there is.
         assertTrue(addressesEntry(emptyList(), stored, emptyMap()))
+    }
+
+    /** On both platforms (issue #2060): in Kotlin/JS a fraction passes `is Int`, and was once cut to the whole below it. */
+    @Test
+    fun aNumberKeysByItsValueAndKeepsItsFraction() {
+        for (year in listOf<Any>(2024, 2024L, 2024.0)) assertEquals("2024", canonicalKey(year))
+        assertEquals("2.5", canonicalKey(2.5))
+        assertFalse(addressesEntry(listOf("size"), mapOf("size" to 2.5), mapOf("size" to 2)))
+        // One apart, and the same number as a double.
+        assertEquals("9007199254740993", canonicalKey(9_007_199_254_740_993L))
+        // 2^63, one past the greatest `Long`, is a key of its own.
+        assertNotEquals(canonicalKey(Long.MAX_VALUE), canonicalKey(2.0.pow(63)))
     }
 }

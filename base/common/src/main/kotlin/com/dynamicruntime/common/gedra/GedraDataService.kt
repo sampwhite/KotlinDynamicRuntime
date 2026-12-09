@@ -36,11 +36,12 @@ import com.dynamicruntime.common.sql.cache.SqlTableCache
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.user.ServicePrincipals
+import com.dynamicruntime.common.util.jsonEquals
+import com.dynamicruntime.common.util.jsonEqualsInAnyOrder
 import com.dynamicruntime.common.util.mkUniqueId
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toJsonStr
 import com.dynamicruntime.common.util.toOptInstant
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
@@ -879,17 +880,17 @@ class GedraDataService : ServiceInitializer {
 
     /**
      * Whether two state entry lists hold the same entries, by trait and data alone: the envelope a stored entry
-     * carries (its id and stamps) is not part of what a recompute decides. Compared through their JSON text, so a
-     * number stored as a `Long` and derived as an `Int` do not differ.
+     * carries (its id and stamps) is not part of what a recompute decides. Compared as JSON values
+     * ([jsonEqualsInAnyOrder]), so neither a number stored as a `Long` and derived as an `Int`, nor a deriver writing its
+     * keys in another order, is a difference.
      *
      * **In any order** (issue #1741): the entries of one trait are told apart by their data (a workflow's by its id),
      * never by position, and the order a deriver emits them in follows the order configuration was loaded in. A
      * reload once loaded it in another order than the boot, and every form then read as changed and was rewritten.
      */
     private fun sameState(a: List<Map<String, Any?>>, b: List<Map<String, Any?>>): Boolean {
-        fun essence(entries: List<Map<String, Any?>>) =
-            entries.map { linkedMapOf(GE.traitId to it[GE.traitId], GE.data to it[GE.data]).toJsonStr(compact = true) }.sorted()
-        return essence(a) == essence(b)
+        fun essence(entries: List<Map<String, Any?>>) = entries.map { mapOf(GE.traitId to it[GE.traitId], GE.data to it[GE.data]) }
+        return jsonEqualsInAnyOrder(essence(a), essence(b))
     }
 
     /**
@@ -2027,8 +2028,7 @@ class GedraDataService : ServiceInitializer {
             if (fields.isEmpty()) {
                 data
             } else {
-                val changed = existing == null ||
-                    !entryDataUnchanged(mapOf(GE.data to existing - fields), data - fields)
+                val changed = existing == null || !jsonEquals(existing, data, ignoreKeys = fields)
                 var out = data - fields
                 for (field in fields) {
                     val prior = existing?.get(field).toJsonListOrEmpty().mapNotNull { it.toOptStr() }

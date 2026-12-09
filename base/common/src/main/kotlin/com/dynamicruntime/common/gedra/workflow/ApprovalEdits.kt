@@ -9,9 +9,8 @@ import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.formTraitName
 import com.dynamicruntime.common.gedra.traitDataTypeIn
 import com.dynamicruntime.common.schema.SchType
-import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.jsonEqualsInAnyOrder
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toJsonStr
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.time.Instant
 
@@ -25,7 +24,9 @@ import kotlin.time.Instant
  *
  * Only a change of what a person supplies counts. A save re-sending what is stored changes no trait, and a field the
  * server fills -- `g-derived` (computed values, stamps) or `g-writers` (who wrote the entry) -- is left out of the
- * comparison, so a different person re-saving the same assessment, or a recompute, reverses nothing.
+ * comparison, so a different person re-saving the same assessment, or a recompute, reverses nothing. Neither does taking
+ * a later step or giving it back ([StepTakes]), which names the taker in a user field of a trait the approval may show: who
+ * does the next step is not what was approved. Naming someone there by hand is an edit like any other.
  */
 object ApprovalEdits {
     /**
@@ -64,18 +65,17 @@ object ApprovalEdits {
 
     /**
      * Of [changedTraits], those whose entries on [row] change in [entries] in what a person supplies: compared with the
-     * fields the server fills left out ([serverFilled]). A trait whose entries go or come counts. Compared as values, so
-     * neither the order of a map's keys nor the type a number arrived as makes a change.
+     * fields the server fills left out ([serverFilled]). A trait whose entries go or come counts. Compared as JSON values
+     * in any order ([jsonEqualsInAnyOrder]), so neither the order of the entries or of a map's keys, nor the type a value
+     * arrived as, makes a change.
      */
     fun editedTraits(cxt: KdrCxt, row: GedraDataRow, entries: List<Map<String, Any?>>, changedTraits: Set<String>): Set<String> {
         val union = GedraDataService.get(cxt).entryUnion(cxt, row.client, row.kind)
         return changedTraits.filterTo(LinkedHashSet()) { traitId ->
             val filled = serverFilled(traitDataTypeIn(union, traitId))
-            // Each entry's data as JSON reads it back (numbers alike), counted, since a map's equality ignores its order.
-            fun supplied(of: List<Map<String, Any?>>) = of.filter { it[GE.traitId].toOptStr() == traitId }
-                .map { (it[GE.data].toJsonMapOrEmpty() - filled).toJsonStr().jsonMap().orEmpty() }
-                .groupingBy { it }.eachCount()
-            supplied(row.entries) != supplied(entries)
+            fun dataIn(of: List<Map<String, Any?>>) =
+                of.filter { it[GE.traitId].toOptStr() == traitId }.map { it[GE.data].toJsonMapOrEmpty() }
+            !jsonEqualsInAnyOrder(dataIn(row.entries), dataIn(entries), ignoreKeys = filled)
         }
     }
 
@@ -151,6 +151,8 @@ object ApprovalEdits {
 object ApprovalEditGuard : GedraWriteGuard {
     override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
         if (write.deletesGedra || write.changedTraits.isEmpty()) return null
+        // A step taken or given back (issue #1937): who does a step, not an edit of what was approved.
+        if (write.grant?.covers(write.changedTraits) == true) return null
         val row = write.row
         // Cheap first, from configuration alone: most clients have no approval that reverses on an edit.
         if (!ApprovalEdits.anyReverses(WorkflowService.get(cxt).forClient(row.client), write.changedTraits)) return null

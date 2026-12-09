@@ -3,6 +3,7 @@ package com.dynamicruntime.kdn
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.ReadScope
+import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
@@ -41,13 +42,14 @@ import io.kotest.matchers.string.shouldContain
  * `assignUser` on a running node (issue #2050): a claim's `adjuster`, a user field requiring the claim's region, filled
  * with the region's adjuster who has the fewest steps waiting on them, ties going to the lowest id, while `autoAssign`
  * is yes. A user named by hand is kept, one of another region is replaced as the claim moves, a field given back stays
- * clear, a recompute changes nothing, and a member who may not choose a user is not refused for the server's choice.
- * One client on the shared instance; each scenario a region of its own, so the counts of open steps do not mix.
+ * clear, a recompute or a date sent back as stored changes nothing, and a member who may not choose a user is not
+ * refused for the server's choice. One client on the shared instance; each scenario a region of its own, so the counts
+ * of open steps do not mix.
  */
 class AssignUserFlowTest : StringSpec({
     val cxt = TestInstances.default("assignUser2050")
     val client = "assign2050"
-    val regions = listOf("northwest", "southwest", "east", "west", "north", "south")
+    val regions = listOf("northwest", "southwest", "east", "west", "north", "south", "central", "coast")
 
     val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
         defineClient(
@@ -64,7 +66,15 @@ class AssignUserFlowTest : StringSpec({
             property("adjuster", "Who adjusts it.") { user("adjuster", $$"region-${region}") }
             property("autoAssign", "Whether the region's least-loaded adjuster is named.") { type = SCT.boolean }
             property("note", "Anything to say about it.")
+            property("due", "The day it is due.") { dayOnlyDate() }
             onWrite(assignUser("adjuster", condition = "autoAssign"))
+        }
+        trait("InspectionEntry", "inspection", setOf(GedraDataType.formDoc), "An inspection, whose inspector is named once it has a day.") {
+            property("region", "Where it is.", required = true) { for (r in regions) option(r) }
+            property("inspector", "Who inspects it.") { user("adjuster", $$"region-${region}") }
+            property("day", "The day it is on.") { dayOnlyDate() }
+            property("note", "Anything to say about it.")
+            onWrite(assignUser("inspector", condition = "day != null"))
         }
         trait("AssessmentEntry", "assessment", setOf(GedraDataType.formDoc), "The adjuster's assessment.") {
             property("amount", "What the claim is worth.", required = true) { type = SCT.integer }
@@ -126,9 +136,9 @@ class AssignUserFlowTest : StringSpec({
 
     fun adjusterOf(gid: String): String? = handling(gid)["adjuster"].toOptStr()
 
-    /** A patch merging [data] into [gid]'s handling entry. */
-    fun patchBody(gid: String, data: Map<String, Any?>): Map<String, Any?> {
-        val edit = mapOf(GED.action to GedraEditAction.addOrMerge.name, GE.traitId to "handling", GE.data to data)
+    /** A patch merging [data] into [gid]'s [traitId] entry. */
+    fun patchBody(gid: String, data: Map<String, Any?>, traitId: String = "handling"): Map<String, Any?> {
+        val edit = mapOf(GED.action to GedraEditAction.addOrMerge.name, GE.traitId to traitId, GE.data to data)
         return mapOf(GPF.targets to mapOf(GedraDataType.formDoc.name to listOf(mapOf(GDF.gedraId to gid, GPF.edits to listOf(edit)))))
     }
 
@@ -232,6 +242,39 @@ class AssignUserFlowTest : StringSpec({
         patch(manager, gid, mapOf("autoAssign" to false))
         patch(manager, gid, mapOf("autoAssign" to true))
         adjusterOf(gid) shouldBe sue.userId.toString()
+    }
+
+    "a date sent back as stored is no change, though the client's own endpoint coerces it (issue #2060)" {
+        val cara = adjuster("Cara", "central")
+        val cal = adjuster("Cal", "central")
+        val gid = claim(mapOf("region" to "central", "autoAssign" to true, "due" to "2026-12-09"))
+        adjusterOf(gid) shouldBe cara.userId.toString()
+        // Cara leaves the region. The claim sent back as it is stored keeps her: nothing was changed.
+        Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, cara.userId)!!, listOf("adjuster"))
+        manager.postData(clientPath(GEP.patch, client), patchBody(gid, handling(gid)))
+        adjusterOf(gid) shouldBe cara.userId.toString()
+        // Another day is a change, so she is replaced.
+        manager.postData(clientPath(GEP.patch, client), patchBody(gid, mapOf("due" to "2026-12-10")))
+        adjusterOf(gid) shouldBe cal.userId.toString()
+    }
+
+    "an empty field stays empty when the date its condition reads is sent back as stored (issue #2060)" {
+        val entries = listOf(mapOf(GE.traitId to "inspection", GE.data to mapOf("region" to "coast", "day" to "2026-12-09")))
+        val gid = manager.postItem(GEP.formDocCreate, mapOf(GDF.entries to entries))[GDF.gedraId].toOptStr()!!
+        fun inspection() = manager.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
+            .single { it[GE.traitId] == "inspection" }[GE.data].toJsonMapOrEmpty()
+        fun save(data: Map<String, Any?>) {
+            manager.postData(clientPath(GEP.patch, client), patchBody(gid, data, traitId = "inspection"))
+        }
+        inspection()["inspector"] shouldBe null
+        val cole = adjuster("Cole", "coast")
+        // A note, with the day as it was: nothing the function reads changed, so nobody is named.
+        save(inspection() + ("note" to "Bring a ladder"))
+        inspection()["note"] shouldBe "Bring a ladder"
+        inspection()["inspector"] shouldBe null
+        // Another day is a routing like any other.
+        save(mapOf("day" to "2026-12-10"))
+        inspection()["inspector"] shouldBe cole.userId.toString()
     }
 
     "a member's save is not refused for the server's choice, while naming someone themselves is" {

@@ -45,13 +45,24 @@ import java.util.concurrent.Executors
  * A step taken from its pool, and given back (issue #1937): a `ctaFilterByUser` function setting `selfAssign` lets an
  * adjuster of the claim's region take the claim's assessment while nobody is assigned it -- naming themselves in its
  * user field, which a lock keeps to a manager's routing otherwise -- and its assignee give it back. One outside the pool
- * is refused, and of two takes the second is, naming who took it.
+ * is refused, and of two takes the second is, naming who took it. Neither reverses an approval that shows the routing
+ * (issue #2054).
  */
 @Suppress("BlockingMethodInNonBlockingContext")
 class StepTakeTest : StringSpec({
     val cxt = TestInstances.default("stepTake1937")
     val client = "take1937"
     val regional = $$"region-${region}"
+
+    val waitsOnAdjuster = ctaFilterByUser {
+        trait = "handling"
+        valuePath = "adjuster"
+        fact = "isAssignedAdjuster"
+        poolFact = "isRegionAdjuster"
+        selfAssign = true
+        label = "Waiting on the claim's adjuster"
+        otherwise("isRegionAdjuster", "Waiting on an adjuster of the claim's region")
+    }
 
     val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
         defineClient(
@@ -62,6 +73,7 @@ class StepTakeTest : StringSpec({
         )
         cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
         cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.")
+        cfact("routingChecked", "Claims", "The claim's routing was approved.")
         cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.")
         trait("HandlingEntry", "handling", setOf(GedraDataType.formDoc), "Where a claim is handled, and by whom.") {
             property("region", "The region that handles it.", required = true) {
@@ -85,21 +97,27 @@ class StepTakeTest : StringSpec({
                 save("saveAssessment", "Save", WfSaveKind.edit)
                 saveWhen("isAdjuster|${CFACTS.hasAdminLevel}")
                 function(userHasLabel { label = "adjuster"; cfact = "isAdjuster" })
-                function(
-                    ctaFilterByUser {
-                        trait = "handling"
-                        valuePath = "adjuster"
-                        fact = "isAssignedAdjuster"
-                        poolFact = "isRegionAdjuster"
-                        selfAssign = true
-                        label = "Waiting on the claim's adjuster"
-                        otherwise("isRegionAdjuster", "Waiting on an adjuster of the claim's region")
-                    },
-                )
+                function(waitsOnAdjuster)
             }
             // The routing is the manager's once given: an adjuster changes it only by taking the step or giving it back.
             lock("handling", writableVia = "route")
             lock("assessment", writableVia = "assess")
+        }
+        // The routing approved before the assessment, by an approval a change to it reverses (issue #2054).
+        workflow("checked", WfEntry.normal) {
+            label = "Checked settlement"
+            task("route", "Route the claim") {
+                trait("handling")
+                save("saveRouting", "Save", WfSaveKind.edit)
+            }
+            task("check", "Check the routing") {
+                approval("routingChecked", "Check the routing.", "Approve", approveWhen = CFACTS.hasAdminLevel, reverseOnEdit = true)
+            }
+            task("assess", "Assess the claim") {
+                trait("assessment")
+                save("saveAssessment", "Save", WfSaveKind.edit)
+                function(waitsOnAdjuster)
+            }
         }
     }
     GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client).also { it.userId = 19372L }, config)
@@ -116,10 +134,10 @@ class StepTakeTest : StringSpec({
     val manager = TestUser.create(cxt, "manager@$client.test", level = ROLE.admin, userClient = client, name = "Max Manager")
 
     /** A claim the manager has routed to [region], with no adjuster: its assessment waits on the region's pool. */
-    fun claim(region: String = "northwest"): String {
+    fun claim(region: String = "northwest", workflowId: String = "settle"): String {
         val entries = listOf(mapOf(GE.traitId to "handling", GE.data to mapOf("region" to region)))
         val gid = manager.postItem(GEP.formDocCreate, mapOf(GDF.entries to entries))[GDF.gedraId].toOptStr()!!
-        manager.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "settle"))
+        manager.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId))
         return gid
     }
 
@@ -151,7 +169,8 @@ class StepTakeTest : StringSpec({
         flags(nora, gid) shouldBe setOf(SWF.unassigned)
         // The state records that its pool may take it, which is what the flag and the button go by.
         manager.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }[GDF.states]
-            .toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }[GE.data].toJsonMapOrEmpty()[WFS.ctaPoolTakes] shouldBe true
+            .toJsonListOfMaps().filter { it[GE.traitId] == WFS.workflowState }.map { it[GE.data].toJsonMapOrEmpty() }
+            .single { it[WFD.workflowId] == "settle" }[WFS.ctaPoolTakes] shouldBe true
         assessTask(gid, nora)[WVF.canTake] shouldBe true
         assessTask(gid, sal).containsKey(WVF.canTake) shouldBe false
         // Taking it is not changing the routing: that stays the manager's, which the lock holds the adjuster to.
@@ -226,5 +245,27 @@ class StepTakeTest : StringSpec({
         // Back in the pool, anyone in it may take it again.
         ned.postData(GEP.workflowTake, step(gid))
         handling(gid)["adjuster"] shouldBe ned.userId.toString()
+    }
+
+    "a take and a give-back reverse no approval of the routing, which naming an adjuster by hand does" {
+        val gid = claim(workflowId = "checked")
+        val assess = mapOf(GDF.gedraId to gid, WFD.workflowId to "checked", GDF.taskId to "assess")
+        fun reversals() = trail(gid).count { it[WFS.kind] == WFS.approvalReversedEvent }
+        manager.postData(GEP.workflowApprove, assess + (GDF.taskId to "check"))
+        // Who does the next step is not what was approved: the take stands, and so does the approval before it.
+        nora.postData(GEP.workflowTake, assess)
+        handling(gid)["adjuster"] shouldBe nora.userId.toString()
+        reversals() shouldBe 0
+        waitingFor(nora).contains(gid) shouldBe true
+        nora.postData(GEP.workflowRelease, assess)
+        handling(gid).containsKey("adjuster") shouldBe false
+        reversals() shouldBe 0
+        // The manager's own change to the same field is an edit of what was approved.
+        val edit = mapOf(
+            GED.action to GedraEditAction.addOrMerge.name, GE.traitId to "handling", GE.data to mapOf("adjuster" to ned.userId.toString()),
+        )
+        val target = mapOf(GDF.gedraId to gid, GPF.edits to listOf(edit))
+        manager.postData(GEP.patch, mapOf(GPF.targets to mapOf(GedraDataType.formDoc.name to listOf(target))))
+        reversals() shouldBe 1
     }
 })

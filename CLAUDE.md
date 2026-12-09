@@ -21,7 +21,7 @@ subtly wrong.
 
 | skill | covers |
 | --- | --- |
-| `kdr-core-utils` | `JsonUtil` (our own JSON), `DateUtil` (`Instant`-based), `ConvertUtil`/`StrUtil` coercion |
+| `kdr-core-utils` | `JsonUtil` (our own JSON), `jsonEquals` (are two JSON values the same), `DateUtil` (`Instant`-based), `ConvertUtil`/`StrUtil` coercion |
 | `kdr-schema-builder` | the `Sch*` JSON-Schema DSL, `$ref`, parsing, validate/coerce |
 | `kdr-endpoint-builder` | `schemaModule` + the endpoint builders, response envelopes, handler lambdas |
 | `kdr-table-cache` | in-memory table caches (`common/sql/cache`) — and which tables must *not* be cached |

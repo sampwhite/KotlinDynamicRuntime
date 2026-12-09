@@ -1,6 +1,5 @@
 package com.dynamicruntime.kdn
 
-import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.ENVGRP
 import com.dynamicruntime.common.context.EnvVarDef
@@ -128,6 +127,22 @@ private fun clientLayoutMergeTests() = stringSpec {
         }
         SchemaService.get(cxt).storeFor("merge985").types.getValue(LayoutMergeFixture.card).properties.keys shouldBe
             setOf("a", "c")
+    }
+
+    // The null is all that changed (issue #2060): read as no value, the write would be dropped as changing nothing.
+    "a later write that only adds a removal by null is a change, and takes effect" {
+        fun propertiesWith(vararg properties: Pair<String, Any?>): Set<String> {
+            alter("removeLater2060") {
+                type(LayoutMergeFixture.card) {
+                    data[SCH.merge] = mapOf(SCH.properties to MCH.merge)
+                    data[SCH.properties] = linkedMapOf(*properties)
+                }
+            }
+            return SchemaService.get(cxt).storeFor("removeLater2060").types.getValue(LayoutMergeFixture.card).properties.keys
+        }
+        propertiesWith() shouldBe setOf("a", "b", "c")
+        propertiesWith("b" to null) shouldBe setOf("a", "c")
+        propertiesWith() shouldBe setOf("a", "b", "c")
     }
 
     "a merge directive the type does not offer refuses the alteration -- outside production, at the reload" {

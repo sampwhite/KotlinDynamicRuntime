@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.schema
 
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.util.jsonEquals
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 
 /**
@@ -83,7 +84,8 @@ fun requiredGateProblem(where: String, property: String): String =
  * of [incoming] -- a replace from a form that hid it -- or sent back unchanged -- a raw editor's round trip -- it is
  * stored as it was. A different value, or any value on a new entry, is a change, reported in [SchGatedWrite.refused]
  * for the caller to refuse. "Unchanged" is judged as the page judges it ([gateComparable]): null and blank text are
- * absent, and numbers compare by value -- so sending null or "" cannot clear a stored value either.
+ * absent, and numbers compare by value -- so sending null or "" cannot clear a stored value either. What is left is
+ * compared as JSON values ([jsonEquals], issue #2060), since a day or a moment may arrive coerced and is stored as text.
  *
  * A field whose gate the caller passes, or that has none, is taken as sent; its nested object fields are judged the
  * same way, a list's elements index by index against the stored list's, and a map's entries (issue #1055) key by
@@ -149,7 +151,7 @@ fun keepGatedFields(
             val sent = gateComparable(incomingValue, depth + 1)
             when {
                 sent == null -> if (storedValue != null) out[name] = storedValue else out.remove(name)
-                sent != gateComparable(storedValue, depth + 1) -> refused.add(at)
+                !jsonEquals(sent, gateComparable(storedValue, depth + 1)) -> refused.add(at)
                 // Unchanged: store it exactly as it was, not as this caller happened to spell it.
                 else -> out[name] = storedValue
             }
