@@ -2,6 +2,7 @@ package com.dynamicruntime.assistant
 
 import com.dynamicruntime.common.assistant.ACNV
 import com.dynamicruntime.common.assistant.ASST
+import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.endpoint.ListPage
@@ -14,7 +15,10 @@ import com.dynamicruntime.common.gedra.GedraConfigOrigin
 import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.sql.PF
+import com.dynamicruntime.common.user.AFRAG
+import com.dynamicruntime.common.user.AUTHP
 import com.dynamicruntime.common.user.AuthUserRow
+import com.dynamicruntime.common.user.GuestRules
 import com.dynamicruntime.common.user.SandboxAccess
 import com.dynamicruntime.common.user.UserFieldUsers
 import com.dynamicruntime.common.user.UserService
@@ -139,6 +143,11 @@ fun assistantChatSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "${ASST.root
             "Beside spent: that the site's monthly allowance for every self-serve client together is what is used up (issue " +
                 "#2047), which raising this client's budget does not change. Absent otherwise.",
         ) { type = SCT.boolean }
+        property(
+            ACNV.guestNote,
+            "For a guest (issue #2047): that a guest's allowance is small, that registering with an email address gets a " +
+                "larger one, and the deployment's promise about that address. Markdown. Absent for anyone else.",
+        )
         property(ACNV.resetsAt, "When the month's use starts again from nothing: the start of next month, in UTC.", required = true) {
             dateTime()
         }
@@ -389,7 +398,31 @@ fun clientStatus(cxt: KdrCxt, service: AssistantService, person: AssistantPerson
         ACNV.usedShare to if (budget > 0 && !ceilingReached) used.toDouble() / budget else 1.0,
         ACNV.spent to (used >= budget || ceilingReached),
         ACNV.siteSpent to ceilingReached.takeIf { it },
+        ACNV.guestNote to guestNoteFor(cxt),
         ACNV.resetsAt to AssistantService.nextMonthStart(cxt.now()),
         ASST.dataNotice to DATA.notice,
     )
+}
+
+/**
+ * What the assistant page tells a guest (issue #2047), or null for anyone else: that a guest's allowance is small, and
+ * that registering with an email address -- and making a client of their own then -- gets a larger one, followed by the
+ * deployment's own promise about that address (the `auth` file's `privacy.promise`, issue #2040), so the page says no
+ * more about it than the deployment does. Markdown.
+ *
+ * Theme: #GUEST.
+ */
+fun guestNoteFor(cxt: KdrCxt): String? {
+    if (!GuestRules.isGuest(cxt)) return null
+    val promise = MarkdownFragmentService.get(cxt).resolveFragment(cxt, AFRAG.auth, AUTHP.privacyNs, AUTHP.promise)
+        ?.trim()?.ifEmpty { null }
+    return listOfNotNull(ASTW.guestAllowance, promise).joinToString("\n\n")
+}
+
+/** The assistant page's words the server sends (issue #2047). */
+@Suppress("ConstPropertyName")
+object ASTW {
+    const val guestAllowance =
+        "As a guest, your client's assistant has a small monthly allowance. For a larger one, register with your email " +
+            "address and make a client of your own."
 }

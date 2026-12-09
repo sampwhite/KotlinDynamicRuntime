@@ -143,8 +143,14 @@ class AssistantSelfServeTest : StringSpec({
 
     "a guest's client switches on at the guest budget, which is smaller, since a guest costs nothing to make (issue #2047)" {
         val (client, guest) = ownClient(cxt, guestAddressOf("asst2047"))
+        // Told so before switching it on, and after: a guest's is small, and registering gets a larger one.
+        guest.getData(ACNV.statusPath)[ACNV.guestNote].toString() shouldContain "register with your email"
         guest.postData(ACNV.switchOnPath, mapOf(ASST.acknowledgeDataNotice to true))[ACNV.on] shouldBe true
         service.clientRow(cxt, client).shouldNotBeNull()[ASST.monthlyBudget].toOptLong() shouldBe guestBudget
+        guest.getData(ACNV.statusPath)[ACNV.guestNote].toString() shouldContain "small monthly allowance"
+        // Nobody else is told it.
+        val (_, maker) = ownClient(cxt, "notaguest@asst2047.test")
+        maker.getData(ACNV.statusPath)[ACNV.guestNote] shouldBe null
     }
 
     "once every self-serve client together has used the month's ceiling, none answers until the month turns (issue #2047)" {

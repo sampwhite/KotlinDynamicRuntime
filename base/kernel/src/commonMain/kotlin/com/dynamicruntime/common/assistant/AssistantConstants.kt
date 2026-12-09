@@ -241,6 +241,13 @@ object ACNV {
      * which no operator raising this client's budget changes. Absent otherwise.
      */
     const val siteSpent = "siteSpent"
+
+    /**
+     * For a guest (issue #2047): what the page says beside the allowance -- that a guest's is small, that registering
+     * with an email address gets a larger one, and the deployment's promise about that address. Markdown. Absent for
+     * anyone else.
+     */
+    const val guestNote = "guestNote"
     const val resetsAt = "resetsAt"
 
     // --- A turn's status ---
