@@ -22,6 +22,7 @@ import com.dynamicruntime.common.schema.schemaDefs
 import com.dynamicruntime.common.schema.validatedFunctionSettings
 import com.dynamicruntime.common.util.ScriptError
 import com.dynamicruntime.common.util.ScriptExpression
+import com.dynamicruntime.common.util.jsonEquals
 import com.dynamicruntime.common.util.toOptStr
 
 /** The `assignUser` function's name, its settings, and its schema names (issue #2050). */
@@ -102,9 +103,10 @@ class AssignUserFn(
 
     override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?> {
         // A save changing nothing a caller supplies -- a re-sent entry, or a recompute, even one whose other functions'
-        // values move -- names nobody, so stored data is never reassigned behind anyone's back.
+        // values move -- names nobody, so stored data is never reassigned behind anyone's back. Compared as JSON values
+        // (issue #2060): a date may arrive coerced, and is stored as text.
         val ignored = derived + target
-        if (stored != null && data - ignored == stored - ignored) return data
+        if (stored != null && jsonEquals(stored, data, ignoreKeys = ignored)) return data
         if (expression != null && !holds(cxt, expression, data)) return data
         val labels = UserFieldLabels.resolve(field.userLabels, data) ?: return data
         val current = data[target].toOptStr()?.trim()?.ifEmpty { null }
@@ -114,7 +116,7 @@ class AssignUserFn(
         // Empty on a save that leaves what this reads as it was -- a step given back, a note added -- stays empty: only
         // routing the entry, or routing it again, asks for a user. A form clears the field as the region changes, so a move
         // with the field cleared is a routing like any other.
-        if (current == null && stored != null && reads.all { data[it] == stored[it] }) return data
+        if (current == null && stored != null && reads.all { jsonEquals(stored[it], data[it]) }) return data
         val client = cxt.client
         val users = UserService.get(cxt)
         if (current != null) {
