@@ -130,6 +130,18 @@ object TraitWriteRules {
         problemOf(rule, names, unseen) == null && analyzeCFactOrAlways(rule, names, evaluateWith = facts).value == true
 
     /**
+     * Whether [rule] could come to hold on a form that never has a fact of [without]: some choice of the other facts it
+     * names satisfies it. A rule naming more of them than anyone writes is taken to, rather than tried every way.
+     */
+    internal fun canHoldWithout(rule: String, names: Set<String>, unseen: Set<String>, without: Set<String>): Boolean {
+        val open = CFactParser.analyze(rule, names).names.filter { it !in without }
+        if (open.size > 10) return true
+        return (0 until (1 shl open.size)).any { bits ->
+            holds(rule, names, unseen, open.filterIndexedTo(HashSet()) { i, _ -> bits and (1 shl i) != 0 })
+        }
+    }
+
+    /**
      * What is wrong with [rule], as the rest of a sentence about it, or null: it does not parse against the client's fact
      * [names], or it names a fact that is never among a form's or a workflow's -- one about the caller ([unseen], and
      * `kdr:isOwner`) or about a task being shown. Such a name would read as absent, so a negated one would always hold.
@@ -157,6 +169,24 @@ object TraitWriteRules {
         val (person, form) = emitted.partition { (event, _) -> event == WfEventType.viewerCfacts || event == WfEventType.ctaFilter }
         return person.flatMap { it.second }.toSet() - form.flatMap { it.second }.toSet() - workflows.flatMap { it.approvalCfacts }.toSet()
     }
+
+    /**
+     * The facts a form has only once it is in, or through, one of the normal workflows among [workflows], or once its core
+     * details are complete: an approval's, a workflow's singleton, and what a normal workflow's `cfactCalc` function gives
+     * and core details' own do not.
+     */
+    internal fun factsAfterCoreDetails(workflows: Collection<WfDef>, creations: Collection<WfFunctionCreation>): Set<String> {
+        val calc = creations.filter { it.event == WfEventType.cfactCalc }.associateBy { it.fn }
+        fun given(defs: List<WfDef>) = defs.flatMap { it.functionUsages }.flatMap { u -> calc[u.fn]?.emittedCfacts(u).orEmpty() }.toSet()
+        val (normal, others) = workflows.partition { it.entry == WfEntry.normal }
+        return buildSet {
+            addAll(given(normal))
+            addAll(normal.flatMap { it.approvalCfacts })
+            removeAll(given(others))
+            addAll(WSC.all)
+            add(CDF.coreDetailsComplete)
+        }
+    }
 }
 
 /**
@@ -182,6 +212,10 @@ object TraitWriteGuard : GedraWriteGuard {
  * - **A trait other things than forms may carry**: only a form has facts for a rule to be judged by.
  * - **A trait creation requires that a new form may not hold**, whether the creation workflow or a form type requires it.
  *   It is left out of creation.
+ * - **A trait core details requires that only a later workflow lets be written.** Core details could not be completed
+ *   first, and a workflow waiting on them, the approval the rule asks for among them, could never start.
+ * - **A shared trait whose rule a client's workflow makes one nothing can meet.** A global trait is checked where it is
+ *   declared, with no client's workflows, and a client's may give a fact the rule names only to a person.
  *
  * Run after the workflows are built, since a rule may not name a fact only their functions give a person.
  */
@@ -235,25 +269,60 @@ fun checkTraitWriteRules(
                 }
             }
         }
-        val creation = registry.creation?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off } ?: continue
-        // Required over every form type, as a form of each would be made; a rule already reported as broken is not said twice.
-        val required = (listOf(null) + declaredFtypes(configs, client)).flatMap { type ->
-            creation.def.forFtype(type).tasks.flatMap { it.requiredTraitIds }
-        }.toSet()
-        for (trait in visible.filter { it.writeWhen != null && it.traitId in required }) {
-            if (TraitWriteRules.problemOf(trait.writeWhen, names, unseen) != null) continue
-            if (TraitWriteRules.holds(trait.writeWhen, names, unseen, emptySet())) continue
-            reportConfigProblem(
-                cxt,
-                creation.bundle.issue(
-                    "Workflow '${creation.ref}' requires the trait '${trait.traitId}' of a new form, which its ${CCT.writeWhen} " +
-                        "('${trait.writeWhen}') does not let a new form hold: a new form has no facts. Make the trait optional " +
-                        "there, or leave it to a later workflow.",
-                    "Leaving the trait out of creation.",
-                    GCEL.workflow, creation.def.workflowId,
-                ),
-                issues,
+        fun report(workflow: WfDeclared, problem: String, degradedTo: String) = reportConfigProblem(
+            cxt,
+            workflow.bundle.issue("Workflow '${workflow.ref}' $problem", degradedTo, GCEL.workflow, workflow.def.workflowId),
+            issues,
+        )
+        // A global trait, sound where it is declared, that a fact this client's workflows give a person makes unwritable.
+        for (trait in visible.filter { configs.isGlobalTrait(it.traitId) && client != GID.globalClient }) {
+            val rule = trait.writeWhen ?: continue
+            if (TraitWriteRules.problemOf(rule, names, requestNames) != null) continue
+            val personal = CFactParser.analyze(rule, names).names.filter { it in unseen }.toSet()
+            val giver = registry.workflows.values.firstOrNull { w ->
+                w.bundle.checkMode(cxt) != BootCheckMode.off && TraitWriteRules.personFacts(listOf(w.def), creations).any { it in personal }
+            } ?: continue
+            report(
+                giver,
+                "gives ${personal.sorted()} only to a person, and the ${CCT.writeWhen} ('$rule') of the shared trait " +
+                    "'${trait.traitId}' names it. A write rule sees only the facts of the form and of the workflows it is in. " +
+                    "Give the person's fact a name of its own.",
+                "Keeping the workflow; nothing may write the trait in client '$client'.",
             )
+        }
+        // The rules that can be judged; one that cannot is reported already.
+        val judged = visible.filter { it.writeWhen != null && TraitWriteRules.problemOf(it.writeWhen, names, unseen) == null }
+        // Required over every form type, as a form of each would be made.
+        fun requiredBy(workflow: WfDeclared): List<GedraTrait> {
+            val required = (listOf(null) + declaredFtypes(configs, client)).flatMap { type ->
+                workflow.def.forFtype(type).tasks.flatMap { it.requiredTraitIds }
+            }.toSet()
+            return judged.filter { it.traitId in required }
+        }
+        registry.creation?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off }?.let { creation ->
+            for (trait in requiredBy(creation).filterNot { TraitWriteRules.holds(it.writeWhen, names, unseen, emptySet()) }) {
+                report(
+                    creation,
+                    "requires the trait '${trait.traitId}' of a new form, which its ${CCT.writeWhen} ('${trait.writeWhen}') does " +
+                        "not let a new form hold: a new form has no facts. Make the trait optional there, or leave it to a " +
+                        "later workflow.",
+                    "Leaving the trait out of creation.",
+                )
+            }
+        }
+        registry.coreDetails?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off }?.let { core ->
+            val later = TraitWriteRules.factsAfterCoreDetails(registry.workflows.values.map { it.def }, creations)
+            for (trait in requiredBy(core)) {
+                val rule = trait.writeWhen ?: continue
+                if (TraitWriteRules.canHoldWithout(rule, names, unseen, later)) continue
+                report(
+                    core,
+                    "requires the trait '${trait.traitId}', which its ${CCT.writeWhen} ('$rule') lets be written only once " +
+                        "another workflow, or core details being complete, gives the form a fact. Core details could not be " +
+                        "completed before that, nor a workflow that waits for them started. Make the trait optional there.",
+                    "Keeping the trait required; a form's core details stay incomplete until it has one.",
+                )
+            }
         }
     }
 }

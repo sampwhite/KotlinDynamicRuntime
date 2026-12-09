@@ -1918,15 +1918,15 @@ class WfLock(val traitId: String, val whenExpr: String, val writableVia: String,
 
 /**
  * The traits each task restricts with a save rule ([WfTask.saveWhen], issue #856) that no lock of this workflow covers
- * (issue #857) and that have no write rule of their own ([ruled], issue #2065, which every path is held to), keyed by task
- * id in task order -- empty when every such trait is covered. A save rule governs only the
+ * (issue #857), keyed by task id in task order -- empty when every such trait is locked. A save rule governs only the
  * task's own save, so a trait it leaves unlocked can still be changed through the raw editor and the patch endpoint by
  * someone the rule refuses -- almost never what the rule's author meant, so the backend reports each as a config
- * problem, refusing the boot wherever config is checked strictly.
+ * problem, refusing the boot wherever config is checked strictly. A trait's write rule (`GedraTrait.writeWhen`, issue
+ * #2065) does not stand in for the lock: it says when the trait may be written, and not by whom.
  */
-fun WfDef.unlockedSaveRuleTraits(ruled: Set<String> = emptySet()): Map<String, List<String>> {
+fun WfDef.unlockedSaveRuleTraits(): Map<String, List<String>> {
     if (entry != WfEntry.normal) return emptyMap()
-    val locked = locks.map { it.traitId }.toSet() + ruled
+    val locked = locks.map { it.traitId }.toSet()
     return tasks.filter { it.saveWhen != null }
         .associate { task -> task.id to task.traits.map { it.traitId }.filter { it !in locked } }
         .filterValues { it.isNotEmpty() }

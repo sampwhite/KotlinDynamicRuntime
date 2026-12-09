@@ -8,7 +8,20 @@ class LockNames(val trait: String, val workflow: String)
 /** One trait whose write rule does not hold (issue #2065), as a message names it: the trait's name, and what the rule says. */
 class WriteRuleNames(val trait: String, val message: String) {
     /** The message where it stands among others: led by the trait's name, unless it already says it. */
-    val line: String get() = if (message.contains(trait, ignoreCase = true)) message else "$trait: $message"
+    val line: String get() = if (namesTrait()) message else "$trait: $message"
+
+    /** Whether [message] has the trait's name in it as words of its own: "Art" is not in "the start date". */
+    private fun namesTrait(): Boolean {
+        if (trait.isEmpty()) return true
+        var at = message.indexOf(trait, ignoreCase = true)
+        while (at >= 0) {
+            val before = message.getOrNull(at - 1)
+            val after = message.getOrNull(at + trait.length)
+            if (before?.isLetterOrDigit() != true && after?.isLetterOrDigit() != true) return true
+            at = message.indexOf(trait, at + 1, ignoreCase = true)
+        }
+        return false
+    }
 }
 
 /**

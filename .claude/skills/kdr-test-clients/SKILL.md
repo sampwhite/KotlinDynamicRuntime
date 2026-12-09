@@ -165,7 +165,7 @@ later schema rejects" test.
     **`writeWhen = "<cfact expression>"`** (issue #2065) is the trait's write rule: an entry is added, changed, or removed
     only while it holds on the form's stored facts and those of the workflows it is in, whoever writes, with no override.
     `writeMessage` is what the 409 says. A new form has no facts, so a rule naming an approval's cfact refuses the trait on a
-    create and an import, the creation view leaves it out, and a creation workflow must not require it
+    create and an import, the creation view leaves it out, and neither a creation nor a core details workflow may require it
     (`trait("rel", required = false)`; a workflow's trait is required unless it says otherwise). It may not name a fact about
     the caller or a task. Use it for "only once approved", and a workflow's `lock` for "not while this is under review".
     `TraitWriteRuleTest` (kdn) is the reference.
@@ -224,7 +224,8 @@ later schema rejects" test.
     `ctaFilterByUser`'s, must name a user field or a list of them, or the load reports it (`checkUserFieldReads`): a
     wrong one would find nobody and fail open. `SeparationOfDutiesTest` (kdn) is the reference. A task restricting its
     save this way also needs its trait locked to it
-    (`lock(..., writableVia = ...)`), or given a write rule (`writeWhen`), or the load refuses it. `AssignedStepTest` (kdn) is the reference.
+    (`lock(..., writableVia = ...)`), or the load refuses it; a write rule (`writeWhen`) does not stand in for the lock,
+    since it says when and not by whom. `AssignedStepTest` (kdn) is the reference.
     **The filter narrows who may act** (issue #1595): it is evaluated for each caller (`passesCtaFilterRule`) into the
     task fact `kdr:passesCtaFilter` (`WFC.passesCtaFilter`), absent on the CTA for a person failing it, and `kdr:reviewer`
     is left as the labels say. A person without it may neither save nor approve whatever `saveWhen` or `approveWhen`

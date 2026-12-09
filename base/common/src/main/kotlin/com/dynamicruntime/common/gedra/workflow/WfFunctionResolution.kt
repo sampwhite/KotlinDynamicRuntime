@@ -4,7 +4,6 @@ import com.dynamicruntime.common.cfact.CFactParser
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.declaredFtypes
-import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.GCEL
@@ -56,10 +55,7 @@ fun resolveWorkflowFunctions(
         // here -- a global workflow has no one client's list to be held to, so its labels are not checked.
         val suggestedLabels = clientDefOf(client)?.userLabels?.toSet()
         // The traits the client can see -- its own and the global ones -- for a function reading anywhere in the form.
-        val clientTraits = configs.traitsFor(client)
-        val visibleTraits = clientTraits.map { it.traitId }.toSet()
-        // The traits with a write rule (issue #2065), which every path is held to, so a save rule needs no lock beside it.
-        val ruledTraits = clientTraits.filter { it.writeWhen != null }.map { it.traitId }.toSet()
+        val visibleTraits = configs.traitsFor(client).map { it.traitId }.toSet()
         // The client's ftypes (issue #1903): a task may collect any of their traits, so a function may name one.
         val ftypes = declaredFtypes(configs, client)
         val bundleScope = ResolutionScope(cxt, bundle, byFn, declaredCfacts, suggestedLabels, visibleTraits, issues)
@@ -81,7 +77,7 @@ fun resolveWorkflowFunctions(
                 bundleScope.checkApprovalAuthority(def, task, taskFunctions)
                 bundleScope.checkSaveRuleViewerFacts(def, task, taskFunctions)
             }
-            bundleScope.checkSaveRuleLocks(def, ruledTraits)
+            bundleScope.checkSaveRuleLocks(def)
         }
     }
 }
@@ -249,19 +245,16 @@ private fun ResolutionScope.checkSaveRuleViewerFacts(def: WfDef, task: WfTask, r
  * caught **before it is live**: it refuses the boot (or a client reload) wherever config is checked strictly -- a
  * developer's instance and the tests -- and in production, where a node must start, it is logged and recorded on the
  * client's config issues and the operator report. The workflow is kept either way; only the lock is missing.
- *
- * A trait with a write rule of its own ([ruledTraits], issue #2065) needs no lock: its author has said when it may be
- * written, on every path.
  */
-private fun ResolutionScope.checkSaveRuleLocks(def: WfDef, ruledTraits: Set<String>) {
-    for ((taskId, traits) in def.unlockedSaveRuleTraits(ruledTraits)) {
+private fun ResolutionScope.checkSaveRuleLocks(def: WfDef) {
+    for ((taskId, traits) in def.unlockedSaveRuleTraits()) {
         reportConfigProblem(
             cxt,
             bundle.issue(
                 "Workflow '${def.workflowId}' in client '$client' restricts who may save task '$taskId', but no lock " +
                     "covers its trait(s) ${traits.joinToString(", ") { "'$it'" }}, so anyone the rule refuses can " +
                     "still change them through the raw editor or the patch endpoint. Add a lock on each, writable " +
-                    "via '$taskId', or a write rule on the trait (${CCT.writeWhen}).",
+                    "via '$taskId'.",
                 "Keeping the workflow; the trait(s) stay editable outside the task until a lock is added.",
                 GCEL.workflow, def.workflowId,
             ),

@@ -1070,6 +1070,15 @@ class TraitLock(
 /** The workflows' locks among these, without the traits' write rules (issue #2065). */
 fun List<TraitLock>.workflowLocks(): List<TraitLock> = filter { it.writeMessage == null }
 
+/**
+ * Whether overriding a lock among these could save something: one this caller may override, on a trait no write rule holds
+ * as well (issue #2065), since nobody may override a rule.
+ */
+fun List<TraitLock>.anyOverridable(): Boolean {
+    val ruled = filter { it.writeMessage != null }.mapTo(HashSet()) { it.traitId }
+    return any { it.canOverride && it.traitId !in ruled }
+}
+
 /** The write rules among these (issue #2065), as the backend's refusal names them ([TraitLockCopy.writeRefused]). */
 fun List<TraitLock>.writeRules(): List<WriteRuleNames> = mapNotNull { l -> l.writeMessage?.let { WriteRuleNames(l.name, it) } }
 
@@ -1098,7 +1107,7 @@ fun heldNotice(held: List<TraitLock>, form: String = "form"): List<String> = bui
             byWorkflow.entries.joinToString(" ") { (workflow, traits) ->
                 "${TraitLockCopy.lockedWhile(listOf(workflow), form)}: ${joinAsPhrase(traits)}."
             } + " Changes to ${if (locks.map { it.traitId }.distinct().size == 1) "it" else "them"} can't be saved" +
-                if (locks.any { it.canOverride }) " unless you override the lock, by Save." else ".",
+                if (held.anyOverridable()) " unless you override the lock, by Save." else ".",
         )
     }
 }

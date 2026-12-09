@@ -71,5 +71,8 @@ class TraitLockCopyTest {
             "Release: The video has to be approved first. Price can't be added, changed, or removed now.",
             TraitLockCopy.writeRefused(listOf(release, WriteRuleNames("Price", TraitLockCopy.defaultWriteMessage("Price")))),
         )
+        // Named means as words of its own, wherever in the message: not inside another word.
+        assertEquals("Art: Set after the start date.", WriteRuleNames("Art", "Set after the start date.").line)
+        assertEquals("From the start, art is set last.", WriteRuleNames("Art", "From the start, art is set last.").line)
     }
 }

@@ -3,6 +3,7 @@ package com.dynamicruntime.kdn
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
@@ -26,9 +27,11 @@ import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigBuilder
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.RCF
 import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WFD
@@ -39,6 +42,7 @@ import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.computeValue
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.TestUser
@@ -289,9 +293,27 @@ class TraitWriteRuleTest : StringSpec({
         refusedReload(config) shouldContain "requires the trait 'rel' of a new form"
     }
 
-    "a save rule on a trait with a write rule needs no lock" {
-        val id = "wrnolock"
-        val config = ruled(id, "approved") {
+    "core details may not require a trait only a later workflow lets be written" {
+        fun GedraConfigBuilder.core() = workflow("core", WfEntry.coreDetails) {
+            task("details", "Details") {
+                trait("title")
+                trait("rel")
+                save("save", "Save", WfSaveKind.edit)
+            }
+        }
+        refusedReload(ruled("wrcore", "approved") { core() }) shouldContain "requires the trait 'rel', which its ${CCT.writeWhen}"
+        // Nor one that waits for core details themselves.
+        refusedReload(ruled("wrcoreself", CDF.coreDetailsComplete) { core() }) shouldContain "requires the trait 'rel'"
+        // A rule the form meets by its own data is no such trap, though a new form does not meet it.
+        for ((id, rule) in listOf("wrcorevalid" to CDF.coreDetailsValid, "wrcoreeither" to "approved|${CDF.coreDetailsValid}")) {
+            val config = ruled(id, rule) { core() }
+            GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20655L }, config)
+            GedraConfigReload.reloadClient(cxt, id).issues.shouldBeEmpty()
+        }
+    }
+
+    "a save rule needs its lock on a trait with a write rule too" {
+        fun config(id: String, locked: Boolean) = ruled(id, "approved") {
             workflow("release", WfEntry.normal) {
                 task("release", "Release") {
                     trait("rel")
@@ -299,10 +321,73 @@ class TraitWriteRuleTest : StringSpec({
                     function(userHasLabel { label = "reviewer" })
                     saveWhen(WFC.reviewer)
                 }
+                if (locked) lock("rel", writableVia = "release")
             }
         }
-        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20653L }, config)
+        // The rule says when the release is written, and not by whom: once approved, anyone could by a patch.
+        refusedReload(config("wrnolock", locked = false)) shouldContain "no lock covers its trait(s) 'rel'"
+        val id = "wrlocked"
+        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20653L }, config(id, locked = true))
         GedraConfigReload.reloadClient(cxt, id).issues.shouldBeEmpty()
+    }
+
+    "a computed value gone stale is no change to a held trait, and keeps no other trait from being refreshed" {
+        val id = "wrcomputed"
+        fun load(script: String) {
+            val config = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
+                defineClient(clientDef(id))
+                cfact("approved", "Approval", "The piece was approved.")
+                for ((type, traitId, rule) in listOf(Triple("TitleEntry", "title", null), Triple("ReleaseEntry", "rel", "approved"))) {
+                    trait(type, traitId, setOf(GedraDataType.formDoc), "A trait with a computed field.", writeWhen = rule) {
+                        property("text", "What a person writes.")
+                        property("shown", "Computed from it.") { derived = true }
+                        onWrite(computeValue("shown", script))
+                    }
+                }
+                approvalWorkflow()
+            }
+            GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20656L }, config)
+            GedraConfigReload.reloadClient(cxt, id)
+        }
+        load("upper(text)")
+        val user = TestUser.create(cxt, "user@$id.test", userClient = id)
+        val chief = TestUser.create(cxt, "chief@$id.test", level = ROLE.admin, userClient = id)
+        chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to chief.userId, ADF.labels to listOf("reviewer")))
+        val gid = user.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry("title", "One"))))[GDF.gedraId].toOptStr()!!
+        fun shown(traitId: String) = user.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
+            .first { it[GE.traitId] == traitId }[GE.data].toJsonMapOrEmpty()["shown"].toOptStr()
+        fun engaged(on: Boolean) =
+            user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId, WFS.engaged to on))
+        engaged(true)
+        chief.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to workflowId, GDF.taskId to "approve"))
+        user.postData(GEP.patch, patch(gid, edit("rel", "Out now.")))
+        engaged(false)
+        shown("rel") shouldBe "OUT NOW."
+
+        // The script changes, so both stored values are stale: the recompute refreshes the one it may, and then is done.
+        load("lower(text)")
+        val service = GedraDataService.get(cxt)
+        fun row() = service.queryGedra(cxt, gid, GedraDataType.formDoc, ReadScope.unrestricted)!!
+        service.computedDataCurrent(cxt, row()) shouldBe false
+        service.recomputeDerivedState(cxt, row())
+        shown("title") shouldBe "one"
+        shown("rel") shouldBe "OUT NOW."
+        service.computedDataCurrent(cxt, row()) shouldBe true
+
+        // Sent back as it was, with another trait changed, it stays as stored; changed by a person, it is refused.
+        user.postData(GEP.patch, patch(gid, edit("title", "Two"), edit("rel", "Out now.")))
+        shown("title") shouldBe "two"
+        shown("rel") shouldBe "OUT NOW."
+        user.expectError(EXC.conflict, GEP.patch, patch(gid, edit("title", "Three"), edit("rel", "Out later.")))
+        shown("title") shouldBe "two"
+    }
+
+    "a shared trait's rule is judged against each client's workflows" {
+        val failure = shouldThrow<KdrException> {
+            // Its own instance (issue #1075): a global trait is a component's, and the boot itself is under test.
+            Startup.mkTestBootCxt("sharedWriteRule", "sharedWriteRule2065", additionalComponents = listOf(SharedWriteRuleComponent()))
+        }
+        failure.fullMessage() shouldContain "gives [srcwr:cleared] only to a person, and the ${CCT.writeWhen}"
     }
 
     "a rule in source configuration is held to the same, as the node boots" {
@@ -353,6 +438,40 @@ private class SourceWriteRuleComponent : ComponentDefinition {
             )
             trait("ReleaseEntry", "rel", setOf(GedraDataType.formDoc), "The release.", writeWhen = "~${CFACTS.loggedIn}") {
                 property("text", "The release note.")
+            }
+        },
+    )
+}
+
+/**
+ * A trait every client shares, whose write rule is sound on its own (issue #2065), and a client whose workflow gives the fact
+ * the rule names only to whoever is looking -- so that there nothing could ever meet it.
+ */
+private class SharedWriteRuleComponent : ComponentDefinition {
+    override val providerName: String = "sharedWriteRule"
+    override val ownerRoot: String = "srcwr"
+    override fun isLoaded(cxt: KdrCxt): Boolean = true
+    override fun gedraConfigs(cxt: KdrCxt): List<GedraConfig> = listOf(
+        gedraConfig(cxt, "sharedwriterule", "srcwr.shared") {
+            cfact("srcwr:cleared", "Clearance", "The form is cleared.")
+            trait("CertEntry", "srcwr:cert", setOf(GedraDataType.formDoc), "A certificate.", writeWhen = "srcwr:cleared") {
+                property("text", "The certificate.")
+            }
+        },
+        gedraConfig(cxt, "sharedruleclient", clientNamespace("sharedrule"), "sharedrule") {
+            defineClient(
+                ClientDef(
+                    clientId = "sharedrule", name = "Shared", usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+                    enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
+                ),
+            )
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.") { property("text", "The note.") }
+            workflow("look", WfEntry.normal) {
+                task("look", "Look") {
+                    trait("note")
+                    save("save", "Save", WfSaveKind.edit)
+                    function(userHasLabel { label = "reviewer"; cfact = "srcwr:cleared" })
+                }
             }
         },
     )

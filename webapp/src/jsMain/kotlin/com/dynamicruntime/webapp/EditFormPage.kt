@@ -335,7 +335,7 @@ val EditFormPage = FC<Props> {
                 val shownLocks = if (keptToOwner) emptyList() else locks
                 // A trait its write rule holds (issue #2065) is named with what the rule says, whether the form has it yet or
                 // not, since the choice of a new section leaves it out.
-                val overridable = shownLocks.any { it.canOverride }
+                val overridable = shownLocks.anyOverridable()
                 val notice = heldNotice(shownLocks, words.form)
                 if (notice.isNotEmpty()) {
                     div {

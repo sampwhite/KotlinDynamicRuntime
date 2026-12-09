@@ -702,8 +702,6 @@ class WfLockDefTest {
     fun aSaveRuleWithoutALockIsFoundForTheStartupWarning() {
         // The record task says who may save it, and nothing locks its trait: the raw editor is still open.
         assertEquals(mapOf("record" to listOf("audit")), parseWfDef(cxt, def {}).unlockedSaveRuleTraits())
-        // A write rule of the trait's own does what the lock would (issue #2065).
-        assertEquals(emptyMap(), parseWfDef(cxt, def {}).unlockedSaveRuleTraits(setOf("audit")))
         // Locked: nothing to warn about.
         assertEquals(emptyMap(), parseWfDef(cxt, def { lock("audit", writableVia = "record") }).unlockedSaveRuleTraits())
         // No save rule: anyone may save the task, so an unlocked trait is as intended.

@@ -178,6 +178,22 @@ class TraitLockViewTest {
     }
 
     @Test
+    fun noOverrideIsOfferedOfALockOnATraitItsRuleHoldsToo() {
+        fun lock(traitId: String) = TraitLock(traitId, "review", "Review", canOverride = true)
+        val rule = TraitLock("release", "", "", canOverride = false, writeMessage = "Release comes after the approval.")
+        assertEquals(false, listOf(lock("release"), rule).anyOverridable())
+        assertEquals(
+            listOf(
+                "Release comes after the approval.",
+                "Locked while this form is in the Review workflow: Release. Changes to it can't be saved.",
+            ),
+            heldNotice(listOf(lock("release"), rule)),
+        )
+        // Another trait's lock may still be overridden.
+        assertEquals(true, listOf(lock("release"), rule, lock("audit")).anyOverridable())
+    }
+
+    @Test
     fun aTraitChoiceLeavesOutWhatCouldNotBeSaved() {
         fun branch(id: String) = mapOf(
             "type" to "object", "properties" to mapOf(GE.traitId to mapOf("const" to id)), "required" to listOf(GE.traitId),

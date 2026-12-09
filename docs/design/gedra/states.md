@@ -286,6 +286,8 @@ Both refuse a write to a trait by what the form's state says, and they answer di
 
 A lock is a running workflow's hold, so it cannot say "only once approved": a form that has not started the workflow is not
 held, and neither is one being created. The write rule says it, and it is why the rule is the trait's and not a workflow's.
+Nor can a rule say "only by a reviewer": a task that restricts who may save it still needs a lock on its traits, with a write
+rule or without one. Use both for "only once approved, and then only by a publisher".
 
 **The rule tests a name, and the relationship behind the name is worked out elsewhere.** Whether a form is approved may
 depend on data in several places. Whatever works that out (an approval, a `cfactCalc` function) gives the form or its
@@ -298,7 +300,13 @@ guard; a create and each document of an import ask it before anything is stored;
 and the catalog (`notAtCreation`) ask it for the pages. It sees nothing of the caller, and an administrator, a job, and a
 write the server sanctions (`GedraWriteGrant`) are held to it alike. A rule that does not parse, or that names a fact no form
 could have (one about the caller or a task), is a configuration problem, and holds for nothing, so its trait cannot be
-written until it is fixed: read as merely absent, a negated name would always pass.
+written until it is fixed: read as merely absent, a negated name would always pass. So is a creation workflow requiring a
+trait a new form may not hold, and core details requiring one that only a later workflow lets be written, since core details
+could then never be completed first.
+
+**What the server fills is no change to a held trait.** An entry sent back as it was stays as stored even when a `g-onWrite`
+function would now compute something else for it, so the rest of the patch goes through, and a recompute refreshes the
+form's other traits around it.
 
 **Reports.** A report reads state through its `workflow.<workflowId>.<attr>` paths (`category`, `engaged`, `eligible`,
 `finished`, `tasksDone`, `ctaTask`, `lastEngagedAt`, `lastActivityAt`, and an approval task's `approved`, `approvedAt`,
