@@ -69,6 +69,7 @@ data class FormWords(
     /** [aForm] opening a sentence: "A form", "An application". */
     val aFormCapitalized: String get() = aForm.replaceFirstChar { it.uppercaseChar() }
 
+    @Suppress("ConstPropertyName")
     companion object {
         private const val shippedIntroOwn = $$"The files you uploaded for ${forms}, and the ${forms} that use each. A file " +
             $$"no ${form} uses can be removed here, and is removed by itself after a while; one ${aForm} uses is taken " +

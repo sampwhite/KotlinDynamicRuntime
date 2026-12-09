@@ -16,6 +16,7 @@ private val creationScope = MainScope()
  * there is not — one route, two sources, no client left without a way to create a form. The workflow is the
  * client-configured, guided path; the picker is the generic developer one.
  */
+@Suppress("DuplicatedCode")
 val CreationPage = FC<Props> {
     // What the client calls a form (issue #1940), for the title the page has while it loads.
     val words = useShellFacts().formWords

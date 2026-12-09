@@ -40,6 +40,7 @@ private val coreDetailsEditScope = MainScope()
  * where the workflow stands in its windows, so a form not yet in it is offered Engage, and a closed one is shown
  * read-only.
  */
+@Suppress("DuplicatedCode")
 val CoreDetailsEditPage = FC<Props> {
     // What the client calls a form (issue #1940), in the page's own words about it.
     val words = useShellFacts().formWords
@@ -232,7 +233,7 @@ val CoreDetailsEditPage = FC<Props> {
             engageError?.let { errorText("Couldn't put the ${words.form} into this workflow.", it) }
             WorkflowForm {
                 // Keyed on the form (and the workflow), so a move to another form remounts with fresh edit
-                // state and honours that URL's own edit flag, rather than carrying the previous form's mode across.
+                // state and honors that URL's own edit flag, rather than carrying the previous form's mode across.
                 key = "$gedraId|${workflowId.orEmpty()}|$reloads".unsafeCast<Key>()
                 this.view = view!!
                 this.gedraId = gedraId

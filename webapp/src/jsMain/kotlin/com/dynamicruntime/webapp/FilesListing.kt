@@ -123,9 +123,9 @@ fun spreadsheetCopyName(view: DataFileView): String =
     view.title.let { if (it.lowercase().endsWith(".${FileKinds.csv.extension}")) it else "$it.${FileKinds.csv.extension}" }
 
 /** Why a file a form uses has no Remove: the forms keep it. In the client's [words] for a form (issue #1940). */
-fun fileKeptText(row: FileRow, words: FormWords = FormWords()): String? = when {
-    row.forms == 0 -> null
-    row.forms == 1 -> "${words.aFormCapitalized} uses it; remove it from that ${words.form} to delete it."
+fun fileKeptText(row: FileRow, words: FormWords = FormWords()): String? = when (row.forms) {
+    0 -> null
+    1 -> "${words.aFormCapitalized} uses it; remove it from that ${words.form} to delete it."
     else -> "${row.forms} ${words.forms} use it; remove it from them to delete it."
 }
 
