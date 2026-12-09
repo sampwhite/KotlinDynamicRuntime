@@ -166,6 +166,9 @@ val changeGroups: List<ChangeGroup> = listOf(
             them out its own way in a `${WFD.types}` of its own. Naming none, it shows the nearest task before it that
             collects traits, or the tasks its `${WFD.showTasks}` names, never both lists. With `${WFD.reverseOnEdit}` set to
             `true`, a saved change to what it shows reverses the approval, so changed answers are approved again.
+            An approval that is something else to the client, such as committing a decision, says so in its own
+            `${WFD.label}`, `${WFD.waiting}`, `${WFD.confirm}`, `${WFD.confirmNote}`, `${WFD.unsaved}`, and
+            `${WFD.failed}`, beside its `${WFD.prompt}` and `${WFD.button}`.
             [The committee review](../demo-client/committee-review.md) is a whole example.
 
             **A reviewer needs a label and the `${ROLE.editor}` role.** The label, which the task's `${ULH.fn}` function

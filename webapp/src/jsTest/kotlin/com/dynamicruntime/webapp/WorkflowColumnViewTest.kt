@@ -236,6 +236,10 @@ class WorkflowColumnViewTest {
         val words = WorkflowCellWords()
         val open = five.first { it.workflowId == "intake" }
         assertEquals("Waiting for approval", waitingReasonOf(open, reason("intake", WfWaitsOn.approval), words, now))
+        // An approval that says whom it waits on is said so (issue #2017).
+        assertEquals(
+            "Awaiting the decision", waitingReasonOf(open, reason("intake", WfWaitsOn.approval, "Awaiting the decision"), words, now),
+        )
         assertEquals("Waiting on the owner", waitingReasonOf(open, reason("intake", WfWaitsOn.owner), words, now))
         assertEquals("Waiting on someone else", waitingReasonOf(open, reason("intake", WfWaitsOn.others), words, now))
         // A filter with no label of its own still says someone else's turn.

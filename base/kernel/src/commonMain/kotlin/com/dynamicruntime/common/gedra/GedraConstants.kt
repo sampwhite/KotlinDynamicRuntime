@@ -426,12 +426,12 @@ object GDF {
     const val waitingSteps = "waitingSteps"
 
     /**
-     * On a row listed with [withStates] (issue #1598): why each of the form's steps that waits on someone else does, so
-     * a muted link in the workflow cell can say so. One entry per engaged workflow whose current task, still
-     * calculating, is not the caller's to take: its workflow id, whom it waits on (`WfWaitsOn`), and the CTA filter's
-     * label resolved for the row's client (`WFS.ctaFilterLabel`) when the filter keeps the caller out and has one. A
-     * workflow frozen outside its relevancy window, or whose call to action is not computed, has none: the listing's
-     * summary says when a frozen one closed or opens.
+     * On a row listed with [withStates] (issue #1598): why each of the form's steps that waits on someone else does, so a muted link in the
+     * workflow cell can say so. One entry per engaged workflow whose current task, still calculating, is not the caller's to take: its
+     * workflow id, whom it waits on (`WfWaitsOn`), and the CTA filter's label resolved for the row's client (`WFS.ctaFilterLabel`) when the
+     * filter keeps the caller out and has one, or the approval's own `waiting` (issue #2017) when it is an approval they may not give. A
+     * workflow frozen outside its relevancy window, or whose call to action is not computed, has none: the listing's summary says when a
+     * frozen one closed or opens.
      */
     const val waitingReasons = "waitingReasons"
 

@@ -18,6 +18,7 @@ import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfApprovalWords
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfPhase
 import com.dynamicruntime.common.gedra.workflow.approvalName
@@ -185,7 +186,8 @@ class WfTaskDisplay(val mode: String, val text: String?, val disabled: Boolean)
  * whole block as it arrived -- what a display's `${'$'}{…}` placeholders are filled from.
  *
  * Given in ordered [steps] (issue #1702), one implicit step when it declares none: [prompt] and [button] are those of
- * the [currentStep], which [waiting] says who gives, and the approver and time are the last step's.
+ * the [currentStep], which [waiting] says who gives, and the approver and time are the last step's. Its [words] are the
+ * [currentStep]'s own around its button (issue #2017), backend-passed; [approveQuestion] and its neighbors read them.
  */
 class WfApprovalView(
     val prompt: String,
@@ -213,6 +215,8 @@ class WfApprovalView(
     val fieldLayouts: Map<String, SchLayout>? = null,
     /** Whether a saved change to what it shows reverses it (issue #2054). */
     val reverseOnEdit: Boolean = false,
+    /** What the [currentStep] says in its own words around its button (issue #2017); null where the page says its own. */
+    val words: WfApprovalWords = WfApprovalWords(),
 )
 
 /**
@@ -576,6 +580,7 @@ fun parseApproval(
             .mapNotNull { e -> e[GE.traitId].toOptStr()?.let { it to e[GE.data].toJsonMapOrEmpty() } }.toMap(),
         fieldLayouts = ownLayouts,
         reverseOnEdit = a[WFD.reverseOnEdit] == true,
+        words = WfApprovalWords.of(a),
     )
 }
 
@@ -623,8 +628,9 @@ fun approvedLine(approval: WfApprovalView): String = givenLine("Approved", appro
 
 /**
  * The lines an approval's given steps show (issue #1702), one per step given, in order: its label, then who gave it
- * and on what day, as [approvedLine] says them. None for an approval whose steps have no labels -- one given at once,
- * whose [approvedLine] says it all. Pure, and covered under `jsNodeTest`.
+ * and on what day, as [approvedLine] says them. An approval given at once may have a label too (issue #2017: "Final
+ * decision by Robin on ..."); without one it has no line here, and its [approvedLine] says it all. Pure, and covered under
+ * `jsNodeTest`.
  */
 fun givenStepLines(approval: WfApprovalView): List<String> = approval.steps.mapNotNull(::givenStepLine)
 
@@ -660,18 +666,30 @@ fun reversalTakesWith(view: WorkflowView, taskId: String, stepId: String): List<
         task.approval?.steps.orEmpty().mapNotNull { step ->
             val later = after
             if (task.id == taskId && step.id == stepId) after = true
-            if (later && step.approved) approvalName(task.label, step.label) else null
+            if (later && step.approved) approvalName(task.id, task.label, step.id, step.label) else null
         }
     }
 }
 
+/** What the approve's confirmation asks: [approval]'s own words (issue #2017), else with the client's word for a [form]. */
+fun approveQuestion(approval: WfApprovalView, form: String): String =
+    approval.words.confirm?.ifBlank { null } ?: "Approve this $form?"
+
+/** What is said while unsaved edits keep [approval] from being given: its own words (issue #2017), else the page's. */
+fun approveUnsavedText(approval: WfApprovalView): String =
+    approval.words.unsaved?.ifBlank { null } ?: "Save or undo your changes before approving."
+
+/** What leads the reason when giving [approval] fails: its own words (issue #2017), else with the client's word for a [form]. */
+fun approveFailedText(approval: WfApprovalView, form: String): String =
+    approval.words.failed?.ifBlank { null } ?: "Couldn't approve the $form."
+
 /**
- * What the approve's confirmation says about undoing [approval] (issue #2054): an administrator can reverse any approval,
- * and one with [WfApprovalView.reverseOnEdit] is reversed by a saved change to what it shows too. Pure, and covered under
- * `jsNodeTest`.
+ * What the approve's confirmation says under its question: [approval]'s own words (issue #2017), else about undoing it
+ * (issue #2054) -- an administrator can reverse any approval, and one with [WfApprovalView.reverseOnEdit] is reversed by a
+ * saved change to what it shows too. Pure, and covered under `jsNodeTest`.
  */
 fun approveConfirmText(approval: WfApprovalView): String =
-    if (approval.reverseOnEdit) {
+    approval.words.confirmNote?.ifBlank { null } ?: if (approval.reverseOnEdit) {
         "An administrator can reverse an approval, and a saved change to what it shows reverses it too."
     } else {
         "Only an administrator can reverse an approval."
@@ -679,7 +697,8 @@ fun approveConfirmText(approval: WfApprovalView): String =
 
 /**
  * What reversing an approval asks before it is done (issue #1787): that it has to be given again, and which later
- * approvals go with it ([reversalTakesWith]). Pure, and covered under `jsNodeTest`.
+ * approvals go with it ([reversalTakesWith]). One with a label is called by it, as its record is. Pure, and covered under
+ * `jsNodeTest`.
  */
 fun reversalQuestion(view: WorkflowView, taskId: String, stepId: String): String {
     val with = reversalTakesWith(view, taskId, stepId)
@@ -690,7 +709,8 @@ fun reversalQuestion(view: WorkflowView, taskId: String, stepId: String): String
         2 -> " It also reverses ${quoted[0]} and ${quoted[1]}."
         else -> " It also reverses ${quoted.dropLast(1).joinToString(", ")}, and ${quoted.last()}."
     }
-    return "Reverse this approval? It has to be given again.$also"
+    val label = view.tasks.firstOrNull { it.id == taskId }?.approval?.steps?.firstOrNull { it.id == stepId }?.label
+    return "Reverse ${label?.let { "“$it”" } ?: "this approval"}? It has to be given again.$also"
 }
 
 /** "[what] by <name> on <day>.", as far as known, leaving out a name that is an email (issue #1430). */

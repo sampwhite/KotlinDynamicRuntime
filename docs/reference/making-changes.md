@@ -78,6 +78,9 @@ offers no save. To show the form's answers above its button, the approval names 
 them out its own way in a `types` of its own. Naming none, it shows the nearest task before it that
 collects traits, or the tasks its `showTasks` names, never both lists. With `reverseOnEdit` set to
 `true`, a saved change to what it shows reverses the approval, so changed answers are approved again.
+An approval that is something else to the client, such as committing a decision, says so in its own
+`label`, `waiting`, `confirm`, `confirmNote`, `unsaved`, and
+`failed`, beside its `prompt` and `button`.
 [The committee review](../demo-client/committee-review.md) is a whole example.
 
 **A reviewer needs a label and the `editor` role.** The label, which the task's `userHasLabel` function

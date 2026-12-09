@@ -180,6 +180,15 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   given, by its label (`givenStepLines`), above the prompt, in place of the one approved line once all are given; the
   approve names the step it showed (`stepId`), so a stale page is refused (409) rather than giving the next step. Who
   the step waits on is the view's `waitingOn` (the step's rule is the CTA filter), else the approval's `waiting`.
+- **An approval says itself in its own words** (issue #2017), since it is often a commit or a filing rather than an
+  approval. Beside its prompt and button, the view's approval sends the current step's `confirm`, `confirmNote`, `unsaved`,
+  and `failed` (the kernel's `WfApprovalWords`, parsed as `words`), each where the configuration gives it, and the page
+  says its own otherwise (`approveQuestion`, `approveConfirmText`, `approveUnsavedText`, `approveFailedText`). An approval
+  given at once may have a `label` and a `waiting` too, as a step does: its record then reads "Final decision by Robin on
+  …" in place of "Approved by Robin on …", and the forms list gives its `waiting` as the reason in place of the client's
+  `waitingForApproval` (`waitingReasonOf`). A label also stands for "approval" in everything said about reversing it
+  (**Reverse “Final decision”…**), but an approval given at once is still named by its task alone among the later ones a
+  reversal takes (`approvalName`).
 - **An administrator reverses an approval** (issue #1787). A step given carries `canReverse` for an administrator of
   the form's client while the workflow is calculated (`WorkflowApprovals.mayReverse`, the rule the endpoint enforces),
   and the page draws **Reverse approval…** under its line: `DangerConfirm` with a required reason (`askReason`), its
@@ -190,8 +199,8 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   again shows `reversedLine` above the prompt -- who, when, why, and "with “…”" when it went with an earlier approval --
   to everyone who sees the task, until it is approved again. One a saved change reversed (`reverseOnEdit`, #2054) says
   what was changed in place of why ("Assessment was changed.", the step's `reversedEdited`).
-  The approve confirmation says "Only an administrator can reverse an approval.", or for a `reverseOnEdit` approval that
-  a saved change to what it shows reverses it too (`approveConfirmText`).
+  The approve confirmation says its own `confirmNote`, else "Only an administrator can reverse an approval.", or for a
+  `reverseOnEdit` approval that a saved change to what it shows reverses it too (`approveConfirmText`).
 - **A trait held for the caller says why, where it is shown.** The view and the locks answer list `lockedTraits`
   (`TraitLock`): a workflow's lock (#857), or a trait whose write rule does not hold on the form (#2065), which has a
   `writeMessage` in place of a workflow and is never overridable. The workflow form draws either read-only and leaves it out

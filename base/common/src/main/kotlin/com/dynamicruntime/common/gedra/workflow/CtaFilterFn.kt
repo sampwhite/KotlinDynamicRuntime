@@ -237,10 +237,12 @@ fun WfDeclared.searchKeywords(cxt: KdrCxt): Set<String> =
 
 /**
  * Whether some task of the live workflow [def] may say whom its call to action waits on: it runs a `ctaFilter` function
- * that may set a label ([CtaFilterFn.mayLabel]).
+ * that may set a label ([CtaFilterFn.mayLabel]), or is an approval whose `waiting` says ([ctaAssignment]).
  */
 fun labelsCtaFilter(def: WfDef): Boolean =
-    def.entry == WfEntry.normal && def.tasks.any { task -> task.ctaFilterFns().any { it.mayLabel } }
+    def.entry == WfEntry.normal && def.tasks.any { task ->
+        task.ctaFilterFns().any { it.mayLabel } || task.approvalSteps.any { it.waiting != null }
+    }
 
 /** Whether [creation] builds a function from [usage]'s settings, as the resolution pass will ask it to. */
 private fun buildsFrom(cxt: KdrCxt, creation: WfFunctionCreation, usage: WfFunctionUsage): Boolean =
@@ -407,6 +409,7 @@ fun passesCtaFilterRule(registry: CFactRegistry, filterRule: String?, facts: Set
  *
  * For an approval with steps (issue #1702), [step] is the current one: its rule for who may give it joins the filter
  * (both must pass), and its `waiting` is the label when no function set one. Its rule was held to the same check at load.
+ * An approval given at once adds no rule, and its own `waiting` (issue #2017) is the label in the same way.
  */
 fun ctaAssignment(
     cxt: KdrCxt,
@@ -455,9 +458,12 @@ fun ctaAssignment(
     val pool = params.pool?.takeIf { filter != null }
     val named = params.named.filterValues { it.isNotEmpty() }
     if (step == null) {
+        val waiting = task.approval?.waiting
         return CtaAssignment(
-            keyword, filterRule = filter, filterLabel = label,
-            assignee = assignee?.let { CtaAssignee(it.userId, it.fact, it.labels, fallback, fallback?.let { _ -> it.fallbackLabel }) },
+            keyword, filterRule = filter, filterLabel = label ?: waiting,
+            assignee = assignee?.let {
+                CtaAssignee(it.userId, it.fact, it.labels, fallback, fallback?.let { _ -> it.fallbackLabel } ?: waiting)
+            },
             pool = pool,
             named = named,
         )

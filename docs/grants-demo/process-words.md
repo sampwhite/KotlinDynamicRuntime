@@ -122,7 +122,7 @@ open the forms list, and rewords two of Home's cards, as the end of [The words](
 | Forms: a workflow in the workflow column whose step is assigned to someone else, named by `${name}`. | `home: workflowCell.waitingOnPerson` | `Waiting on ${name}` | `With ${name}` |
 | Forms: under a workflow in the workflow column that is your turn, when its step is assigned to you. | `home: workflowCell.assignedToYou` | Assigned to you | Given to you |
 | Forms: under a workflow in the workflow column that is your turn, when its step waits on you as one of the people who may take it, and nobody has. | `home: workflowCell.unassigned` | Not taken yet | Not yet claimed |
-| Forms: a workflow in the workflow column waiting on an approval you may not give. | `home: workflowCell.waitingForApproval` | Waiting for approval | Awaiting the fund's decision |
+| Forms: a workflow in the workflow column waiting on an approval you may not give, unless the approval's own `waiting` says whom it waits on. | `home: workflowCell.waitingForApproval` | Waiting for approval | Awaiting the fund's decision |
 | Forms: the heading over the workflows that are your turn, in a cell's list and as the column of them in the split layout. | `home: workflowCell.yourTurnGroup` | Your turn | Yours to do |
 | Forms: the heading over the workflows you could start, in a cell's list. | `home: workflowCell.availableGroup` | Available | Ready to begin |
 | Forms: the heading over the workflows waiting on someone else, in a cell's list. | `home: workflowCell.waitingGroup` | Waiting | With others |
@@ -145,6 +145,39 @@ open the forms list, and rewords two of Home's cards, as the end of [The words](
 who may act on it to review the application. The keyword's five words are in the `ctaReview` namespace: the link a
 reviewer follows, the filter onto the applications waiting for one, the column of them, the chip in the Status column,
 and a report's label. The demo changes all five, so a reviewer reads "Score" wherever the review is shown.
+
+**An approval has words of its own.** The review's last step is an approval task, but what it does is commit the
+reviewer's decision, so a committed denial that the platform called "Approved" would read as the opposite. The words
+around an approval's button are keys of the approval itself, in the workflow, so one task can say "commit" while another
+says "approve". Here is the approval of the demo's **Commit the decision** task:
+
+<!-- kdr-doc: bundle=workflows pointer=/kdr:workflowDef/3/definition/tasks/1/approval -->
+```json
+{
+  "cfact": "decided",
+  "prompt": "Read the score and the decision, then commit it. Once you do, the applicant sees the decision.",
+  "button": "Commit the decision",
+  "label": "Final decision",
+  "waiting": "Awaiting the fund's decision",
+  "confirm": "Commit this decision?",
+  "confirmNote": "The applicant sees it once you do. Only an administrator can reverse it.",
+  "unsaved": "Save or undo your changes before committing the decision.",
+  "failed": "Couldn't commit the decision.",
+  "showTraits": ["kdr:name", "request", "proposal", "score"]
+}
+```
+
+| Key | What it says | Left out |
+| --- | --- | --- |
+| `label` | What its record calls it once it is given, before who gave it and when, and what it is called where it is reversed. | Approved |
+| `waiting` | Who it waits on, for anyone who may not give it, on the form and in the forms list. | Waiting for a reviewer to approve this. |
+| `confirm` | What the button asks before anything happens. | Approve this application? |
+| `confirmNote` | The line under that question. | Only an administrator can reverse an approval. |
+| `unsaved` | What is shown while unsaved changes keep it from being given. | Save or undo your changes before approving. |
+| `failed` | What is shown, before the reason, when it could not be given. | Couldn't approve the application. |
+
+In the forms list, an approval with no `waiting` says the client's `workflowCell.waitingForApproval` instead. The demo
+says the same words in both, so an approval added later without words of its own still reads as the fund's.
 
 **What a list's entries are called** is one key for every list a form shows entry by entry, so it is general words: the
 demo's are `Line ${n}`. A form's layout can give one list words of its own (its `entryLabel`), which then win over this
@@ -195,6 +228,8 @@ Then join as a reviewer, from the same card on the home page, and open the forms
 4. Choose **Score**, give a score, notes for the applicant, and a **Decision**, and choose **Save the score**. The review
    moves on to its last step, **Commit the decision**. Until a reviewer commits it, the applicant's workflow column says
    **Awaiting the fund's decision**.
+5. Choose **Commit the decision**. It asks **Commit this decision?** first, and once you confirm, the step says **Final
+   decision**, with your name and the day.
 
 On a test instance of your own, sign in as the demo's administrator and open **Reports**: the **Applications** report's
 **Review** column says **Needs a score** for each application waiting for one.

@@ -185,7 +185,8 @@ class WaitingSteps(
      * one entry per engaged workflow whose current task, still calculating, has a save or an approval the caller may not
      * take -- its workflow id, whom it waits on ([WCOL.waitsOn], a [WfWaitsOn]), and its CTA filter's label resolved in
      * the form's client ([WFS.ctaFilterLabel]) when that filter is what keeps the caller out -- dropped when it still needs
-     * the form's data, which a listing does not have -- and, for a step assigned to someone who still qualifies, who
+     * the form's data, which a listing does not have; or, for an approval the caller may not give for its own rule, the
+     * approval's `waiting` (issue #2017), under the same field -- and, for a step assigned to someone who still qualifies, who
      * ([WFS.ctaAssignee], issue #1937), so the cell names them beside the workflow it is theirs in. A highlighted Start
      * (issue #1690) that waits on someone else is among them, by its first task: no CTA filter applies before the form is
      * in, so it waits on whoever that task's approval or save names. In the state's order; the steps [of] answers are not
@@ -211,7 +212,13 @@ class WaitingSteps(
                 else -> WfWaitsOn.others
             }
             // The label as the form's client words it; one still needing the form's data is not one a listing can give.
-            val label = CtaAssignment.ofState(data).effectiveLabel(::qualifies)?.takeIf { keptByFilter }?.let(form.rules.resolve)
+            // An approval kept by its own rule says who it waits on itself (issue #2017), as its definition has it now.
+            val template = when (waitsOn) {
+                WfWaitsOn.filter -> CtaAssignment.ofState(data).effectiveLabel(::qualifies)
+                WfWaitsOn.approval -> (task.approvalStep(data[WFS.ctaStep].toOptStr()) ?: task.approvalSteps.first()).waiting
+                WfWaitsOn.owner, WfWaitsOn.others -> null
+            }
+            val label = template?.let(form.rules.resolve)
                 ?.takeIf { it.isNotBlank() && !SingletonWorkflows.needsFormData(it) }
             val assignee = if (current != null && keptByFilter) qualifiedAssignee(data) else null
             linkedMapOf<String, Any?>(WFD.workflowId to workflowId, WCOL.waitsOn to waitsOn.name).apply {
