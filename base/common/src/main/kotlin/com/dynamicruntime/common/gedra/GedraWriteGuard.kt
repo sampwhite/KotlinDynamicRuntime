@@ -9,7 +9,8 @@ import com.dynamicruntime.common.context.KdrCxt
  * override a guard, or null when they asked for no override. [deletesGedra] marks the deletion of the whole gedra,
  * whose [changedTraits] are every trait it holds and which carries no override. [grant] marks a write the server
  * sanctions for one field (issue #1937). [states] is read on first use, so a guard with nothing to check costs no state
- * read.
+ * read. [entries] are the gedra's entries as the write leaves them (issue #2054), beside [row]'s as they stood, so a
+ * guard can tell what about a changed trait changed.
  */
 class GedraGuardedWrite(
     val row: GedraDataRow,
@@ -18,6 +19,8 @@ class GedraGuardedWrite(
     val deletesGedra: Boolean = false,
     /** The write the server sanctions for one field (issue #1937), when this is one; see [GedraWriteGrant]. */
     val grant: GedraWriteGrant? = null,
+    /** The entries as the write leaves them (issue #2054); none for a delete. */
+    val entries: List<Map<String, Any?>> = emptyList(),
     statesProvider: () -> List<Map<String, Any?>>,
 ) {
     val states: List<Map<String, Any?>> by lazy(statesProvider)

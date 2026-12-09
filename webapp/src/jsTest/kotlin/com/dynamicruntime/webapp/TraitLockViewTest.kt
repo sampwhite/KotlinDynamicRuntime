@@ -47,6 +47,72 @@ class TraitLockViewTest {
     }
 
     @Test
+    fun theLocksAnswerSaysWhatAChangeWouldReverse() {
+        // Issue #2054: each trait an approval shows, with the approval's name; the trait's name falls back as a lock's does.
+        fun reverse(traitId: String, name: String?, approval: String) =
+            mapOf(WFD.traitId to traitId, WVF.traitName to name, WFD.workflowId to "settle", WVF.approvalName to approval)
+        val locks = parseFormLocks(
+            mapOf(
+                WVF.editReverses to listOf(
+                    reverse("incident", "Incident", "Approve the outcome"),
+                    reverse("assessment", "Assessment", "Approve the outcome"),
+                    reverse("acmeSiteAudit", null, "Sign it off"),
+                ),
+            ),
+        )
+        assertEquals(listOf("Incident", "Assessment", "Acme site audit"), locks.editReverses.map { it.traitName })
+        assertEquals(
+            listOf(
+                "Saving a change to Incident or Assessment reverses “Approve the outcome”, which then has to be given again.",
+                "Saving a change to Acme site audit reverses “Sign it off”, which then has to be given again.",
+            ),
+            editReversesLines(locks.editReverses),
+        )
+        // On a task, under the trait: the approvals alone, since the trait is the one being changed.
+        assertEquals(
+            "Saving a change here reverses “Approve the outcome”, which then has to be given again.",
+            editReversesHere(locks.editReverses.take(1)),
+        )
+        assertEquals(
+            "Saving a change here reverses “Approve the outcome” and “Sign it off”, which then have to be given again.",
+            editReversesHere(locks.editReverses),
+        )
+        assertNull(editReversesHere(emptyList()))
+        assertEquals(emptyList(), parseFormLocks(emptyMap()).editReverses)
+        // A trait locked for the caller is left out of the raw editor's lines, and an approval left with none has no line.
+        assertEquals(
+            listOf("Saving a change to Incident reverses “Approve the outcome”, which then has to be given again."),
+            editReversesLines(locks.editReverses, locked = setOf("assessment", "acmeSiteAudit")),
+        )
+    }
+
+    @Test
+    fun approvalsOfTwoWorkflowsAreToldApartByTheirWorkflow() {
+        // Issue #2054: two workflows each with an approval named "Approve" are two lines, each naming its workflow.
+        val reverses = parseEditReverses(
+            listOf(
+                mapOf(WFD.traitId to "incident", WVF.traitName to "Incident", WFD.workflowId to "settle", WFD.label to "Settlement",
+                    WVF.approvalName to "Approve"),
+                mapOf(WFD.traitId to "evidence", WVF.traitName to "Evidence", WFD.workflowId to "audit", WFD.label to "Audit",
+                    WVF.approvalName to "Approve"),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Saving a change to Incident reverses “Approve” of Settlement, which then has to be given again.",
+                "Saving a change to Evidence reverses “Approve” of Audit, which then has to be given again.",
+            ),
+            editReversesLines(reverses),
+        )
+        assertEquals(
+            "Saving a change here reverses “Approve” of Settlement and “Approve” of Audit, which then have to be given again.",
+            editReversesHere(reverses),
+        )
+        // A workflow without a label is named by its id.
+        assertEquals("audit", parseEditReverses(listOf(mapOf(WFD.traitId to "t", WFD.workflowId to "audit"))).single().workflowLabel)
+    }
+
+    @Test
     fun aLockCarriesTheNameTheServerGivesAndFallsBackToTheHumanizedId() {
         val locks = parseTraitLocks(
             listOf(

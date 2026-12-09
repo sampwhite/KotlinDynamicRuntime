@@ -441,19 +441,26 @@ class WfApprovalDefTest {
 /**
  * What an approval task shows, read-only, above its prompt (issue #1695): by default the nearest earlier task that collects
  * traits, else the tasks its approval names, or none; parsed and round-tripped, and refused when it names a task the
- * workflow does not have. Or the traits it names in their place (issue #1875), with layouts of its own.
+ * workflow does not have. Or the traits it names in their place (issue #1875), with layouts of its own. What it shows is
+ * what an edit reverses it on, when it says so (issue #2054).
  */
 class WfApprovalShowsTest {
     private val cxt: KdrCxtBase = LiteCxt()
 
-    /** A review: a task collecting the review, another the summary, then the approval, [showTasks] and [showTraits] as given. */
-    private fun def(showTasks: List<String>? = null, showTraits: List<String>? = null) = parseWfDef(
+    /**
+     * A review: a task collecting the review, another the summary, then the approval, [showTasks], [showTraits], and
+     * [reverseOnEdit] as given.
+     */
+    private fun def(showTasks: List<String>? = null, showTraits: List<String>? = null, reverseOnEdit: Boolean = false) = parseWfDef(
         cxt,
         WfDefBuilder("review", WfEntry.normal).apply {
             task("record", "Record the review") { trait("review"); save("s", "Save", WfSaveKind.edit) }
-            task("summary", "Summarize it") { trait("summary"); save("t", "Save", WfSaveKind.edit) }
+            task("summary", "Summarize it") { trait("summary"); trait("notes"); save("t", "Save", WfSaveKind.edit) }
             task("accept", "Accept the talk") {
-                approval("accepted", "Read it, then accept.", "Accept", showTasks = showTasks, showTraits = showTraits)
+                approval(
+                    "accepted", "Read it, then accept.", "Accept", showTasks = showTasks, showTraits = showTraits,
+                    reverseOnEdit = reverseOnEdit,
+                )
             }
         }.build(),
     )
@@ -498,6 +505,28 @@ class WfApprovalShowsTest {
         assertEquals(listOf("grantRequest", "review"), parseWfDef(cxt, named.toJsonMap()).task("accept")?.approval?.showTraits)
         // Left out, nothing is written, so a definition that never names any stores as it did.
         assertNull(def().task("accept")?.approval?.showTraits)
+    }
+
+    @Test
+    fun whatAnApprovalShowsIsTheTraitsOfItsTasksOrThoseItNames() {
+        val accept = { d: WfDef -> d.approvalShownTraits(d.task("accept")!!) }
+        assertEquals(listOf("summary", "notes"), accept(def()))
+        assertEquals(listOf("review", "summary", "notes"), accept(def(showTasks = listOf("record", "summary"))))
+        assertEquals(listOf("grantRequest"), accept(def(showTraits = listOf("grantRequest"))))
+        assertEquals(emptyList(), def().approvalShownTraits(def().task("record")!!))
+    }
+
+    @Test
+    fun anApprovalMayReverseOnAnEditOfWhatItShows() {
+        val reversing = def(reverseOnEdit = true)
+        assertTrue(reversing.task("accept")!!.approval!!.reverseOnEdit)
+        assertTrue(parseWfDef(cxt, reversing.toJsonMap()).task("accept")!!.approval!!.reverseOnEdit)
+        // Left out, nothing is written, so a definition that never says so stores as it did.
+        assertFalse(def().task("accept")!!.approval!!.reverseOnEdit)
+        assertFalse(WFD.reverseOnEdit in def().toJsonMap().toString())
+        // Showing nothing, no edit could reverse it: a mistake, refused.
+        assertFailsWith<KdrException> { def(showTasks = emptyList(), reverseOnEdit = true) }
+        assertFailsWith<KdrException> { def(showTraits = emptyList(), reverseOnEdit = true) }
     }
 
     @Test

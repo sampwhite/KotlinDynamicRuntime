@@ -302,9 +302,16 @@ object WFS {
 
     /**
      * On an [approvalReversedEvent]: the `approvalKey` the administrator chose to reverse -- the event's own [note] for
-     * that one, an earlier one for a later approval reversed along with it.
+     * that one, an earlier one for a later approval reversed along with it. For one an edit reversed, the earliest
+     * approval the edit reversed.
      */
     const val reversedFrom = "reversedFrom"
+
+    /**
+     * On an [approvalReversedEvent] an edit made (issue #2054), in place of a [reason]: the ids of the traits the edit
+     * changed that the approval it reversed ([reversedFrom]) shows. [by] is whoever saved the edit.
+     */
+    const val editedTraits = "editedTraits"
 }
 
 /**

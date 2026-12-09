@@ -240,6 +240,13 @@ later schema rejects" test.
     `when` or `overrideWhen` naming it is a refused `reloadClient`. An approval with no `approveWhen` is
     `kdr:reviewer,~kdr:isOwner` (`WfApproval.defaultApproveWhen`), the second-person rule, and the view says whether
     the caller may approve as `WVF.canApprove`. `OwnerFactTest` (kdn) is the reference.
+  - **An approval an edit reverses** (issue #2054): `approval(..., reverseOnEdit = true)` (or `approvalSteps`) has a
+    patch that changes a trait the approval shows (`WfDef.approvalShownTraits`: its `showTraits`, else the traits of the
+    tasks it shows) reverse it, with every later step and approval, as `/gedra/workflow/reverseApproval` does -- whoever
+    saves, so a test needs no administrator for it. Fields the server fills (`g-derived`, `g-writers`) and a re-sent
+    entry change nothing; the trail's `approvalReversed` event has `WFS.editedTraits` in place of a reason, and the view
+    and the locks endpoint list what an edit would reverse as `WVF.editReverses`. One that shows no trait is a refused
+    `reloadClient`. `ApprovalEditTest` (kdn) is the reference.
   - **A workflow made from a template** (issue #1120): `workflowFromMap(mapOf(WFD.workflowId to "mine", WFD.fromTemplate
     to "kdr:coreDetails", ...))`, after `workflowTemplates = WorkflowTemplates.lookup(cxt)` in the block -- the map is
     an overlay, only what differs from the template, and is stored as such. Templates are the global workflows (core

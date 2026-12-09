@@ -188,8 +188,15 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   task as "Couldn't reverse the approval." (`ApproveRefusal.lead`). Like approving, it waits while another approval or
   reversal runs (`blocked`) and while any task holds unsaved edits. A step reversed in this engagement and not given
   again shows `reversedLine` above the prompt -- who, when, why, and "with “…”" when it went with an earlier approval --
-  to everyone who sees the task, until it is approved again.
-  The approve confirmation says "Only an administrator can reverse an approval."
+  to everyone who sees the task, until it is approved again. One a saved change reversed (`reverseOnEdit`, #2054) says
+  what was changed in place of why ("Assessment was changed.", the step's `reversedEdited`).
+  The approve confirmation says "Only an administrator can reverse an approval.", or for a `reverseOnEdit` approval that
+  a saved change to what it shows reverses it too (`approveConfirmText`).
+- **A save that would reverse an approval says so first** (#2054). The view and the locks answer list `editReverses`:
+  per trait, each approval given now that a saved change to it would reverse, with the later approvals that go with
+  it. The workflow form puts a heads-up line under such a trait on a task the caller may save, when no lock keeps it
+  from them (`editReversesHere`), and the raw editor one line per approval naming its traits, leaving out a trait locked
+  for the caller (`editReversesLines`); approvals of two workflows are each named with their workflow.
 - **A workflow's listing is its own page** (`page=workflowForms`, issue #792): where a count on the Workflows
   page leads. `FormsPage` draws it in workflow mode -- the workflow as heading, a state switch, `← Workflows` --
   with the workflow and state riding the address as search keys (`formsDrillKeys`) so showing more, sorting and a client

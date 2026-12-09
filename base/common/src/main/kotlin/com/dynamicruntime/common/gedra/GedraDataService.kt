@@ -999,7 +999,7 @@ class GedraDataService : ServiceInitializer {
         val kind = row.gedraId.dataType ?: return false
         val changedTraits = recomputed.filterIndexed { i, entry -> entry !== row.entries[i] }
             .mapNotNull { it[GE.traitId].toOptStr() }.toSet()
-        val guarded = GedraGuardedWrite(row, changedTraits, overrideReason = null) {
+        val guarded = GedraGuardedWrite(row, changedTraits, overrideReason = null, entries = recomputed) {
             readStateRowUnderLock(cxt, sqlCxt, gedraStatesTable(cxt), row.gedraId)
                 ?.get(GD.data).toJsonMapOrEmpty()[GD.entries].toJsonListOfMaps()
         }
@@ -1737,7 +1737,9 @@ class GedraDataService : ServiceInitializer {
             // that leaves its entry as stored is not applied), so re-sending a stored value never trips a lock. Each
             // may refuse (a throw) or hand back state to record with the write (a permitted override's trail).
             val changedTraits = outcomes.filter { it.applied }.map { it.traitId }.toSet()
-            val guarded = GedraGuardedWrite(row, changedTraits, target.overrideReason, grant = target.grant) { statesNow }
+            val guarded = GedraGuardedWrite(
+                row, changedTraits, target.overrideReason, grant = target.grant, entries = byKey.values.toList(),
+            ) { statesNow }
             // What a write the server sanctions records with it (issue #1937) -- the trail's event -- follows the guards'.
             val stateChanges = SchemaService.get(txCxt).writeGuards().mapNotNull { it.check(txCxt, guarded) } +
                 listOfNotNull(target.grant?.stateChange?.takeIf { _ -> changedTraits.isNotEmpty() })

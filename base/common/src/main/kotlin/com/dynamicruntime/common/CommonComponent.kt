@@ -79,6 +79,7 @@ import com.dynamicruntime.common.gedra.workflow.CtaFilterByUserCreation
 import com.dynamicruntime.common.gedra.workflow.CtaFilterByValueCreation
 import com.dynamicruntime.common.gedra.workflow.OwnerOnlyGuard
 import com.dynamicruntime.common.gedra.workflow.PrefillFromOwnerCreation
+import com.dynamicruntime.common.gedra.workflow.ApprovalEditGuard
 import com.dynamicruntime.common.gedra.workflow.TraitLockGuard
 import com.dynamicruntime.common.gedra.workflow.UserHasLabelCreation
 import com.dynamicruntime.common.gedra.workflow.UserInFieldCreation
@@ -248,6 +249,9 @@ class CommonComponent : ComponentDefinition {
         collector.addWriteGuard(EditorDeleteGuard)
         collector.addWriteGuard(OwnerOnlyGuard)
         collector.addWriteGuard(TraitLockGuard)
+        // An edit of what an approval shows reverses it (issue #2054): after the lock's guard, so an override's event
+        // comes first on the trail.
+        collector.addWriteGuard(ApprovalEditGuard)
         // A data file a live form's field names is not removed (issue #1838).
         collector.addWriteGuard(DataFileDeleteGuard)
         // The workflow definition schema, published so the types a definition is validated against are the

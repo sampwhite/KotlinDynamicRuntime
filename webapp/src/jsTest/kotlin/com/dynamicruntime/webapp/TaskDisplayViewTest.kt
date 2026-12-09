@@ -199,5 +199,27 @@ class TaskDisplayViewTest {
         )
         assertNull(reversedLine(step(emptyMap())))
         assertFalse(step(reversed).canReverse)
+        // Reversed by an edit (issue #2054): what was changed stands for the reason, by whoever saved it.
+        val edited = mapOf(WVF.reversedByName to "Eve Editor", WVF.reversedAt to "2026-11-11T19:18:34.577Z")
+        assertEquals(
+            "Approval reversed by Eve Editor on 2026-11-11: Assessment was changed.",
+            reversedLine(step(edited + (WVF.reversedEdited to listOf("Assessment")))),
+        )
+        assertEquals(
+            "Approval reversed by Eve Editor on 2026-11-11: Incident, Evidence, and Assessment were changed.",
+            reversedLine(step(edited + (WVF.reversedEdited to listOf("Incident", "Evidence", "Assessment")))),
+        )
+    }
+
+    @Test
+    fun theApproveConfirmationSaysAnEditReversesAnApprovalThatSaysSo() {
+        // Issue #2054: only an administrator reverses an approval, unless a saved change to what it shows does too.
+        val plain = parseApproval(mapOf(WFD.prompt to "Approve it.", WFD.button to "Approve"))!!
+        assertEquals("Only an administrator can reverse an approval.", approveConfirmText(plain))
+        val onEdit = parseApproval(mapOf(WFD.prompt to "Approve it.", WFD.button to "Approve", WFD.reverseOnEdit to true))!!
+        assertEquals(
+            "An administrator can reverse an approval, and a saved change to what it shows reverses it too.",
+            approveConfirmText(onEdit),
+        )
     }
 }
