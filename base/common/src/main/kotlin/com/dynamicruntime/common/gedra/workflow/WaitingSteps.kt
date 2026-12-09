@@ -312,10 +312,12 @@ class WaitingSteps(
         if (current != null && assignedElsewhere(data)) return null
         val callerFacts = form.callerFacts
         if (!passesFilter(rules, callerFacts, task, data)) return null
+        val workflowId = data[WFD.workflowId].toOptStr() ?: return null
+        val def = rules.registry.workflow(workflowId)?.def ?: return null
         // The CTA's task facts from state, as the singleton chips build them, passing its filter.
         val facts = buildSet {
             addAll(callerFacts)
-            addAll(stateCtaTaskFacts(data, passesFilter = true, task))
+            addAll(stateCtaTaskFacts(data, passesFilter = true, def))
             addAll(rules.viewer.forTask(task))
             // The facts the step holds for the caller in particular (issue #1937), as the gate holds them.
             if (current != null) addAll(CtaAssignment.ofState(data).namedFactsFor(cxt.userProfile.userId))
@@ -334,8 +336,6 @@ class WaitingSteps(
             else -> RCF.isOwner in callerFacts || (current != null && qualifiedAssignee(data) == cxt.userProfile.userId)
         }
         if (!theirs) return null
-        val workflowId = data[WFD.workflowId].toOptStr() ?: return null
-        val def = rules.registry.workflow(workflowId)?.def ?: return null
         return linkedMapOf<String, Any?>(
             WFD.workflowId to workflowId,
             WFD.label to (def.label.takeIf { it.isNotBlank() }?.let { label(it) } ?: workflowId),
@@ -410,20 +410,22 @@ internal inline fun <K, V> MutableMap<K, V?>.memo(key: K, compute: () -> V?): V?
 
 /**
  * A call to action's task facts as a surface reading state alone has them (issues #789, #1597): available, the CTA,
- * complete as its stored status says, never approved (a CTA never is), [WFC.passesCtaFilter] when the caller passes its
- * filter rule, and the workflow's keyword fact ([CtaKeyword.workflowCfact]) for the keyword the state stores -- as the
- * workflow view's judge gives a task the keyword fact. For an approval in steps, [task]'s, the cfacts of the steps already
- * given (issue #1702), read from the workflow's stored cfacts, as the judge gives them.
+ * complete as its stored status says (the CTA itself is never an approval already given), [WFC.passesCtaFilter] when
+ * the caller passes its filter rule, and the workflow's keyword fact ([CtaKeyword.workflowCfact]) for the keyword the
+ * state stores -- as the workflow view's judge gives a task the keyword fact. And the cfacts of [def]'s approvals given
+ * so far, whole and by step (issues #1702, #2056) -- of any of its tasks, the CTA's steps among them -- read from the
+ * workflow's stored cfacts, as the judge gives them to every task. A name in the stored cfacts counts as an approval's
+ * only because no function of the workflow may emit one ([WfDef.approvalCfacts], checked at boot).
  */
-internal fun stateCtaTaskFacts(state: Map<String, Any?>, passesFilter: Boolean, task: WfTask): Set<String> = buildSet {
+internal fun stateCtaTaskFacts(state: Map<String, Any?>, passesFilter: Boolean, def: WfDef): Set<String> = buildSet {
     add(WFC.taskAvailable)
     add(WFC.isCta)
     if (state[WFS.ctaStatus].toJsonMapOrEmpty()[CDF.complete] == true) add(WFC.taskComplete)
     if (passesFilter) add(WFC.passesCtaFilter)
     CTAK.of(state[WFS.ctaKeyword].toOptStr())?.let { add(it.workflowCfact) }
-    val stepCfacts = task.approval?.steps.orEmpty().mapNotNull { it.cfact }
-    if (stepCfacts.isNotEmpty()) {
+    val approvalCfacts = def.approvalCfacts
+    if (approvalCfacts.isNotEmpty()) {
         val stored = state[WFS.cfacts].toJsonListOfStrings().toSet()
-        stepCfacts.filterTo(this) { it in stored }
+        approvalCfacts.filterTo(this) { it in stored }
     }
 }

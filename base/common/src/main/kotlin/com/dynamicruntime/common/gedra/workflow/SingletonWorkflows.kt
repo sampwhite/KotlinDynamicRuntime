@@ -22,8 +22,9 @@ import com.dynamicruntime.common.util.toOptStr
  * cfacts and the task's `viewerCfacts` functions (a reviewer is decided by the viewer's labels), and the caller's
  * relation to the form ([RCF.isOwner]), which the row it already holds says. That is enough to
  * resolve the CTA task's display for this caller, since the facts a display chooses on are exactly these: it is the
- * CTA (so `kdr:isCta`), it is not yet approved (a CTA never is), whether it is complete (stored), and the viewer's
- * own. The acting user is the whole reason the text is fetched from the backend rather than read off the listing.
+ * CTA (so `kdr:isCta`), it is not yet approved (a CTA never is), whether it is complete (stored), the workflow's
+ * approvals given so far (stored, issue #2056), and the viewer's own. The acting user is the whole reason the text is
+ * fetched from the backend rather than read off the listing.
  */
 object SingletonWorkflows {
     /**
@@ -73,8 +74,8 @@ object SingletonWorkflows {
                     // reads state alone, so it shows who the step is for as of the last recompute. Permission (the approve
                     // endpoint, the judge) works the rule out again from the form's data.
                     val passes = passesCta(cxt, cfacts, client, CtaAssignment.ofState(data), callerFacts + viewerFacts, assignees)
-                    // The CTA's task facts, from state: available, the CTA, complete as stored, never approved.
-                    val taskFacts = stateCtaTaskFacts(data, passes, task)
+                    // The CTA's task facts, from state: available, the CTA, complete as stored, the approvals given.
+                    val taskFacts = stateCtaTaskFacts(data, passes, def)
                     out[WFS.ctaTask] = task.id
                     // What the action's display branches read: the caller's facts, the task's, and the viewer's for it.
                     val actionFacts = buildSet {
