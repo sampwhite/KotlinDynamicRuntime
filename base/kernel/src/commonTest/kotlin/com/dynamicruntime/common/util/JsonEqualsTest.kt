@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.util
 
 import com.dynamicruntime.common.exception.KdrException
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,6 +16,7 @@ import kotlinx.datetime.LocalDate
  * read as none is a save that is dropped, and none read as a change moves an entry's stamps or reverses an approval. In
  * `commonTest`, since numbers are the part the JVM and Kotlin/JS represent differently.
  */
+@Suppress("BooleanLiteralArgument", "EnumEntryName")
 class JsonEqualsTest {
     private enum class Color { red }
 
@@ -53,7 +55,7 @@ class JsonEqualsTest {
     fun aNullTheWriterDropsNeverCounts() {
         // Only a `LinkedHashMap` is written with its nulls, so any other map's stored form has no such key.
         val dropped = HashMap<String, Any?>().also { it["a"] = 1; it["b"] = null }
-        if (dropped !is LinkedHashMap<*, *>) check(true, dropped, linkedMapOf("a" to 1), nullIsAbsent = false)
+        check(true, dropped, linkedMapOf("a" to 1), nullIsAbsent = false)
     }
 
     @Test
@@ -99,9 +101,9 @@ class JsonEqualsTest {
         check(false, 9_007_199_254_740_993L, 9_007_199_254_740_992L)
         check(false, 9_007_199_254_740_993L, 9_007_199_254_740_992.0)
         // 2^63 is one past the greatest `Long`, which `toLong` would clamp it to; the least one is a double exactly.
-        check(false, Long.MAX_VALUE, 9.223372036854775807E18)
-        check(true, Long.MIN_VALUE, -9.223372036854775808E18)
-        check(true, 9.223372036854775807E18, 9.223372036854775807E18)
+        check(false, Long.MAX_VALUE, 2.0.pow(63))
+        check(true, Long.MIN_VALUE, -(2.0.pow(63)))
+        check(true, 2.0.pow(63), 2.0.pow(63))
         check(false, Long.MAX_VALUE, 1e300)
     }
 

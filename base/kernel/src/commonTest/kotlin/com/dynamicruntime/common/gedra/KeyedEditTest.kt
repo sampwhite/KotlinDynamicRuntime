@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -64,6 +65,6 @@ class KeyedEditTest {
         // One apart, and the same number as a double.
         assertEquals("9007199254740993", canonicalKey(9_007_199_254_740_993L))
         // 2^63, one past the greatest `Long`, is a key of its own.
-        assertNotEquals(canonicalKey(Long.MAX_VALUE), canonicalKey(9.223372036854775807E18))
+        assertNotEquals(canonicalKey(Long.MAX_VALUE), canonicalKey(2.0.pow(63)))
     }
 }
