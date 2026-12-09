@@ -1,8 +1,10 @@
 package com.dynamicruntime.common.schema
 
+import com.dynamicruntime.common.util.parseDate
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlinx.datetime.LocalDate
 
 /**
  * `g-visibleWhen` is evaluated on the frontend (issue #564) and enforced on trait-data writes (issue #830). These
@@ -165,6 +167,27 @@ class SchVisibleWhenTest : StringSpec({
         // Both kept exactly as stored, not as this caller spelled them.
         result.data["note"] shouldBe "N"
         result.data["score"] shouldBe 2L
+    }
+
+    "a hidden day or moment sent back unchanged is unchanged, though it arrives coerced and is stored as text (issue #2060)" {
+        val dated = parseSchemaTypes(
+            mapOf(
+                "t.Dated" to linkedMapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to linkedMapOf(
+                        "due" to linkedMapOf(SCH.type to SCT.string, SCH.format to SFMT.date, SCH.visibleWhen to "admin"),
+                        "seen" to linkedMapOf(SCH.type to SCT.string, SCH.format to SFMT.dateTime, SCH.visibleWhen to "admin"),
+                    ),
+                ),
+            ),
+            existingTypes = emptyMap(),
+        ).getValue("t.Dated")
+        val text = mapOf("due" to "2026-12-09", "seen" to "2026-12-09T18:30:00.000Z")
+        val coerced = mapOf("due" to LocalDate(2026, 12, 9), "seen" to "2026-12-09T18:30:00Z".parseDate())
+        val result = keepGatedFields(dated, text, coerced, failsAdmin)
+        result.refused shouldBe emptyList()
+        result.data shouldBe text
+        keepGatedFields(dated, text, mapOf("due" to LocalDate(2026, 12, 10)), failsAdmin).refused shouldBe listOf("due")
     }
 
     "removing a container that holds a hidden value is a change to it" {

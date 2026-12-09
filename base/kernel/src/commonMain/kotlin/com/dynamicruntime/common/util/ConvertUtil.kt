@@ -275,6 +275,15 @@ fun Any?.fmt(): String {
     return toString()
 }
 
+/** Whether this is at or between the least and the greatest `Long`: below 2^63, the double `Long.MAX_VALUE` rounds up to. */
+fun Double.inLongRange(): Boolean = this >= Long.MIN_VALUE.toDouble() && this < -Long.MIN_VALUE.toDouble()
+
+/**
+ * This as a `Long` when it is a whole number one holds, or null. [toLong] alone clamps what is out of range, so 2^63 would
+ * come back as `Long.MAX_VALUE`, one less.
+ */
+fun Double.toExactLongOrNull(): Long? = if (inLongRange()) toLong().takeIf { it.toDouble() == this } else null
+
 /** We are essentially mandating that code that deals with very small numbers converts to units where the
  * numbers are not so small. Doing this allows us to limit the number of decimal digits we have to deal with. */
 fun Double.fmtD(): String = formatFractional(this, 7)

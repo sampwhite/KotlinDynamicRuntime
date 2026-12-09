@@ -1,6 +1,6 @@
 ---
 name: kdr-core-utils
-description: Use KotlinDynamicRuntime's own from-scratch JSON parser/formatter (JsonUtil), Instant-based date utilities (DateUtil), and value coercion helpers (ConvertUtil/StrUtil) instead of reaching for a third-party library. Use when parsing/formatting JSON, handling dates/timestamps, or coercing values in this codebase.
+description: Use KotlinDynamicRuntime's own from-scratch JSON parser/formatter (JsonUtil), JSON value comparison (jsonEquals), Instant-based date utilities (DateUtil), and value coercion helpers (ConvertUtil/StrUtil) instead of reaching for a third-party library. Use when parsing/formatting JSON, deciding whether two JSON values or maps are the same, handling dates/timestamps, or coercing values in this codebase.
 ---
 
 # Core utilities (JSON, dates, conversion)
@@ -11,11 +11,12 @@ value. The house style is to use these, not a library (see the code guide).
 
 | Where | What | Why |
 |---|---|---|
-| `base/kernel/src/commonMain/.../util/` | `JsonUtil`, `DateUtil`, `ConvertUtil`, `StrUtil`, `CollectionUtil`, `ScriptUtil`, `MarkdownFragmentUtil`, `MarkdownRenderUtil` | Multiplatform: shared with `webapp` |
+| `base/kernel/src/commonMain/.../util/` | `JsonUtil`, `JsonEquals`, `DateUtil`, `ConvertUtil`, `StrUtil`, `CollectionUtil`, `ScriptUtil`, `MarkdownFragmentUtil`, `MarkdownRenderUtil` | Multiplatform: shared with `webapp` |
 | `base/common/src/main/.../util/` | `EncodeUtil`, `RandomUtil` | JVM-only (`java.security`, JDK codecs) |
 
-Tests live in **`base/common/src/test/.../util/`** even for the kernel's code — the JVM test module exercises
-it. `base/kernel` has its own `jvmTest`/`jsTest` for anything needing both platforms.
+Most tests live in **`base/common/src/test/.../util/`**, even for the kernel's code — the JVM test module exercises
+it. A rule the JVM and Kotlin/JS could get differently, numbers above all, is tested in the kernel's own
+**`base/kernel/src/commonTest/.../util/`**, which runs on both, as `JsonEqualsTest` is.
 
 Adding a utility: put it in the kernel unless it needs the JVM. Kernel code is plain Kotlin over
 `Map`/`List`/primitives — no `java.*`, no reflection, and `kotlin.time.Instant` as the one date type.
@@ -40,6 +41,27 @@ val any = someJson.json()           // Any? (object or array)
   before containers). `Instant` values serialize as ISO strings (via `fmt()`).
 - Non-ASCII is escaped (`\uXXXX`). Fine on the wire; worth knowing if you are building a
   string a human will read back out of a JSON preview.
+
+### Are two JSON values the same? -- `JsonEquals.kt` (issue #2060)
+
+```kotlin
+jsonEquals(stored, incoming)                                   // any two JSON values
+jsonEquals(stored, incoming, ignoreKeys = setOf("updatedAt"))  // left out at the top level only
+jsonEquals(stored, incoming, nullIsAbsent = false)             // a null says something: configuration
+jsonEqualsInAnyOrder(storedEntries, newEntries)                // two lists, whatever order they are in
+entryDataUnchanged(existingEntry, newData)                     // a stored gedra entry against new data
+```
+
+Use it, never `==` or a compare of `toJsonStr()`, when one side may be coerced and the other read back from JSON. Maps
+compare in any key order and lists in order; whole numbers exactly, others within 1e-8 or when they are written alike;
+a `LocalDate` or `Instant` against text by parsing the text; anything else by its JSON form. A value always equals its
+own stored form.
+
+- **A null is the same as no key, unless `nullIsAbsent = false`.** Configuration needs it off: there a null removes
+  what an overlay or an extended type would inherit, and a write adding only a removal would otherwise be dropped as no
+  change.
+- **Do not group or hash by it.** With a tolerance it is not transitive, so match values in pairs, as
+  `jsonEqualsInAnyOrder` does.
 
 ## Dates — `DateUtil.kt`
 
@@ -169,4 +191,5 @@ Both Markdown utilities belong to the static-content story; see `webapp/CLAUDE.m
 ## Source
 
 `base/kernel/src/commonMain/kotlin/com/dynamicruntime/common/util/`; tests in
-`base/common/src/test/kotlin/com/dynamicruntime/common/util/`.
+`base/common/src/test/kotlin/com/dynamicruntime/common/util/`, and in
+`base/kernel/src/commonTest/kotlin/com/dynamicruntime/common/util/` for what must hold on both platforms.

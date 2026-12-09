@@ -7,7 +7,8 @@ import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchTypeBuilder
 import com.dynamicruntime.common.schema.SchTypesBuilder
 import com.dynamicruntime.common.schema.typeRefPath
-import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.jsonEquals
+import com.dynamicruntime.common.util.toExactLongOrNull
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toJsonStr
 import kotlin.time.Instant
@@ -286,12 +287,14 @@ fun entryKey(traitId: String, pkValues: List<Any?>): String =
  * text, which also makes `"2024"` and `2024` one key once the value has been coerced.
  */
 fun canonicalKey(value: Any?): String = when (value) {
-    // Integral types by their exact digits, never through Double: a Long past 2^53 loses precision as a Double,
-    // so routing it through one would collapse two distinct ids to a single key.
-    is Long, is Int, is Short, is Byte -> (value as Number).toLong().toString()
+    // By its exact digits, never through Double: a Long past 2^53 loses precision as a Double, so routing it through
+    // one would collapse two distinct ids to a single key.
+    is Long -> value.toString()
+    // An Int, which a Double holds exactly, is read here too rather than by its type: in Kotlin/JS a fraction passes
+    // `is Int`, and would lose its fraction.
     is Number -> {
         val d = value.toDouble()
-        if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
+        (d.toExactLongOrNull() ?: d).toString()
     }
     else -> value.toString()
 }
@@ -457,26 +460,23 @@ fun Map<String, Any?>.asStoredEntry(
  * nothing and its `updated` stamps must not move -- **diff before stamp**. Absent [existing] is never
  * "unchanged": a first write is always a change.
  *
- * The comparison is in the stored, **JSON-native** form, because the two sides do not arrive alike. [newData]
- * is schema-coerced -- a `date` field is a `LocalDate`, a `date-time` an `Instant`, not the string it
- * serializes to -- while the stored side was read back from JSON as text and numbers. A coerced value never
- * equals its stored text, so comparing them raw would report every date-bearing entry as changed. Round-tripping
- * both through the JSON writer -- the one place a date becomes its wire form (`fmt`) -- puts them in one shape;
- * the map compare is then structural and order-insensitive, so re-sending the same keys in another order is not
- * a change. Both sides are normalized rather than only [newData], because a prior edit to the same entry earlier
- * in one patch leaves *coerced* data in [existing] too.
+ * Compared as JSON values ([jsonEquals]), because the two sides do not arrive alike. [newData] is schema-coerced -- a
+ * `date` field is a `LocalDate`, a `date-time` an `Instant`, not the string it serializes to -- while the stored side was
+ * read back from JSON as text and numbers, unless a prior edit to the same entry earlier in one patch left coerced data
+ * there too. Neither that nor another order of keys is a change.
  *
- * The pure, reusable half of diff-before-stamp: the config write path (#613) diffs its trait data the same way,
+ * A null is the same as no value, so a form sending an explicit null for a field it left empty changes nothing. Not so in
+ * configuration, where a null removes what an overlay or an extended type would inherit: there [nullIsAbsent] is off, or
+ * a write adding only such a removal would be dropped as no change.
+ *
+ * The pure, reusable half of diff-before-stamp: the config write path (#613) uses it too, with [nullIsAbsent] off,
  * and applying it to the data patch closes the #592 gap where an `addOrReplace` reported an entry `applied` even
  * when it carried identical data.
  */
-fun entryDataUnchanged(existing: Map<String, Any?>?, newData: Map<String, Any?>): Boolean {
+fun entryDataUnchanged(existing: Map<String, Any?>?, newData: Map<String, Any?>, nullIsAbsent: Boolean = true): Boolean {
     existing ?: return false
-    return jsonNativeForm(newData) == jsonNativeForm(existing[GE.data].toJsonMapOrEmpty())
+    return jsonEquals(existing[GE.data].toJsonMapOrEmpty(), newData, nullIsAbsent = nullIsAbsent)
 }
-
-/** [data] as the map it serializes to and parses back from -- coerced values (dates, numbers) become their wire form. */
-private fun jsonNativeForm(data: Map<String, Any?>): Map<String, Any?> = data.toJsonStr().jsonMap() ?: emptyMap()
 
 /**
  * Holds a trait's `data` to an object: absent means object, an explicit object is fine, and anything else is

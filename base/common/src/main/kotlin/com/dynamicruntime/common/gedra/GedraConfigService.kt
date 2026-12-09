@@ -65,8 +65,9 @@ class ConfigWrite(
  *
  * A config is stored as one entry per config-trait slot ([gedraConfigToEntries]), each carrying its own
  * accounting -- who last changed *this slot*, and when. So a write does not restamp what it did not change: a
- * slot whose data is byte-for-byte what is already stored ([entryDataUnchanged]) keeps its stored envelope
- * whole, both the `created` and the `updated` half; a changed slot moves only its `updated` half, preserving
+ * slot whose data equals what is already stored ([entryDataUnchanged], told that a null is not the same as no value,
+ * since in configuration it removes something) keeps its stored envelope whole, both the `created` and the `updated`
+ * half; a changed slot moves only its `updated` half, preserving
  * `created`; a brand-new slot is stamped fresh. This is the same diff-before-stamp the data patch runs (#626),
  * over config slots rather than data traits. When a new revision is minted after a publish, the prior
  * revision's entries are the diff source, so an unchanged slot carries its original stamps forward across the
@@ -1155,7 +1156,7 @@ class GedraConfigService : ServiceInitializer {
                     )
                 }
                 val existing = priorByKey[key]
-                stampedByKey[key] = if (entryDataUnchanged(existing, raw)) {
+                stampedByKey[key] = if (entryDataUnchanged(existing, raw, nullIsAbsent = false)) {
                     existing!! // unchanged: keep the stored envelope, both halves
                 } else {
                     mkStoredEntry(cxt, slot, raw, existing, now)
@@ -1197,7 +1198,7 @@ class GedraConfigService : ServiceInitializer {
             val pk = slotPrimaryKeys[slot] ?: return false
             for (raw in rawEntries) {
                 val key = entryKey(slot, pk.map { raw[it] })
-                if (!seen.add(key) || !entryDataUnchanged(prior[key], raw)) return false
+                if (!seen.add(key) || !entryDataUnchanged(prior[key], raw, nullIsAbsent = false)) return false
             }
         }
         return prior.keys == seen

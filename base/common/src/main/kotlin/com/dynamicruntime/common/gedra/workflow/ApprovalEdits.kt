@@ -9,9 +9,8 @@ import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.formTraitName
 import com.dynamicruntime.common.gedra.traitDataTypeIn
 import com.dynamicruntime.common.schema.SchType
-import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.jsonEqualsInAnyOrder
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toJsonStr
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.time.Instant
 
@@ -64,18 +63,17 @@ object ApprovalEdits {
 
     /**
      * Of [changedTraits], those whose entries on [row] change in [entries] in what a person supplies: compared with the
-     * fields the server fills left out ([serverFilled]). A trait whose entries go or come counts. Compared as values, so
-     * neither the order of a map's keys nor the type a number arrived as makes a change.
+     * fields the server fills left out ([serverFilled]). A trait whose entries go or come counts. Compared as JSON values
+     * in any order ([jsonEqualsInAnyOrder]), so neither the order of the entries or of a map's keys, nor the type a value
+     * arrived as, makes a change.
      */
     fun editedTraits(cxt: KdrCxt, row: GedraDataRow, entries: List<Map<String, Any?>>, changedTraits: Set<String>): Set<String> {
         val union = GedraDataService.get(cxt).entryUnion(cxt, row.client, row.kind)
         return changedTraits.filterTo(LinkedHashSet()) { traitId ->
             val filled = serverFilled(traitDataTypeIn(union, traitId))
-            // Each entry's data as JSON reads it back (numbers alike), counted, since a map's equality ignores its order.
-            fun supplied(of: List<Map<String, Any?>>) = of.filter { it[GE.traitId].toOptStr() == traitId }
-                .map { (it[GE.data].toJsonMapOrEmpty() - filled).toJsonStr().jsonMap().orEmpty() }
-                .groupingBy { it }.eachCount()
-            supplied(row.entries) != supplied(entries)
+            fun dataIn(of: List<Map<String, Any?>>) =
+                of.filter { it[GE.traitId].toOptStr() == traitId }.map { it[GE.data].toJsonMapOrEmpty() }
+            !jsonEqualsInAnyOrder(dataIn(row.entries), dataIn(entries), ignoreKeys = filled)
         }
     }
 
