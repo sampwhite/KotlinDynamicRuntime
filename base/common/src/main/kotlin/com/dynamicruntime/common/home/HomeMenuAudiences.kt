@@ -76,6 +76,12 @@ object HomeMenuAudiences {
             "${CFACTS.administersClient},~${CFACTS.isDeploymentAdmin},${CFACTS.app}", "Administrators of this client alone",
             offered = false,
         ),
+        // The Account menu's Continue as a guest (issue #2041): signed-out visitors, where the deployment offers guests -- a
+        // deployment's switch, not a division of a client's people, so not offered. Theme: #GUEST.
+        MenuAudience(
+            "${CFACTS.anonymous},${CFACTS.guestSignInOffered},${CFACTS.app}", "Signed-out visitors, where guests are offered",
+            offered = false,
+        ),
         // The API keys page's (issue #1995): its administrators, less a guest administering a client it made, which has no
         // keys. Within a client of the guest's own, the administrators again, so withheld. Theme: #GUEST.
         MenuAudience(

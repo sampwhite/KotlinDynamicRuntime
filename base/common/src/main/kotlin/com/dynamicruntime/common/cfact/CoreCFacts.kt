@@ -486,7 +486,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
         CFactDef(
             CFACTS.guestSignInOffered, CFGRP.caller,
             "True when a visitor may sign in as a guest, with a guest ID and no email (KDR_GUEST_SIGN_IN). The home " +
-                "page's guest card is offered on it.",
+                "page's guest card and the Account menu's Continue as a guest are offered on it.",
         ),
     ) { GuestAccounts.isOn(it.instanceConfig) }
     collector.addCFact(

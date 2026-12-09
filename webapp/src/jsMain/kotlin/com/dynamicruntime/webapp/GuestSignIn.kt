@@ -354,6 +354,10 @@ object GUESTW {
     const val ns = "guest"
     const val link = "link"
 
+    /** On the login page (issue #2041): the line for a returning guest, and its link to the guest page. */
+    const val returning = "returning"
+    const val returningLink = "returningLink"
+
     /** The line a guest lands on (issue #2041): a new guest's, and a returning one's. */
     const val made = "made"
     const val back = "back"

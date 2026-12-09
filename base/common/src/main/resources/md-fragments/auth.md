@@ -96,6 +96,10 @@
 /- Picking an ID for the person (issue #2041): the button, and the line under an ID the page picked. -/
 # +pick Pick one for me
 # +keep Keep this ID. It's how you come back.
+/- On the login page, above the email field (issue #2041): a returning guest's way in, since a guest has no email to
+   log in with. `returningLink` opens the guest page. -/
+# +returning Have a guest ID?
+# +returningLink Sign in with it
 /- `copyLabel` names the Copy button beside a picked ID, for whoever does not see the button (issue #2041). -/
 # +copyLabel Copy the guest ID
 /- The line the page a guest lands on shows once after signing in (issue #2041): `made` for a new guest, `back` for one

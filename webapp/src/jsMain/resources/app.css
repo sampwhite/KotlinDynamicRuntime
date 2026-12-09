@@ -1863,6 +1863,10 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
     border-color: var(--border-admin);
     background: rgba(217, 119, 6, .18);
 }
+/* The login page's line for a returning guest (issue #2041): its link sits in the sentence, not as a padded button.
+   Theme: #GUEST. */
+.auth-guest-return .ant-btn-link { padding: 0; height: auto; }
+
 /* A line drawn once at the top of a page: a guest's welcome on Home (issue #2041). */
 .page-notice { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
 .page-notice .heads-up { flex: 1; margin: 0; }

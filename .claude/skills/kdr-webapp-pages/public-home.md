@@ -139,8 +139,11 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
 - **The guest lines are copy** (issue #2041): the welcome lines, Dismiss, and the Copy button's label are the `auth`
   file's `guest.made`, `back`, `dismiss`, and `copyLabel`, each filled with `${guestId}` (`guestWords`, which keeps the
   app's own words when a template fails).
-- **The ways to it**: **Continue as a guest** among the links under the login and register pages (`guest.link`), and
-  the home page's guest card (below).
+- **The ways to it**: **Continue as a guest** among the links under the login and register pages (`guest.link`), the
+  home page's guest card (below), and, since a guest has no email to log in with (issue #2041), **Continue as a guest**
+  under Account in the menu beside Log in (`HMENU.guestSignIn`, on `kdr:guestSignInOffered`) and the login page's line
+  above the email field for a returning guest, "Have a guest ID? Sign in with it" (`guest.returning`,
+  `guest.returningLink`).
 - **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says
   the account is temporary; clicked, it says when it ends, as an absolute moment in the client's zone
   (`state.guestExpiresAt`, `formatTimestamp`), and what a guest can't do (`guestNoteText`). **It never says the

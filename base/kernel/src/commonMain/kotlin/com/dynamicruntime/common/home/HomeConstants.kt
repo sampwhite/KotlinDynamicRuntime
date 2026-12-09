@@ -407,6 +407,11 @@ object HMENU {
     const val profile = "profile"
     const val login = "login"
     const val register = "register"
+    /**
+     * Under Account beside Log in and Register (issue #2041), where the deployment offers guests: the guest page, where
+     * a guest ID makes a guest the first time and signs back in to it after -- how a returning guest logs in.
+     */
+    const val guestSignIn = "guestSignIn"
     const val logout = "logout"
     /**
      * Under Account, for a caller with test access (issue #1183): become the deployment admin in one click, or any

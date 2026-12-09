@@ -12,7 +12,6 @@ import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
-import com.dynamicruntime.common.uiblock.UIB
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.user.ADF
@@ -43,6 +42,7 @@ import io.kotest.matchers.string.shouldNotContain
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import com.dynamicruntime.common.uiblock.UIB
 
 /**
  * Guest accounts (issue #1993): a guest ID and nothing else makes a guest the first time and signs back in to it after;
@@ -97,6 +97,13 @@ class GuestAccountTest : StringSpec({
         features[AFEAT.guestSignIn] shouldBe false
         visitor("10.19.93.2").sendJsonGetRequest(AEP.authUiConfig)[EP.results].toJsonMapOrEmpty()[UIC.features]
             .toJsonMapOrEmpty()[AFEAT.guestSignIn] shouldBe true
+    }
+
+    "the Account menu offers a signed-out visitor the guest page, beside Log in (issue #2041)" {
+        val state = visitor("10.20.41.9").sendJsonGetRequest(HEP.homeUiConfig)[EP.results].toJsonMapOrEmpty()[UIC.state].toJsonMapOrEmpty()
+        val item = state[HFLD.menu].toJsonListOfMaps().firstOrNull { it[HFLD.id] == HMENU.guestSignIn }.shouldNotBeNull()
+        item[UIB.parentId] shouldBe HMENU.account
+        item[UIB.action] shouldBe HMENU.pageGuest
     }
 
     "a guest sign-in says whether it made the guest or signed back in to it (issue #2041)" {
