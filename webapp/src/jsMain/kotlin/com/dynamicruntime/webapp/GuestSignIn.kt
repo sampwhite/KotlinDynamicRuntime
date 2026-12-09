@@ -117,8 +117,18 @@ fun guestWelcomeText(made: Boolean, guestId: String, copy: Copy = Copy.empty): S
         },
     )
 
-/** The line a guest's sign-in leaves for the page it lands on (issue #2041), and the word that closes it. */
-data class GuestWelcomeNote(val text: String, val dismiss: String)
+/**
+ * The line a guest's sign-in leaves for the page it lands on (issue #2041), the word that closes it, and the guest it is
+ * for: shown only while the shell describes that guest ([isFor]), so logging out takes it away.
+ */
+data class GuestWelcomeNote(val text: String, val dismiss: String, val guestId: String) {
+    /**
+     * Whether the line is for the caller the shell describes as guest [guestNow] (null for one who is no guest, and until
+     * the shell has been told): only the guest it was written for. Home is not drawn afresh when a guest logs out from
+     * it, so without this the line would stay on screen for whoever is there next.
+     */
+    fun isFor(guestNow: String?): Boolean = guestNow == guestId
+}
 
 /** The one line a guest's sign-in leaves for the page it lands on (issue #2041), taken once by [Home]. */
 object GuestWelcome {
@@ -223,7 +233,9 @@ val GuestSignIn = FC<Props> {
             try {
                 val made = AuthApi.signInAsGuest(guestId.trim())
                 // Said once, on the page the guest lands on (issue #2041).
-                guestIdOf(guestId)?.let { GuestWelcome.leave(GuestWelcomeNote(guestWelcomeText(made, it, copy), t("dismiss", "Dismiss"))) }
+                guestIdOf(guestId)?.let { id ->
+                    GuestWelcome.leave(GuestWelcomeNote(guestWelcomeText(made, id, copy), t("dismiss", "Dismiss"), id))
+                }
                 navigate(emptyList())
             } catch (e: Throwable) {
                 error = userFacingError(e)

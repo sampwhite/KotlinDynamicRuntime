@@ -27,12 +27,25 @@ private val homeScope = MainScope()
 /** The home page: the page document `home` (issues #1794, #1796), drawn by [PageScreen] as any page is. */
 val Home = FC<Props> {
     // The line a guest's sign-in left for this page (issue #2041), taken once: new, or welcomed back. Theme: #GUEST.
+    // Shown only while the shell describes the guest it is for: not before the bar has been told who signed in, and not
+    // after they log out or switch, when Home stays on screen -- and once it has been shown and stops being theirs, it
+    // is dropped, so it never comes back to anyone.
     val (welcome, setWelcome) = useState { GuestWelcome.take() }
+    val guestNow = useShellFacts().guest?.guestId
+    val shown = welcome?.takeIf { it.isFor(guestNow) }
+    val wasShown = useRef(false)
+    useEffect(shown != null) {
+        if (shown != null) {
+            wasShown.current = true
+        } else if (wasShown.current == true && welcome != null) {
+            setWelcome(null)
+        }
+    }
     PageScreen {
         pageId = HFRAG.pageHome
         docBars = true
-        notice = welcome?.text
-        noticeDismiss = welcome?.dismiss
+        notice = shown?.text
+        noticeDismiss = shown?.dismiss
         onDismissNotice = { setWelcome(null) }
     }
 }

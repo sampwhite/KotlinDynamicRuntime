@@ -11,6 +11,7 @@ import com.dynamicruntime.common.user.UserChoice
 import com.dynamicruntime.common.user.guestAddressOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -104,9 +105,20 @@ class GuestAccountTest {
         assertTrue(back.startsWith("Welcome back, test."), back)
         assertTrue("somebody else's account" in back, back)
         // Taken once: the page it lands on shows it, and no later one does.
-        GuestWelcome.leave(GuestWelcomeNote("hello", "Close"))
-        assertEquals(GuestWelcomeNote("hello", "Close"), GuestWelcome.take())
+        val note = GuestWelcomeNote("hello", "Close", "ada")
+        GuestWelcome.leave(note)
+        assertEquals(note, GuestWelcome.take())
         assertNull(GuestWelcome.take())
+    }
+
+    @Test
+    fun theWelcomeLineIsOnlyForTheGuestItWasWrittenFor() {
+        val note = GuestWelcomeNote("New guest account made: ada.", "Dismiss", "ada")
+        assertTrue(note.isFor("ada"))
+        // Before the shell has been told who signed in, and after they log out: nobody is the guest.
+        assertFalse(note.isFor(null))
+        // Another guest, signed in where Home stayed on screen.
+        assertFalse(note.isFor("bob"))
     }
 
     @Test
