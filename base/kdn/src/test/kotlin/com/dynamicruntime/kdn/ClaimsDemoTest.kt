@@ -40,8 +40,9 @@ import io.kotest.matchers.string.shouldMatch
 /**
  * The claims demo's process (issue #1897), as its documentation says it goes: an incident numbered as its report is filed,
  * a claim routed to a region and maybe to one adjuster there (issue #1937), an approval that waits on whoever the amount
- * calls for but never on whoever assessed the claim (issue #1937), and an assessment nobody changes once it is saved, but
- * an administrator who says why. On a copy of the demo of its own, with the users its simulation makes.
+ * calls for but never on whoever assessed the claim (issue #1937), and an assessment saved as a draft until its adjuster is
+ * finished with it (issue #2053), which nobody changes after that but an administrator who says why. On a copy of the demo
+ * of its own, with the users its simulation makes.
  */
 class ClaimsDemoTest : StringSpec({
     val cxt = TestInstances.default("claimsDemo1897")
@@ -78,8 +79,10 @@ class ClaimsDemoTest : StringSpec({
         WFD.workflowId to ClaimsDemo.settlementWorkflow, GDF.taskId to ClaimsDemo.assessTask, GDF.saveId to ClaimsDemo.saveAssessment,
         GDF.gedraId to gid, GDF.entries to listOf(entry(ClaimsDemo.assessment, *data)),
     )
-    fun pays(amount: Int) = arrayOf(
+    /** An assessment paying [amount], [finished] or a draft. */
+    fun pays(amount: Int, finished: Boolean? = true) = arrayOf(
         ClaimsDemo.outcome to ClaimsDemo.outcomePay, ClaimsDemo.amount to amount, ClaimsDemo.reasons to "The storm is confirmed.",
+        ClaimsDemo.finished to finished,
     )
 
     fun routeBody(gid: String, region: String, named: TestUser? = null) = mapOf(
@@ -265,7 +268,9 @@ class ClaimsDemoTest : StringSpec({
     }
 
     "a declined claim has no amount, and waits on an adjuster" {
-        val gid = assessed(ClaimsDemo.outcome to ClaimsDemo.outcomeDecline, ClaimsDemo.reasons to "The policy had lapsed.")
+        val gid = assessed(
+            ClaimsDemo.outcome to ClaimsDemo.outcomeDecline, ClaimsDemo.reasons to "The policy had lapsed.", ClaimsDemo.finished to true,
+        )
         dataOf(gid, ClaimsDemo.assessment).let {
             (ClaimsDemo.amount in it) shouldBe false
             it[ClaimsDemo.overLimit] shouldBe false
@@ -275,7 +280,7 @@ class ClaimsDemoTest : StringSpec({
             "The claim has been assessed, and its outcome waits for approval."
     }
 
-    "an assessment does not change once saved, before its approval or after, but by a manager who says why" {
+    "an assessment does not change once finished, before its approval or after, but by a manager who says why" {
         val gid = assessed(*pays(400))
         adjuster.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(90_000)))
         southwest.postData(GEP.workflowApprove, approvalOf(gid))
@@ -286,6 +291,54 @@ class ClaimsDemoTest : StringSpec({
         dataOf(gid, ClaimsDemo.assessment)[ClaimsDemo.amount] shouldBe 450L
         // The manager's correction makes them one of its assessors (issue #1937).
         dataOf(gid, ClaimsDemo.assessment)[ClaimsDemo.assessedBy] shouldBe listOf(adjuster.userId.toString(), manager.userId.toString())
+    }
+
+    "an assessment is a draft until its adjuster is finished with it, and waits on them meanwhile" {
+        val gid = routed()
+        for (finished in listOf(null, false)) {
+            adjuster.postData(GEP.workflowSave, assessBody(gid, *pays(400, finished)))
+            waitsOn(adjuster, gid) shouldBe true
+            waitsOn(southwest, gid) shouldBe false
+            approvalTask(adjuster, gid)[WFD.display].toJsonMapOrEmpty()[WDSP.text] shouldBe
+                "The claim has to be assessed before its outcome can be approved."
+        }
+        adjuster.postData(GEP.workflowSave, assessBody(gid, *pays(450)))
+        waitsOn(adjuster, gid) shouldBe false
+        waitsOn(southwest, gid) shouldBe true
+    }
+
+    "a manager reopens a settled claim's assessment, which its adjuster corrects and someone else approves again" {
+        val gid = file()
+        engage(adjuster, gid)
+        adjuster.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionNorthwest, named = adjuster))
+        adjuster.postData(GEP.workflowSave, assessBody(gid, *pays(400)))
+        southwest.postData(GEP.workflowApprove, approvalOf(gid))
+        hasStatus(gid, FSV.finished) shouldBe true
+
+        manager.postData(GEP.patch, patchBody(gid, mapOf(*pays(400, finished = false)), reason = "The estimate was revised."))
+        // The change reversed the approval (issue #2054), and the step is its adjuster's again, the lock open to them alone.
+        hasStatus(gid, FSV.finished) shouldBe false
+        waitsOn(adjuster, gid) shouldBe true
+        for (user in listOf(southwest, manager)) waitsOn(user, gid) shouldBe false
+        southwest.expectError(EXC.conflict, GEP.patch, patchBody(gid, mapOf(*pays(90_000))))
+        adjuster.postData(GEP.patch, patchBody(gid, mapOf(*pays(5_500, finished = false))))
+        adjuster.postData(GEP.workflowSave, assessBody(gid, *pays(6_000)))
+        // Over the limit now, so a manager's to approve, but not the one who reopened it, whom that made an assessor.
+        waitsOn(manager, gid) shouldBe false
+        manager.expectError(EXC.notAuthorized, GEP.workflowApprove, approvalOf(gid))
+        val other = TestUser.create(cxt, "manager2@$client.example", level = ROLE.admin, userClient = client)
+        waitsOn(other, gid) shouldBe true
+        other.postData(GEP.workflowApprove, approvalOf(gid))
+        hasStatus(gid, FSV.finished) shouldBe true
+    }
+
+    "a reopened assessment routed again first waits on whoever the routing names" {
+        val gid = assessed(*pays(400))
+        manager.postData(GEP.patch, patchBody(gid, mapOf(*pays(400, finished = false)), reason = "It needs another look."))
+        manager.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionSouthwest, named = southwest))
+        waitsOn(adjuster, gid) shouldBe false
+        waitsOn(southwest, gid) shouldBe true
+        southwest.postData(GEP.workflowSave, assessBody(gid, *pays(500)))
     }
 
     "the claims register says what was decided on a claim, and who approved it" {

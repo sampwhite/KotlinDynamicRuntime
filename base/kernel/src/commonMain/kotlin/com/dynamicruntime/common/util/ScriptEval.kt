@@ -39,7 +39,8 @@ import com.dynamicruntime.common.exception.KdrException
  *    grammar existed. Absence is tolerated in exactly the three places where the author has already said what
  *    it means: the left of `?:`, a ternary condition, and either side of a comparison against the literal
  *    `null`. Tolerance flows down the whole subtree there, which is what makes `${a.b ?: "none"}` and
- *    `${a.b == null ? "none" : a.b}` work when `a` itself is missing.
+ *    `${a.b == null ? "none" : a.b}` work when `a` itself is missing. A caller judging data still being filled in asks
+ *    for tolerance throughout instead ([ScriptState.absentIsNull], issue #2053); a template never does.
  */
 @KdrPrivate
 fun evalNode(state: ScriptState, data: Map<String, Any?>, node: ScriptNode, tolerant: Boolean, depth: Int): Any? {
@@ -212,11 +213,12 @@ fun pluckDataPath(data: Map<String, Any?>, dottedPath: String): Any? =
     resolvePath(ScriptState(dottedPath, '$'), data, PathNode(dottedPath.split('.'), dottedPath), tolerant = true, spreadArrays = true)
 
 @KdrPrivate
-/** Returns a value or throws, never null -- the null-yielding positions are all in [evalNode]. */
-fun evalUnary(state: ScriptState, data: Map<String, Any?>, node: UnaryNode, tolerant: Boolean, depth: Int): Any {
+/** Returns a value or throws; null only for a negated absent value under [ScriptState.absentIsNull]. */
+fun evalUnary(state: ScriptState, data: Map<String, Any?>, node: UnaryNode, tolerant: Boolean, depth: Int): Any? {
     val v = evalNode(state, data, node.operand, tolerant, depth)
-    return when (node.op) {
-        "!" -> !truthy(v)
+    if (node.op == "!") return !truthy(v)
+    return when {
+        v == null && state.absentIsNull -> null
         else -> when (val n = numOperand(v)) { // unary minus; a numeric string coerces, like binary `-`
             is Long -> -n
             is Double -> -n
@@ -226,8 +228,8 @@ fun evalUnary(state: ScriptState, data: Map<String, Any?>, node: UnaryNode, tole
 }
 
 @KdrPrivate
-/** Returns a value or throws, never null -- as [evalUnary]; an operator has no absent result to express. */
-fun evalBinary(state: ScriptState, data: Map<String, Any?>, node: BinaryNode, tolerant: Boolean, depth: Int): Any {
+/** Returns a value or throws; null only for an operand that is not there under [ScriptState.absentIsNull], as [evalUnary]. */
+fun evalBinary(state: ScriptState, data: Map<String, Any?>, node: BinaryNode, tolerant: Boolean, depth: Int): Any? {
     // `&&` and `||` short-circuit, so the right side is not evaluated when the left decides the answer.
     if (node.op == "&&" || node.op == "||") {
         val left = truthy(evalNode(state, data, node.left, tolerant, depth))
@@ -242,6 +244,8 @@ fun evalBinary(state: ScriptState, data: Map<String, Any?>, node: BinaryNode, to
     val operandTolerant = tolerant || nullTest
     val l = evalNode(state, data, node.left, operandTolerant, depth)
     val r = evalNode(state, data, node.right, operandTolerant, depth)
+    // Equality has an answer for an absent side; every other operator has none to give.
+    if (state.absentIsNull && (l == null || r == null) && node.op != "==" && node.op != "!=") return null
     return when (node.op) {
         "~" -> {
             // Joining text says nothing about what an absent side should become, so it is a type error rather

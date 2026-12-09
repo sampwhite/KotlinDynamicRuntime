@@ -14,6 +14,7 @@ import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigCollector
 import com.dynamicruntime.common.gedra.GedraConfigIssue
+import com.dynamicruntime.common.gedra.GedraTrait
 import com.dynamicruntime.common.gedra.checkMode
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.gedra.issue
@@ -22,6 +23,11 @@ import com.dynamicruntime.common.gedra.optionalTraitWarning
 import com.dynamicruntime.common.gedra.reportConfigProblem
 import com.dynamicruntime.common.gedra.requiredOfEmptyEntry
 import com.dynamicruntime.common.gedra.supportedTraits
+import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.declaresPath
+import com.dynamicruntime.common.schema.refName
 import com.dynamicruntime.common.startup.BootCheckMode
 import com.dynamicruntime.common.uiblock.UIB
 import com.dynamicruntime.common.uiblock.collectExpressions
@@ -450,6 +456,17 @@ fun buildWorkflowRegistries(
                     return false
                 }
             }
+            // When its work is finished (issue #2053): a rule that could not be judged would leave the task open for good.
+            task.doneWhen?.let { rule ->
+                doneWhenProblem(rule, task, traitsById, schemaStore?.let { it(scope) })?.let {
+                    reportConfigProblem(
+                        cxt,
+                        problem(scope, w, "has a rule for when task '${task.id}' is finished ('${WFD.doneWhen}': '${rule.text}') that $it"),
+                        issues,
+                    )
+                    return false
+                }
+            }
             task.display?.let { display ->
                 displayProblem(display, cfactNames(scope))?.let {
                     reportConfigProblem(cxt, problem(scope, w, "has a display on task '${task.id}' that $it"), issues)
@@ -598,6 +615,57 @@ internal fun labelProblem(client: String?, label: String, fragments: WfFragmentL
         }
     }
     return null
+}
+
+/**
+ * What is wrong with [rule], [task]'s rule for when its work is finished (issue #2053), or null: it has to parse, pull no
+ * fragment copy, read something, be able to come out `true`, and read only fields that exactly one of the task's traits
+ * declares, since their data is read as one map. Not a field of a trait a form holds several entries of (`g-primaryKey`),
+ * which has no one value, and not one the server computes (`g-derived`), which the page has no value of for unsaved data.
+ * The fields are judged where there is a [store] to find the traits' types in.
+ */
+private fun doneWhenProblem(rule: WfDoneWhen, task: WfTask, traits: Map<String, GedraTrait>, store: KdrSchemaStore?): String? {
+    val paths = try {
+        if (rule.expression.pullsFragments) return "pulls copy with '@t', which there is none of where a task is judged."
+        rule.paths
+    } catch (e: KdrException) {
+        return "does not parse: ${e.message}"
+    }
+    if (paths.isEmpty()) return "reads no field, so it would come out the same for every form."
+    val neverTrue = "can never come out as yes, so the task would never be finished. Read a yes-or-no field, or test one, as " +
+        "in 'amount > 0' or 'notes != null'."
+    if (store == null) return neverTrue.takeIf { !rule.expression.canBeTrue { true } }
+    val types = task.traits.mapNotNull { ref ->
+        traits[ref.traitId]?.dataSchema?.get(SCH.dRef).toOptStr()?.let { store.types[refName(it)] }?.let { ref.traitId to it }
+    }
+    paths.firstNotNullOfOrNull { path ->
+        val owners = types.filter { (_, type) -> path.substringBefore('.') in type.properties && declaresPath(type, path) }
+        when {
+            owners.isEmpty() -> "reads '$path', which no trait the task collects has."
+            owners.size > 1 -> "reads '$path', which more than one trait of the task has: ${owners.joinToString(", ") { "'${it.first}'" }}."
+            owners.single().second.primaryKey.isNotEmpty() ->
+                "reads '$path' of the trait '${owners.single().first}', which a form can hold several entries of."
+            typesAlong(owners.single().second, path).any { it.derived } ->
+                "reads '$path', which the server computes as the form is saved. Write what it is computed from instead."
+            else -> null
+        }
+    }?.let { return it }
+    // Each path has one owner by now. One that goes into a value whose fields are not declared is not judged.
+    val canBeTrue = rule.expression.canBeTrue { path ->
+        val type = types.first { (_, type) -> path.substringBefore('.') in type.properties }.second
+        val along = typesAlong(type, path)
+        along.size < path.split('.').size || along.last().jsonType.let { it == null || it == SCT.boolean }
+    }
+    return neverTrue.takeIf { !canBeTrue }
+}
+
+/** The types of the values dotted [path] goes through in [type], its own last: fewer where a value declares no fields. */
+private fun typesAlong(type: SchType, path: String): List<SchType> = buildList {
+    var at = type
+    for (segment in path.split('.')) {
+        at = at.properties[segment]?.valueType ?: break
+        add(at)
+    }
 }
 
 /**

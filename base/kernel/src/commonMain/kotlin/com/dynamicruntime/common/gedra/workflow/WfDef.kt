@@ -13,6 +13,7 @@ import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.schemaDefs
 import com.dynamicruntime.common.uiblock.UIB
+import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.isVariableName
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -214,6 +215,14 @@ object WFD {
      * Enforced by the save endpoint; absent means anyone who can see the form.
      */
     const val saveWhen = "saveWhen"
+
+    /**
+     * On a normal workflow's task (issue #2053): when its work is finished -- a script expression over the data of the
+     * task's own traits (`finished`), which has to come out `true` exactly. Until it does, the task is not complete even
+     * with every trait there, so it stays the call to action and can be saved again as a draft; a later save that makes it
+     * false opens the task again. Absent means the traits being there is enough.
+     */
+    const val doneWhen = "doneWhen"
 
     /**
      * On a normal workflow's task (issue #1594): the **search keyword** ([CTAK]) its call to action carries while it
@@ -572,7 +581,7 @@ object WSF {
  */
 @Suppress("ConstPropertyName")
 object WFC {
-    /** The task's required traits are all present. */
+    /** The task's required traits are all present, and its data says it is finished where it declares [WFD.doneWhen]. */
     const val taskComplete = "kdr:taskComplete"
 
     /** The task may be worked on now. **Always present today** -- availability rules are a later step. */
@@ -891,6 +900,33 @@ fun approvalName(taskId: String, taskLabel: String, stepId: String, stepLabel: S
 class WfLayout(val order: List<String>, val edit: WfEditMode = WfEditMode.inline)
 
 /**
+ * A task's rule for when its work is finished (issue #2053, [WFD.doneWhen]): [text], a script expression over the data of
+ * the task's traits, read as one map. The load holds it to fields exactly one of those traits declares, so which trait a
+ * name means is never in question. Parsed once, when first asked; pure, so the page runs it over unsaved values by the
+ * rule the server runs it over stored ones.
+ */
+class WfDoneWhen(val text: String) {
+    /** The parsed rule, or a thrown [KdrException] when [text] does not parse, which the load reports. */
+    val expression: ScriptExpression by lazy { ScriptExpression.parse(text) }
+
+    /** The dotted paths the rule reads. */
+    val paths: Set<String> get() = expression.paths.required + expression.paths.optional
+
+    /**
+     * Whether the rule comes out `true` over [traitData], the data of each of the task's traits that is there. A text or a
+     * number is not a yes. A field not filled in yet is null, not a fault ([ScriptExpression.evaluate]), so the rest of the
+     * rule still decides: `waived || finished` holds with only `finished` answered. A fault is a no, and goes to [onFault]:
+     * a task that cannot be judged stays open rather than passing as finished.
+     */
+    fun holds(traitData: List<Map<String, Any?>>, onFault: (KdrException) -> Unit = {}): Boolean = try {
+        expression.evaluate(buildMap { traitData.forEach { putAll(it) } }, absentIsNull = true) == true
+    } catch (e: KdrException) {
+        onFault(e)
+        false
+    }
+}
+
+/**
  * One **task**: a unit of work in a workflow, collecting some traits and offering some saves -- or, as an
  * **approval task** ([approval], issue #787), collecting nothing and completed by a reviewer's approval.
  *
@@ -932,6 +968,11 @@ class WfTask(
      * [forFtype] says what it then collects.
      */
     val ftypeTraits: Boolean = false,
+    /**
+     * When the task's work is finished (issue #2053, [WFD.doneWhen]), or null for as soon as its traits are there. Only a
+     * normal workflow's task may declare one, and only one that collects traits.
+     */
+    val doneWhen: WfDoneWhen? = null,
 ) {
     /** The task-scoped function **usages** this task declares (e.g. `prefillData`), in priority order (issue #677). */
     val functionUsages: List<WfFunctionUsage> = functionUsages.sortedBy { it.priority }
@@ -980,6 +1021,18 @@ class WfTask(
                 throw KdrException.mkConv("Approval task '$id' names no cfact for its approval to emit.")
             }
             approvalStepsProblem(approval)?.let { throw KdrException.mkConv(it) }
+        }
+        if (doneWhen != null) {
+            if (doneWhen.text.isBlank()) {
+                throw KdrException.mkConv(
+                    "Task '$id' has a blank '${WFD.doneWhen}'. Leave it out for a task that is complete once its traits are there.",
+                )
+            }
+            if (traits.isEmpty()) {
+                throw KdrException.mkConv(
+                    "Task '$id' says when its work is finished ('${WFD.doneWhen}'), but collects no trait to read it from.",
+                )
+            }
         }
         if (keyword != null && keyword !in CTAK.all) {
             throw KdrException.mkConv(
@@ -1068,7 +1121,7 @@ class WfTask(
         return null
     }
 
-    /** The traits an entry must be present for -- what [WfEngine.taskComplete] checks. */
+    /** The traits an entry must be present for, which [WfEngine.taskComplete] checks first. */
     val requiredTraitIds: List<String> get() = traits.filter { it.required }.map { it.traitId }
 
     /**
@@ -1089,7 +1142,7 @@ class WfTask(
 
     /** This task collecting [refs] in place of its own traits, its resolved functions with it; see [forFtype]. */
     internal fun collecting(refs: List<WfTraitRef>): WfTask = WfTask(
-        id, label, refs, saves, layout, functionUsages, approval, display, saveWhen, comment, keyword, ftypeTraits,
+        id, label, refs, saves, layout, functionUsages, approval, display, saveWhen, comment, keyword, ftypeTraits, doneWhen,
     ).also { it.resolvedFunctions = resolvedFunctions }
 }
 
@@ -1325,6 +1378,15 @@ class WfDef(
                 throw KdrException.mkConv(
                     "${entry.words.replaceFirstChar { c -> c.uppercase() }} workflow '$workflowId' task '${it.id}' carries " +
                         "a search keyword; only a normal workflow's tasks do, since only it has a call to action.",
+                )
+            }
+        }
+        // So does a rule for when a task's work is finished (issue #2053): it keeps the call to action on the task.
+        tasks.firstOrNull { it.doneWhen != null }?.let {
+            if (entry != WfEntry.normal) {
+                throw KdrException.mkConv(
+                    "${entry.words.replaceFirstChar { c -> c.uppercase() }} workflow '$workflowId' task '${it.id}' says when its " +
+                        "work is finished ('${WFD.doneWhen}'); only a normal workflow's tasks do.",
                 )
             }
         }
@@ -1750,6 +1812,14 @@ object WfDefSchema {
             }
             property(WFD.saveWhen, "A normal workflow task's rule for who may save it: a cfact expression over the caller's task and viewer facts. Absent means anyone who can see the form.")
             property(
+                WFD.doneWhen,
+                "A normal workflow task's rule for when its work is finished: a script expression over the fields of the traits it " +
+                    "collects, written bare (finished). Until it comes out true the task is not complete, so it can be saved as " +
+                    "a draft, and a save that makes it false again reopens it. Each field it reads is one that exactly one of " +
+                    "the task's traits has, and not one the server computes. A field not filled in yet is null. Absent, the " +
+                    "task is complete once its required traits are there.",
+            )
+            property(
                 WFD.keyword,
                 "A normal workflow task's search keyword: what kind of action its call to action asks for. An approval task " +
                     "carries 'review' without saying so.",
@@ -1882,6 +1952,7 @@ fun WfDef.toJsonMap(): Map<String, Any?> = buildMap {
                 }
                 task.display?.let { put(WFD.display, it) }
                 task.saveWhen?.let { put(WFD.saveWhen, it) }
+                task.doneWhen?.let { put(WFD.doneWhen, it.text) }
                 task.keyword?.let { put(WFD.keyword, it) }
             }
         },
@@ -1973,6 +2044,8 @@ fun parseWfDef(cxt: KdrCxtBase, raw: Map<String, Any?>, templateOverlay: Map<Str
                 comment = t[SCH.dComment].toOptStr(),
                 keyword = t[WFD.keyword].toOptStr(),
                 ftypeTraits = t[WFD.ftypeTraits] == true,
+                // Blank arrives absent too.
+                doneWhen = t[WFD.doneWhen].toOptStr()?.let { WfDoneWhen(it) },
             )
         },
         functionUsages = usagesOf(m[WFD.functions]),
@@ -2147,6 +2220,7 @@ class WfTaskBuilder(private val id: String, private val label: String) {
     private var approval: Map<String, Any?>? = null
     private var display: Map<String, Any?>? = null
     private var saveWhen: String? = null
+    private var doneWhen: String? = null
     private var keyword: String? = null
 
     /**
@@ -2239,6 +2313,15 @@ class WfTaskBuilder(private val id: String, private val label: String) {
     }
 
     /**
+     * When the task's work is finished (issue #2053): [script], a script expression over the fields of the traits it
+     * collects -- `finished`, a yes/no field, say. Until it comes out true the task stays the call to action, so whoever
+     * may save it can keep saving drafts, and a save that makes it false opens the task again. A normal workflow's task only.
+     */
+    fun doneWhen(script: String) {
+        doneWhen = script
+    }
+
+    /**
      * The search keyword ([CTAK]) the task's call to action carries while it is the CTA (issue #1594) -- what kind of
      * action it asks for. An approval task carries [CTAK.review] without this. A normal workflow's task only.
      */
@@ -2271,6 +2354,7 @@ class WfTaskBuilder(private val id: String, private val label: String) {
         approval?.let { out[WFD.approval] = it }
         display?.let { out[WFD.display] = it }
         saveWhen?.let { out[WFD.saveWhen] = it }
+        doneWhen?.let { out[WFD.doneWhen] = it }
         keyword?.let { out[WFD.keyword] = it }
         return out
     }
@@ -2334,8 +2418,10 @@ class WfDisplayBranchBuilder(private val cfacts: String?) {
  * Completeness is **presence of an entry, not a judgment of its content**: a required trait is satisfied when
  * an entry of that trait is present with a non-null [GE.data], whatever shape that data takes. A trait whose
  * payload is legitimately empty must be able to satisfy a gate, or the save is blocked forever; judging
- * content is what validity (issue #700, judged beside this in `WorkflowTaskStatus`) and review are for. Pure
- * over plain maps, so the frontend can run the identical check against a draft.
+ * content is what validity (issue #700, judged beside this in `WorkflowTaskStatus`) and review are for. The one
+ * exception is a task that says when its work is finished ([WfTask.doneWhen], issue #2053): it is complete only once its
+ * data says so too, which is an answer its author asked for rather than a judgment of the rest. Pure over plain
+ * maps, so the frontend can run the identical check against a draft.
  */
 object WfEngine {
     /** The [requiredTraitIds] no entry in [entries] satisfies, in the order given. */
@@ -2346,9 +2432,19 @@ object WfEngine {
         return requiredTraitIds.filter { it !in satisfied }
     }
 
-    /** Whether every required trait of [task] is present in [entries]. */
+    /**
+     * Whether [entries] say [task]'s work is finished ([WfTask.doneWhen], issue #2053): true of a task that declares no such
+     * rule. [onFault] is told of a rule that could not be judged, which is not finished.
+     */
+    fun saysFinished(task: WfTask, entries: List<Map<String, Any?>>, onFault: (KdrException) -> Unit = {}): Boolean {
+        val rule = task.doneWhen ?: return true
+        val data = entries.filter { e -> task.traits.any { it.traitId == e[GE.traitId].toOptStr() } }.map { it[GE.data].toJsonMapOrEmpty() }
+        return rule.holds(data, onFault)
+    }
+
+    /** Whether every required trait of [task] is present in [entries], and they say its work is finished ([saysFinished]). */
     fun taskComplete(task: WfTask, entries: List<Map<String, Any?>>): Boolean =
-        missingTraits(task.requiredTraitIds, entries).isEmpty()
+        missingTraits(task.requiredTraitIds, entries).isEmpty() && saysFinished(task, entries)
 }
 
 /**

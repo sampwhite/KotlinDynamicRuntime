@@ -161,7 +161,9 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   the rail, a step whose rail entry draws the green check, with nothing unsaved (`stepSatisfied`), says *Nothing more
   is needed on this step* beside its Save, with the rail's check: what the step asks of anyone is there and valid.
   Never "complete", since the step can still be changed; the rail's tooltip says the same (`railExplanation`). Both
-  are the `workflowCell` copy's `stepSatisfied`. When the workflow has a next task (`nextTaskAfter`), a link-styled
+  are the `workflowCell` copy's `stepSatisfied`. A task with a `doneWhen` (#2053) that everything is there for, and whose
+  data does not say it is finished, has the empty mark and *Not finished yet* in its tooltip; the view gives the rule, so
+  unsaved values are judged by it too (`localTaskStatus`). When the workflow has a next task (`nextTaskAfter`), a link-styled
   **Next: <step> →** (`nextStep`) opens it as choosing it in the rail does -- the task being left gets its whole
   check, its working values stay -- and asks nothing about whether the caller may act on it, so on a finished workflow
   it steps forward one task at a time. It shows while the step is complete with unsaved edits too, and is not offered

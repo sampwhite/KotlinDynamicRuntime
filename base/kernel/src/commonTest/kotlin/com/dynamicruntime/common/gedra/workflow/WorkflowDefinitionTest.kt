@@ -238,6 +238,70 @@ class WfDefTest {
         assertEquals(setOf(WFC.taskAvailable, WFC.isCta), WfTaskFacts.of(t, emptyList(), isCta = true))
     }
 
+    /** A task with a `doneWhen` (issue #2053) is complete once its traits are there and it comes out true, and not before. */
+    @Test
+    fun aTaskWithDoneWhenIsCompleteOnceItsDataSaysSo() {
+        fun assessing(rule: String) = WfDefBuilder("settle", WfEntry.normal).apply {
+            task("assess", "Assess") {
+                trait("assessment")
+                trait("notes", required = false)
+                save("save", "Save", WfSaveKind.edit)
+                doneWhen(rule)
+            }
+        }.build()
+        val def = parseWfDef(cxt, assessing("finished"))
+        assertEquals("finished", def.tasks.single().doneWhen?.text)
+        assertEquals("finished", parseWfDef(cxt, def.toJsonMap()).tasks.single().doneWhen?.text)
+        // Blank is absent, as a blank saveWhen is.
+        assertNull(parseWfDef(cxt, assessing(" ")).tasks.single().doneWhen)
+
+        val task = def.tasks.single()
+        fun complete(vararg entries: Map<String, Any?>) = WfEngine.taskComplete(task, entries.toList())
+        assertTrue(complete(entry("assessment", mapOf("finished" to true))))
+        // Not filled in, null, no, and a text that only looks like a yes are all a draft.
+        for (data in listOf(emptyMap(), mapOf("finished" to null), mapOf("finished" to false), mapOf("finished" to "true"))) {
+            assertFalse(complete(entry("assessment", data)), "$data")
+            assertEquals(setOf(WFC.taskAvailable), WfTaskFacts.of(task, listOf(entry("assessment", data))))
+        }
+        // It never stands in for a required trait, and reads only the task's own.
+        assertFalse(complete(entry("notes", mapOf("finished" to true))))
+        assertFalse(complete(entry("assessment", emptyMap<String, Any?>()), entry("other", mapOf("finished" to true))))
+        // A rule over two of the task's traits reads them as one.
+        val both = parseWfDef(cxt, assessing("finished && text == 'ok'")).tasks.single()
+        val finishedWithNotes = listOf(entry("assessment", mapOf("finished" to true)), entry("notes", mapOf("text" to "ok")))
+        assertTrue(WfEngine.taskComplete(both, finishedWithNotes))
+        assertFalse(WfEngine.taskComplete(both, listOf(entry("assessment", mapOf("finished" to true)))))
+        // A field not filled in leaves the rest of the rule to decide, and is no fault, nor is an object there is none of.
+        val unfilled = mutableListOf<KdrException>()
+        fun holds(rule: String, vararg data: Pair<String, Any?>) = WfDoneWhen(rule).holds(listOf(mapOf(*data)), unfilled::add)
+        assertTrue(holds("waived || finished", "finished" to true))
+        assertTrue(holds("amount * 2 > 5 || finished", "finished" to true))
+        assertFalse(holds("amount > 5", "amount" to null))
+        assertTrue(holds("!onHold"))
+        assertFalse(holds("review.done", "review" to null))
+        assertEquals(0, unfilled.size)
+        // A value missing is no fault; a rule that cannot be worked out is one, and is not finished.
+        val faults = mutableListOf<KdrException>()
+        assertFalse(WfEngine.saysFinished(task, listOf(entry("assessment", emptyMap<String, Any?>())), faults::add))
+        assertEquals(0, faults.size)
+        val faulty = parseWfDef(cxt, assessing("finished &&")).tasks.single()
+        assertFalse(WfEngine.saysFinished(faulty, listOf(entry("assessment", mapOf("finished" to true))), faults::add))
+        assertEquals(1, faults.size)
+    }
+
+    /** A `doneWhen` is refused where it could mean nothing: outside a normal workflow, and with no trait to read. */
+    @Test
+    fun doneWhenIsANormalWorkflowTasksWithTraits() {
+        val coreDetails = WfDefBuilder("coreDetails", WfEntry.coreDetails).apply {
+            task("a", "A") { trait("name"); save("save", "Save", WfSaveKind.edit); doneWhen("finished") }
+        }.build()
+        assertTrue("only a normal workflow's tasks do" in assertFailsWith<KdrException> { parseWfDef(cxt, coreDetails) }.message.orEmpty())
+        val approval = WfDefBuilder("settle", WfEntry.normal).apply {
+            task("approve", "Approve") { approval("approved", "Approve it.", "Approve"); doneWhen("finished") }
+        }.build()
+        assertTrue("collects no trait to read it from" in assertFailsWith<KdrException> { parseWfDef(cxt, approval) }.message.orEmpty())
+    }
+
     @Test
     fun wfRefRoundTripsAndRefusesNonReferences() {
         val bundle = GedraId.of(GedraConfigType.configDoc, "acme", "acmeForms", "2")

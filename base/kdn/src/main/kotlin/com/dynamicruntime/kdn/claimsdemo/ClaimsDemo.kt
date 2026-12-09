@@ -179,6 +179,9 @@ object ClaimsDemo {
     const val outcomeDecline = "decline"
     const val amount = "amount"
     const val reasons = "reasons"
+
+    /** Whether the adjuster is finished with the assessment (issue #2053): until then its task stays the step to do. */
+    const val finished = "finished"
     const val overLimit = "overLimit"
 
     /** Everyone who saved the assessment (issue #1937), a list the server keeps. */
@@ -421,6 +424,12 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 longText = true
                 trimmed()
             }
+            // Read by the settlement's assessing task, which is done once this is yes.
+            val finishedDescription = "Yes once the assessment is ready to be approved. Until then it can be saved as a draft, and changed."
+            property(ClaimsDemo.finished, finishedDescription) {
+                title = "Finished with assessment"
+                type = SCT.boolean
+            }
             // Computed as the assessment is saved, and never typed. The settlement's approval reads it.
             property(ClaimsDemo.overLimit, "Whether the amount is over what an adjuster may approve.") {
                 title = "Over the adjusters' limit"
@@ -582,7 +591,8 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                 saveWhen("${CFACTS.hasAdminLevel}|(${WFC.reviewer},${WFC.isCta})")
             }
             task(ClaimsDemo.assessTask, "Assess the claim") {
-                comment = "An adjuster saves it while it is the step to do, so an assessment cannot change under its approval."
+                comment = "An adjuster saves it as a draft until it is finished, and only while it is the step to do, so it cannot " +
+                    "change under its approval."
                 trait(ClaimsDemo.assessment)
                 save(ClaimsDemo.saveAssessment, "Save the assessment", WfSaveKind.edit)
                 function(userHasLabel { label = ClaimsDemo.adjusterLabel })
@@ -599,6 +609,9 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                 })
                 keyword(CTAK.review)
                 saveWhen("${WFC.reviewer},${WFC.isCta}")
+                // Saved with this not yet yes, it is a draft, and still the step to do. A claims manager who sets it back to no
+                // past the lock gives the step back to the claim's adjuster.
+                doneWhen(ClaimsDemo.finished)
             }
             task(ClaimsDemo.approveTask, "Approve the outcome") {
                 comment = "The computed overLimit decides who it waits on, and nobody who assessed the claim approves it."
@@ -639,7 +652,7 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                 }
             }
             singleton(WSC.finished, ClaimsDemo.settled)
-            // With the task's save rule: once the assessment is saved, nobody changes it by any path, but an administrator
+            // With the task's save rule: once the assessment is finished, nobody changes it by any path, but an administrator
             // who overrides the lock and says why.
             lock(ClaimsDemo.assessment, writableVia = ClaimsDemo.assessTask, overrideWhen = CFACTS.hasAdminLevel)
             // The routing changes only through its task: an adjuster's first routing, or a claims manager's.
