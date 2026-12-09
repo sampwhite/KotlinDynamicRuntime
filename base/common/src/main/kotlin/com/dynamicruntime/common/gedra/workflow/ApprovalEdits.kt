@@ -24,7 +24,9 @@ import kotlin.time.Instant
  *
  * Only a change of what a person supplies counts. A save re-sending what is stored changes no trait, and a field the
  * server fills -- `g-derived` (computed values, stamps) or `g-writers` (who wrote the entry) -- is left out of the
- * comparison, so a different person re-saving the same assessment, or a recompute, reverses nothing.
+ * comparison, so a different person re-saving the same assessment, or a recompute, reverses nothing. Neither does taking
+ * a later step or giving it back ([StepTakes]), which names the taker in a user field of a trait the approval may show: who
+ * does the next step is not what was approved. Naming someone there by hand is an edit like any other.
  */
 object ApprovalEdits {
     /**
@@ -149,6 +151,8 @@ object ApprovalEdits {
 object ApprovalEditGuard : GedraWriteGuard {
     override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
         if (write.deletesGedra || write.changedTraits.isEmpty()) return null
+        // A step taken or given back (issue #1937): who does a step, not an edit of what was approved.
+        if (write.grant?.covers(write.changedTraits) == true) return null
         val row = write.row
         // Cheap first, from configuration alone: most clients have no approval that reverses on an edit.
         if (!ApprovalEdits.anyReverses(WorkflowService.get(cxt).forClient(row.client), write.changedTraits)) return null
