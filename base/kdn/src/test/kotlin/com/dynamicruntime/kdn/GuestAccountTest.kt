@@ -99,6 +99,12 @@ class GuestAccountTest : StringSpec({
             .toJsonMapOrEmpty()[AFEAT.guestSignIn] shouldBe true
     }
 
+    "a guest sign-in says whether it made the guest or signed back in to it (issue #2041)" {
+        fun made(ip: String) = signIn(visitor(ip), "made2041")[EP.results].toJsonMapOrEmpty()[AFLD.guestMade]
+        made("10.20.41.1") shouldBe true
+        made("10.20.41.2") shouldBe false
+    }
+
     "a new guest ID makes a public guest, and the same ID in any case signs back in to it, its date unmoved" {
         val ada = guest(visitor("10.19.93.3"), "Ada1993")
         val row = rowOf(ada)

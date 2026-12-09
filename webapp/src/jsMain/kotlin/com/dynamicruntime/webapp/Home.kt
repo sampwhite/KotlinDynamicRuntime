@@ -26,9 +26,13 @@ private val homeScope = MainScope()
 
 /** The home page: the page document `home` (issues #1794, #1796), drawn by [PageScreen] as any page is. */
 val Home = FC<Props> {
+    // The line a guest's sign-in left for this page (issue #2041), taken once: new, or welcomed back. Theme: #GUEST.
+    val (welcome, setWelcome) = useState { GuestWelcome.take() }
     PageScreen {
         pageId = HFRAG.pageHome
         docBars = true
+        notice = welcome
+        onDismissNotice = { setWelcome(null) }
     }
 }
 
@@ -41,6 +45,10 @@ external interface PageScreenProps : Props {
      * Home's own chrome, so a client's page draws only its document (issue #1796). Absent is false.
      */
     var docBars: Boolean?
+
+    /** A line drawn once at the top of the page, with a way to dismiss it: a guest's welcome on Home (issue #2041). */
+    var notice: String?
+    var onDismissNotice: (() -> Unit)?
 }
 
 /**
@@ -164,6 +172,19 @@ val PageScreen = FC<PageScreenProps> { props ->
 
             main {
                 className = ClassName("home-main")
+                props.notice?.let { line ->
+                    div {
+                        className = ClassName("page-notice")
+                        p { className = ClassName("heads-up"); +line }
+                        props.onDismissNotice?.let { dismiss ->
+                            Button {
+                                type = "link"
+                                onClick = { dismiss() }
+                                +"Dismiss"
+                            }
+                        }
+                    }
+                }
                 when {
                     error != null -> errorText("Couldn't load this page.", error!!)
                     // The page document (issue #1794): Home is the page `home`, drawn by the generic renderer, which

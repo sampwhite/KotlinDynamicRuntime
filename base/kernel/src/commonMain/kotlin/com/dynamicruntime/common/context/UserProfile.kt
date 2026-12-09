@@ -2,6 +2,7 @@ package com.dynamicruntime.common.context
 
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchTypeBuilder
 import com.dynamicruntime.common.schema.SchTypesBuilder
 import com.dynamicruntime.common.util.getOptLong
 import com.dynamicruntime.common.util.getOptStr
@@ -235,8 +236,8 @@ data class UserProfile(
          * the type and the serialization cannot drift apart (mirrors `KdrTable.defineInfoType`); an endpoint
          * module that returns user info pulls it in and references it by [infoTypeName].
          */
-        fun defineInfoType(builder: SchTypesBuilder) {
-            builder.type(infoTypeName) {
+        fun defineInfoType(builder: SchTypesBuilder, name: String = infoTypeName, more: SchTypeBuilder.() -> Unit = {}) {
+            builder.type(name) {
                 type = SCT.kObject
                 property(UPF.authId, "Authenticated identity, or 'anonymous' when not logged in.", required = true)
                 property(UPF.userId, "The user's numeric id.", required = true) { type = SCT.integer }
@@ -252,6 +253,7 @@ data class UserProfile(
                 property(UPF.hasPassword, "Whether the user has opted into a password.") { type = SCT.boolean }
                 property(UPF.identityId, "The identity (person) behind this user (issue #747), when one backs it.")
                 property(UPF.persona, "The user's persona (issue #747), when a user row backs it.")
+                more()
             }
         }
     }

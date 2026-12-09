@@ -123,6 +123,9 @@ object AFLD {
     /** The guest ID a guest signs in with (issue #1993), POSTed to [AEP.guestSignIn]: see [guestIdOf] for its rule. */
     const val guestId = "guestId"
 
+    /** In a guest sign-in's answer (issue #2041): true when the sign-in made the guest, false when it signed back in. */
+    const val guestMade = "guestMade"
+
     /**
      * The Google OAuth **client id**. Public by design (it identifies the application to Google, and the
      * browser must present it), so the auth UI config carries it to the frontend; the deployment sets it with
@@ -193,6 +196,9 @@ object AFEAT {
 @Suppress("ConstPropertyName")
 object ATYPE {
     const val formToken = "FormToken"
+
+    /** A guest sign-in's answer (issue #2041): the user's info, and whether the sign-in made the guest ([AFLD.guestMade]). */
+    const val guestSignIn = "GuestSignInInfo"
     const val authAck = "AuthAck"
     const val userIdResult = "UserIdResult"
     const val authUiConfig = "AuthUiConfig"

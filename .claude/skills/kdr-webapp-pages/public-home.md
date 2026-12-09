@@ -125,6 +125,15 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   heads-up that anyone who enters it gets the account, and **Continue**, which `POST`s `/auth/guest/signIn`. The ID is
   checked in the browser by the kernel's `guestIdOf`, the server's rule (`guestIdProblem`). Coming back is the same
   page and the same ID. Where guests are not offered, or for a caller already signed in, the page says so instead.
+- **New or returning, and an ID picked** (issue #2041). The sign-in's answer says whether it made the guest
+  (`AFLD.guestMade`, the `GuestSignInInfo` type), and the page leaves one line for Home (`GuestWelcome`, taken once):
+  "New guest account made", or "Welcome back" with the warning that an ID not used before is somebody else's account
+  (`guestWelcomeText`). **Pick one for me** (`guest.pick`) fills in a readable ID hard to guess (`pickGuestId`:
+  `calm-otter-4821`); while the field holds it, a Copy button and "Keep this ID" (`guest.keep`) show.
+- **Log out reminds a guest of the ID** (issue #2041): the bar's and Profile's ask first (`guestLogoutText`, through the
+  browser's confirm). **The chip says when the account ends** in its last `GUESTK.endingDays` days ("Guest · ends in 2
+  days", `guestChipLabel`, `.guest-chip.ending`). Profile's Remove note and name help have a guest's words
+  (`placeholder.helpOnlyGuest`, `profile.nameHelpGuest`).
 - **The ways to it**: **Continue as a guest** among the links under the login and register pages (`guest.link`), and
   the home page's guest card (below).
 - **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says

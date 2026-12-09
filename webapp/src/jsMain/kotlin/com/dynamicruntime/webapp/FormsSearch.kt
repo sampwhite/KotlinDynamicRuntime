@@ -73,7 +73,10 @@ class UserPick(val label: String, val value: String)
 
 /** The browser's `setTimeout`/`clearTimeout`, declared locally rather than reaching for a DOM wrapper -- the
  *  same idiom the app bar and the users page use for their debounces. */
+// Its parameters are used by name inside the `js(...)` string, which the IDE cannot see: they are not unused.
+@Suppress("UNUSED_PARAMETER")
 private fun setTimer(block: () -> Unit, delayMs: Int): Int = js("setTimeout(block, delayMs)") as Int
+@Suppress("UNUSED_PARAMETER")
 private fun clearTimer(id: Int) {
     js("clearTimeout(id)")
 }

@@ -1736,8 +1736,11 @@ fun userSortChip(sortBy: String, descending: Boolean): String? {
 private const val searchDebounceMs = 250
 
 /** The browser's `setTimeout`/`clearTimeout`, declared so the debounce above does not reach for a DOM wrapper. */
+// Its parameters are used by name inside the `js(...)` string, which the IDE cannot see: they are not unused.
+@Suppress("UNUSED_PARAMETER")
 private fun setTimer(block: () -> Unit, delayMs: Int): Int = js("setTimeout(block, delayMs)") as Int
 
+@Suppress("UNUSED_PARAMETER")
 private fun clearTimer(id: Int) {
     js("clearTimeout(id)")
 }

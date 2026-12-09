@@ -1,5 +1,6 @@
 package com.dynamicruntime.webapp
 
+import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.user.AERR
 import com.dynamicruntime.common.user.GUEST
@@ -42,6 +43,76 @@ const val guestNoApiKeys = "Guest accounts can't have API keys. Register with yo
 /** What a guest is told where a file would be uploaded (issue #1995). */
 const val guestNoUploads = "Guest accounts can't upload files. Register with your email address to upload one."
 
+/** The guest polish's numbers (issue #2041). */
+@Suppress("ConstPropertyName")
+object GUESTK {
+    /** How many days before a guest's account ends the bar's chip says so. */
+    const val endingDays = 3
+}
+
+/** The words a picked guest ID is made of (issue #2041): plain, easy to read and type, none of them unkind. */
+val guestIdWords: List<String> = listOf(
+    "amber", "brisk", "calm", "clever", "dusty", "eager", "gentle", "glad", "golden", "jolly", "keen", "lucky", "mellow",
+    "merry", "misty", "noble", "quiet", "rapid", "rosy", "silver", "sunny", "swift", "tidy", "witty",
+)
+val guestIdNouns: List<String> = listOf(
+    "badger", "beacon", "cedar", "comet", "falcon", "fern", "harbor", "heron", "lantern", "maple", "meadow", "otter",
+    "pebble", "pine", "raven", "river", "robin", "sparrow", "thistle", "willow",
+)
+
+/**
+ * A guest ID picked for the person (issue #2041): a word, a noun, and four digits, `calm-otter-4821` -- readable, and with
+ * some ten million of them, unlikely to be anyone else's, as a common ID such as `test` is. Made from [random], which a
+ * test fixes. It always passes the kernel's rule ([guestIdOf]).
+ */
+fun pickGuestId(random: kotlin.random.Random = kotlin.random.Random): String =
+    "${guestIdWords.random(random)}-${guestIdNouns.random(random)}-${random.nextInt(1000, 10_000)}"
+
+/**
+ * What the page a guest lands on says once, after signing in (issue #2041): a new guest's account was made; a returning
+ * one is welcomed back -- and told that if they did not use this ID before, it is somebody else's account, since anyone
+ * who types an ID gets it.
+ */
+fun guestWelcomeText(made: Boolean, guestId: String): String =
+    if (made) {
+        "New guest account made: $guestId. Enter this guest ID again to come back."
+    } else {
+        "Welcome back, $guestId. If you have not used this guest ID before, this is somebody else's account: anyone who " +
+            "enters an ID gets it. Log out, and choose another."
+    }
+
+/** The one line a guest's sign-in leaves for the page it lands on (issue #2041), taken once by [Home]. */
+object GuestWelcome {
+    @KdrPrivate
+    var pending: String? = null
+
+    fun leave(text: String) {
+        pending = text
+    }
+
+    /** The line, once: a second take, or a later visit to the page, finds none. */
+    fun take(): String? = pending.also { pending = null }
+}
+
+/** What a guest is asked before logging out (issue #2041): that the guest ID is how they come back. */
+fun guestLogoutText(guestId: String): String =
+    "You'll need your guest ID, $guestId, to come back: it is the only way in. Log out?"
+
+/**
+ * The bar's guest chip's words (issue #2041): "Guest", and in the account's last [GUESTK.endingDays] days when it ends --
+ * "Guest · ends in 3 days", "Guest · ends tomorrow", "Guest · ends today" -- so a guest sees it coming with no mail to
+ * warn them. [endsAt] is the account's end, [now] the time now.
+ */
+fun guestChipLabel(endsAt: kotlin.time.Instant?, now: kotlin.time.Instant): String {
+    val left = endsAt?.let { (it - now).inWholeHours } ?: return "Guest"
+    return when {
+        left >= GUESTK.endingDays * 24L -> "Guest"
+        left < 24 -> "Guest · ends today"
+        left < 48 -> "Guest · ends tomorrow"
+        else -> "Guest · ends in ${left / 24} days"
+    }
+}
+
 /** The guest ID's rule, as the `auth` file's `error.guestIdInvalid` says it until the copy arrives. */
 const val guestIdRule = "A guest ID is 3 to 40 letters, digits, hyphens, or underscores."
 
@@ -69,6 +140,8 @@ val GuestSignIn = FC<Props> {
     var config by useState<AuthConfig?>(null)
     var copy by useState(Copy.empty)
     var guestId by useState("")
+    // The ID the page picked (issue #2041), while the field still holds it: a person forgets one they did not choose.
+    var pickedId by useState<String?>(null)
     var error by useState<DisplayError?>(null)
     var busy by useState(false)
 
@@ -92,7 +165,9 @@ val GuestSignIn = FC<Props> {
         error = null
         guestScope.launch {
             try {
-                AuthApi.signInAsGuest(guestId.trim())
+                val made = AuthApi.signInAsGuest(guestId.trim())
+                // Said once, on the page the guest lands on (issue #2041).
+                guestIdOf(guestId)?.let { GuestWelcome.leave(guestWelcomeText(made, it)) }
                 navigate(emptyList())
             } catch (e: Throwable) {
                 error = userFacingError(e)
@@ -143,6 +218,29 @@ val GuestSignIn = FC<Props> {
                     +t("warning", "Anyone who enters this ID gets this account. For an account only you can use, register with your email.")
                 }
                 textField(t("idLabel", "Guest ID"), guestId, disabled = busy, maxLength = GUEST.idMaxLength) { guestId = it }
+                // Pick one for me (issue #2041): a readable ID hard to guess, rather than a common one others share.
+                div {
+                    className = ClassName("row")
+                    Button {
+                        type = "link"
+                        disabled = busy
+                        onClick = {
+                            val picked = pickGuestId()
+                            guestId = picked
+                            pickedId = picked
+                        }
+                        +t("pick", "Pick one for me")
+                    }
+                    if (pickedId != null && guestId == pickedId) {
+                        CopyButton {
+                            text = guestId
+                            label = "Copy the guest ID"
+                        }
+                    }
+                }
+                if (pickedId != null && guestId == pickedId) {
+                    p { className = ClassName("heads-up"); +t("keep", "Keep this ID. It's how you come back.") }
+                }
                 val problem = guestIdProblem(guestId, copy.t(AERR.ns, AERR.guestIdInvalid, guestIdRule))
                 if (problem != null) {
                     p { className = ClassName("error-text"); +problem }

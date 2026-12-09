@@ -93,6 +93,9 @@
 # +notice
 # +idLabel Guest ID
 # +idHelp 3 to 40 letters, digits, hyphens, or underscores. Capitals don't matter.
+/- Picking an ID for the person (issue #2041): the button, and the line under an ID the page picked. -/
+# +pick Pick one for me
+# +keep Keep this ID. It's how you come back.
 # +submit Continue
 # +link Continue as a guest
 

@@ -85,4 +85,43 @@ class GuestAccountTest {
         // The structure line is headed by the guest's name too.
         assertEquals("Guest ada", profileStructure(address, users, profile).person)
     }
+
+    @Test
+    fun aPickedGuestIdIsReadableAndAlwaysPassesTheRule() {
+        val random = kotlin.random.Random(2041)
+        repeat(200) {
+            val id = pickGuestId(random)
+            assertEquals(id, com.dynamicruntime.common.user.guestIdOf(id), id)
+            assertTrue(Regex("[a-z]+-[a-z]+-[0-9]{4}").matches(id), id)
+        }
+    }
+
+    @Test
+    fun aGuestIsToldOnceWhetherTheAccountIsNewOrTheirsAgain() {
+        assertTrue(guestWelcomeText(made = true, guestId = "ada").startsWith("New guest account made: ada."))
+        // Back in: and, should they not have used it before, that it is somebody else's.
+        val back = guestWelcomeText(made = false, guestId = "test")
+        assertTrue(back.startsWith("Welcome back, test."), back)
+        assertTrue("somebody else's account" in back, back)
+        // Taken once: the page it lands on shows it, and no later one does.
+        GuestWelcome.leave("hello")
+        assertEquals("hello", GuestWelcome.take())
+        assertNull(GuestWelcome.take())
+    }
+
+    @Test
+    fun aGuestIsRemindedOfTheIdBeforeLoggingOut() {
+        assertTrue("calm-otter-4821" in guestLogoutText("calm-otter-4821"))
+    }
+
+    @Test
+    fun theChipSaysWhenTheAccountEndsInItsLastDays() {
+        val now = kotlin.time.Instant.parse("2027-01-01T12:00:00Z")
+        fun at(hours: Long) = now + kotlin.time.Duration.parse("${hours}h")
+        assertEquals("Guest", guestChipLabel(null, now))
+        assertEquals("Guest", guestChipLabel(at(GUESTK.endingDays * 24L), now))
+        assertEquals("Guest · ends in 2 days", guestChipLabel(at(60), now))
+        assertEquals("Guest · ends tomorrow", guestChipLabel(at(30), now))
+        assertEquals("Guest · ends today", guestChipLabel(at(5), now))
+    }
 }
