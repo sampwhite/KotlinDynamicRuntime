@@ -165,10 +165,10 @@ later schema rejects" test.
     **`writeWhen = "<cfact expression>"`** (issue #2065) is the trait's write rule: an entry is added, changed, or removed
     only while it holds on the form's stored facts and those of the workflows it is in, whoever writes, with no override.
     `writeMessage` is what the 409 says. A new form has no facts, so a rule naming an approval's cfact refuses the trait on a
-    create and an import, the creation view leaves it out, and neither a creation nor a core details workflow may require it
-    (`trait("rel", required = false)`; a workflow's trait is required unless it says otherwise). It may not name a fact about
-    the caller or a task. Use it for "only once approved", and a workflow's `lock` for "not while this is under review".
-    `TraitWriteRuleTest` (kdn) is the reference.
+    create and an import, the creation view leaves it out, and neither a creation nor a core details workflow may require it,
+    nor a form type they collect it by (`trait("rel", required = false)`; a trait is required unless it says otherwise). It
+    may not name a fact about the caller or a task. Use it for "only once approved", and a workflow's `lock` for
+    "not while this is under review". `TraitWriteRuleTest` (kdn) is the reference.
   - **`workflow(workflowId, entry: WfEntry) { <WfDefBuilder> }`** — a workflow definition (or `workflowFromMap`
     for the JSON form). See the compile-time `createForm` workflow in `sample/.../SampleClients.kt` for the
     shape, and the workflow pages of `docs/demo-client/` (from `create-talk.md`) for what each key does -- they are held

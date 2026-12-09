@@ -16,6 +16,7 @@ import com.dynamicruntime.common.gedra.CFEP
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GCEL
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
@@ -23,6 +24,7 @@ import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GIF
 import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigBuilder
 import com.dynamicruntime.common.gedra.GedraConfigReload
@@ -290,7 +292,8 @@ class TraitWriteRuleTest : StringSpec({
                 }
             }
         }
-        refusedReload(config) shouldContain "requires the trait 'rel' of a new form"
+        refusedReload(config) shouldContain
+            "Workflow 'gc.cd.wrrequired.wrrequiredcfg#start' requires the trait 'rel', but the trait's ${CCT.writeWhen}"
     }
 
     "core details may not require a trait only a later workflow lets be written" {
@@ -301,7 +304,7 @@ class TraitWriteRuleTest : StringSpec({
                 save("save", "Save", WfSaveKind.edit)
             }
         }
-        refusedReload(ruled("wrcore", "approved") { core() }) shouldContain "requires the trait 'rel', which its ${CCT.writeWhen}"
+        refusedReload(ruled("wrcore", "approved") { core() }) shouldContain "requires the trait 'rel', but the trait's ${CCT.writeWhen}"
         // Nor one that waits for core details themselves.
         refusedReload(ruled("wrcoreself", CDF.coreDetailsComplete) { core() }) shouldContain "requires the trait 'rel'"
         // A rule the form meets by its own data is no such trap, though a new form does not meet it.
@@ -310,6 +313,73 @@ class TraitWriteRuleTest : StringSpec({
             GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20655L }, config)
             GedraConfigReload.reloadClient(cxt, id).issues.shouldBeEmpty()
         }
+    }
+
+    /** Pieces, whose type brings the title and the release, and asks, with creation and core details that go by the type. */
+    fun GedraConfigBuilder.typedPieces(releaseRequired: Boolean) {
+        trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "A question.") { property("text", "The question.") }
+        ftype("piece", "Piece", mayLeave = true) { trait("title"); trait("rel", required = releaseRequired) }
+        ftype("ask", "Ask", mayLeave = true) { trait("ask") }
+        for ((id, entry, kind) in listOf(
+            Triple("start", WfEntry.creation, WfSaveKind.create), Triple("core", WfEntry.coreDetails, WfSaveKind.edit),
+        )) {
+            workflow(id, entry) {
+                task("details", "Details") {
+                    trait(GT.ftype)
+                    ftypeTraits = true
+                    save("save", "Save", kind)
+                }
+            }
+        }
+    }
+
+    "a form type that brings the trait brings it to core details, and not to creation" {
+        val id = "wrtyped"
+        val typed = ruled(id, "approved", says) { typedPieces(releaseRequired = false) }
+        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20657L }, typed)
+        GedraConfigReload.reloadClient(cxt, id).issues.shouldBeEmpty()
+        val user = TestUser.create(cxt, "user@$id.test", userClient = id)
+        val chief = TestUser.create(cxt, "chief@$id.test", level = ROLE.admin, userClient = id)
+        chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to chief.userId, ADF.labels to listOf("reviewer")))
+        fun ofType(type: String) = mapOf(GE.traitId to GT.ftype, GE.data to mapOf(GT.ftypeField to type))
+        fun traitsOf(drawn: Map<String, Any?>) = drawn[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId].toOptStr() }
+
+        /** What the page draws for each type that may be chosen on it, for a new form or for [gid]. */
+        fun byType(gid: String? = null): Map<String?, List<String?>> {
+            val view = user.getData(GEP.workflowView, gid?.let { mapOf(GDF.gedraId to it) } ?: emptyMap())
+            return view[WFD.tasks].toJsonListOfMaps().single()[WVF.byFtype].toJsonListOfMaps()
+                .associate { it[FTYPE.ftypeId].toOptStr() to traitsOf(it) }
+        }
+        fun save(workflow: String, gid: String?, vararg entries: Map<String, Any?>) = buildMap {
+            put(WFD.workflowId, workflow)
+            put(GDF.taskId, "details")
+            put(GDF.saveId, "save")
+            gid?.let { put(GDF.gedraId, it) }
+            put(GDF.entries, entries.toList())
+        }
+        val (title, release) = entry("title", "One") to entry("rel", "Out now.")
+
+        byType() shouldBe mapOf(null to listOf(GT.ftype), "piece" to listOf(GT.ftype, "title"), "ask" to listOf(GT.ftype, "ask"))
+        val early = save("start", null, ofType("piece"), title, release)
+        user.expectError(EXC.conflict, GEP.workflowSave, early)[EP.errorMessage] shouldBe says
+        user.postData(GEP.workflowSave, save("start", null, ofType("piece"), title))
+
+        // A form of another type, made a piece in core details: the release is drawn with the type, and held.
+        val gid = user.postData(GEP.workflowSave, save("start", null, ofType("ask"), entry("ask", "Why?")))[EP.item]
+            .toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
+        byType(gid)["piece"] shouldBe listOf(GT.ftype, "title", "rel")
+        user.getData(GEP.workflowView, mapOf(GDF.gedraId to gid))[WVF.lockedTraits].toJsonListOfMaps().single()[WFD.traitId] shouldBe "rel"
+        user.expectError(EXC.conflict, GEP.workflowSave, save("core", gid, ofType("piece"), title, release))[EP.errorMessage] shouldBe says
+        user.postData(GEP.workflowSave, save("core", gid, ofType("piece"), title))
+        user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId, WFS.engaged to true))
+        chief.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to workflowId, GDF.taskId to "approve"))
+        user.postData(GEP.workflowSave, save("core", gid, ofType("piece"), title, release))
+    }
+
+    "a form type that requires the trait is what is refused, and not the workflow that collects it" {
+        val refusal = refusedReload(ruled("wrtypedreq", "approved") { typedPieces(releaseRequired = true) })
+        refusal shouldContain "Form type 'piece' of client 'wrtypedreq' (config 'wrtypedreqcfg') requires the trait 'rel'"
+        refusal shouldContain "Make the trait optional in the form type."
     }
 
     "a save rule needs its lock on a trait with a write rule too" {

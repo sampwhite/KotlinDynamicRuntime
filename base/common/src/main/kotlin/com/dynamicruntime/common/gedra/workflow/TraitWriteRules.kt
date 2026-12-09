@@ -7,6 +7,7 @@ import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.ClientService
+import com.dynamicruntime.common.gedra.FTypeDef
 import com.dynamicruntime.common.gedra.GCEL
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GID
@@ -17,7 +18,6 @@ import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraTrait
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.checkMode
-import com.dynamicruntime.common.gedra.declaredFtypes
 import com.dynamicruntime.common.gedra.issue
 import com.dynamicruntime.common.gedra.reportConfigProblem
 import com.dynamicruntime.common.startup.BootCheckMode
@@ -212,8 +212,9 @@ object TraitWriteGuard : GedraWriteGuard {
  * - **A trait other things than forms may carry**: only a form has facts for a rule to be judged by.
  * - **A trait creation requires that a new form may not hold**, whether the creation workflow or a form type requires it.
  *   It is left out of creation.
- * - **A trait core details requires that only a later workflow lets be written.** Core details could not be completed
- *   first, and a workflow waiting on them, the approval the rule asks for among them, could never start.
+ * - **A trait core details requires that only a later workflow lets be written**, whichever of the two requires it. Core
+ *   details could not be completed first, and a workflow waiting on them, the approval the rule asks for among them, could
+ *   never start.
  * - **A shared trait whose rule a client's workflow makes one nothing can meet.** A global trait is checked where it is
  *   declared, with no client's workflows, and a client's may give a fact the rule names only to a person.
  *
@@ -292,34 +293,41 @@ fun checkTraitWriteRules(
         }
         // The rules that can be judged; one that cannot is reported already.
         val judged = visible.filter { it.writeWhen != null && TraitWriteRules.problemOf(it.writeWhen, names, unseen) == null }
-        // Required over every form type, as a form of each would be made.
-        fun requiredBy(workflow: WfDeclared): List<GedraTrait> {
-            val required = (listOf(null) + declaredFtypes(configs, client)).flatMap { type ->
-                workflow.def.forFtype(type).tasks.flatMap { it.requiredTraitIds }
-            }.toSet()
-            return judged.filter { it.traitId in required }
+        // What requires each, and so where it is made optional: the workflow itself, or else each form type that does.
+        fun reportRequired(workflow: WfDeclared, trait: GedraTrait, problem: String, degradedTo: String) {
+            fun requiredOf(type: FTypeDef?) = workflow.def.forFtype(type).tasks.any { trait.traitId in it.requiredTraitIds }
+            if (requiredOf(null)) {
+                report(workflow, "requires the trait '${trait.traitId}', $problem Make the trait optional there.", degradedTo)
+                return
+            }
+            for (bundle in configs.configs.filter { it.gedraId.client == client && it.checkMode(cxt) != BootCheckMode.off }) {
+                for (type in bundle.ftypes.filter { requiredOf(it) }) {
+                    val message = "Form type '${type.ftypeId}' of client '$client' (config '${bundle.name}') requires the trait " +
+                        "'${trait.traitId}', which workflow '${workflow.ref}' collects for it, $problem Make the trait optional in " +
+                        "the form type."
+                    reportConfigProblem(cxt, bundle.issue(message, degradedTo, GCEL.ftype, type.ftypeId), issues)
+                }
+            }
         }
         registry.creation?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off }?.let { creation ->
-            for (trait in requiredBy(creation).filterNot { TraitWriteRules.holds(it.writeWhen, names, unseen, emptySet()) }) {
-                report(
-                    creation,
-                    "requires the trait '${trait.traitId}' of a new form, which its ${CCT.writeWhen} ('${trait.writeWhen}') does " +
-                        "not let a new form hold: a new form has no facts. Make the trait optional there, or leave it to a " +
-                        "later workflow.",
+            for (trait in judged.filterNot { TraitWriteRules.holds(it.writeWhen, names, unseen, emptySet()) }) {
+                reportRequired(
+                    creation, trait,
+                    "but the trait's ${CCT.writeWhen} ('${trait.writeWhen}') does not let a new form hold it: a new form has no facts.",
                     "Leaving the trait out of creation.",
                 )
             }
         }
         registry.coreDetails?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off }?.let { core ->
             val later = TraitWriteRules.factsAfterCoreDetails(registry.workflows.values.map { it.def }, creations)
-            for (trait in requiredBy(core)) {
+            for (trait in judged) {
                 val rule = trait.writeWhen ?: continue
                 if (TraitWriteRules.canHoldWithout(rule, names, unseen, later)) continue
-                report(
-                    core,
-                    "requires the trait '${trait.traitId}', which its ${CCT.writeWhen} ('$rule') lets be written only once " +
-                        "another workflow, or core details being complete, gives the form a fact. Core details could not be " +
-                        "completed before that, nor a workflow that waits for them started. Make the trait optional there.",
+                reportRequired(
+                    core, trait,
+                    "but the trait's ${CCT.writeWhen} ('$rule') lets it be written only once another workflow, or core details being " +
+                        "complete, gives the form a fact. Core details could not be completed before that, nor a workflow that " +
+                        "waits for them started.",
                     "Keeping the trait required; a form's core details stay incomplete until it has one.",
                 )
             }
