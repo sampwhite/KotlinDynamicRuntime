@@ -15,6 +15,7 @@ import com.dynamicruntime.common.gedra.workflow.CTKQ
 import com.dynamicruntime.common.gedra.workflow.FormWorkflow
 import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.util.renderMarkdownInline
 import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -289,6 +290,9 @@ class WorkflowColumnViewTest {
         val assigned = reason("intake", WfWaitsOn.filter, "Waiting on the assigned adjuster") + (WFS.ctaAssignee to "42")
         val names = mapOf("42" to UserNameView("Ash Adjuster", true), "43" to UserNameView(null, true))
         assertEquals("Waiting on Ash Adjuster", waitingReasonOf(open, assigned, words, now, names::get))
+        // The reason is drawn as Markdown (issue #2017), and a name is not the client's to have drawn: it reads as written.
+        val marked = waitingReasonOf(open, assigned, words, now) { UserNameView("[Ash](https://x.test)", true) }
+        assertEquals("Waiting on [Ash](https://x.test)", marked.renderMarkdownInline())
         // A name the row was not told, or one the caller may not see, leaves the client's label.
         assertEquals("Waiting on the assigned adjuster", waitingReasonOf(open, assigned, words, now) { null })
         val unnamed = assigned + (WFS.ctaAssignee to "43")

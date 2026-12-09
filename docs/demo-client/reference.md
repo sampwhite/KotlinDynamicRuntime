@@ -160,7 +160,8 @@ An approval is often something else in a client's own words: it commits a decisi
 what a person reads around the button can be worded on the approval too. Its `label` is what its record says once it is
 given, in place of "Approved", and its `waiting` says who it waits on to anyone who cannot give it. Its `confirm` and
 `confirmNote` are what the button asks before anything happens and the line under that, and `unsaved` and `failed` are
-what is shown when unsaved changes are in the way and when it could not be given. Each is optional. The grants demo's
+what is shown when unsaved changes are in the way and when it could not be given. Each is optional. (An approval that a
+saved change reverses says so after its `confirmNote`, so the note need not.) The grants demo's
 [last step](../grants-demo/process-words.md#the-words) uses all six.
 
 An approval can also be given in **steps**, by different people in turn. Its `steps` list them in order, and each step

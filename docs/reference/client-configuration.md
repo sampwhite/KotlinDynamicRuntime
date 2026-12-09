@@ -474,7 +474,7 @@ Each is a type the server declares, named as the endpoint catalog names it. A fi
 | `label` | string |  | What the record shows once the approval is given, before who gave it and when -- a template, like a task's label. Absent, "Approved". With steps, each step has its own. |
 | `waiting` | string |  | Who the approval waits on, for whoever cannot give it, on the form and in the forms list -- a template, like a label. With steps, each step has its own. |
 | `confirm` | string |  | What the button asks before the approval is given -- a template, like a label. Absent, "Approve this form?". With steps, each step has its own. |
-| `confirmNote` | string |  | The line under that question -- a template. Absent, it says who can reverse an approval. With steps, each step has its own. |
+| `confirmNote` | string |  | The line under that question -- a template. Absent, it says who can reverse an approval. With reverseOnEdit, the page adds that a saved change reverses it. With steps, each step has its own. |
 | `unsaved` | string |  | What is shown while unsaved changes keep the approval from being given -- a template. With steps, each step has its own. |
 | `failed` | string |  | What is shown, before the reason, when giving the approval fails -- a template. With steps, each step has its own. |
 | `steps` | array of [WfApprovalStep](#wfapprovalstep) |  | The approval's ordered steps, each given by a person in turn. Absent, the approval is given at once. |
@@ -497,7 +497,7 @@ Each is a type the server declares, named as the endpoint catalog names it. A fi
 | `approveWhen` | string |  | Who may give the step: a cfact expression over the caller's task and viewer facts and kdr:isOwner. Absent means a reviewer who does not own the form (kdr:reviewer,~kdr:isOwner). |
 | `waiting` | string |  | Who the step waits on, for whoever cannot give it -- a template, like a label. |
 | `confirm` | string |  | What the button asks before the step is given -- a template, like a label. Absent, "Approve this form?". |
-| `confirmNote` | string |  | The line under that question -- a template. Absent, it says who can reverse an approval. |
+| `confirmNote` | string |  | The line under that question -- a template. Absent, it says who can reverse an approval. With reverseOnEdit, the page adds that a saved change reverses it. |
 | `unsaved` | string |  | What is shown while unsaved changes keep the step from being given -- a template. |
 | `failed` | string |  | What is shown, before the reason, when giving the step fails -- a template. |
 | `cfact` | string |  | A cfact the workflow gains once this step is given, before the approval's own. |

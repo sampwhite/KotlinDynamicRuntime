@@ -12,6 +12,7 @@ import com.dynamicruntime.common.gedra.workflow.FormWorkflow
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WfWaitsOn
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.util.escapeMarkdown
 import com.dynamicruntime.common.util.evalTemplate
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -1082,7 +1083,10 @@ class WorkflowCellItem(
     val weight: WfWeight,
     /** "Review", "Start": on a link of [WfWeight.yourTurn] or [WfWeight.available]; null on any other. */
     val verb: String? = null,
-    /** Why a [WfWeight.waiting] link waits ("Waiting on a regional reviewer", "Closed 2026-10-30"); null on any other. */
+    /**
+     * Why a [WfWeight.waiting] link waits ("Waiting on a regional reviewer", "Closed 2026-10-30"), as inline Markdown; null on
+     * any other.
+     */
     val reason: String? = null,
     /** For a Start that is the viewer's turn (issue #1662), the workflow's first task, which its link opens. */
     val startTask: String? = null,
@@ -1291,7 +1295,7 @@ fun workflowCellOf(
  * or an approval's own `waiting` words (issue #2017) when its rule does -- and one the row gives none for (a call to action not computed
  * yet, or a step with nothing to save or approve) just waits. An assignee the viewer may be shown no name for is said by the label, as an
  * unassigned step is. The window's and the name's words are the page's pass over the copy (`${at}`, `${name}`); the filter's label arrives
- * resolved by the server's.
+ * resolved by the server's. All of it is copy, which the cell draws as inline Markdown, so a person's name is escaped to read as written.
  *
  * Theme: #TPLPS.
  */
@@ -1307,7 +1311,8 @@ fun waitingReasonOf(
         return entry.opensAt?.let { at(words.opens, it) } ?: entry.closedAt?.let { at(words.closed, it) } ?: words.closedUndated
     }
     return when (WfWaitsOn.entries.firstOrNull { it.name == reason?.get(WCOL.waitsOn) }) {
-        WfWaitsOn.filter -> reason?.get(WFS.ctaAssignee).toOptStr()?.let { names(it)?.shownName }?.let(words::waitingOnPersonText)
+        WfWaitsOn.filter -> reason?.get(WFS.ctaAssignee).toOptStr()?.let { names(it)?.shownName }
+            ?.let { words.waitingOnPersonText(it.escapeMarkdown()) }
             ?: reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingOnOthers
         WfWaitsOn.approval -> reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingForApproval
         WfWaitsOn.owner -> words.waitingOnOwner

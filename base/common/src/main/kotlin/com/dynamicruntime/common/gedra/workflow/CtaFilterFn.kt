@@ -241,7 +241,7 @@ fun WfDeclared.searchKeywords(cxt: KdrCxt): Set<String> =
  */
 fun labelsCtaFilter(def: WfDef): Boolean =
     def.entry == WfEntry.normal && def.tasks.any { task ->
-        task.ctaFilterFns().any { it.mayLabel } || task.approvalSteps.any { it.waiting != null }
+        task.ctaFilterFns().any { it.mayLabel } || task.approvalSteps.any { !it.waiting.isNullOrBlank() }
     }
 
 /** Whether [creation] builds a function from [usage]'s settings, as the resolution pass will ask it to. */
@@ -409,7 +409,8 @@ fun passesCtaFilterRule(registry: CFactRegistry, filterRule: String?, facts: Set
  *
  * For an approval with steps (issue #1702), [step] is the current one: its rule for who may give it joins the filter
  * (both must pass), and its `waiting` is the label when no function set one. Its rule was held to the same check at load.
- * An approval given at once adds no rule, and its own `waiting` (issue #2017) is the label in the same way.
+ * An approval given at once adds no rule, and its own `waiting` (issue #2017) is the label in the same way. A blank label
+ * or `waiting` says nobody, and is taken as none.
  */
 fun ctaAssignment(
     cxt: KdrCxt,
@@ -452,28 +453,25 @@ fun ctaAssignment(
             }
         }
     } ?: task.ctaKeyword
-    val label = filter?.let { params.label }
+    val label = filter?.let { params.label }?.ifBlank { null }
     val fallback = assignee?.let { checked(it.fallbackRule) }
     // Who could be assigned the step, beside the filter that may name them.
     val pool = params.pool?.takeIf { filter != null }
     val named = params.named.filterValues { it.isNotEmpty() }
+    val waiting = (if (step == null) task.approval?.waiting else step.waiting)?.ifBlank { null }
+    val fallbackLabel = fallback?.let { assignee.fallbackLabel }?.ifBlank { null } ?: waiting
     if (step == null) {
-        val waiting = task.approval?.waiting
         return CtaAssignment(
             keyword, filterRule = filter, filterLabel = label ?: waiting,
-            assignee = assignee?.let {
-                CtaAssignee(it.userId, it.fact, it.labels, fallback, fallback?.let { _ -> it.fallbackLabel } ?: waiting)
-            },
+            assignee = assignee?.let { CtaAssignee(it.userId, it.fact, it.labels, fallback, fallbackLabel) },
             pool = pool,
             named = named,
         )
     }
     fun joined(f: String?) = f?.let { "($it),(${step.effectiveApproveWhen})" } ?: step.effectiveApproveWhen
     return CtaAssignment(
-        keyword, filterRule = joined(filter), filterLabel = label ?: step.waiting,
-        assignee = assignee?.let {
-            CtaAssignee(it.userId, it.fact, it.labels, joined(fallback), fallback?.let { _ -> it.fallbackLabel } ?: step.waiting)
-        },
+        keyword, filterRule = joined(filter), filterLabel = label ?: waiting,
+        assignee = assignee?.let { CtaAssignee(it.userId, it.fact, it.labels, joined(fallback), fallbackLabel) },
         pool = pool,
         named = named,
     )

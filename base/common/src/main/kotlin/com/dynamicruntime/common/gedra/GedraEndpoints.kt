@@ -1404,7 +1404,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 property(WVF.traitName, "The trait's name, as the pages head it.", required = true)
                 property(WFD.workflowId, "The approval's workflow.", required = true)
                 property(WFD.label, "That workflow's name, resolved.", required = true)
-                property(WVF.approvalName, "The approval's name: its task's label, resolved.", required = true)
+                property(WVF.approvalName, "The approval's name: its own label, or its task's, resolved.", required = true)
             }
         }
     }

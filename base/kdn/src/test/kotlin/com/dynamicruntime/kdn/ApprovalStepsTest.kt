@@ -36,6 +36,10 @@ import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.gedra.report.RCR
+import com.dynamicruntime.common.gedra.report.RRUN
+import com.dynamicruntime.common.gedra.report.RWF
+import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UADEP
@@ -287,6 +291,61 @@ class ApprovalStepsTest : StringSpec({
             it[WVF.approved] shouldBe true
             it[WFD.label] shouldBe "Final decision"
         }
+    }
+
+    // Issue #2017: beside a filter that says nobody, an approval given at once says whom it waits on itself, the assignee's
+    // fallback included; a blank `waiting` is none, leaving the page's plain sentence and nothing for a report to show.
+    "an approval given at once says whom it waits on where its CTA filter does not, and a blank one says nothing" {
+        val id = "waiting2017"
+        val filtered = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
+            stepsClient(id)
+            cfact("isDecider", "Review", "The viewer is the one who decides.")
+            trait("DeciderEntry", "decider", setOf(GedraDataType.formDoc), "Who decides.") { property("who", "Who decides.") { user() } }
+            for ((wf, text) in listOf(workflowId to "Awaiting the decision", "blank" to " ")) {
+                workflow(wf, WfEntry.normal) {
+                    task(taskId, "Commit") {
+                        approval("${wf}Given", prompt = "Commit it.", button = "Commit", waiting = text)
+                        function(userHasLabel { label = "reviewer" })
+                        function(
+                            ctaFilterByUser {
+                                trait = "decider"
+                                valuePath = "who"
+                                fact = "isDecider"
+                                filter = "isDecider"
+                                otherwise(WFC.reviewer)
+                            },
+                        )
+                    }
+                }
+                cfact("${wf}Given", "Review", "It was committed.")
+            }
+        }
+        svc.writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 17021L }, filtered)
+        GedraConfigReload.reloadClient(cxt, id)
+        val boss = TestUser.create(cxt, "admin@$id.test", level = ROLE.admin, userClient = id)
+        val judge = TestUser.create(cxt, "judge@$id.test", capabilities = listOf(ROLE.editor), userClient = id)
+        val decider = mapOf(GE.traitId to "decider", GE.data to mapOf("who" to judge.userId.toString()))
+        val gid = boss.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(decider)))[GDF.gedraId].toOptStr()!!
+        for (wf in listOf(workflowId, "blank")) boss.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to wf))
+
+        val states = boss.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }[GDF.states]
+            .toJsonListOfMaps().filter { it[GE.traitId] == WFS.workflowState }.map { it[GE.data].toJsonMapOrEmpty() }
+            .associateBy { it[WFD.workflowId] }
+        fun labels(wf: String) = states.getValue(wf).let { listOf(it[WFS.ctaFilterLabel], it[WFS.ctaFallbackLabel]) }
+        states.getValue(workflowId)[WFS.ctaFilterRule] shouldBe "isDecider"
+        labels(workflowId) shouldBe listOf("Awaiting the decision", "Awaiting the decision")
+        labels("blank") shouldBe listOf(null, null)
+
+        fun waitingOnText(wf: String) = boss.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to wf))[WFD.tasks]
+            .toJsonListOfMaps().single()[WVF.waitingOn]
+        waitingOnText(workflowId) shouldBe "Awaiting the decision"
+        waitingOnText("blank") shouldBe "This step is waiting on someone else."
+
+        // The report editor offers "Waiting on" for the workflow that can say, though its filter has no label.
+        val offered = boss.getItem(UADEP.reportPaths)[RCR.groups].toJsonListOfMaps().associateBy { it[RCR.sourceId] }
+            .mapValues { (_, group) -> group[RCR.paths].toJsonListOfMaps().map { it[RRUN.path] } }
+        offered.getValue(workflowId) shouldContain "workflow.$workflowId.${RWF.ctaFilterLabel}"
+        offered.getValue("blank") shouldNotContain "workflow.blank.${RWF.ctaFilterLabel}"
     }
 
     "a step's own words are sent while it is the one waited on, and an approval with steps has none beside them" {

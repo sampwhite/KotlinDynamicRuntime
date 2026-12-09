@@ -686,14 +686,19 @@ fun approveFailedText(approval: WfApprovalView, form: String): String =
 /**
  * What the approve's confirmation says under its question: [approval]'s own words (issue #2017), else about undoing it
  * (issue #2054) -- an administrator can reverse any approval, and one with [WfApprovalView.reverseOnEdit] is reversed by a
- * saved change to what it shows too. Pure, and covered under `jsNodeTest`.
+ * saved change to what it shows too, which is said after its own words as well, since it is how the approval behaves and not
+ * a way of wording it. Pure, and covered under `jsNodeTest`.
  */
-fun approveConfirmText(approval: WfApprovalView): String =
-    approval.words.confirmNote?.ifBlank { null } ?: if (approval.reverseOnEdit) {
-        "An administrator can reverse an approval, and a saved change to what it shows reverses it too."
-    } else {
-        "Only an administrator can reverse an approval."
+fun approveConfirmText(approval: WfApprovalView): String {
+    val note = approval.words.confirmNote?.trim()?.ifEmpty { null }
+    return when {
+        note == null && approval.reverseOnEdit ->
+            "An administrator can reverse an approval, and a saved change to what it shows reverses it too."
+        note == null -> "Only an administrator can reverse an approval."
+        approval.reverseOnEdit -> "$note${if (note.last() in ".!?") "" else "."} A saved change to what is shown here reverses it."
+        else -> note
     }
+}
 
 /**
  * What reversing an approval asks before it is done (issue #1787): that it has to be given again, and which later
@@ -1150,7 +1155,7 @@ fun parseFormLocks(results: Map<String, Any?>): FormLocks = FormLocks(
 
 /**
  * An approval given now that a saved change to a trait would reverse (issue #2054): the trait ([traitId], and its
- * [traitName] as the pages head it), the approval's name ([approvalName], its task's label), and its workflow
+ * [traitName] as the pages head it), the approval's name ([approvalName], as the backend gives it), and its workflow
  * ([workflowId], named [workflowLabel]).
  */
 class EditReverse(

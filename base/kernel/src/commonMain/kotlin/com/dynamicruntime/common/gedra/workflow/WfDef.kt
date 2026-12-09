@@ -349,7 +349,7 @@ object WVF {
     /**
      * On each step of an approval task's [approval] that is not given now (issue #1787): the step's latest reversal in
      * the current engagement -- when, by whom (as [approvedByName] names a reviewer), why, and, for one reversed along
-     * with an earlier approval, that approval's name ([approvalName]: its task's label, and its step's).
+     * with an earlier approval, that approval's name (the `approvalName` function's).
      */
     const val reversedAt = "reversedAt"
     const val reversedByName = "reversedByName"
@@ -381,7 +381,7 @@ object WVF {
      * On a view resolved against a form, and the locks endpoint's answer (issue #2054): the approvals given now that a
      * save changing a trait would reverse ([WFD.reverseOnEdit]), and the later approvals of their workflows that go with
      * them, one entry per trait and approval -- its `traitId` and [traitName], the `workflowId` and `label` of the
-     * approval's workflow, and the approval's name ([approvalName]: its task's label) -- so the page can say so where the
+     * approval's workflow, and the [approvalName] (its own label, or its task's) -- so the page can say so where the
      * trait is edited. Absent when an edit reverses nothing. Every workflow the form is engaged with, as [lockedTraits]
      * lists them, since an edit on one page may reverse another workflow's approval.
      */
@@ -502,8 +502,9 @@ object WVF {
 
     /**
      * On an **approval task**'s view (issue #787): its approval, resolved for the page -- the [WFD.cfact], the
-     * backend-passed [WFD.prompt] and [WFD.button] copy, the tasks whose traits it shows ([WFD.showTasks], resolved by
-     * `WfDef.approvalShows`, issue #1695), whether it is [approved], and when so `approvedAt` and the
+     * backend-passed [WFD.prompt] and [WFD.button] copy, the current step's own words where it has them ([WFD.waiting],
+     * [WFD.confirm], [WFD.confirmNote], [WFD.unsaved], and [WFD.failed], issue #2017), the tasks whose traits it shows
+     * ([WFD.showTasks], resolved by `WfDef.approvalShows`, issue #1695), whether it is [approved], and when so `approvedAt` and the
      * approver's [approvedByName] -- the name another person sees them called (issue #1430): their profile's name, else
      * their public name, which is their email while they have chosen no username, and which a member of a client that
      * hides addresses is not sent (issue #1937). Not their user id: the view reaches the form's owner, who could not
@@ -866,12 +867,14 @@ fun approvalKey(taskId: String, stepId: String?): String = if (stepId == null ||
 
 /**
  * What an approval is called where a reversal names it (issue #1787): its task's label, and its step's when it is one of
- * several and has one. An approval given at once ([stepId] is the [taskId]) is its task, so a label its record shows (issue
- * #2017) is not added. Labels as shown, already resolved from copy. One rule for the view's `reversedWith` and the page's
- * confirmation, so the two name an approval alike.
+ * several and has one. An approval given at once ([stepId] is the [taskId]) is called by its own label when it has one (issue
+ * #2017), as its record is, else by its task's. Labels as shown, already resolved from copy; a blank one is none. One rule
+ * for the view's `reversedWith` and `editReverses` and the page's confirmation, so they name an approval alike.
  */
-fun approvalName(taskId: String, taskLabel: String, stepId: String, stepLabel: String?): String =
-    listOfNotNull(taskLabel, stepLabel.takeIf { stepId != taskId }).joinToString(": ")
+fun approvalName(taskId: String, taskLabel: String, stepId: String, stepLabel: String?): String {
+    val own = stepLabel?.ifBlank { null } ?: return taskLabel
+    return if (stepId == taskId) own else "$taskLabel: $own"
+}
 
 /**
  * A task's **task layout** -- as opposed to a *field* layout (`SchLayout`, `g-layout`), which presents the fields
@@ -1558,7 +1561,11 @@ object WfDefSchema {
     private fun SchTypeBuilder.approvalWordProperties(what: String, more: String = "") {
         fun word(key: String, text: String) = property(key, "$text $more".trim())
         word(WFD.confirm, "What the button asks before the $what is given -- a template, like a label. Absent, \"Approve this form?\".")
-        word(WFD.confirmNote, "The line under that question -- a template. Absent, it says who can reverse an approval.")
+        word(
+            WFD.confirmNote,
+            "The line under that question -- a template. Absent, it says who can reverse an approval. With reverseOnEdit, the page " +
+                "adds that a saved change reverses it.",
+        )
         word(WFD.unsaved, "What is shown while unsaved changes keep the $what from being given -- a template.")
         word(WFD.failed, "What is shown, before the reason, when giving the $what fails -- a template.")
     }
