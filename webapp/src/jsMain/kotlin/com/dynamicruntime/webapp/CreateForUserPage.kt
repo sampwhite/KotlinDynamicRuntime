@@ -161,6 +161,8 @@ val CreateForUserPage = FC<Props> {
                     friendly = true
                     cfacts = cat.cfacts
                     countersOnSave = cat.countersOnSave
+                    // No section of a trait a new form may not hold (issue #2065).
+                    traitsNotOffered = cat.notAtCreation
                     fieldLayouts = cat.fieldLayouts
                     // The fields the page answers itself, not the form (issue #762): the one list both create pages use.
                     omit = formCreateOmittedFields

@@ -84,6 +84,18 @@ class GedraTrait(
      * asks for it: [GT.ftype] (issue #1902), which a client supports by defining ftypes.
      */
     val joinsGroups: Boolean = true,
+    /**
+     * The trait's **write rule** (issue #2065): a cfact expression that must hold for an entry of it to be added, changed,
+     * or removed, or null for a trait written at any time. It is judged against the facts of the form and of the workflows
+     * it is in, as stored before the write, whoever writes; a new form has none. Beside the data schema rather than in it:
+     * the value is valid either way, and what is already stored stays so when the rule stops holding.
+     *
+     * Unlike a workflow's lock (`WfLock`), which holds only while the form is in the workflow, the rule always applies, on
+     * a create and an import too. `TraitWriteRules` in `base/common` enforces it.
+     */
+    val writeWhen: String? = null,
+    /** What a person is told when [writeWhen] does not hold, as a backend template; null for a sentence naming the trait. */
+    val writeMessage: String? = null,
 ) {
     override fun toString(): String = "$traitId -> $typeName"
 }
@@ -1007,6 +1019,10 @@ class GedraConfigBuilder(
         description: String? = null,
         /** False for a global trait no group takes in; see [GedraTrait.joinsGroups]. */
         joinsGroups: Boolean = true,
+        /** When an entry of the trait may be written, as a cfact expression (issue #2065); see [GedraTrait.writeWhen]. */
+        writeWhen: String? = null,
+        /** What a person is told when [writeWhen] does not hold; see [GedraTrait.writeMessage]. */
+        writeMessage: String? = null,
         dataSchema: SchTypeBuilder.() -> Unit,
     ) {
         // Checked before anything is built, so a duplicate is refused rather than half-declared, and recorded
@@ -1014,7 +1030,9 @@ class GedraConfigBuilder(
         val qualified = qualifyTypeName(typeName, namespace)
         checkTraitIsNew(qualified, traitId)
         val built = generatingTypes(traitId) { traitEntry(typeName, traitId, appliesTo, description, dataSchema) }
-        traits[traitId] = GedraTrait(traitId, qualified, appliesTo, built, joinsGroups = joinsGroups)
+        traits[traitId] = GedraTrait(
+            traitId, qualified, appliesTo, built, joinsGroups = joinsGroups, writeWhen = writeWhen, writeMessage = writeMessage,
+        )
     }
 
     /**
@@ -1028,8 +1046,10 @@ class GedraConfigBuilder(
         appliesTo: Set<GedraDataType>,
         dataType: String,
         description: String? = null,
+        writeWhen: String? = null,
+        writeMessage: String? = null,
     ) {
-        trait(typeName, traitId, appliesTo, description) { ref(dataType) }
+        trait(typeName, traitId, appliesTo, description, writeWhen = writeWhen, writeMessage = writeMessage) { ref(dataType) }
     }
 
     /**

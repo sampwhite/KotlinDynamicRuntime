@@ -695,14 +695,13 @@ fun formDocPatchBody(target: Map<String, Any?>, allowAdditionalTraits: Boolean =
     }
 
 /**
- * The note a raw-editor section carries when its trait is locked for the caller (issue #857) -- "Locked by Audit
- * review", naming every workflow locking it -- or null for a section of an unlocked trait, or one naming no trait
- * yet. Pure, and covered under `jsNodeTest`.
+ * The note a raw-editor section carries when its trait is locked for the caller (issue #857) -- "Locked while this form is
+ * in the Audit review workflow.", naming every workflow locking it -- or held by its write rule (issue #2065), in the rule's
+ * words; null for a section of a trait neither holds, or one naming no trait yet. Pure, and covered under `jsNodeTest`.
  */
-fun lockNoteFor(locks: List<TraitLock>, traitId: String?): String? {
+fun lockNoteFor(locks: List<TraitLock>, traitId: String?, form: String = "form"): String? {
     if (traitId == null) return null
-    val on = locks.filter { it.traitId == traitId }
-    return if (on.isEmpty()) null else "Locked by ${on.joinToString(" and ") { it.label }}"
+    return heldLines(locks.filter { it.traitId == traitId }, form).joinToString(" ").ifEmpty { null }
 }
 
 /** What [splitLockedEdits] makes of a patch target: the [target] to send, and the locked traits the user changed. */

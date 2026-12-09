@@ -224,7 +224,7 @@ read than a data read. Inside a write's transaction, state is read from SQL unde
 | `withWorkflowSummary` (#791) | the workflow column's summary, computed over the state of every form the caller can see |
 | `POST /gedra/workflow/engage`, `POST /gedra/workflow/approve`, `POST /gedra/formDoc/recomputeState` | the form's state as it stands after the act (`WorkflowStates`) |
 | `GET /gedra/formDoc/states` (#1366) | one form's state as stored, with no recompute (`WorkflowStates`); with `includeRetired`, the entries of workflows that are not live too, named in `retiredWorkflows` |
-| `GET /gedra/formDoc/locks` (#857) | the traits locked for the caller, worked out from the form's state, and `keptToOwner` when the whole form is (#1433) |
+| `GET /gedra/formDoc/locks` (#857) | the traits locked for the caller, worked out from the form's state, those whose write rule does not hold (#2065), each with its `writeMessage`, and `keptToOwner` when the whole form is (#1433) |
 | `GET /gedra/formDoc/singletonWorkflows` (#789) | the engaged workflows behind a Needs Review or Finished chip |
 | `GET /admin/gedraState` (#600) | one gedra's state entries, for an administrator of every client |
 
@@ -254,6 +254,8 @@ state can outlive a cfact. Those names join the request's facts when an expressi
 - **Locks.** A `WfLock` is active while the form is engaged with its workflow, the workflow is within its lifetime, and
   the lock's `when` expression matches the form's cfacts together with the workflow's stored cfacts and singletons
   (`TraitLocks.heldFor`). Nothing about a lock is stored, so lifting one writes nothing.
+- **A trait's write rule** (#2065) is the other thing that keeps a trait as it is; see
+  [A lock and a write rule](#a-lock-and-a-write-rule).
 - **Kept to its owner** (#1433). The framework singleton `kdr:ownerOnly`, emitted like `kdr:finished` through a normal
   workflow's singleton rule (`kdr:needsReview` is the `review` search keyword's, #1596), lands in the form's
   `kdr:cfacts`. While it is there, an **editor** (see
@@ -267,6 +269,36 @@ state can outlive a cfact. Those names join the request's facts when an expressi
   view's, so a page draws read-only exactly what would be refused.
 - **The workflow view** reads the form's state once, for where the form stands with the workflow, its locked traits,
   its approvals, and whether it is kept to its owner from the caller.
+
+### A lock and a write rule
+
+Both refuse a write to a trait by what the form's state says, and they answer different questions:
+
+| | A workflow's lock (`WfLock`, #857) | A trait's write rule (`GedraTrait.writeWhen`, #2065) |
+|---|---|---|
+| Declared on | the workflow | the trait, beside its data schema |
+| Says | nobody else changes this while the workflow is at work on it | this is written only once something is true of the form |
+| Holds | while the form is engaged with the workflow, and the lock's `when` matches | whenever the rule's expression does not match, engaged or not |
+| Judged against | the form's facts and the one workflow's | the form's facts and those of every workflow it is engaged with |
+| Lets through | whoever may save the task named by `writableVia`, and an override with a reason | nobody |
+| On a create or an import | never: a new form is in no workflow | judged with no facts, so a rule naming an approval's fact refuses it |
+| On a delete of the form | refused | not asked |
+
+A lock is a running workflow's hold, so it cannot say "only once approved": a form that has not started the workflow is not
+held, and neither is one being created. The write rule says it, and it is why the rule is the trait's and not a workflow's.
+
+**The rule tests a name, and the relationship behind the name is worked out elsewhere.** Whether a form is approved may
+depend on data in several places. Whatever works that out (an approval, a `cfactCalc` function) gives the form or its
+workflow a fact, stored with the state, and the rule names the fact. JSON Schema could not say it: the value is valid either
+way, and what is already stored stays valid when the rule stops holding.
+
+`TraitWriteRules` is the one computation. It reads the state **as stored before the write**, so one request cannot satisfy a
+rule and rely on it. `TraitWriteGuard` asks it of the traits a patch changes, under the form's lock, before the lock's
+guard; a create and each document of an import ask it before anything is stored; and the workflow view, the locks answer,
+and the catalog (`notAtCreation`) ask it for the pages. It sees nothing of the caller, and an administrator, a job, and a
+write the server sanctions (`GedraWriteGrant`) are held to it alike. A rule that does not parse, or that names a fact no form
+could have (one about the caller or a task), is a configuration problem, and holds for nothing, so its trait cannot be
+written until it is fixed: read as merely absent, a negated name would always pass.
 
 **Reports.** A report reads state through its `workflow.<workflowId>.<attr>` paths (`category`, `engaged`, `eligible`,
 `finished`, `tasksDone`, `ctaTask`, `lastEngagedAt`, `lastActivityAt`, and an approval task's `approved`, `approvedAt`,

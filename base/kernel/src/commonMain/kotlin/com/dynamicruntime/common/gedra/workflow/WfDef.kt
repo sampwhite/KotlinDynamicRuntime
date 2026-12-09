@@ -348,9 +348,16 @@ object WVF {
      * On a view resolved against a form, and the locks endpoint's answer (issue #857): the traits locked for this
      * caller, each with its `traitId`, the `workflowId` and `label` of the workflow locking it, and [canOverride] --
      * so the page draws them read-only and offers an override only to whoever may make one.
+     *
+     * With them, the traits whose write rule (`GedraTrait.writeWhen`, issue #2065) does not hold on the form: each has a
+     * [writeMessage] in place of a workflow, and nobody may override it. Every such trait of the client's forms is listed,
+     * whether the form has it yet or not. A creation view has no list: it leaves such a trait out of its tasks.
      */
     const val lockedTraits = "lockedTraits"
     const val canOverride = "canOverride"
+
+    /** On a [lockedTraits] entry for a trait's write rule (issue #2065): what a person is told, resolved. */
+    const val writeMessage = "writeMessage"
 
     /**
      * On a view resolved against a form, and the locks endpoint's answer (issue #2054): the approvals given now that a
@@ -1911,14 +1918,15 @@ class WfLock(val traitId: String, val whenExpr: String, val writableVia: String,
 
 /**
  * The traits each task restricts with a save rule ([WfTask.saveWhen], issue #856) that no lock of this workflow covers
- * (issue #857), keyed by task id in task order -- empty when every such trait is locked. A save rule governs only the
+ * (issue #857) and that have no write rule of their own ([ruled], issue #2065, which every path is held to), keyed by task
+ * id in task order -- empty when every such trait is covered. A save rule governs only the
  * task's own save, so a trait it leaves unlocked can still be changed through the raw editor and the patch endpoint by
  * someone the rule refuses -- almost never what the rule's author meant, so the backend reports each as a config
  * problem, refusing the boot wherever config is checked strictly.
  */
-fun WfDef.unlockedSaveRuleTraits(): Map<String, List<String>> {
+fun WfDef.unlockedSaveRuleTraits(ruled: Set<String> = emptySet()): Map<String, List<String>> {
     if (entry != WfEntry.normal) return emptyMap()
-    val locked = locks.map { it.traitId }.toSet()
+    val locked = locks.map { it.traitId }.toSet() + ruled
     return tasks.filter { it.saveWhen != null }
         .associate { task -> task.id to task.traits.map { it.traitId }.filter { it !in locked } }
         .filterValues { it.isNotEmpty() }

@@ -13,9 +13,12 @@ class TraitLockCopyTest {
 
     @Test
     fun oneWorkflowReadsAsOneSentence() {
-        assertEquals("Site audit is locked by Audit review and can't be changed now.", TraitLockCopy.changeRefused(listOf(audit)))
         assertEquals(
-            "Site audit and Notes are locked by Audit review and can't be changed now.",
+            "Site audit is locked while the form is in the Audit review workflow, so it can't be changed now.",
+            TraitLockCopy.changeRefused(listOf(audit)),
+        )
+        assertEquals(
+            "Site audit and Notes are locked while the form is in the Audit review workflow, so they can't be changed now.",
             TraitLockCopy.changeRefused(listOf(audit, LockNames("Notes", "Audit review"))),
         )
         assertEquals("You can override the lock by giving a reason.", TraitLockCopy.overrideOffer(1))
@@ -24,12 +27,18 @@ class TraitLockCopyTest {
     @Test
     fun severalWorkflowsSayWhichLocksWhich() {
         assertEquals(
-            "Audit review locks Site audit and Site follow-up locks Site follow-up, so they can't be changed now.",
+            "Site audit is locked while the form is in the Audit review workflow and Site follow-up while it is in the " +
+                "Site follow-up workflow, so they can't be changed now.",
             TraitLockCopy.changeRefused(listOf(audit, followUp)),
         )
+        // One trait two workflows lock is said once.
         assertEquals(
-            "The form can't be deleted while it's in Audit review and Site follow-up, which lock its Site audit and " +
-                "Site follow-up.",
+            "Site audit is locked while the form is in the Audit review and Site follow-up workflows, so it can't be changed now.",
+            TraitLockCopy.changeRefused(listOf(audit, LockNames("Site audit", "Site follow-up"))),
+        )
+        assertEquals(
+            "The form can't be deleted while it's in the Audit review and Site follow-up workflows, which lock its Site audit " +
+                "and Site follow-up.",
             TraitLockCopy.deleteRefused(listOf(audit, followUp)),
         )
     }
@@ -37,8 +46,30 @@ class TraitLockCopyTest {
     @Test
     fun anOverrideRefusalNeedsNoPossessive() {
         assertEquals(
-            "You can't override the lock Site checks holds on Site audit.",
+            "You can't override the lock the Site checks workflow holds on Site audit.",
             TraitLockCopy.overrideRefused(listOf(LockNames("Site audit", "Site checks"))),
+        )
+    }
+
+    @Test
+    fun thePagesNoteSaysWhileAndNotBy() {
+        assertEquals("Locked while this form is in the Approval workflow", TraitLockCopy.lockedWhile(listOf("Approval")))
+        assertEquals(
+            "Locked while this claim is in the Approval and Audit workflows",
+            TraitLockCopy.lockedWhile(listOf("Approval", "Audit"), "claim"),
+        )
+        // A workflow already called one is not called it twice.
+        assertEquals("Locked while this form is in the Review workflow", TraitLockCopy.lockedWhile(listOf("Review Workflow")))
+    }
+
+    @Test
+    fun aWriteRuleIsSaidInItsOwnWords() {
+        val release = WriteRuleNames("Release", "The video has to be approved first.")
+        assertEquals("The video has to be approved first.", TraitLockCopy.writeRefused(listOf(release)))
+        // Several are told apart by their traits, named where a message does not name its own.
+        assertEquals(
+            "Release: The video has to be approved first. Price can't be added, changed, or removed now.",
+            TraitLockCopy.writeRefused(listOf(release, WriteRuleNames("Price", TraitLockCopy.defaultWriteMessage("Price")))),
         )
     }
 }

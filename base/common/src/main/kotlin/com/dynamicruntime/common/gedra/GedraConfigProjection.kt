@@ -23,14 +23,16 @@ import com.dynamicruntime.common.schema.SchTypeBuilder
  */
 
 /**
- * A trait's metadata as a wire map (issue #702): its id, the generated entry type, and the gedra kinds it applies
- * to. Its key is no part of it (issue #1521): that is its data type's `g-primaryKey`, read where the type is. The
- * serializer layers its `description`/`dataSchema`/`stateClass` on top of this; the endpoint uses it as-is.
+ * A trait's metadata as a wire map (issue #702): its id, the generated entry type, the gedra kinds it applies
+ * to, and its write rule (issue #2065). Its key is no part of it (issue #1521): that is its data type's `g-primaryKey`,
+ * read where the type is. The serializer layers its `description`/`dataSchema`/`stateClass` on top of this; the endpoint uses it as-is.
  */
 fun GedraTrait.toMetadataMap(): Map<String, Any?> = buildMap {
     put(CCT.traitId, traitId)
     put(CCT.typeName, typeName)
     put(CCT.appliesTo, appliesTo.map { it.name })
+    writeWhen?.let { put(CCT.writeWhen, it) }
+    writeMessage?.let { put(CCT.writeMessage, it) }
 }
 
 /** The schema of [toMetadataMap] -- called inside a `type(...) { }` block by both surfaces that emit a trait. */
@@ -44,6 +46,19 @@ fun SchTypeBuilder.traitMetadataFields() {
         type = SCT.array
         items { options(GedraDataType.entries) }
     }
+    writeRuleFields()
+}
+
+/** A trait's write rule (issue #2065), as a stored declaration and the trait's metadata both give it. */
+fun SchTypeBuilder.writeRuleFields() {
+    // Parse-checked, against the client's facts, by the write's trial.
+    property(
+        CCT.writeWhen,
+        "When an entry of the trait may be added, changed, or removed: a cfact expression over the facts of the form and of the " +
+            "workflows it is in, as they stood before the write. It holds for everyone, on every path, and a new form has no " +
+            "facts. Absent, the trait may be written at any time.",
+    )
+    property(CCT.writeMessage, "What a person is told when `${CCT.writeWhen}` does not hold. Absent, a sentence naming the trait.")
 }
 
 /**

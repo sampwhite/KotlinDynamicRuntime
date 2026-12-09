@@ -93,6 +93,8 @@ fun resolveWorkflowView(
     drawnTypes: DrawnFTypes? = null,
     /** The approvals an edit of each of the form's traits would reverse (issue #2054), as ApprovalEdits.describe gives them. */
     editReverses: List<Map<String, Any?>> = emptyList(),
+    /** The traits a creation view leaves out (issue #2065), [declared] already without them: those a new form may not hold. */
+    leftOut: Set<String> = emptySet(),
 ): Map<String, Any?> {
     val client: String = cxt.client
     @Suppress("VariableInitializerIsRedundant2")
@@ -310,7 +312,7 @@ fun resolveWorkflowView(
         var presented = runPrefillData(cxt, task, ownerAttributes, entries)
         // Where the ftype may still be chosen here (issue #1904): what the task draws for each, and the defaults of the
         // traits only another ftype brings, so the page draws a switch with no request and seeds what it draws.
-        ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes)?.let { alternatives ->
+        ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes, leftOut)?.let { alternatives ->
             raw[WVF.byFtype] = alternatives.map { alt ->
                 val byId = alt.task.traits.associateBy { it.traitId }
                 linkedMapOf<String, Any?>().apply {
@@ -420,6 +422,8 @@ internal fun ftypeAlternatives(
     task: WfTask,
     formEntries: List<Map<String, Any?>>,
     drawnTypes: DrawnFTypes?,
+    /** The traits a new form may not hold (issue #2065), which no ftype brings to creation. */
+    leftOut: Set<String> = emptySet(),
 ): List<FtypeAlternative>? {
     if (!task.ftypeTraits || task.trait(GT.ftype) == null || drawnTypes?.asked != null) return null
     val service = FTypeService.getOrNull(cxt) ?: return null
@@ -430,7 +434,7 @@ internal fun ftypeAlternatives(
     val choices = service.choicesFor(cxt, cxt.client, current).map { it.value }
     return (listOf<String?>(null) + choices).mapNotNull { id ->
         val type = id?.let { types[it] }
-        written.forFtype(type).def.task(task.id)?.let { FtypeAlternative(id, type, it) }
+        written.forFtype(type).def.task(task.id)?.let { FtypeAlternative(id, type, it.withoutTraits(leftOut)) }
     }
 }
 

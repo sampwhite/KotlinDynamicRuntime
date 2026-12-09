@@ -192,6 +192,17 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   what was changed in place of why ("Assessment was changed.", the step's `reversedEdited`).
   The approve confirmation says "Only an administrator can reverse an approval.", or for a `reverseOnEdit` approval that
   a saved change to what it shows reverses it too (`approveConfirmText`).
+- **A trait held for the caller says why, where it is shown.** The view and the locks answer list `lockedTraits`
+  (`TraitLock`): a workflow's lock (#857), or a trait whose write rule does not hold on the form (#2065), which has a
+  `writeMessage` in place of a workflow and is never overridable. The workflow form draws either read-only and leaves it out
+  of the save, with a line under its heading on a task the caller may save (`heldLines`): the rule's message, or "Locked
+  while this claim is in the Settlement workflow." -- *while*, since "locked by Approval" read as though approving had
+  locked it. The raw editor says both in a notice above the form (`heldNotice`) and on the section (`lockNoteFor`). It keeps
+  a locked section editable, since an override may save it, and draws a ruled one read-only with no remove
+  (`elementHeld`), leaving its trait out of the choices for a new section (`traitsNotOffered`).
+- **Creation leaves out a trait a new form may not hold** (#2065). The creation workflow's view comes without it, so the page
+  decides nothing. The trait pickers (`NewFormPage`, `CreateForUserPage`) read the catalog's `notAtCreation`, which is the
+  named client's, and offer no section of those traits.
 - **A save that would reverse an approval says so first** (#2054). The view and the locks answer list `editReverses`:
   per trait, each approval given now that a saved change to it would reverse, with the later approvals that go with
   it. The workflow form puts a heads-up line under such a trait on a task the caller may save, when no lock keeps it

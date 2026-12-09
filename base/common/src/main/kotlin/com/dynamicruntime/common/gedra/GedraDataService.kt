@@ -11,6 +11,7 @@ import com.dynamicruntime.common.counter.counterFieldsOf
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.workflow.StepAssignees
+import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowRegistry
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
@@ -560,6 +561,8 @@ class GedraDataService : ServiceInitializer {
         cxt.timed("create.checkEntries") {
             checkEntryKeys(entries - keyedByEmptyCounter(cxt, kind, entries), pkFieldsOf(cxt, kind))
             checkTraitsSupported(cxt, kind, entries.mapNotNull { it[GE.traitId].toOptStr() }, allowAdditionalTraits)
+            // A trait whose write rule a new form cannot meet (issue #2065): no guard runs on a create, so it is asked here.
+            TraitWriteRules.requireAtCreation(cxt, cxt.client, entries)
         }
         // Trait save-time functions (issue #728): calculate or validate each entry's data before anything is
         // minted or locked. A validation throws a 400 from here; a calculation's output is what gets stamped and
@@ -1308,6 +1311,9 @@ class GedraDataService : ServiceInitializer {
             // Its type (issue #1902), which the write hook holds too: here so that a later document's refusal leaves no
             // earlier one stored. A permission, so no option forgives it.
             ftypeOf(survivors)?.let { FTypeService.get(cxt).requireAllowed(cxt, cxt.client, null, it) }
+            // And its traits' write rules (issue #2065), as on a create: an imported form is a new one, with no facts. No
+            // option forgives this either, since the entry is not invalid but not allowed.
+            TraitWriteRules.requireAtCreation(cxt, cxt.client, survivors)
             plans.add(survivors to excluded.toList())
         }
 

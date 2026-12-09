@@ -65,19 +65,20 @@ class WorkflowService : ServiceInitializer {
         onlyClient: String? = null,
     ): WorkflowRegistries {
         val clients: Map<String, ClientDef> = clientService.presentClients.associateBy { it.clientId }
+        val fragments = WfFragmentLookup { client, fileId, namespace, key ->
+            fragmentService.effectiveFragmentsFor(cxt, fileId, client)?.let {
+                WfFragmentHit(
+                    found = it.found,
+                    backend = it.audience == FragmentAudience.backend,
+                    present = it.content[namespace]?.get(key) != null,
+                )
+            }
+        }
         val registries = buildWorkflowRegistries(
             cxt, collector.gedraConfigs, clients,
             overlaidTypes = { collector.clientOverlays[it]?.keys ?: emptySet() },
             droppedTypes = { SchemaService.get(cxt).droppedTypesFor(it) },
-            fragments = { client, fileId, namespace, key ->
-                fragmentService.effectiveFragmentsFor(cxt, fileId, client)?.let {
-                    WfFragmentHit(
-                        found = it.found,
-                        backend = it.audience == FragmentAudience.backend,
-                        present = it.content[namespace]?.get(key) != null,
-                    )
-                }
-            },
+            fragments = fragments,
             cfactNames = { SchemaService.get(cxt).cfactsFor(it).names },
             schemaStore = { SchemaService.get(cxt).storeFor(it) },
             issues = found,
@@ -96,6 +97,13 @@ class WorkflowService : ServiceInitializer {
         )
         // And the user field a function reads (issue #1937) to one the trait has, since a wrong one fails open.
         checkUserFieldReads(cxt, collector.gedraConfigs, found, onlyClient, storeOf = { SchemaService.get(cxt).storeFor(it) })
+        // And each trait's write rule (issue #2065) to what it can be judged by, and to what creation requires.
+        checkTraitWriteRules(
+            cxt, collector.gedraConfigs, collector.workflowFunctions, found, onlyClient,
+            registryOf = { registries.forClient(it) },
+            cfactNamesOf = { SchemaService.get(cxt).cfactsFor(it).names },
+            fragments = fragments,
+        )
         return registries
     }
 
@@ -141,18 +149,19 @@ class WorkflowService : ServiceInitializer {
         val found = mutableListOf<GedraConfigIssue>()
         val clients: Map<String, ClientDef> =
             if (def != null && def.isEnabledIn(cxt.instanceConfig.env)) mapOf(client to def) else emptyMap()
+        val fragments = WfFragmentLookup { c, fileId, namespace, key ->
+            mergeFragmentLayers(fileId, fragmentSources.filter { it.fileId == fileId }, c).let {
+                WfFragmentHit(
+                    found = it.found,
+                    backend = it.audience == FragmentAudience.backend,
+                    present = it.content[namespace]?.get(key) != null,
+                )
+            }
+        }
         val built = buildWorkflowRegistries(
             cxt, scratch.gedraConfigs, clients,
             overlaidTypes = { scratch.clientOverlays[it]?.keys ?: emptySet() },
-            fragments = { c, fileId, namespace, key ->
-                mergeFragmentLayers(fileId, fragmentSources.filter { it.fileId == fileId }, c).let {
-                    WfFragmentHit(
-                        found = it.found,
-                        backend = it.audience == FragmentAudience.backend,
-                        present = it.content[namespace]?.get(key) != null,
-                    )
-                }
-            },
+            fragments = fragments,
             cfactNames = { scope ->
                 if (scope == client) cfactNames else SchemaService.get(cxt).cfactsFor(scope).names
             },
@@ -176,6 +185,12 @@ class WorkflowService : ServiceInitializer {
         checkUserFieldReads(
             cxt, scratch.gedraConfigs, found, client,
             storeOf = { scope -> if (scope == client && schemaStore != null) schemaStore else SchemaService.get(cxt).storeFor(scope) },
+        )
+        checkTraitWriteRules(
+            cxt, scratch.gedraConfigs, scratch.workflowFunctions, found, client,
+            registryOf = { built.forClient(it) },
+            cfactNamesOf = { if (it == client) cfactNames else SchemaService.get(cxt).cfactsFor(it).names },
+            fragments = fragments,
         )
         return built.forClient(client)
     }

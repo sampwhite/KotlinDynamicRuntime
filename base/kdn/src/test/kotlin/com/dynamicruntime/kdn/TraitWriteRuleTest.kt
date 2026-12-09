@@ -1,0 +1,359 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.endpoint.EI
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.HttpMethod
+import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.ACEP
+import com.dynamicruntime.common.gedra.CCT
+import com.dynamicruntime.common.gedra.CFEP
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GCEL
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GED
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GIF
+import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GedraConfig
+import com.dynamicruntime.common.gedra.GedraConfigBuilder
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.RCF
+import com.dynamicruntime.common.gedra.workflow.WFC
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFS
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.startup.ComponentDefinition
+import com.dynamicruntime.common.user.ADF
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UADEP
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOfStrings
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+
+/**
+ * A trait's write rule (issue #2065): an entry of it is added, changed, or removed only while a fact about the form holds.
+ * Over a client of its own, whose `rel` trait is written only once the form is approved: refused as a form is created,
+ * however it is, as one is imported, before the approval workflow starts, and before the approval; allowed after it; and
+ * refused again once the approval is reversed or the form taken out of the workflow. The pages are told the same, and a rule
+ * that cannot be judged is a configuration problem that leaves its trait unwritable.
+ */
+class TraitWriteRuleTest : StringSpec({
+    val cxt = TestInstances.default("traitWriteRule")
+    val client = "writerule"
+    val workflowId = "approval"
+    val says = "Release is set once the piece is approved."
+
+    fun clientDef(id: String) = ClientDef(
+        clientId = id, name = id, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+        enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
+    )
+
+    fun GedraConfigBuilder.titleAndRelease(writeWhen: String?, writeMessage: String? = null) {
+        cfact("approved", "Approval", "The piece was approved.")
+        trait("TitleEntry", "title", setOf(GedraDataType.formDoc), "The title.") { property("text", "The title.") }
+        trait(
+            "ReleaseEntry", "rel", setOf(GedraDataType.formDoc), "The release.",
+            writeWhen = writeWhen, writeMessage = writeMessage,
+        ) { property("text", "The release note.") }
+    }
+
+    fun GedraConfigBuilder.approvalWorkflow() = workflow(workflowId, WfEntry.normal) {
+        task("approve", "Approve the piece") {
+            approval("approved", "Approve the piece.", "Approve")
+            function(userHasLabel { label = "reviewer" })
+        }
+    }
+
+    val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
+        defineClient(clientDef(client))
+        titleAndRelease("approved", says)
+        workflow("start", WfEntry.creation) {
+            task("details", "Details") {
+                trait("title")
+                trait("rel", required = false)
+                save("create", "Create", WfSaveKind.create)
+            }
+        }
+        workflow("core", WfEntry.coreDetails) {
+            task("details", "Details") {
+                trait("title")
+                trait("rel", required = false)
+                save("save", "Save", WfSaveKind.edit)
+            }
+        }
+        approvalWorkflow()
+    }
+    GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client).also { it.userId = 20651L }, config)
+    GedraConfigReload.reloadClient(cxt, client)
+
+    val owner = TestUser.create(cxt, "owner@$client.test", userClient = client)
+    val admin = TestUser.create(cxt, "admin@$client.test", level = ROLE.admin, userClient = client)
+    val reviewer = TestUser.create(cxt, "reviewer@$client.test", capabilities = listOf(ROLE.editor), userClient = client)
+    admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to reviewer.userId, ADF.labels to listOf("reviewer")))
+
+    fun entry(traitId: String, text: String) = mapOf(GE.traitId to traitId, GE.data to mapOf("text" to text))
+
+    fun edit(traitId: String, text: String?, action: GedraEditAction = GedraEditAction.addOrReplace) = buildMap {
+        put(GED.action, action.name)
+        put(GE.traitId, traitId)
+        text?.let { put(GE.data, mapOf("text" to it)) }
+    }
+
+    fun patch(gid: String, vararg edits: Map<String, Any?>, reason: String? = null) = buildMap {
+        put(GPF.targets, mapOf(GedraDataType.formDoc.name to listOf(mapOf(GDF.gedraId to gid, GPF.edits to edits.toList()))))
+        reason?.let { put(GPF.overrideReason, it) }
+    }
+
+    fun coreSave(gid: String, vararg entries: Map<String, Any?>) = mapOf(
+        WFD.workflowId to "core", GDF.taskId to "details", GDF.saveId to "save", GDF.gedraId to gid, GDF.entries to entries.toList(),
+    )
+
+    fun create(): String =
+        owner.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry("title", "One"))))[GDF.gedraId].toOptStr()!!
+
+    fun engage(gid: String, engaged: Boolean = true) =
+        owner.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId, WFS.engaged to engaged))
+
+    fun approve(gid: String) =
+        reviewer.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to workflowId, GDF.taskId to "approve"))
+
+    fun textOf(gid: String, traitId: String): String? =
+        owner.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
+            .firstOrNull { it[GE.traitId] == traitId }?.get(GE.data).toJsonMapOrEmpty()["text"].toOptStr()
+
+    /** What the rule says of [gid], as the locks endpoint lists it: the one held trait's message, or null for none. */
+    fun heldSays(gid: String): String? =
+        owner.getData(GEP.formDocLocks, mapOf(GDF.gedraId to gid))[WVF.lockedTraits].toJsonListOfMaps()
+            .singleOrNull()?.also { it[WFD.traitId] shouldBe "rel"; it[WVF.canOverride] shouldBe false }?.get(WVF.writeMessage).toOptStr()
+
+    /** Refuses every way of writing the release of [gid], whoever asks, in the rule's words. */
+    fun refusedEverywhere(gid: String) {
+        val before = textOf(gid, "rel")
+        for (user in listOf(owner, admin)) {
+            user.expectError(EXC.conflict, GEP.patch, patch(gid, edit("rel", "Too soon.")))[EP.errorMessage] shouldBe says
+            user.expectError(EXC.conflict, GEP.workflowSave, coreSave(gid, entry("rel", "Too soon.")))[EP.errorMessage] shouldBe says
+        }
+        // A reason overrides a lock, and not a rule.
+        admin.expectError(EXC.conflict, GEP.patch, patch(gid, edit("rel", "Too soon."), reason = "I say so."))[EP.errorMessage] shouldBe says
+        textOf(gid, "rel") shouldBe before
+        heldSays(gid) shouldBe says
+    }
+
+    "a new form may not hold the trait, whichever way it is made" {
+        fun forms() = owner.getItems(GEP.formDocs).size
+        val before = forms()
+        val both = listOf(entry("title", "One"), entry("rel", "Out now."))
+        owner.expectError(EXC.conflict, GEP.formDocCreate, mapOf(GDF.entries to both))[EP.errorMessage] shouldBe says
+        // Through the creation workflow too, in the rule's words rather than as a trait the task does not collect.
+        val save = mapOf(WFD.workflowId to "start", GDF.taskId to "details", GDF.saveId to "create")
+        owner.expectError(EXC.conflict, GEP.workflowSave, save + (GDF.entries to both))[EP.errorMessage] shouldBe says
+        // An import is refused before any form of it is stored, whatever it is asked to forgive.
+        val docs = listOf(mapOf(GDF.entries to listOf(entry("title", "Fine"))), mapOf(GDF.entries to both))
+        val import = mapOf(GIF.data to mapOf(EP.items to docs), GIF.forgiveUnknownTraits to true, GIF.forgiveInvalidEntries to true)
+        owner.expectError(EXC.conflict, GEP.formDocImport, import)[EP.errorMessage] shouldBe says
+        forms() shouldBe before
+        // Without it, each goes through.
+        owner.postData(GEP.workflowSave, save + (GDF.entries to listOf(entry("title", "One"))))
+        owner.postData(GEP.formDocImport, mapOf(GIF.data to docs.first()))
+        forms() shouldBe before + 2
+    }
+
+    "the creation view and the catalog leave the trait out" {
+        val task = owner.getData(GEP.workflowView)[WFD.tasks].toJsonListOfMaps().single()
+        task[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldBe listOf("title")
+        owner.catalogLookup(clientPath(GEP.formDocCreate, client), HttpMethod.POST)[EI.notAtCreation].toJsonListOfStrings() shouldBe listOf("rel")
+    }
+
+    "the trait is written only while the form is approved" {
+        val gid = create()
+        refusedEverywhere(gid)
+        engage(gid)
+        refusedEverywhere(gid)
+
+        approve(gid)
+        heldSays(gid) shouldBe null
+        owner.postData(GEP.patch, patch(gid, edit("rel", "Out now.")))
+        owner.postData(GEP.workflowSave, coreSave(gid, entry("rel", "Out again.")))
+        textOf(gid, "rel") shouldBe "Out again."
+
+        // What was written while the rule held stays, and is not changed or removed once it does not.
+        admin.postData(
+            GEP.workflowReverseApproval,
+            mapOf(GDF.gedraId to gid, GDF.workflowId to workflowId, GDF.taskId to "approve", GDF.reason to "Approved too soon."),
+        )
+        refusedEverywhere(gid)
+        owner.expectError(EXC.conflict, GEP.patch, patch(gid, edit("rel", null, GedraEditAction.deleteOrNoOp)))
+        textOf(gid, "rel") shouldBe "Out again."
+
+        // Other traits are still edited, with the held one sent back as it is.
+        owner.postData(GEP.patch, patch(gid, edit("title", "Two"), edit("rel", "Out again.")))
+        owner.postData(GEP.workflowSave, coreSave(gid, entry("title", "Three"), entry("rel", "Out again.")))
+        textOf(gid, "title") shouldBe "Three"
+
+        // The form itself may be deleted: that is no write of the trait.
+        owner.deleteData(GEP.formDoc, mapOf(GDF.gedraId to gid))
+    }
+
+    "taking the form out of the workflow takes the approval's fact with it" {
+        val gid = create()
+        engage(gid)
+        approve(gid)
+        owner.postData(GEP.patch, patch(gid, edit("rel", "Out now.")))
+        engage(gid, engaged = false)
+        refusedEverywhere(gid)
+    }
+
+    "the core details view lists the trait with what the rule says" {
+        val gid = create()
+        fun held() = owner.getData(GEP.workflowView, mapOf(GDF.gedraId to gid))[WVF.lockedTraits].toJsonListOfMaps()
+        held().single().let {
+            it[WFD.traitId] shouldBe "rel"
+            it[WVF.writeMessage] shouldBe says
+            it.containsKey(WFD.workflowId) shouldBe false
+        }
+        engage(gid)
+        approve(gid)
+        held().shouldBeEmpty()
+    }
+
+    // --- the configuration checks ---
+
+    /** A client [id] with the release ruled by [writeWhen], and what else [more] declares. */
+    fun ruled(id: String, writeWhen: String?, writeMessage: String? = null, more: GedraConfigBuilder.() -> Unit = {}): GedraConfig =
+        gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
+            defineClient(clientDef(id))
+            titleAndRelease(writeWhen, writeMessage)
+            approvalWorkflow()
+            more()
+        }
+
+    fun refusedReload(config: GedraConfig): String {
+        val id = config.gedraId.client
+        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20652L }, config)
+        return shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty()
+    }
+
+    "a rule that cannot be judged is refused" {
+        refusedReload(ruled("wrparse", "approved,(")) shouldContain "Trait 'rel' (config 'wrparsecfg') has a ${CCT.writeWhen} that does not parse"
+        refusedReload(ruled("wrunknown", "aproved")) shouldContain "does not parse"
+        // Facts of the caller, or of a task as it is shown, are never a form's: negated, one would always hold.
+        refusedReload(ruled("wrowner", "~${RCF.isOwner}")) shouldContain "about the caller or a task"
+        refusedReload(ruled("wrtask", "approved,${WFC.reviewer}")) shouldContain "about the caller or a task"
+        val viewer = ruled("wrviewer", "~isReviewer") {
+            cfact("isReviewer", "Approval", "The caller reviews.")
+            workflow("other", WfEntry.normal) {
+                task("look", "Look") {
+                    trait("title")
+                    save("save", "Save", WfSaveKind.edit)
+                    function(userHasLabel { label = "reviewer"; cfact = "isReviewer" })
+                }
+            }
+        }
+        refusedReload(viewer) shouldContain "names [isReviewer]"
+        refusedReload(ruled("wrmessage", null, says)) shouldContain "no ${CCT.writeWhen}"
+    }
+
+    "a trait creation requires that a new form may not hold is refused" {
+        val config = ruled("wrrequired", "approved") {
+            workflow("start", WfEntry.creation) {
+                task("details", "Details") {
+                    trait("title")
+                    trait("rel", required = true)
+                    save("create", "Create", WfSaveKind.create)
+                }
+            }
+        }
+        refusedReload(config) shouldContain "requires the trait 'rel' of a new form"
+    }
+
+    "a save rule on a trait with a write rule needs no lock" {
+        val id = "wrnolock"
+        val config = ruled(id, "approved") {
+            workflow("release", WfEntry.normal) {
+                task("release", "Release") {
+                    trait("rel")
+                    save("save", "Save", WfSaveKind.edit)
+                    function(userHasLabel { label = "reviewer" })
+                    saveWhen(WFC.reviewer)
+                }
+            }
+        }
+        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20653L }, config)
+        GedraConfigReload.reloadClient(cxt, id).issues.shouldBeEmpty()
+    }
+
+    "a rule in source configuration is held to the same, as the node boots" {
+        val failure = shouldThrow<KdrException> {
+            // Its own instance (issue #1075): the boot itself is under test.
+            Startup.mkTestBootCxt("srcWriteRule", "sourceWriteRule2065", additionalComponents = listOf(SourceWriteRuleComponent()))
+        }
+        failure.fullMessage() shouldContain "Trait 'rel' (config 'srcwriterulecfg') has a ${CCT.writeWhen} that names [${CFACTS.loggedIn}]"
+    }
+
+    "where configuration is forgiven, the trait is kept and nothing may write it" {
+        val warn = TestInstances.storedConfigWarn("traitWriteRuleWarn")
+        val id = "wrforgiven"
+        GedraConfigService.get(warn).writeConfig(
+            warn.mkSubContext("setup", id).also { it.userId = 20654L }, ruled(id, "~${RCF.isOwner}"),
+        )
+        val issue = GedraConfigReload.reloadClient(warn, id).issues.single()
+        issue.elementKind shouldBe GCEL.trait
+        issue.elementId shouldBe "rel"
+        val user = TestUser.create(warn, "user@$id.test", userClient = id)
+        val gid = user.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry("title", "One"))))[GDF.gedraId].toOptStr()!!
+        // With no message of its own, the rule says it in the trait's name.
+        user.expectError(EXC.conflict, GEP.patch, patch(gid, edit("rel", "Now.")))[EP.errorMessage].toOptStr().orEmpty() shouldContain
+            "can't be added, changed, or removed now."
+    }
+
+    "the rule is stored with the trait, and read back" {
+        val slots = TestUser.createFullAdmin(cxt, "chief@$client.test")
+            .getItem(ACEP.bundle, mapOf(CFEP.client to client, CFEP.name to "${client}cfg"))[CFEP.slots].toJsonMapOrEmpty()
+        val stored = slots[CCT.traitDef].toJsonListOfMaps().single { it[CCT.traitId] == "rel" }
+        stored[CCT.writeWhen] shouldBe "approved"
+        stored[CCT.writeMessage] shouldBe says
+    }
+})
+
+/** A client declared in code whose trait has a write rule about the caller (issue #2065), which no rule can be judged by. */
+private class SourceWriteRuleComponent : ComponentDefinition {
+    override val providerName: String = "sourceWriteRule"
+    override val ownerRoot: String = "srcwr"
+    override fun isLoaded(cxt: KdrCxt): Boolean = true
+    override fun gedraConfigs(cxt: KdrCxt): List<GedraConfig> = listOf(
+        gedraConfig(cxt, "srcwriterulecfg", clientNamespace("srcwriterule"), "srcwriterule") {
+            defineClient(
+                ClientDef(
+                    clientId = "srcwriterule", name = "Source", usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+                    enabledEnvironments = setOf(ENV.unit, ENV.local),
+                ),
+            )
+            trait("ReleaseEntry", "rel", setOf(GedraDataType.formDoc), "The release.", writeWhen = "~${CFACTS.loggedIn}") {
+                property("text", "The release note.")
+            }
+        },
+    )
+}

@@ -194,6 +194,8 @@ fun parseCatalog(results: Map<String, Any?>): Catalog = Catalog(
     fieldLayouts = parseDeliveredLayouts(results[EI.fieldLayouts]),
     // counterId -> when it issues (issue #1852); absent on a client with no counters, when every field asks as it opens.
     countersOnSave = countersOnSaveOf(results[CTR.counters]),
+    // Trait ids (issue #2065); absent for a client none of whose write rules keep a trait from a new form.
+    notAtCreation = results[EI.notAtCreation].toJsonListOfStrings().toSet(),
 )
 
 private fun toEndpointInfo(m: Map<String, Any?>): EndpointInfo = EndpointInfo(

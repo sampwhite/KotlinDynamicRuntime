@@ -123,7 +123,7 @@ class TraitLockViewTest {
         assertEquals(listOf("Site audit", "Acme site follow up"), locks.map { it.name })
         // The page's own refusal reads as the server's does.
         assertEquals(
-            "Site audit is locked by Audit review and can't be changed now.",
+            "Site audit is locked while the form is in the Audit review workflow, so it can't be changed now.",
             TraitLockCopy.changeRefused(listOf(locks.first().names)),
         )
     }
@@ -143,10 +143,53 @@ class TraitLockViewTest {
                 mapOf(WFD.traitId to "audit", WFD.workflowId to "followUp", WFD.label to "Site follow-up"),
             ),
         )
-        assertEquals("Locked by Audit review and Site follow-up", lockNoteFor(locks, "audit"))
+        assertEquals("Locked while this form is in the Audit review and Site follow-up workflows.", lockNoteFor(locks, "audit"))
         assertNull(lockNoteFor(locks, "notes"))
         assertNull(lockNoteFor(locks, null))
         assertNull(lockNoteFor(emptyList(), "audit"))
+    }
+
+    @Test
+    fun aTraitItsWriteRuleHoldsIsSaidInTheRulesWords() {
+        val says = "Release is set once the video is approved."
+        val held = parseTraitLocks(
+            listOf(
+                mapOf(
+                    WFD.traitId to "audit", WVF.traitName to "Audit", WFD.workflowId to "review", WFD.label to "Review",
+                    WVF.canOverride to true,
+                ),
+                mapOf(WFD.traitId to "release", WVF.traitName to "Release", WVF.writeMessage to says, WVF.canOverride to false),
+            ),
+        )
+        assertEquals(says, lockNoteFor(held, "release"))
+        assertEquals(listOf(says), heldLines(held.filter { it.traitId == "release" }, "video"))
+        // The raw editor's notice: the rule, which names its trait, then the lock, which alone may be overridden.
+        assertEquals(
+            listOf(
+                says,
+                "Locked while this video is in the Review workflow: Audit. Changes to it can't be saved unless you override " +
+                    "the lock, by Save.",
+            ),
+            heldNotice(held, "video"),
+        )
+        assertEquals(emptyList(), heldNotice(emptyList()))
+        assertEquals(listOf("audit"), held.workflowLocks().map { it.traitId })
+        assertEquals(says, TraitLockCopy.writeRefused(held.writeRules()))
+    }
+
+    @Test
+    fun aTraitChoiceLeavesOutWhatCouldNotBeSaved() {
+        fun branch(id: String) = mapOf(
+            "type" to "object", "properties" to mapOf(GE.traitId to mapOf("const" to id)), "required" to listOf(GE.traitId),
+        )
+        val union = mapOf(
+            "oneOf" to listOf(branch("title"), branch("release")), "discriminator" to mapOf("propertyName" to GE.traitId),
+        )
+        val variants = parseSchemaTypes(mapOf("t.Entry" to union)).getValue("t.Entry").variants!!
+        assertEquals(listOf("title", "release"), offeredBranches(variants, null, emptySet()))
+        assertEquals(listOf("title"), offeredBranches(variants, "title", setOf("release")))
+        // One already chosen stays, to be read by its name.
+        assertEquals(listOf("title", "release"), offeredBranches(variants, "release", setOf("release")))
     }
 
     @Test
