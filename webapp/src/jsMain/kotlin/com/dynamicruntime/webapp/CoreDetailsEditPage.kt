@@ -40,7 +40,10 @@ private val coreDetailsEditScope = MainScope()
  * where the workflow stands in its windows, so a form not yet in it is offered Engage, and a closed one is shown
  * read-only.
  */
+@Suppress("DuplicatedCode")
 val CoreDetailsEditPage = FC<Props> {
+    // What the client calls a form (issue #1940), in the page's own words about it.
+    val words = useShellFacts().formWords
     var gedraId by useState(routeParams()[HP.gedra].orEmpty())
     // The task the URL names (issue #700), or null to open on the earliest task needing action.
     var requestedTask by useState(routeParams()[HP.task])
@@ -76,7 +79,7 @@ val CoreDetailsEditPage = FC<Props> {
             val form = gedraId
             val wf = workflowId
             LeaveGuard.arm({ h -> h[HP.page] == pageCoreDetailsEdit && h[HP.gedra] == form && h[HP.workflow] == wf }) {
-                LeaveGuard.confirmLeave("You have unsaved changes on this form. Leave the page and lose them?")
+                LeaveGuard.confirmLeave("You have unsaved changes on this ${words.form}. Leave the page and lose them?")
             }
         } else {
             LeaveGuard.disarm()
@@ -197,18 +200,18 @@ val CoreDetailsEditPage = FC<Props> {
     val toggleDesign = useDesignViewSwitch { reread() }
 
     when {
-        loading -> LoadStateCard { title = "Edit form" }
+        loading -> LoadStateCard { title = words.editFormText }
         loadError != null -> LoadStateCard {
-            title = "Edit form"
+            title = words.editFormText
             this.loadError = loadError
         }
         noCoreDetails -> div {
             className = ClassName("card wide")
-            h1 { +"Edit form" }
+            h1 { +words.editFormText }
             p {
                 className = ClassName("subtitle")
-                +(if (workflowId != null) "There is no such workflow for this form."
-                else "There is no core details workflow for this form.")
+                +(if (workflowId != null) "There is no such workflow for this ${words.form}."
+                else "There is no core details workflow for this ${words.form}.")
             }
             // The shared way back (issue #714 review): carries the listing's chosen client, filter and sort home,
             // as the core details workflow's own header and the raw editor do -- a bare `page=forms` dropped them all.
@@ -227,10 +230,10 @@ val CoreDetailsEditPage = FC<Props> {
             // listing's search and sort. Needs only the get the listing surface already has, so it is always
             // offered where the raw editor may not be.
             val rawView: () -> Unit = { navigate(formsRawViewRoute(routeParams(), gedraId)) }
-            engageError?.let { errorText("Couldn't put the form into this workflow.", it) }
+            engageError?.let { errorText("Couldn't put the ${words.form} into this workflow.", it) }
             WorkflowForm {
                 // Keyed on the form (and the workflow), so a move to another form remounts with fresh edit
-                // state and honours that URL's own edit flag, rather than carrying the previous form's mode across.
+                // state and honors that URL's own edit flag, rather than carrying the previous form's mode across.
                 key = "$gedraId|${workflowId.orEmpty()}|$reloads".unsafeCast<Key>()
                 this.view = view!!
                 this.gedraId = gedraId

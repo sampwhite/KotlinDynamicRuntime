@@ -276,6 +276,7 @@ external interface FormsScopeBarProps : Props {
 }
 
 val FormsScopeBar = FC<FormsScopeBarProps> { props ->
+    val words = useShellFacts().formWords
     var suggestions by useState<List<UserPick>>(emptyList())
     val timer = useRef<Int>(null)
 
@@ -297,10 +298,10 @@ val FormsScopeBar = FC<FormsScopeBarProps> { props ->
         className = ClassName("row forms-scope")
         span {
             className = ClassName("forms-scope-label")
-            +"Showing forms for"
+            +"Showing ${words.forms} for"
         }
         AutoComplete {
-            placeholder = "everyone whose forms you see — or a name, email, or id"
+            placeholder = "everyone whose ${words.forms} you see — or a name, email, or id"
             value = props.value
             options = userPickOptions(suggestions)
             allowClear = true

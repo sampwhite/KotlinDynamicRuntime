@@ -174,6 +174,19 @@ an entry in the `kdr:fragmentDef` slot of a client's configuration, with the fil
 
 See the [client configuration reference](client-configuration.md) for the slot, and
 [Copy from a file](../demo-client/reference.md#copy-from-a-file) for a layout taking its heading from a fragment file.
+
+## What a form is called
+
+A client whose forms are claims, or applications, says so with three keys of the `home` file's `forms` namespace:
+`form` (shipped as "form"), `forms` ("forms"), and `aForm` ("a form", so that "an application" reads
+right). Every sentence of the app's that names a form is made from them: the forms list's **New form** and **Create a
+form**, its count, what it says when it is empty, a workflow's page, and the Files page. The sentences that are keys of
+their own, such as `newForm` and `noneMatch`, are templates over `${form}`, `${forms}`, and `${aForm}`, so a
+client rewords one only when it wants other words entirely.
+
+The forms list and the Files page are headed by the menu items that open them, which a client renames as menu items,
+not as copy. The platform's own pages for administrators (the client's page, its customers, and its reports' counts)
+keep "form".
 <!-- kdr-generated: end -->
 
 ## About this file

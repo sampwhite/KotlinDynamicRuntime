@@ -112,8 +112,8 @@ One more entry, in the `kdr:listingDef` slot, has the list show each claim's wor
 ## Menu and home page
 
 The demo's people know a form as a **claim**, so the demo calls it one wherever its words can be changed. The menu is
-the first place. The `kdr:uiBlockDef` slot's entry turns on the Workflows page, which the shipped menu leaves off, and
-gives four of the menu's items new labels:
+the first place. The `kdr:uiBlockDef` slot's first entry turns on the Workflows page, which the shipped menu leaves
+off, and gives four of the menu's items new labels. Its second rewords two of Home's cards:
 
 <!-- kdr-doc: bundle=base pointer=/kdr:uiBlockDef -->
 ```json
@@ -127,6 +127,24 @@ gives four of the menu's items new labels:
         { "id": "clientForms", "label": "Claims" },
         { "id": "files", "label": "My evidence" },
         { "id": "clientFiles", "label": "Evidence" }
+      ]
+    }
+  },
+  {
+    "blockId": "homeCards",
+    "content": {
+      "cards": [
+        { "id": "waiting", "text": "Claims with a step that is yours to take." },
+        {
+          "id": "edit",
+          "title": "Your client's claims",
+          "text": "You see and work on every claim in your client, and see who its people are.",
+          "jumpLabel": "Your client's claims",
+          "links": [
+            { "label": "Claims", "action": "forms" },
+            { "label": "Users", "action": "users" }
+          ]
+        }
       ]
     }
   }
@@ -143,9 +161,13 @@ goes, stay as the platform ships them:
 | `files` | My files | A policyholder |
 | `clientFiles` | Files | An adjuster or a claims manager |
 
-The forms list is headed by the label of the item that opens it, so a policyholder's is headed **My claims**. The
-files page is not: it is still headed **My files** or **Files**. Every file in the demo is evidence for a claim, which
-is why its items say so.
+Each page is headed by the label of the item that opens it, so a policyholder's forms list is headed **My claims** and
+their files page **My evidence**. Every file in the demo is evidence for a claim, which is why its items say so.
+
+Home's cards are the second entry, `homeCards`. The shipped cards that name forms are **Waiting on you**, which anyone
+with a step to take sees, and the card an adjuster or a claims manager has, which leads to every claim. The entry
+rewords both, naming each card by its `id`. As with the menu, an entry changes only the keys it gives, except `links`,
+which it replaces whole, so the second card lists both of its links.
 
 The rest of the demo's words are in the `kdr:fragmentDef` slot, which changes the platform's words one key at a time,
 as the conference demo's [home page](../demo-client/client.md#home-page) explains:
@@ -158,9 +180,12 @@ as the conference demo's [home page](../demo-client/client.md#home-page) explain
     "content": {
       "home": {
         "title": "Claims demo",
-        "intro": "The **Claims demo** is a small insurer's claims. A policyholder reports an incident, which is given a number as the report is filed, and adds photographs and a document as evidence. An adjuster assesses the claim and approves a payment of up to $5,000, while a larger one waits for a claims manager. The demo is shared with everyone who joins it: as an adjuster or a claims manager, you see the claims every visitor makes, and they see yours.\n\nAs a policyholder, open **My claims** from the menu, and choose **Create a form** to report an incident. As an adjuster, this page lists the claims you can assess under **Waiting on you**, and as a claims manager, so does each payment over $5,000, for you to approve. [The demo's pages](/docs/claims-demo/README.md) show the configuration behind each step."
+        "intro": "The **Claims demo** is a small insurer's claims. A policyholder reports an incident, which is given a number as the report is filed, and adds photographs and a document as evidence. An adjuster assesses the claim and approves a payment of up to $5,000, while a larger one waits for a claims manager. The demo is shared with everyone who joins it: as an adjuster or a claims manager, you see the claims every visitor makes, and they see yours.\n\nAs a policyholder, open **My claims** from the menu, and choose **Create a claim** to report an incident. As an adjuster, this page lists the claims you can assess under **Waiting on you**, and as a claims manager, so does each payment over $5,000, for you to approve. [The demo's pages](/docs/claims-demo/README.md) show the configuration behind each step."
       },
       "forms": {
+        "form": "claim",
+        "forms": "claims",
+        "aForm": "a claim",
         "whatIsThis": "Each row is one **claim**: an incident a policyholder reported, and everything added to it since. Its number, its kind, and where it happened lead the row, and **Contains** lists its parts.\n\nA claim goes through **steps**, such as its evidence and its settlement. Each is something somebody does, and the **Workflows** column shows where the claim stands in each."
       },
       "workflowCell": {
@@ -175,12 +200,16 @@ as the conference demo's [home page](../demo-client/client.md#home-page) explain
 | Key | Where it is shown |
 | --- | --- |
 | `home.title`, `home.intro` | The home page: what the demo is, and where each role starts. |
+| `forms.form`, `forms.forms`, `forms.aForm` | What the app calls a form, wherever it names one: the forms list's **Create a claim** and **New claim**, its count of claims, a step's page, and the files page. |
 | `forms.whatIsThis` | The forms list, when **What is this?** beside its heading is opened. |
 | `workflowCell.waitingOnOwner` | The forms list, for a step waiting on the policyholder, seen by somebody else. |
 | `workflowCell.notStarted` | A step's page, under its title, before the claim has started it. |
 
-A few of the forms list's words are the app's own, with no key to change them: its **New form** and **Create a form**
-buttons, and its count of forms. So a policyholder still reads "form" there.
+**One word for a form.** The three `forms` keys `form`, `forms`, and `aForm` are what the app calls a form, and the
+sentences a policyholder or an adjuster meets that name one are made from them. So the demo sets the three, and they
+read "claim" where the app would say "form": **Create a claim**, *3 claims*, and *Couldn't save the claim.* among them.
+Some of those sentences are keys too, for a client that wants one worded otherwise, but the demo has no need to change
+any. Only the pages for the platform's own administrators keep "form".
 
 ## What the rest of the bundle holds
 

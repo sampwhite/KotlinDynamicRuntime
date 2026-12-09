@@ -17,7 +17,7 @@ Here is the whole `homeWords` bundle:
       "content": {
         "home": {
           "title": "Riverbend Community Fund",
-          "intro": "The **Riverbend Community Fund** gives small grants to neighborhood projects: a garden, a mural, a repair café. Ask for up to $5,000, say what it pays for, and the fund's reviewers score your application.\n\nTo apply, open your forms from the menu and choose **Create a form**. Each application then shows its next step to **Begin**. Reviewers find the applications waiting for them under **To score**."
+          "intro": "The **Riverbend Community Fund** gives small grants to neighborhood projects: a garden, a mural, a repair café. Ask for up to $5,000, say what it pays for, and the fund's reviewers score your application.\n\nTo apply, open **My applications** from the menu and choose **Create an application**. Each application then shows its next step to **Begin**. Reviewers find the applications waiting for them under **To score**."
         }
       }
     }

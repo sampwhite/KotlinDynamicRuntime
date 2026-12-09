@@ -627,6 +627,52 @@ object HFRAG {
     const val waitingToggle = "waitingToggle"
 
     /**
+     * What the client calls a form (issue #1940), in [formsNs]: the word alone ([formWord], "form"), its plural
+     * ([formsWord], "forms"), and with its article ([aFormWord], "a form", so "an application" reads right). The app's
+     * sentences about forms -- the keys below, and words in code such as a count's or an error's -- use them, so a client
+     * that calls a form a claim sets the three and every such sentence follows. A sentence key is still a template, over
+     * `form`, `forms`, and `aForm`, for a client that wants other words entirely.
+     */
+    const val formWord = "form"
+    const val formsWord = "forms"
+    const val aFormWord = "aForm"
+
+    /** In [formsNs] (issue #1940): the forms list's button that makes one, and a workflow page's title while it loads. */
+    const val newFormKey = "newForm"
+
+    /** In [formsNs] (issue #1940): a workflow page's title, editing a form, while it loads or where it has no label. */
+    const val editFormKey = "editForm"
+
+    /** In [formsNs] (issue #1940): the heading over one form opened from the forms list. */
+    const val viewFormKey = "viewForm"
+
+    /** In [formsNs] (issue #1940): the button that deletes the form opened from the forms list. */
+    const val deleteFormKey = "deleteForm"
+
+    /** In [formsNs] (issue #1940): the button an empty forms list offers in place of New form. */
+    const val createFirstKey = "createFirst"
+
+    /** In [formsNs] (issue #1940): an empty forms list of a person's own forms. */
+    const val noneYetKey = "noneYet"
+
+    /** In [formsNs] (issue #1940): an empty forms list where the account may list none at all. */
+    const val noneToListKey = "noneToList"
+
+    /** In [formsNs] (issue #1940): a forms list a search left empty. */
+    const val noneMatchKey = "noneMatch"
+
+    /** In [formsNs] (issue #1940): a workflow's forms list with none in the state asked for, over `state` too. */
+    const val noneInStateKey = "noneInState"
+
+    /**
+     * The home file's namespace for the Files page's words (issue #1940): its line under the heading, for a person's own
+     * files ([filesIntroOwn]) and for a whole client's ([filesIntroClient]). Its heading is its menu item's.
+     */
+    const val filesNs = "files"
+    const val filesIntroOwn = "introOwn"
+    const val filesIntroClient = "introClient"
+
+    /**
      * The home file's namespace for the words of the forms listing's workflow cell (issue #1598): the verbs on its links
      * and the reasons its muted links give. A client rewords them as it does other copy.
      */

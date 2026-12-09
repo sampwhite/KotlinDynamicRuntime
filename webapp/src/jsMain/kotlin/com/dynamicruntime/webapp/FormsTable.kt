@@ -571,6 +571,7 @@ private external interface FormRowActionsProps : Props {
 }
 
 private val FormRowActions = FC<FormRowActionsProps> { props ->
+    val words = useShellFacts().formWords
     span {
         // Stacked, one link a line (issue #1599): the forms list is short of width, not of height.
         className = ClassName("row-actions row-actions-stacked")
@@ -599,7 +600,7 @@ private val FormRowActions = FC<FormRowActionsProps> { props ->
             // bottom of a short table -- and antd flips it when that would leave the visible area. It names where
             // the delete acts.
             Popconfirm {
-                title = deleteRowQuestion(props.id, props.otherOwner)
+                title = deleteRowQuestion(props.id, props.otherOwner, words)
                 okText = "Delete"
                 cancelText = "Cancel"
                 placement = "left"

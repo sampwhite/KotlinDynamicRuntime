@@ -274,18 +274,20 @@ fun savedNotShownNote(
     created: Boolean = false,
     customSort: Boolean = false,
     createdIds: List<String> = emptyList(),
+    words: FormWords = FormWords(),
 ): String? {
-    val made = if (createdIds.isEmpty()) "The form was created" else "The form ${createdIds.joinToString(" / ")} was created"
+    val form = words.form
+    val made = if (createdIds.isEmpty()) "The $form was created" else "The $form ${createdIds.joinToString(" / ")} was created"
     if (savedId == null) return if (created) "$made." else null
     if (savedId in rowIds) return if (created && createdIds.isNotEmpty()) "$made." else null
-    val what = if (created) "$made, but" else "The form you just saved"
+    val what = if (created) "$made, but" else "The $form you just saved"
     val filtered = (appliedSearch - formsDrillKeys).isNotEmpty()
     val drillState = workflowDrillOf(appliedSearch)?.second
     return when {
         drillState != null && filtered ->
-            "$what isn't shown here — this list shows only the forms ${workflowDrillForms(drillState)}, and the " +
+            "$what isn't shown here — this list shows only the ${words.forms} ${workflowDrillForms(drillState)}, and the " +
                 "current filter may hide it too."
-        drillState != null -> "$what isn't shown here — this list shows only the forms ${workflowDrillForms(drillState)}."
+        drillState != null -> "$what isn't shown here — this list shows only the ${words.forms} ${workflowDrillForms(drillState)}."
         filtered && customSort ->
             "$what isn't shown here — it doesn't match the current filter, or the current sort puts it on another page."
         filtered -> "$what isn't shown here — it doesn't match the current filter. Clear the filter to see it."
@@ -314,7 +316,12 @@ fun formsCustomSort(hp: Map<String, String>): Boolean {
  * The reading half of [formsListingReturn], kept beside it so the flag's spelling lives in one file and one
  * test can run a return straight into an arrival. Pure, and covered under `jsNodeTest`.
  */
-fun formsArrivalNote(hp: Map<String, String>, appliedSearch: Map<String, Any?>, rowIds: List<String?>): String? =
+fun formsArrivalNote(
+    hp: Map<String, String>,
+    appliedSearch: Map<String, Any?>,
+    rowIds: List<String?>,
+    words: FormWords = FormWords(),
+): String? =
     savedNotShownNote(
         hp[HP.highlight]?.ifBlank { null },
         appliedSearch,
@@ -322,6 +329,7 @@ fun formsArrivalNote(hp: Map<String, String>, appliedSearch: Map<String, Any?>, 
         created = hp[HP.created] == formsRouteFlagOn,
         customSort = formsCustomSort(hp),
         createdIds = hp[HP.createdIds]?.jsonArrayResult()?.valueOrNull().toJsonListOfStrings(),
+        words = words,
     )
 
 /**
@@ -1401,10 +1409,10 @@ fun workflowDrillLabel(applied: Map<String, Any?>, summary: List<WorkflowSummary
  * The line under the workflow's listing's heading (issue #792): which forms these are, `The forms engaged with
  * this workflow.` -- or every form it knows when the search names no state. Pure, and covered under `jsNodeTest`.
  */
-fun workflowDrillNote(state: WfColumnCategory?, keywordWords: String? = null): String = when {
+fun workflowDrillNote(state: WfColumnCategory?, keywordWords: String? = null, words: FormWords = FormWords()): String = when {
     // A keyword count (issue #1600): the engaged forms its words narrow, "... under way — Needs review: Yours."
-    keywordWords != null -> "The forms ${workflowDrillForms(state ?: WfColumnCategory.engaged)} — $keywordWords."
-    else -> state?.let { "The forms ${workflowDrillForms(it)}." } ?: "Every form this workflow applies to."
+    keywordWords != null -> "The ${words.forms} ${workflowDrillForms(state ?: WfColumnCategory.engaged)} — $keywordWords."
+    else -> state?.let { "The ${words.forms} ${workflowDrillForms(it)}." } ?: "Every ${words.form} this workflow applies to."
 }
 
 /** Which forms a workflow's listing in [state] shows, after "the forms": its heading's line and the saved note's. */
@@ -1498,9 +1506,9 @@ fun workflowStateHeading(state: WfColumnCategory): String = when (state) {
 fun workflowStateTitle(state: WfColumnCategory): String = workflowStateHeading(state).replaceFirstChar { it.uppercase() }
 
 /** A phase as the workflow pages say it beside a workflow's name (issue #792); empty for one open to new forms. */
-fun workflowPhaseText(phase: WfPhase?): String = when (phase) {
+fun workflowPhaseText(phase: WfPhase?, words: FormWords = FormWords()): String = when (phase) {
     WfPhase.lifetimeOnly -> "closed"
-    WfPhase.relevant -> "not taking new forms"
+    WfPhase.relevant -> "not taking new ${words.forms}"
     else -> ""
 }
 

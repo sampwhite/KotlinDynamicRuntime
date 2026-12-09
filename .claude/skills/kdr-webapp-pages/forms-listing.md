@@ -26,6 +26,31 @@ from a form.
 - **Two ids to a client's menu overlay.** A rename or a hide of `forms` keeps meaning what the client's ordinary
   users see; `clientForms` is its administrators' entry, listed beside it in the Clients page's menu editor.
 
+## What a client calls a form (issue #1940)
+
+A client whose forms are claims or applications says so once: the `home` file's `forms` namespace has the word
+(`form`), its plural (`forms`), and with its article (`aForm`), and the app's sentences about a form are made from them
+(`FormWords`, from the shell's copy as `ShellFacts.formWords`, covered by `FormWordsTest`). Which words are keys:
+
+- **Keys of their own**, each a template over `${form}`, `${forms}`, and `${aForm}`, with a `none` copy note since they
+  follow the words: **New form** (`newForm`, also a creation workflow's title while it loads), **Edit form**
+  (`editForm`), **View form** and **Delete form** (`viewForm`, `deleteForm`), the empty list's **Create a form**
+  (`createFirst`), and its empty lines (`noneYet`, `noneToList`, `noneMatch`, and a workflow listing's `noneInState`,
+  over `${state}` too). A client's template that names something it is not given falls back to the shipped sentence.
+- **Words in code**, never keys: the count and "Show more" (`listingCountText`, `showMoreBar`, given the two words), the
+  saved note (`savedNotShownNote`), the delete questions (`deleteFormQuestion`, `deleteRowQuestion`), the errors, a
+  workflow's page's notes (`workflowNote`, `coreDetailsNote`), the core details page, the raw edit page a form's own page
+  links (`EditFormPage`), the "Showing forms for" box over another user's forms (`FormsScopeBar`), a workflow listing's
+  line and a workflow's phase (`workflowDrillNote`, `workflowPhaseText`), the Workflows page's empty line, and Home's
+  "Waiting on you" card's unnamed form (`FormWords.aFormCapitalized`). A sentence opening with the word uses the
+  capitalized article.
+- **"form" stays** on the admin pages (Clients, Customers, Reports' counts, form states, a workflow's windows), the
+  trait-picker create page a client with no creation workflow falls back to (`NewFormPage`), the client switch's note,
+  and **Create a form for a user…**: the platform's words for the platform's people.
+
+A new sentence about a form on a page a client's people see takes `useShellFacts().formWords` and says the word, not
+"form".
+
 ## A trait is named by one rule (issue #1520)
 
 The Contains column and the form view's "Contains:" line name each trait as every page does: its data type's layout

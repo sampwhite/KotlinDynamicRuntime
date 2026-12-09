@@ -101,14 +101,11 @@ val FilesPage = FC<Props> {
 
     div {
         className = ClassName("card wide")
-        h1 { +(if (facts.seesClientForms == true) "Files" else "My files") }
+        // Called what the menu entry that opens it is called, and in the client's word for a form (issue #1940).
+        h1 { +filesPageName(facts) }
         p {
             className = ClassName("subtitle")
-            +(
-                (if (facts.seesClientForms == true) "Every file uploaded for your client's forms" else "The files you uploaded for forms") +
-                    ", and the forms that use each. A file no form uses can be removed here, and is removed by itself after " +
-                    "a while; one a form uses is taken out of the form first."
-            )
+            +facts.formWords.filesIntroText(client = facts.seesClientForms == true)
         }
         div {
             className = ClassName("files-filters")
@@ -131,7 +128,7 @@ val FilesPage = FC<Props> {
             choiceRow("Used") {
                 Select {
                     value = filter.used?.toString() ?: filesAny
-                    options = optionsToJs(fileUseChoices())
+                    options = optionsToJs(fileUseChoices(facts.formWords))
                     style = choiceStyle()
                     onChange = { v ->
                         refilter(FilesFilter(filter.kind, filter.status, filterValue(v as? String)?.toBooleanStrictOrNull()))
@@ -160,7 +157,7 @@ val FilesPage = FC<Props> {
                     }
                     tbody {
                         for (row in loaded.rows) {
-                            fileRow(row, showOwner, now, rows, openUses == row.fileId, openPreview == row.fileId,
+                            fileRow(row, showOwner, now, rows, openUses == row.fileId, openPreview == row.fileId, facts.formWords,
                                 toggleUses = { openUses = if (openUses == row.fileId) null else row.fileId },
                                 togglePreview = { openPreview = if (openPreview == row.fileId) null else row.fileId },
                                 remove = {
@@ -199,6 +196,7 @@ private fun ChildrenBuilder.fileRow(
     rows: RowActions,
     usesOpen: Boolean,
     previewOpen: Boolean,
+    words: FormWords,
     toggleUses: () -> Unit,
     togglePreview: () -> Unit,
     remove: () -> Unit,
@@ -229,13 +227,13 @@ private fun ChildrenBuilder.fileRow(
         if (showOwner) td { +fileOwnerText(row) }
         td {
             if (row.forms == 0) {
-                +fileUsedByText(0)
+                +fileUsedByText(0, words)
             } else {
                 Button {
                     type = "link"
                     size = "small"
                     onClick = { toggleUses() }
-                    +(if (usesOpen) "Hide" else fileUsedByText(row.forms))
+                    +(if (usesOpen) "Hide" else fileUsedByText(row.forms, words))
                 }
             }
         }
@@ -258,7 +256,7 @@ private fun ChildrenBuilder.fileRow(
                         onConfirm = remove,
                     )
                 } else {
-                    fileKeptText(row)?.let { span { className = ClassName("type-hint"); +it } }
+                    fileKeptText(row, words)?.let { span { className = ClassName("type-hint"); +it } }
                 }
             }
             rowFailure(rows.status, row.fileId, "Couldn't remove it.")
@@ -305,6 +303,7 @@ private external interface FileUsesListProps : Props {
 /** The forms that use a file, each a link to the form, read when the row is opened. */
 private val FileUsesList = FC<FileUsesListProps> { props ->
     val now = useRelativeClock()
+    val words = useShellFacts().formWords
     var uses by useState<FileUses?>(null)
     var failure by useState<DisplayError?>(null)
     useEffect(props.fileId) {
@@ -316,10 +315,10 @@ private val FileUsesList = FC<FileUsesListProps> { props ->
             }
         }
     }
-    failure?.let { errorText("Couldn't read the forms that use it.", it) }
+    failure?.let { errorText("Couldn't read the ${words.forms} that use it.", it) }
     val loaded = uses
     when {
-        loaded == null && failure == null -> span { className = ClassName("type-hint"); +"Reading the forms…" }
+        loaded == null && failure == null -> span { className = ClassName("type-hint"); +"Reading the ${words.forms}…" }
         loaded != null -> {
             ul {
                 className = ClassName("files-uses")
@@ -331,13 +330,13 @@ private val FileUsesList = FC<FileUsesListProps> { props ->
                             +fileUseText(use)
                         }
                         use.formCreatedAt?.let { created ->
-                            span { className = ClassName("type-hint"); +" · a form created " }
+                            span { className = ClassName("type-hint"); +" · ${words.aForm} created " }
                             span { className = ClassName("type-hint"); RelativeTime { iso = created; this.now = now } }
                         }
                     }
                 }
             }
-            fileHiddenUsesText(loaded.hidden)?.let { p { className = ClassName("type-hint"); +it } }
+            fileHiddenUsesText(loaded.hidden, words)?.let { p { className = ClassName("type-hint"); +it } }
         }
     }
 }

@@ -149,6 +149,8 @@ val FormsPage = FC<FormsPageProps> { props ->
     var appliedSearch by useState<Map<String, String>>(emptyMap())
     // What the shell knows of the caller (issue #1091): the page's heading is named by it.
     val shell = useShellFacts()
+    // What the client calls a form (issue #1940), in this page's own words: its buttons, its count, its empty lines.
+    val words = shell.formWords
     // The user the rows on screen are confined to (issues #1081, #1095), as the listing that returned them said --
     // with the scope that listing was asked about, so it is named only while that is still the scope applied.
     var scopeAnswer by useState<ScopeAnswer?>(null)
@@ -530,7 +532,7 @@ val FormsPage = FC<FormsPageProps> { props ->
             // instead (issues #669, #758): for a filtered-out save, and for a create wherever it went, since a
             // create says so -- its flag rides beside the highlight, and is as transient. The rule reads the
             // arriving address itself and is a pure function, so the whole return-then-arrive path is unit-tested.
-            savedOffscreenNote = formsArrivalNote(routeParams(), appliedSearch, rows.map { it[GDF.gedraId] as? String })
+            savedOffscreenNote = formsArrivalNote(routeParams(), appliedSearch, rows.map { it[GDF.gedraId] as? String }, words)
             restored = true
         }
     }
@@ -669,6 +671,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                         keywordDrill?.let { (keyword, whose) ->
                             keywordCountWords(keyword, whose, ctaKeywords, WorkflowCellWords.of(homeCopy))
                         },
+                        words,
                     )
                 }
             }
@@ -693,7 +696,7 @@ val FormsPage = FC<FormsPageProps> { props ->
             error != null -> errorText(formsLoadFailureLead, error!!)
             cat == null || ep == null -> p {
                 className = ClassName("subtitle")
-                +"This account has no forms to list."
+                +words.noneToListText
             }
             // A form is open (by click, link, or reload): show it, fetching by id if the page did not hold it.
             viewingId != null -> {
@@ -705,7 +708,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                 // view in place, rows kept. Drawn for every sub-state so a loading or missing form still has a
                 // way back; the actions appear once the form is up.
                 val formUp = !viewLoading && viewError == null && viewRow != null
-                formsEditorHeader(title = { +"View form" }, listing = listingPage) {
+                formsEditorHeader(title = { +words.viewFormText }, listing = listingPage) {
                     if (formUp) {
                         // Edit, offered only when the caller's surface carries the patch endpoint (issue #417).
                         patchEndpoint?.let {
@@ -737,12 +740,12 @@ val FormsPage = FC<FormsPageProps> { props ->
                                 Button {
                                     danger = true
                                     onClick = { confirmingDelete = true; deleteError = null }
-                                    +"Delete form"
+                                    +words.deleteFormText
                                 }
                             } else {
                                 span {
                                     className = ClassName("subtitle")
-                                    +deleteFormQuestion(viewingId, viewRow?.let { otherOwnerOf(it, selfUserId) })
+                                    +deleteFormQuestion(viewingId, viewRow?.let { otherOwnerOf(it, selfUserId) }, words)
                                 }
                                 Button {
                                     danger = true
@@ -781,13 +784,13 @@ val FormsPage = FC<FormsPageProps> { props ->
                         className = ClassName("subtitle")
                         +"Loading…"
                     }
-                    viewError != null -> errorText("Couldn't open the form.", viewError!!)
+                    viewError != null -> errorText("Couldn't open the ${words.form}.", viewError!!)
                     viewRow == null -> p {
                         className = ClassName("subtitle")
-                        +(if (viewMissing) "That form is not in your list." else "Loading…")
+                        +(if (viewMissing) "That ${words.form} is not in your list." else "Loading…")
                     }
                     else -> {
-                        deleteError?.let { errorText("Couldn't delete the form.", it) }
+                        deleteError?.let { errorText("Couldn't delete the ${words.form}.", it) }
                         renderForm(viewRow!!, entriesUnionOf(payloadType), payloadType, cat.fieldLayouts, listingColumns)
                     }
                 }
@@ -810,7 +813,10 @@ val FormsPage = FC<FormsPageProps> { props ->
                         className = ClassName("subtitle")
                         // A workflow's listing with nothing in this state says so; the heading above still names
                         // the workflow and the switch still offers the other states.
-                        +(if (workflowMode) "No forms are ${drill?.second?.let(::workflowStateHeading) ?: "listed"} here." else "You haven't created any forms yet.")
+                        +(
+                            if (workflowMode) words.noneInStateText(drill?.second?.let(::workflowStateHeading) ?: "listed")
+                            else words.noneYetText
+                        )
                     }
                 }
                 // Offered only when the caller's surface can create -- the same rule the edit/delete controls
@@ -832,7 +838,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                                         sortRouteParams(sortColumn, sortDescending) + shownRouteParams(shown),
                                 )
                             }
-                            +"Create a form"
+                            +words.createFirstText
                         }
                     }
                 }
@@ -881,7 +887,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                                         sortRouteParams(sortColumn, sortDescending) + shownRouteParams(shown),
                                 )
                             }
-                            +"New form"
+                            +words.newFormText
                         }
                     }
                 }
@@ -1073,13 +1079,13 @@ val FormsPage = FC<FormsPageProps> { props ->
                     if (searchError == null) {
                         p {
                             className = ClassName("subtitle")
-                            +"No forms match your search."
+                            +words.noneMatchText
                         }
                     }
                 } else {
                     p {
                         className = ClassName("type-hint")
-                        +listingCountText(rows.size, numAvailable, "form", "forms")
+                        +listingCountText(rows.size, numAvailable, words.form, words.forms)
                     }
                 }
                 FormsTable {
@@ -1163,10 +1169,10 @@ val FormsPage = FC<FormsPageProps> { props ->
                         }
                     }
                 }
-                rowDeleteError?.let { errorText("Couldn't delete the form.", it) }
+                rowDeleteError?.let { errorText("Couldn't delete the ${words.form}.", it) }
                 // More of the same listing on request (issue #1315), under the rows it adds to.
                 if (rows.isNotEmpty()) {
-                    showMoreBar(rows.size, shown, numAvailable, "form", "forms", listLoading || growing) { next ->
+                    showMoreBar(rows.size, shown, numAvailable, words.form, words.forms, listLoading || growing) { next ->
                         shown = next
                         loadPage(ep, next, appliedSearch, grow = true)
                     }

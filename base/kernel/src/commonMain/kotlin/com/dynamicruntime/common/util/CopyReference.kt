@@ -188,6 +188,19 @@ an entry in the `$${CCT.fragmentDef}` slot of a client's configuration, with the
 
 See the [client configuration reference](client-configuration.md) for the slot, and
 [Copy from a file](../demo-client/reference.md#copy-from-a-file) for a layout taking its heading from a fragment file.
+
+## What a form is called
+
+A client whose forms are claims, or applications, says so with three keys of the `home` file's `$${HFRAG.formsNs}` namespace:
+`$${HFRAG.formWord}` (shipped as "form"), `$${HFRAG.formsWord}` ("forms"), and `$${HFRAG.aFormWord}` ("a form", so that "an application" reads
+right). Every sentence of the app's that names a form is made from them: the forms list's **New form** and **Create a
+form**, its count, what it says when it is empty, a workflow's page, and the Files page. The sentences that are keys of
+their own, such as `$${HFRAG.newFormKey}` and `$${HFRAG.noneMatchKey}`, are templates over `${form}`, `${forms}`, and `${aForm}`, so a
+client rewords one only when it wants other words entirely.
+
+The forms list and the Files page are headed by the menu items that open them, which a client renames as menu items,
+not as copy. The platform's own pages for administrators (the client's page, its customers, and its reports' counts)
+keep "form".
 """
 
 /** Every role, with what it is written on, what it does on a page, and how a mail shows it. */
