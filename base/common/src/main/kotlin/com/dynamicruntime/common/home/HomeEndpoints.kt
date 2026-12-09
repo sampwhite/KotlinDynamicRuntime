@@ -7,6 +7,7 @@ import com.dynamicruntime.common.fileref.FileRefService
 import com.dynamicruntime.common.gedra.clientConfigurationMarkdown
 import com.dynamicruntime.common.gedra.sandboxParentOf
 import com.dynamicruntime.common.gedra.ClientService
+import com.dynamicruntime.common.gedra.SelfServeMail
 import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.ClientJoin
 import com.dynamicruntime.common.gedra.ClientSelfServeCreate
@@ -285,6 +286,12 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
                     "mail nobody through user administration. Absent otherwise.",
             ) { type = SCT.boolean }
             property(
+                HFLD.ownAddressOnly,
+                "True when the caller administers a self-serve client the deployment holds to its administrators' own " +
+                    "mailbox (issue #2044): invitations and reminders only to the caller's own address or a + form of it. " +
+                    "Absent otherwise.",
+            ) { type = SCT.boolean }
+            property(
                 HFLD.guestId,
                 "For a guest (issue #1993), the guest ID they sign back in with; absent for anyone else.",
             )
@@ -447,6 +454,8 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
                     // A visitor of it, as against the client's own users (issue #2039, #VPRIV).
                     if (VisitorPrivacy.veilOf(c) != null) put(HFLD.demoVisitor, true)
                 }
+                // A self-serve client's administrator held to their own mailbox (issue #2044).
+                if (SelfServeMail.appliesTo(c)) put(HFLD.ownAddressOnly, true)
                 // A guest (issue #1993): the ID they come back with, and when they expire, which the bar's chip says.
                 putAll(guestState(c))
                 // In a sandbox (issue #931): whose it is, so the shell marks it and offers the way back.

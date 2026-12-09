@@ -155,6 +155,16 @@ read off the identity, for `public` callers only) rather than trying the create:
 (`AuthApi.switchClient`), and a client this node no longer carries is said to be gone
 (`state.selfServeClientAbsent`). It is the last section of the public home page, below.
 
+**Its administrators have the site mail only themselves**, where the deployment says so (issue #2044,
+`SSML.ownAddressOnlyKey`, which the `reference` flavor sets; `SelfServeMail`): anyone may make such a client, so in it --
+or its sandbox -- its administrator may still make users at any address, for a team, but a user at somebody else's is
+made unclaimed and **nothing is sent** to it; that person gets in by claiming it (the claim page, which mails them a
+code only when they ask). Invitations and sign-in reminders go only to the administrator's own mailbox: their address or
+a `+` form of it (kernel `isSameMailbox`), which is what the walk-through's invitation uses. The shell config says so
+(`state.ownAddressOnly`), and the Users page offers an invitation or a reminder only to such an address
+(`mayMailAddress`), saying under a new user's address how its person gets in otherwise (`ownMailboxOnlyHint`). An
+administrator of every client, and a session with env auth, are untouched.
+
 **Starting from a template.** Where the deployment declares code-defined clients marked for public use
 (`publicTemplate`) and enabled in its environment (`ClientService.publicTemplates`: not retired, extending none), the
 shell config lists them to a person who has made no client (`state.selfServeTemplates`, each its id and name -- never

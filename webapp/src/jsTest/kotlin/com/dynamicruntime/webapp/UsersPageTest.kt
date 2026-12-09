@@ -996,6 +996,11 @@ class SelfCreateTest {
         assertTrue(!mayCreateForOthers(UserProfile(client = CL.public, roles = setOf(ROLE.user, ROLE.admin))))
         assertTrue(mayCreateForOthers(UserProfile(client = CL.public, roles = setOf(ROLE.user, ROLE.admin, ROLE.allClients))))
         assertTrue(mayCreateForOthers(UserProfile(client = CL.hub, roles = setOf(ROLE.user, ROLE.admin))))
+        // Held to their own mailbox (issue #2044): only their address or a + form of it is mailed.
+        assertTrue(mayMailAddress(ownMailboxOnly = false, ownAddress = null, address = "pat@x.test"))
+        assertTrue(mayMailAddress(ownMailboxOnly = true, ownAddress = "ada@x.test", address = "ada+pilot@x.test"))
+        assertTrue(!mayMailAddress(ownMailboxOnly = true, ownAddress = "ada@x.test", address = "pat@x.test"))
+        assertTrue(!mayMailAddress(ownMailboxOnly = true, ownAddress = null, address = "ada@x.test"))
         // Nor a guest, in a client it made either (issue #1995).
         assertTrue(!mayCreateForOthers(UserProfile(client = "guestmade", roles = setOf(ROLE.user, ROLE.admin)), mailsNobody = true))
     }

@@ -181,6 +181,14 @@ object HFLD {
     const val demoVisitor = "demoVisitor"
 
     /**
+     * `state.ownAddressOnly`: true when the caller administers a self-serve client the deployment holds to its
+     * administrators' own mailbox (issue #2044) -- so the Users page offers an invitation or a reminder only to the
+     * caller's own address or a `+` form of it, and says a user at another address gets in by claiming it. Absent
+     * otherwise.
+     */
+    const val ownAddressOnly = "ownAddressOnly"
+
+    /**
      * `state.guestId` and `state.guestExpiresAt`: for a guest (issue #1993), the guest ID they sign back in with, and
      * when the account expires -- what the bar's guest chip says. Both absent for anyone else.
      *

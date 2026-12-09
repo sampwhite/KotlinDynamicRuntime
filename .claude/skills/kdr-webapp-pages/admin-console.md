@@ -124,6 +124,11 @@ A fourth is **belonging**, and behaves unlike the other three:
   lists their own identity's users, "Create user" is not offered (`mayCreateForOthers`; the backend refuses any
   other address and any other client), and "Create a user for me" is how they make variants. Their data reads
   stay their own, and the `clientAdmin/config` endpoints refuse them.
+  **A self-serve client's administrator**, where the deployment holds them to their own mailbox (issue #2044,
+  `HomeConfig.ownAddressOnly`), creates users at any address, but is offered the invitation, and an invitation or a
+  reminder for an existing user, only for their own address or a `+` form of it (`mayMailAddress`), as the backend allows
+  (`SelfServeMail`); under any other new address the page says how its person claims it (`ownMailboxOnlyHint`). See
+  `public-home.md`.
   **A visitor of a shared demo** (issue #2039, `HomeConfig.demoVisitor`) sees other people's users by name, never by
   address (`AdminUser.addressHidden`, shown as `hiddenAddressText`, named by `AdminUser.ref`), and is offered no
   "Create user", invitation, or reminder (`mayCreateForOthers` and `userMailOffer`'s `mailsNobody`), all of which the

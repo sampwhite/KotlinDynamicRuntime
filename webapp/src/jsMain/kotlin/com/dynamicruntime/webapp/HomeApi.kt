@@ -113,6 +113,11 @@ class HomeConfig(
      * and mail nobody through user administration, so the Users page offers neither. Theme: #VPRIV.
      */
     val demoVisitor: Boolean = false,
+    /**
+     * Whether the caller administers a self-serve client held to its administrators' own addresses (issue #2044): the
+     * Users page then offers no user at another address, no invitation, and no reminder.
+     */
+    val ownAddressOnly: Boolean = false,
     /** The ids of the documents that are the deployment's privacy policy and terms of service (issue #1711); null for none. */
     val privacyPolicy: String? = null,
     val termsOfService: String? = null,
@@ -234,6 +239,7 @@ fun homeConfigFrom(config: UiConfig): HomeConfig {
         sharedDemo = config.state[HFLD.sharedDemo] == true,
         guest = guestFactsFrom(config.state[HFLD.guestId], config.state[HFLD.guestExpiresAt]),
         demoVisitor = config.state[HFLD.demoVisitor] == true,
+        ownAddressOnly = config.state[HFLD.ownAddressOnly] == true,
         privacyPolicy = (config.state[HFLD.privacyPolicy] as? String)?.ifBlank { null },
         termsOfService = (config.state[HFLD.termsOfService] as? String)?.ifBlank { null },
         about = siteAboutOf(config.state[HFLD.about] as? String, config.state[HFLD.aboutTitle] as? String),
