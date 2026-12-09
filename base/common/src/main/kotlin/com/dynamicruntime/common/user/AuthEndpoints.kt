@@ -40,6 +40,12 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
     }
     // The shared UserInfo type (declared with UserProfile) is what login and self-info endpoints return.
     UserProfile.defineInfoType(this)
+    // A guest sign-in's answer (issue #2041): the user's info, and whether it made the guest, so the page can say which.
+    UserProfile.defineInfoType(this, ATYPE.guestSignIn) {
+        property(AFLD.guestMade, "Whether the sign-in made the guest (true) or signed back in to it (false).", required = true) {
+            type = SCT.boolean
+        }
+    }
     // The switcher's list (issue #749): the users the signed-in person may act as, as `UserChoice`s.
     UserChoice.defineInfoType(this)
     type(ATYPE.userChoices) {
@@ -245,7 +251,7 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
     generalEndpoint(AEP.guestSignIn,
         "Signs in as a guest with a chosen guest ID and no email, making the guest the first time (issue #1993). Anyone " +
             "who types the ID gets the account, which expires some days after it was made.",
-        HttpMethod.POST, outputRef = UserProfile.infoTypeName, inputFields = {
+        HttpMethod.POST, outputRef = ATYPE.guestSignIn, inputFields = {
             field(AFLD.guestId, "The guest ID: ${GUEST.idMinLength} to ${GUEST.idMaxLength} letters, digits, hyphens, or underscores, case-insensitive.", required = true)
         }, sessionOnly = true) { c, req ->
         authHandler(c).signInAsGuest(c, req.getReqStr(AFLD.guestId))

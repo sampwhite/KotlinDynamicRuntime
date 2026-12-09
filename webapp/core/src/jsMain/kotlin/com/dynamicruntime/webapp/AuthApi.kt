@@ -245,10 +245,14 @@ object AuthApi {
     /**
      * Signs in as the guest [guestId] names (issues #1993, #1995): the ID is the whole credential, so this makes the guest
      * the first time and signs back in to it after. Refused where guests are not offered, to a caller already signed in,
-     * and for a guest that has ended.
+     * and for a guest that has ended. Answers whether it made the guest (issue #2041).
      */
-    suspend fun signInAsGuest(guestId: String): UserProfile =
-        userFrom(Http.sendApi("POST", AEP.guestSignIn, mapOf(AFLD.guestId to guestId)))
+    suspend fun signInAsGuest(guestId: String): Boolean {
+        val envelope = Http.sendApi("POST", AEP.guestSignIn, mapOf(AFLD.guestId to guestId))
+        userFrom(envelope)
+        // Whether the sign-in made the guest (issue #2041), so the page can tell a new guest from one signing back in.
+        return envelope[EP.results].toJsonMapOrEmpty()[AFLD.guestMade] == true
+    }
 
     /** Logs a returning user in by password (familiar devices only; failure raises the opaque message). */
     suspend fun loginByPassword(loginId: String, password: String): UserProfile =

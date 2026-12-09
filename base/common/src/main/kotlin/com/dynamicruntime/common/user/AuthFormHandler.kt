@@ -495,6 +495,9 @@ class AuthFormHandler(
         val identity = userService.queryIdentityByAddress(cxt, address)
         val existing = identity?.let { GuestAccounts.guestUserOf(cxt, it.identityId) }
         val row = existing ?: makeGuest(cxt, guestId, address, ip, nowMs)
+        // Said in the answer (issue #2041), so the page can tell a new guest from one signing back in -- to somebody else's
+        // account, it may be, if they typed a common ID.
+        val made = existing == null
         // One an administrator disabled stays disabled: typing its ID must not bring it back, with what it holds.
         if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
         if (row.guestExpiresAt?.let { it <= cxt.now() } == true) {
@@ -502,7 +505,7 @@ class AuthFormHandler(
                 KdrMsg(AFRAG.auth, AERR.ns, AERR.guestExpired), mapOf(AERR.guestIdParam to guestId), code = EXC.badInput,
             )
         }
-        return completeLogin(cxt, row, byCode = false)
+        return completeLogin(cxt, row, byCode = false) + (AFLD.guestMade to made)
     }
 
     /**

@@ -26,9 +26,27 @@ private val homeScope = MainScope()
 
 /** The home page: the page document `home` (issues #1794, #1796), drawn by [PageScreen] as any page is. */
 val Home = FC<Props> {
+    // The line a guest's sign-in left for this page (issue #2041), taken once: new, or welcomed back. Theme: #GUEST.
+    // Shown only while the shell describes the guest it is for: not before the bar has been told who signed in, and not
+    // after they log out or switch, when Home stays on screen -- and once it has been shown and stops being theirs, it
+    // is dropped, so it never comes back to anyone.
+    val (welcome, setWelcome) = useState { GuestWelcome.take() }
+    val guestNow = useShellFacts().guest?.guestId
+    val shown = welcome?.takeIf { it.isFor(guestNow) }
+    val wasShown = useRef(false)
+    useEffect(shown != null) {
+        if (shown != null) {
+            wasShown.current = true
+        } else if (wasShown.current == true && welcome != null) {
+            setWelcome(null)
+        }
+    }
     PageScreen {
         pageId = HFRAG.pageHome
         docBars = true
+        notice = shown?.text
+        noticeDismiss = shown?.dismiss
+        onDismissNotice = { setWelcome(null) }
     }
 }
 
@@ -41,6 +59,13 @@ external interface PageScreenProps : Props {
      * Home's own chrome, so a client's page draws only its document (issue #1796). Absent is false.
      */
     var docBars: Boolean?
+
+    /** A line drawn once at the top of the page, with a way to dismiss it: a guest's welcome on Home (issue #2041). */
+    var notice: String?
+
+    /** The words of the notice's dismiss link, in the copy of whoever left it; absent is "Dismiss". */
+    var noticeDismiss: String?
+    var onDismissNotice: (() -> Unit)?
 }
 
 /**
@@ -164,6 +189,19 @@ val PageScreen = FC<PageScreenProps> { props ->
 
             main {
                 className = ClassName("home-main")
+                props.notice?.let { line ->
+                    div {
+                        className = ClassName("page-notice")
+                        p { className = ClassName("heads-up"); +line }
+                        props.onDismissNotice?.let { dismiss ->
+                            Button {
+                                type = "link"
+                                onClick = { dismiss() }
+                                +(props.noticeDismiss ?: "Dismiss")
+                            }
+                        }
+                    }
+                }
                 when {
                     error != null -> errorText("Couldn't load this page.", error!!)
                     // The page document (issue #1794): Home is the page `home`, drawn by the generic renderer, which

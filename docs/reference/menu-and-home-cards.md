@@ -218,6 +218,7 @@ session, never to a client's people.
 | `logout` | Log out | Account (`account`) | Calls `["logout"]` | Everyone signed in: `kdr:loggedIn,kdr:app` |
 | `login` | Log in | Account (`account`) | Opens `login` | Signed-out visitors: `kdr:anonymous,kdr:signInOpenToSome,kdr:app` |
 | `register` | Register | Account (`account`) | Opens `register` | Signed-out visitors: `kdr:anonymous,kdr:signInOpenToSome,kdr:app` |
+| `guestSignIn` | Continue as a guest | Account (`account`) | Opens `guest` | Signed-out visitors, where guests are offered: `kdr:anonymous,kdr:guestSignInOffered,kdr:app` |
 | `users` | Users |  | Opens `users` | Anyone at the administrator level, and editors: `(kdr:hasAdminLevel\|kdr:isEditor),kdr:app` |
 | `myClient` | My client |  | Opens `clients` | Administrators of this client alone: `kdr:administersClient,~kdr:isDeploymentAdmin,kdr:app` |
 | `myCustomer` | My customer |  | Opens `customers` | Administrators of a customer's root client: `kdr:administersCustomer,~kdr:isDeploymentAdmin,kdr:app` |
@@ -241,7 +242,7 @@ menu above does. A component's cards, such as the configuration assistant's, are
 | Id | Title | Shown to |
 |---|---|---|
 | `register` | Register | `kdr:anonymous,kdr:signInOpenToEveryone,kdr:app` |
-| `guest` | Continue as a guest | `kdr:anonymous,kdr:guestSignInOffered,kdr:app` |
+| `guest` | Continue as a guest | Signed-out visitors, where guests are offered: `kdr:anonymous,kdr:guestSignInOffered,kdr:app` |
 | `waiting` | Waiting on you | `kdr:loggedIn,kdr:clientHasWaitingWorkflows,kdr:app` |
 | `drafts` | Unpublished drafts | `kdr:administersClient,kdr:clientHasSandbox,kdr:app` |
 | `checklist` | Getting started | `kdr:administersClient,kdr:selfServeClient,~kdr:inSandbox,kdr:app` |

@@ -236,6 +236,19 @@ val AuthFlow = FC<AuthFlowProps> { props ->
                 }
             }
         }
+        // A returning guest's way in (issue #2041), above the email it has none of: the guest page takes a guest ID, and
+        // the links under the form are worded for someone new. Theme: #GUEST.
+        if (!register && !claim && config?.features?.guestSignIn == true) {
+            p {
+                className = ClassName("subtitle auth-guest-return")
+                +"${t(GUESTW.ns, GUESTW.returning, "Have a guest ID?")} "
+                Button {
+                    type = "link"
+                    onClick = { navigate(listOf("page" to HMENU.pageGuest)) }
+                    +t(GUESTW.ns, GUESTW.returningLink, "Sign in with it")
+                }
+            }
+        }
         if (claim) {
             p {
                 className = ClassName("subtitle")

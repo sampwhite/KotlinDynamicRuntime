@@ -9,6 +9,8 @@ import com.dynamicruntime.common.user.passwordRuleError
 import com.dynamicruntime.common.user.personaTerm
 import com.dynamicruntime.common.util.evalTemplate
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import react.ChildrenBuilder
 import react.FC
@@ -162,6 +164,7 @@ val Profile = FC<Props> {
                 try {
                     AuthApi.fetchDevCode(cfg.loginId)
                 } catch (_: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     null
                 }
             } else {
@@ -278,6 +281,10 @@ val Profile = FC<Props> {
     }
 
     fun logout() {
+        // A guest is reminded the guest ID is the only way back (issue #2041), and may stay. Theme: #GUEST.
+        config?.loginId?.let { guestIdOfAddress(it) }?.let { id ->
+            if (!LeaveGuard.confirmLeave(guestLogoutText(id, copy.opt("profile", "logoutGuest")))) return
+        }
         logoutError = null
         run(logoutWork, { logoutError = it }) {
             AuthApi.logout()
@@ -398,7 +405,16 @@ val Profile = FC<Props> {
         if (rows.any { it.canRemove }) {
             p {
                 className = ClassName("type-hint")
-                +if (removalEndsEverything(myUsers)) {
+                val guestId = config?.loginId?.let { guestIdOfAddress(it) }
+                +if (removalEndsEverything(myUsers) && guestId != null) {
+                    // A guest has no email address to speak of (issue #2041): removing it ends the guest account now.
+                    // Theme: #GUEST.
+                    t(
+                        "placeholder", "helpOnlyGuest",
+                        "This is your only user. Removing it ends this guest account now: you are signed out, and the " +
+                            "guest ID is free for anyone to use again.",
+                    )
+                } else if (removalEndsEverything(myUsers)) {
                     t(
                         "placeholder", "helpOnly",
                         "This is your only account. Removing it permanently deletes your registration: you are " +
@@ -519,7 +535,7 @@ val Profile = FC<Props> {
 
     // Its panels (issue #1479), worked out before the card so its top links and its side menu (issue #1924) name the
     // same ones as it draws -- once the users are in, as the panels are.
-    val profilePanels = config?.takeIf { it.user != null && usersLoaded }?.let { cfg ->
+    val profilePanels = config?.takeIf { usersLoaded }?.let { cfg ->
         profilePanels(showsUsersTable(myUsers), cfg.features.canSetPassword, ::t)
     }.orEmpty()
     // Each panel's heading, from the same list, so a heading and its link cannot say different things.
@@ -606,7 +622,14 @@ val Profile = FC<Props> {
                 p {
                     className = ClassName("subtitle")
                     // A visitor of a shared demo is never shown by an address (issue #2039), so empty is "a visitor".
-                    +if (shellFacts.demoVisitor && shellFacts.describes(user.userId)) {
+                    +if (guestIdOfAddress(cfg.loginId) != null) {
+                        // A guest is never shown by an address (issue #2041): empty, it is `Guest <id>`. Theme: #GUEST.
+                        t(
+                            "profile", "nameHelpGuest",
+                            "The name you are shown under. It need not be unique, and is not how you sign in: your " +
+                                "guest ID is. Leave it empty to be shown as your guest name.",
+                        )
+                    } else if (shellFacts.demoVisitor && shellFacts.describes(user.userId)) {
                         t(
                             "profile", "nameHelpVisitor",
                             "The name the other visitors see you by. It need not be unique, and is not how you sign in. " +

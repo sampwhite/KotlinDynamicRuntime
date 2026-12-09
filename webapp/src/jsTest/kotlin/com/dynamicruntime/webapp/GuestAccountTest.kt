@@ -11,6 +11,7 @@ import com.dynamicruntime.common.user.UserChoice
 import com.dynamicruntime.common.user.guestAddressOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -84,5 +85,77 @@ class GuestAccountTest {
         assertTrue(facts.values.none { it.contains(address) })
         // The structure line is headed by the guest's name too.
         assertEquals("Guest ada", profileStructure(address, users, profile).person)
+    }
+
+    @Test
+    fun aPickedGuestIdIsReadableAndAlwaysPassesTheRule() {
+        val random = kotlin.random.Random(2041)
+        repeat(200) {
+            val id = pickGuestId(random)
+            assertEquals(id, com.dynamicruntime.common.user.guestIdOf(id), id)
+            assertTrue(Regex("[a-z]+-[a-z]+-[0-9]{4}").matches(id), id)
+        }
+    }
+
+    @Test
+    fun aGuestIsToldOnceWhetherTheAccountIsNewOrTheirsAgain() {
+        assertTrue(guestWelcomeText(made = true, guestId = "ada").startsWith("New guest account made: ada."))
+        // Back in: and, should they not have used it before, that it is somebody else's.
+        val back = guestWelcomeText(made = false, guestId = "test")
+        assertTrue(back.startsWith("Welcome back, test."), back)
+        assertTrue("somebody else's account" in back, back)
+        // Taken once: the page it lands on shows it, and no later one does.
+        val note = GuestWelcomeNote("hello", "Close", "ada")
+        GuestWelcome.leave(note)
+        assertEquals(note, GuestWelcome.take())
+        assertNull(GuestWelcome.take())
+    }
+
+    @Test
+    fun theWelcomeLineIsOnlyForTheGuestItWasWrittenFor() {
+        val note = GuestWelcomeNote("New guest account made: ada.", "Dismiss", "ada")
+        assertTrue(note.isFor("ada"))
+        // Before the shell has been told who signed in, and after they log out: nobody is the guest.
+        assertFalse(note.isFor(null))
+        // Another guest, signed in where Home stayed on screen.
+        assertFalse(note.isFor("bob"))
+    }
+
+    @Test
+    fun aGuestIsRemindedOfTheIdBeforeLoggingOut() {
+        assertTrue("calm-otter-4821" in guestLogoutText("calm-otter-4821"))
+    }
+
+    @Test
+    fun theChipCountsTheLastDaysByTheCalendarInTheZone() {
+        val zone = "America/Chicago"
+        // 10 PM on January 1 in Chicago (04:00 UTC on January 2).
+        val now = kotlin.time.Instant.parse("2027-01-02T04:00:00Z")
+        fun endingAt(iso: String) = guestEndingDays(kotlin.time.Instant.parse(iso), now, zone)
+        assertNull(guestEndingDays(null, now, zone))
+        // An hour away, still January 1 there: today.
+        assertEquals(0, endingAt("2027-01-02T05:00:00Z"))
+        // Two hours away, but midnight has passed there: tomorrow, not today.
+        assertEquals(1, endingAt("2027-01-02T06:30:00Z"))
+        // 46 hours away, on January 3 there: in 2 days, not tomorrow.
+        assertEquals(2, endingAt("2027-01-04T02:00:00Z"))
+        // The first day the chip warns: the threshold, in its own words.
+        assertEquals(GUESTK.endingDays, endingAt("2027-01-05T03:00:00Z"))
+        assertNull(endingAt("2027-01-06T12:00:00Z"))
+    }
+
+    @Test
+    fun theChipSaysWhenTheAccountEnds() {
+        assertEquals("Guest", guestChipLabel(null))
+        assertEquals("Guest · ends today", guestChipLabel(0))
+        assertEquals("Guest · ends tomorrow", guestChipLabel(1))
+        assertEquals("Guest · ends in 3 days", guestChipLabel(3))
+    }
+
+    @Test
+    fun aDeploymentRewordsTheGuestLinesAndAFailedTemplateFallsBack() {
+        assertEquals("Bye? Remember ada.", guestLogoutText("ada", "Bye? Remember ${'$'}{guestId}."))
+        // A template naming a value that is not there keeps the app's own words.
+        assertTrue(guestLogoutText("ada", "Bye ${'$'}{nobody}.").startsWith("You'll need your guest ID, ada"))
     }
 }

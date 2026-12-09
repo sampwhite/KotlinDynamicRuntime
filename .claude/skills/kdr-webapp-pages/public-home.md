@@ -125,8 +125,25 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   heads-up that anyone who enters it gets the account, and **Continue**, which `POST`s `/auth/guest/signIn`. The ID is
   checked in the browser by the kernel's `guestIdOf`, the server's rule (`guestIdProblem`). Coming back is the same
   page and the same ID. Where guests are not offered, or for a caller already signed in, the page says so instead.
-- **The ways to it**: **Continue as a guest** among the links under the login and register pages (`guest.link`), and
-  the home page's guest card (below).
+- **New or returning, and an ID picked** (issue #2041). The sign-in's answer says whether it made the guest
+  (`AFLD.guestMade`, the `GuestSignInInfo` type), and the page leaves one line for Home (`GuestWelcome`, taken once):
+  "New guest account made", or "Welcome back" with the warning that an ID not used before is somebody else's account
+  (`guestWelcomeText`). **Pick one for me** (`guest.pick`) fills in a readable ID hard to guess (`pickGuestId`:
+  `calm-otter-4821`); while the field holds it, a Copy button and "Keep this ID" (`guest.keep`) show.
+- **Log out reminds a guest of the ID** (issue #2041): the bar's and Profile's ask first (`guestLogoutText`, through the
+  browser's confirm; the `home` file's `guest.logout`, Profile's `profile.logoutGuest`). **The chip says when the
+  account ends** in its last `GUESTK.endingDays` days, counted by the calendar in the client's zone, so "today" and
+  "tomorrow" agree with the date its popover gives ("Guest · ends in 3 days", `guestEndingDays`, `guestChipLabel`, the
+  `home` file's `guest` namespace, `.guest-chip.ending`). Profile's Remove note and name help have a guest's words
+  (`placeholder.helpOnlyGuest`, `profile.nameHelpGuest`).
+- **The guest lines are copy** (issue #2041): the welcome lines, Dismiss, and the Copy button's label are the `auth`
+  file's `guest.made`, `back`, `dismiss`, and `copyLabel`, each filled with `${guestId}` (`guestWords`, which keeps the
+  app's own words when a template fails).
+- **The ways to it**: **Continue as a guest** among the links under the login and register pages (`guest.link`), the
+  home page's guest card (below), and, since a guest has no email to log in with (issue #2041), **Continue as a guest**
+  under Account in the menu beside Log in (`HMENU.guestSignIn`, on `kdr:guestSignInOffered`) and the login page's line
+  above the email field for a returning guest, "Have a guest ID? Sign in with it" (`guest.returning`,
+  `guest.returningLink`).
 - **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says
   the account is temporary; clicked, it says when it ends, as an absolute moment in the client's zone
   (`state.guestExpiresAt`, `formatTimestamp`), and what a guest can't do (`guestNoteText`). **It never says the

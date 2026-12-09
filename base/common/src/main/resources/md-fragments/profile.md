@@ -12,6 +12,8 @@
 # +nameHelp The name you are shown under. It need not be unique, and is not how you sign in. Leave it empty to be shown by your login email instead.
 /- In place of `nameHelp` for a visitor of a shared demo (issue #2039), who is never shown by an address. -/
 # +nameHelpVisitor The name the other visitors see you by. It need not be unique, and is not how you sign in. Leave it empty to be shown as a visitor. They never see your email address.
+/- In place of `nameHelp` for a guest (issue #2041), who signs in by a guest ID and is never shown by an address. -/
+# +nameHelpGuest The name you are shown under. It need not be unique, and is not how you sign in: your guest ID is. Leave it empty to be shown as your guest name.
 # +nameLabel Name
 # +businessNameLabel Business name
 # +nameSave Save name
@@ -21,6 +23,8 @@
 # +keysTitle API keys
 # +logout Log out
 # +logoutFailed Couldn't log out.
+/- Asked before a guest logs out (issue #2041): the guest ID, `${guestId}`, is the only way back. -/
+# +logoutGuest You'll need your guest ID, ${guestId}, to come back: it is the only way in. Log out?
 
 /- The account panel (issue #1479): what the page and the shell already know of the signed-in user, read-only. Each
    label's value is supplied by the page, made of the words below where it is not data: `personal` or `business` for
@@ -118,6 +122,8 @@ Switching moves you from one to another without signing in again.
 # +title Your public account
 # +help You registered before being placed anywhere, so you have an account in the public placeholder client. You can remove it. This is permanent, and your other accounts are not affected.
 # +helpOnly This is your only account. Removing it permanently deletes your registration: you are signed out, and your email address is free to register again.
+/- In place of `helpOnly` for a guest (issue #2041), who has no email address to speak of. -/
+# +helpOnlyGuest This is your only user. Removing it ends this guest account now: you are signed out, and the guest ID is free for anyone to use again.
 # +remove Remove
 # +confirm Permanently remove
 # +cancel Cancel

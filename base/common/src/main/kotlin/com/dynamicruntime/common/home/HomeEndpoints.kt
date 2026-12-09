@@ -548,6 +548,10 @@ fun homeMenuBlock(): UiBlockSource = uiBlock(
             cfactExpression = "${CFACTS.anonymous},${CFACTS.signInOpenToSome},${CFACTS.app}", parentId = HMENU.account)
         menuItem(HMENU.register, "Register", UiRoute(HMENU.pageRegister),
             cfactExpression = "${CFACTS.anonymous},${CFACTS.signInOpenToSome},${CFACTS.app}", parentId = HMENU.account)
+        // A guest's way back in (issue #2041), beside Log in: a guest has no email to log in with, only a guest ID, which
+        // the guest page takes. Where the deployment offers guests, as the home page's guest card is. Theme: #GUEST.
+        menuItem(HMENU.guestSignIn, "Continue as a guest", UiRoute(HMENU.pageGuest),
+            cfactExpression = "${CFACTS.anonymous},${CFACTS.guestSignInOffered},${CFACTS.app}", parentId = HMENU.account)
         // Becoming someone (issue #1183) -- the first thing anyone wants on a test instance -- for a caller with test
         // access, signed in or not: the fixture they call exists for nobody else (issue #1149).
         menuItem(HMENU.becomeDeploymentAdmin, "Become deployment admin", UiCall(HACT.becomeDeploymentAdmin),

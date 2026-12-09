@@ -370,6 +370,19 @@ configuration, drafts included, while the client's own people go on using what w
   it when that user does.
 
 
+/- A guest's chip in the bar, and the question before a guest logs out from the bar (issue #2041). `chip` is the chip's
+   word; in the account's last days it says when it ends instead: `endsToday`, `endsTomorrow`, or `endsInDays` with
+   `${days}`. `logout` names the guest ID, `${guestId}`, since it is the only way back. -/
+/-where none: seen only by a guest, who belongs to no client but the deployment's `public` one, so in the deployment's
+   words. -/
+# @guest
+# +chip Guest
+# +endsToday Guest · ends today
+# +endsTomorrow Guest · ends tomorrow
+# +endsInDays Guest · ends in ${days} days
+# +logout You'll need your guest ID, ${guestId}, to come back: it is the only way in. Log out?
+
+
 /-where none: the Documents page, which lists the deployment's documents. -/
 # @nav
 # +title Documents
