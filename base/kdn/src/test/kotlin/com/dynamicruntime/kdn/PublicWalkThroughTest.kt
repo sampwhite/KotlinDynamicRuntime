@@ -432,7 +432,8 @@ class PublicWalkThroughTest : StringSpec({
             tables.getValue("copy").single { it[1] == "home.title" }[2]
 
         // An invitation, with the client's own subject; the label; and the workflow seen by its holders.
-        val address = "pilot@walk1429.test"
+        // An address of the founder's own: a + form of it, since a reference site mails nobody else (issue #2044).
+        val address = "founder+pilot@walk1429.test"
         cell("invite", "Email address") shouldBe addressPlaceholder
         val invited = founder.postData(UADEP.userCreate, mapOf(ADF.primaryId to address))[ADF.userId].toOptLong().shouldNotBeNull()
         val mail = MailService.get(cxt).lastEmailTo(address).shouldNotBeNull()

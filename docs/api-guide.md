@@ -316,7 +316,10 @@ GET /kda/clientAdmin/users?search=pat
 
 Create one. **This sends mail:** unless the address is your own, the site mails it at once, inviting its owner to
 claim the user. To make a user without mailing anybody, send `"sendInvitation": false`; a person then sends the
-invitation from the Users page when it is wanted. A user created with `"enabled": false` is not invited either.
+invitation from the Users page when it is wanted. A user created with `"enabled": false` is not invited either. In a
+self-serve client on a deployment that holds those to their own mailbox, as a reference site does, only your own
+address or a `+` form of it is ever mailed: a user at another address is made and not invited (`"invitationSent":
+false`), and its owner gets in by claiming it.
 
 <!-- kdr-api: createUser -->
 ```http

@@ -28,6 +28,11 @@ class AssistantStatus(
     val inSandbox: Boolean,
     val allowance: AllowanceView,
     val dataNotice: String,
+    /**
+     * For a guest (issue #2047): that a guest's allowance is small, that registering gets a larger one, and the
+     * deployment's promise about the address. Markdown; null for anyone else.
+     */
+    val guestNote: String? = null,
     /** The client's display name, which a person knows a self-serve client by; its id when it has none. */
     val clientName: String = client,
 )
@@ -103,6 +108,7 @@ fun parseAssistantStatus(results: Map<String, Any?>): AssistantStatus = Assistan
         siteSpent = results[ACNV.siteSpent] == true,
     ),
     dataNotice = results.getOptStr(ASST.dataNotice).orEmpty(),
+    guestNote = results.getOptStr(ACNV.guestNote)?.ifBlank { null },
     clientName = results.getOptStr(ACNV.clientName) ?: results.getOptStr(ASST.client).orEmpty(),
 )
 

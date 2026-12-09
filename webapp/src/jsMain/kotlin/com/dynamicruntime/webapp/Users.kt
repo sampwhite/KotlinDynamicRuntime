@@ -16,6 +16,7 @@ import com.dynamicruntime.common.user.UserFilterChoices
 import com.dynamicruntime.common.user.UserFilterKind
 import com.dynamicruntime.common.user.UserFilterOption
 import com.dynamicruntime.common.user.UserSearchFieldSpec
+import com.dynamicruntime.common.user.isSameMailbox
 import com.dynamicruntime.common.user.nobodyCarriesWarnings
 import com.dynamicruntime.common.user.normalizeUserLabels
 import com.dynamicruntime.common.user.userSearchFieldSpecs
@@ -632,7 +633,11 @@ val Users = FC<Props> {
     )
 
     // Whether a create may mail an invitation at all: not for the caller's own address, however it came to be typed.
-    val invitationOffered = creating && invitationOfferedFor(creatingForSelf, draftEmail, ownAddress)
+    // A self-serve client's administrator held to their own mailbox (issue #2044) has the site mail only their own
+    // address or a + form of it: a user at another address is made, unclaimed and unmailed, and claimed by its person.
+    val ownMailboxOnly = config?.ownAddressOnly == true
+    val invitationOffered = creating && invitationOfferedFor(creatingForSelf, draftEmail, ownAddress) &&
+        mayMailAddress(ownMailboxOnly, ownAddress, draftEmail)
     // Whether the User panel holds edits nobody has saved (issue #1478): its heading says so, its Save is offered, and
     // leaving -- Back, another of the person's users, or any other address -- asks first. Never on a page the caller may
     // no longer use (signed out, or switched to a user who may not), whose draft is out of sight.
@@ -800,7 +805,9 @@ val Users = FC<Props> {
     // An editor (issue #1432): every user of its client is shown, and nothing that changes one.
     val readOnly = readOnlyView
     // A guest (issue #1995) and a visitor of a shared demo (issue #2039) mail nobody and make no users at other addresses,
-    // which the backend refuses: none is offered. A guest has no keys either. Themes: #GUEST, #VPRIV.
+    // which the backend refuses: none is offered. A guest has no keys either. (A self-serve client's administrator held
+    // to their own mailbox, issue #2044, makes users anywhere and mails only their own: `ownMailboxOnly`.) Themes:
+    // #GUEST, #VPRIV.
     val isGuest = config?.guest != null
     val mailsNobody = isGuest || config?.demoVisitor == true
     val inEditor = creating || editing != null
@@ -814,7 +821,7 @@ val Users = FC<Props> {
     val mailOffer = editing?.let {
         userMailOffer(
             it, own = self || it.primaryId == ownAddress, carried = clientCarried(it.client, carriedClients),
-            mailsNobody = mailsNobody || it.addressHidden,
+            mailsNobody = mailsNobody || it.addressHidden || !mayMailAddress(ownMailboxOnly, ownAddress, it.primaryId),
         )
     } ?: UserMailOffer.none
     val keysShown = editing != null && config?.user?.let { mayCreateForOthers(it, isGuest) } != false
@@ -1206,6 +1213,12 @@ val Users = FC<Props> {
                             className = ClassName("type-hint")
                             +sendInvitationWaitsHint
                         }
+                    }
+                } else if (creating && !creatingForSelf && draftEmail.isNotBlank() && !mayMailAddress(ownMailboxOnly, ownAddress, draftEmail)) {
+                    // Not mailed (issue #2044): what the person does instead.
+                    p {
+                        className = ClassName("type-hint")
+                        +ownMailboxOnlyHint
                     }
                 }
             }
@@ -1789,6 +1802,20 @@ private const val personaHint =
         "Chosen once, at creation, and it grants nothing by itself. Until you pick one it follows the access level; " +
         "picking one sets the level to its usual value, which you may still change. A later change of access leaves " +
         "the persona as it is, and the user's persona then says the access it has beside it."
+
+/**
+ * Whether the caller may have the site mail [address] (issue #2044): anyone, unless they are held to their own mailbox
+ * ([ownMailboxOnly]), then only their own address ([ownAddress]) or a + form of it, by the kernel's rule the server
+ * applies ([isSameMailbox]). Pure, jsNodeTest-covered.
+ */
+fun mayMailAddress(ownMailboxOnly: Boolean, ownAddress: String?, address: String): Boolean =
+    !ownMailboxOnly || (ownAddress != null && isSameMailbox(ownAddress, address))
+
+/** What the Users page says where a new user at another address will not be mailed (issue #2044). */
+const val ownMailboxOnlyHint =
+    "This site mails only your own address, or a + form of it, so nothing is sent to this one. Tell the person their " +
+        "client's ID and persona, and they claim the account themselves from the login page's \"Claim an account " +
+        "created for you\"."
 
 /**
  * Whether [user] may create users at other people's addresses (issue #805): everyone who reaches the page except

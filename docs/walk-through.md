@@ -339,9 +339,11 @@ Open **Users** from the menu, and choose **Create user**:
 | --- | --- |
 | Email address | *an address of yours* |
 
-The site sends a real invitation to this address, so use one whose mail you can read. Many mail services deliver
-an address with a `+` and a word added to its name, such as `you+test@example.com`, to `you@example.com`, which
-suits this step. Choose **Create user**. The invitation's subject is **You are invited to the Book Club**.
+The site sends a real invitation to this address, so use your own address with a `+` and a word added to its name,
+such as `you+pilot@example.com` for `you@example.com`. Most mail services deliver it to you, and it is the only kind of
+address besides your own that this site mails from a client of your own: a user you make at anybody else's address is
+made, but nothing is sent to them, and they get in by claiming it. Choose **Create user**. The invitation's subject is
+**You are invited to the Book Club**.
 
 Then choose the new user's row, and give it a label: type it in **Labels**, and press Enter.
 

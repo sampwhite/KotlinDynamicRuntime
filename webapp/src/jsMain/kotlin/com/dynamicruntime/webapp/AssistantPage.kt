@@ -396,6 +396,8 @@ val AssistantPage = FC<Props> {
                     )
                 }
                 p { +current.dataNotice }
+                // A guest's allowance is small, and registering gets a larger one (issue #2047). Theme: #GUEST.
+                current.guestNote?.let { note -> div { className = ClassName("heads-up"); Markdown { source = note } } }
                 Popconfirm {
                     title = "Switch on the configuration assistant for $name?"
                     description = "What you write to it, and what it reads for you, is sent to Anthropic."
@@ -591,6 +593,8 @@ val AssistantPage = FC<Props> {
                         }
                     }
                     p { +allowanceText(current.allowance) }
+                    // A guest's allowance is small, and registering gets a larger one (issue #2047). Theme: #GUEST.
+                    current.guestNote?.let { note -> div { className = ClassName("heads-up"); Markdown { source = note } } }
                     panelNote(statusError, null, "Couldn't read the allowance again; this is what it was.")
                 }
             }

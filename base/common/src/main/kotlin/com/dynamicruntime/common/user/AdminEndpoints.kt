@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.user
 
+import com.dynamicruntime.common.gedra.SelfServeMail
 import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.overseenClientField
 import com.dynamicruntime.common.gedra.sandboxParentOf
@@ -272,7 +273,9 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         // exists, and a retry would only be refused as a duplicate -- it is logged, and the editor offers to send the
         // invitation again.
         var invitationSent = false
-        if (!ownAddress && enabled && request.getOptBool(ADF.sendInvitation) != false) {
+        // A self-serve client's administrator, where the deployment holds them to their own mailbox, makes the user but
+        // has nothing sent to an address that is not theirs (issue #2044): that person gets in by claiming it.
+        if (!ownAddress && enabled && request.getOptBool(ADF.sendInvitation) != false && SelfServeMail.mayMail(c, primaryId)) {
             try {
                 authHandler(c).inviteUser(c, loadUser(c, userId))
                 invitationSent = true
@@ -299,6 +302,7 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
     ) { c, request ->
         VisitorPrivacy.requireMayMail(c, "sending an invitation")
         val row = loadEditableUser(c, requireUserId(request))
+        SelfServeMail.requireMayMail(c, row.primaryId, "sending an invitation")
         authHandler(c).inviteUser(c, row)
         row.toAdminInfo(c)
     }
@@ -314,6 +318,7 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
     ) { c, request ->
         VisitorPrivacy.requireMayMail(c, "sending a sign-in reminder")
         val row = loadEditableUser(c, requireUserId(request))
+        SelfServeMail.requireMayMail(c, row.primaryId, "sending a sign-in reminder")
         authHandler(c).remindUser(c, row)
         row.toAdminInfo(c)
     }

@@ -579,3 +579,21 @@ fun guestIdOfAddress(address: String): String? {
     val local = address.trim().lowercase().substringBeforeLast("@")
     return local.removePrefix(GUEST.localPrefix).takeIf { local.startsWith(GUEST.localPrefix) }
 }
+
+/**
+ * Whether [address] reaches the same mailbox as [own] (issue #2044): the same address, or a `+` form of it --
+ * `you+test@example.com` beside `you@example.com`, which most mail services deliver to `you`. What a self-serve client's
+ * administrator may still have the site mail, where the deployment holds them to their own mailbox: themselves, on
+ * another of their own addresses, as the walk-through's invitation does. Compared case-insensitively, as addresses
+ * are; either side may carry the `+`.
+ */
+fun isSameMailbox(own: String, address: String): Boolean {
+    fun base(a: String): Pair<String, String>? {
+        val at = a.trim().lowercase().lastIndexOf('@')
+        if (at <= 0) return null
+        val local = a.trim().lowercase().substring(0, at)
+        return local.substringBefore('+') to a.trim().lowercase().substring(at + 1)
+    }
+    val mine = base(own) ?: return false
+    return mine == base(address)
+}

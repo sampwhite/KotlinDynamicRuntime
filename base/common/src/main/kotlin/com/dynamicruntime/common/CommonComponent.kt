@@ -46,6 +46,7 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraService
 import com.dynamicruntime.common.gedra.JOIN
+import com.dynamicruntime.common.gedra.SSML
 import com.dynamicruntime.common.gedra.UniqueClaimHook
 import com.dynamicruntime.common.gedra.adminGedraConfigSchema
 import com.dynamicruntime.common.gedra.clientCatalogSchema
@@ -469,6 +470,8 @@ class CommonComponent : ComponentDefinition {
             // Visitors may change the demo clients they join, the shared demo being theirs to try (issue #1668).
             set(JOIN.visitorsEditConfigKey, true)
             set(DesignDemo.provisionAtBootKey, true)
+            // Anyone may make a self-serve client here, so its administrators mail nobody they name (issue #2044).
+            set(SSML.ownAddressOnlyKey, true)
         },
     )
 
