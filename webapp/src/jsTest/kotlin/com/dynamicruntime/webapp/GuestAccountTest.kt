@@ -104,8 +104,8 @@ class GuestAccountTest {
         assertTrue(back.startsWith("Welcome back, test."), back)
         assertTrue("somebody else's account" in back, back)
         // Taken once: the page it lands on shows it, and no later one does.
-        GuestWelcome.leave("hello")
-        assertEquals("hello", GuestWelcome.take())
+        GuestWelcome.leave(GuestWelcomeNote("hello", "Close"))
+        assertEquals(GuestWelcomeNote("hello", "Close"), GuestWelcome.take())
         assertNull(GuestWelcome.take())
     }
 
@@ -115,13 +115,35 @@ class GuestAccountTest {
     }
 
     @Test
-    fun theChipSaysWhenTheAccountEndsInItsLastDays() {
-        val now = kotlin.time.Instant.parse("2027-01-01T12:00:00Z")
-        fun at(hours: Long) = now + kotlin.time.Duration.parse("${hours}h")
-        assertEquals("Guest", guestChipLabel(null, now))
-        assertEquals("Guest", guestChipLabel(at(GUESTK.endingDays * 24L), now))
-        assertEquals("Guest · ends in 2 days", guestChipLabel(at(60), now))
-        assertEquals("Guest · ends tomorrow", guestChipLabel(at(30), now))
-        assertEquals("Guest · ends today", guestChipLabel(at(5), now))
+    fun theChipCountsTheLastDaysByTheCalendarInTheZone() {
+        val zone = "America/Chicago"
+        // 10 PM on January 1 in Chicago (04:00 UTC on January 2).
+        val now = kotlin.time.Instant.parse("2027-01-02T04:00:00Z")
+        fun endingAt(iso: String) = guestEndingDays(kotlin.time.Instant.parse(iso), now, zone)
+        assertNull(guestEndingDays(null, now, zone))
+        // An hour away, still January 1 there: today.
+        assertEquals(0, endingAt("2027-01-02T05:00:00Z"))
+        // Two hours away, but midnight has passed there: tomorrow, not today.
+        assertEquals(1, endingAt("2027-01-02T06:30:00Z"))
+        // 46 hours away, on January 3 there: in 2 days, not tomorrow.
+        assertEquals(2, endingAt("2027-01-04T02:00:00Z"))
+        // The first day the chip warns: the threshold, in its own words.
+        assertEquals(GUESTK.endingDays, endingAt("2027-01-05T03:00:00Z"))
+        assertNull(endingAt("2027-01-06T12:00:00Z"))
+    }
+
+    @Test
+    fun theChipSaysWhenTheAccountEnds() {
+        assertEquals("Guest", guestChipLabel(null))
+        assertEquals("Guest · ends today", guestChipLabel(0))
+        assertEquals("Guest · ends tomorrow", guestChipLabel(1))
+        assertEquals("Guest · ends in 3 days", guestChipLabel(3))
+    }
+
+    @Test
+    fun aDeploymentRewordsTheGuestLinesAndAFailedTemplateFallsBack() {
+        assertEquals("Bye? Remember ada.", guestLogoutText("ada", "Bye? Remember ${'$'}{guestId}."))
+        // A template naming a value that is not there keeps the app's own words.
+        assertTrue(guestLogoutText("ada", "Bye ${'$'}{nobody}.").startsWith("You'll need your guest ID, ada"))
     }
 }

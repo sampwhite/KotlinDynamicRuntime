@@ -1856,7 +1856,8 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
     color: var(--text);
     cursor: pointer;
 }
-/* In the guest account's last days (issue #2041): the warning chip's tint, so it reads as "look here", not as an error. */
+/* In the guest account's last days (issue #2041): the warning chip's tint, so it reads as "look here", not as an error.
+   Theme: #GUEST. */
 .guest-chip.ending {
     border-style: solid;
     border-color: var(--border-admin);

@@ -96,6 +96,17 @@
 /- Picking an ID for the person (issue #2041): the button, and the line under an ID the page picked. -/
 # +pick Pick one for me
 # +keep Keep this ID. It's how you come back.
+/- `copyLabel` names the Copy button beside a picked ID, for whoever does not see the button (issue #2041). -/
+# +copyLabel Copy the guest ID
+/- The line the page a guest lands on shows once after signing in (issue #2041): `made` for a new guest, `back` for one
+   signing back in -- which, for somebody who never used the ID, is another person's account. `${guestId}` is the
+   guest ID. `dismiss` closes the line. -/
+/-where none: seen only by a guest, in the deployment's words, as the guest page is. -/
+# +made New guest account made: ${guestId}. Enter this guest ID again to come back.
+/-where none: seen only by a guest, in the deployment's words, as the guest page is. -/
+# +back Welcome back, ${guestId}. If you have not used this guest ID before, this is somebody else's account: anyone who enters an ID gets it. Log out, and choose another.
+/-where none: seen only by a guest, in the deployment's words, as the guest page is. -/
+# +dismiss Dismiss
 # +submit Continue
 # +link Continue as a guest
 

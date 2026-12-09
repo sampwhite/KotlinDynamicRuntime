@@ -350,8 +350,10 @@ val AppBar = FC<AppBarProps> { props ->
 
     fun logoutAction() {
         open = false
-        // A guest is reminded the guest ID is the only way back (issue #2041), and may stay.
-        config?.guest?.let { guest -> if (!LeaveGuard.confirmLeave(guestLogoutText(guest.guestId))) return }
+        // A guest is reminded the guest ID is the only way back (issue #2041), and may stay. Theme: #GUEST.
+        config?.guest?.let { guest ->
+            if (!LeaveGuard.confirmLeave(guestLogoutText(guest.guestId, shellCopy.opt(GBAR.ns, GBAR.logout)))) return
+        }
         appBarScope.launch {
             apiResult { AuthApi.logout() }
             navigate(emptyList())
@@ -657,14 +659,14 @@ val AppBar = FC<AppBarProps> { props ->
             // when it ends, in the client's zone, and what a guest can't do. Theme: #GUEST.
             config?.guest?.let { guest ->
                 // In the account's last days it says when it ends (issue #2041): no mail warns a guest.
-                val label = guestChipLabel(guest.endsAt?.parseDateOrNull(), Clock.System.now())
+                val endingDays = guestEndingDays(guest.endsAt?.parseDateOrNull(), Clock.System.now())
                 button {
-                    className = ClassName("bar-badge guest-chip" + if (label != "Guest") " ending" else "")
+                    className = ClassName("bar-badge guest-chip" + if (endingDays != null) " ending" else "")
                     asDynamic()["aria-haspopup"] = "dialog"
                     asDynamic()["aria-expanded"] = guestInfoOpen
                     title = "A temporary guest account. Click for when it ends."
                     onClick = { guestInfoOpen = !guestInfoOpen }
-                    +label
+                    +guestChipLabel(endingDays, shellCopy)
                 }
                 if (guestInfoOpen) {
                     div {

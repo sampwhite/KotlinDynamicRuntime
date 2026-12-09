@@ -23,6 +23,8 @@
 # +keysTitle API keys
 # +logout Log out
 # +logoutFailed Couldn't log out.
+/- Asked before a guest logs out (issue #2041): the guest ID, `${guestId}`, is the only way back. -/
+# +logoutGuest You'll need your guest ID, ${guestId}, to come back: it is the only way in. Log out?
 
 /- The account panel (issue #1479): what the page and the shell already know of the signed-in user, read-only. Each
    label's value is supplied by the page, made of the words below where it is not data: `personal` or `business` for

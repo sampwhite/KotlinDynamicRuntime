@@ -131,9 +131,14 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   (`guestWelcomeText`). **Pick one for me** (`guest.pick`) fills in a readable ID hard to guess (`pickGuestId`:
   `calm-otter-4821`); while the field holds it, a Copy button and "Keep this ID" (`guest.keep`) show.
 - **Log out reminds a guest of the ID** (issue #2041): the bar's and Profile's ask first (`guestLogoutText`, through the
-  browser's confirm). **The chip says when the account ends** in its last `GUESTK.endingDays` days ("Guest · ends in 2
-  days", `guestChipLabel`, `.guest-chip.ending`). Profile's Remove note and name help have a guest's words
+  browser's confirm; the `home` file's `guest.logout`, Profile's `profile.logoutGuest`). **The chip says when the
+  account ends** in its last `GUESTK.endingDays` days, counted by the calendar in the client's zone, so "today" and
+  "tomorrow" agree with the date its popover gives ("Guest · ends in 3 days", `guestEndingDays`, `guestChipLabel`, the
+  `home` file's `guest` namespace, `.guest-chip.ending`). Profile's Remove note and name help have a guest's words
   (`placeholder.helpOnlyGuest`, `profile.nameHelpGuest`).
+- **The guest lines are copy** (issue #2041): the welcome lines, Dismiss, and the Copy button's label are the `auth`
+  file's `guest.made`, `back`, `dismiss`, and `copyLabel`, each filled with `${guestId}` (`guestWords`, which keeps the
+  app's own words when a template fails).
 - **The ways to it**: **Continue as a guest** among the links under the login and register pages (`guest.link`), and
   the home page's guest card (below).
 - **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says

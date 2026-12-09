@@ -31,7 +31,8 @@ val Home = FC<Props> {
     PageScreen {
         pageId = HFRAG.pageHome
         docBars = true
-        notice = welcome
+        notice = welcome?.text
+        noticeDismiss = welcome?.dismiss
         onDismissNotice = { setWelcome(null) }
     }
 }
@@ -48,6 +49,9 @@ external interface PageScreenProps : Props {
 
     /** A line drawn once at the top of the page, with a way to dismiss it: a guest's welcome on Home (issue #2041). */
     var notice: String?
+
+    /** The words of the notice's dismiss link, in the copy of whoever left it; absent is "Dismiss". */
+    var noticeDismiss: String?
     var onDismissNotice: (() -> Unit)?
 }
 
@@ -180,7 +184,7 @@ val PageScreen = FC<PageScreenProps> { props ->
                             Button {
                                 type = "link"
                                 onClick = { dismiss() }
-                                +"Dismiss"
+                                +(props.noticeDismiss ?: "Dismiss")
                             }
                         }
                     }
