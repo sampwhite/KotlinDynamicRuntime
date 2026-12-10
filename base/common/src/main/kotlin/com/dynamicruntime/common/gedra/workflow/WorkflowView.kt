@@ -191,7 +191,7 @@ fun resolveWorkflowView(
     fun approverName(record: Map<String, Any?>): String? = nameOf(record[WFS.approvedBy].toOptLong())
     fun approvalLabel(key: String): String? = declared.def.tasks.firstNotNullOfOrNull { t ->
         t.approvalSteps.firstOrNull { approvalKey(t.id, it.id) == key }?.let { s ->
-            approvalName(label(t.label), s.label?.let { label(it) })
+            approvalName(t.id, label(t.label), s.id, s.label?.let { label(it) })
         }
     }
 
@@ -225,6 +225,8 @@ fun resolveWorkflowView(
         current?.let { step ->
             out[WVF.currentStep] = step.id
             step.waiting?.let { out[WFD.waiting] = label(it) }
+            // Its own words around its button (issue #2017); the page says its own where it has none.
+            step.words.toJsonMap().forEach { (key, text) -> out[key] = label(text) }
         }
         out[WVF.steps] = steps.map { step ->
             val record = approvals[approvalKey(task.id, step.id)]

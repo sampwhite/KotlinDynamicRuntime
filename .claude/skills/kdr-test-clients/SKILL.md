@@ -248,6 +248,11 @@ later schema rejects" test.
     `when` or `overrideWhen` naming it is a refused `reloadClient`. An approval with no `approveWhen` is
     `kdr:reviewer,~kdr:isOwner` (`WfApproval.defaultApproveWhen`), the second-person rule, and the view says whether
     the caller may approve as `WVF.canApprove`. `OwnerFactTest` (kdn) is the reference.
+  - **An approval in its own words** (issue #2017): `approval(..., label = "Final decision", waiting = "Awaiting the
+    decision", words = WfApprovalWords(confirm = "Commit this?", ...))`, or the same on a `WfApprovalStep`, replaces the
+    page's "approve" words; an approval with steps has none of its own beside them. The `waiting` of one given at once is
+    stored as `WFS.ctaFilterLabel` with no rule, and is the listing's reason for it. `ApprovalStepsTest` (kdn) is the
+    reference.
   - **An approval an edit reverses** (issue #2054): `approval(..., reverseOnEdit = true)` (or `approvalSteps`) has a
     patch that changes a trait the approval shows (`WfDef.approvalShownTraits`: its `showTraits`, else the traits of the
     tasks it shows) reverse it, with every later step and approval, as `/gedra/workflow/reverseApproval` does -- whoever

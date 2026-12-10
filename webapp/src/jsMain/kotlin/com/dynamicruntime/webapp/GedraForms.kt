@@ -12,6 +12,7 @@ import com.dynamicruntime.common.gedra.workflow.FormWorkflow
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WfWaitsOn
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.util.escapeMarkdown
 import com.dynamicruntime.common.util.evalTemplate
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -847,6 +848,7 @@ fun presentedCellTip(display: DisplayValue, shown: String): String? = when {
  * and the filter cannot disagree -- **invalid trumps incomplete**, and a workflow's Needs Review or Finished takes
  * the place of Valid only.
  */
+@Suppress("EnumEntryName")
 enum class FormStatus(val wire: String, val label: String, val pstat: String) {
     valid(FSV.valid, "Valid", PSTAT.ok),
     needsInfo(FSV.needsInfo, "Needs Info", PSTAT.warning),
@@ -1082,7 +1084,10 @@ class WorkflowCellItem(
     val weight: WfWeight,
     /** "Review", "Start": on a link of [WfWeight.yourTurn] or [WfWeight.available]; null on any other. */
     val verb: String? = null,
-    /** Why a [WfWeight.waiting] link waits ("Waiting on a regional reviewer", "Closed 2026-10-30"); null on any other. */
+    /**
+     * Why a [WfWeight.waiting] link waits ("Waiting on a regional reviewer", "Closed 2026-10-30"), as inline Markdown; null on
+     * any other.
+     */
     val reason: String? = null,
     /** For a Start that is the viewer's turn (issue #1662), the workflow's first task, which its link opens. */
     val startTask: String? = null,
@@ -1285,13 +1290,13 @@ fun workflowCellOf(
 }
 
 /**
- * Why a waiting link waits (issue #1598): a workflow frozen outside its relevancy window ([entry]'s phase does not
- * calculate) says when it opens or closed; any other says whom its step waits on ([reason], a row's
- * [GDF.waitingReasons] entry) -- the person the step is assigned to, by the name the page was told ([names], issue
- * #1937), else the CTA filter's own label when the filter is what keeps the viewer out -- and one the row gives none for
- * (a call to action not computed yet, or a step with nothing to save or approve) just waits. An assignee the viewer may
- * be shown no name for is said by the label, as an unassigned step is. The window's and the name's words are the page's
- * pass over the copy (`${at}`, `${name}`); the filter's label arrives resolved by the server's.
+ * Why a waiting link waits (issue #1598): a workflow frozen outside its relevancy window ([entry]'s phase does not calculate) says when it
+ * opens or closed; any other says whom its step waits on ([reason], a row's [GDF.waitingReasons] entry) -- the person the step is assigned
+ * to, by the name the page was told ([names], issue #1937), else the CTA filter's own label when the filter is what keeps the viewer out,
+ * or an approval's own `waiting` words (issue #2017) when its rule does -- and one the row gives none for (a call to action not computed
+ * yet, or a step with nothing to save or approve) just waits. An assignee the viewer may be shown no name for is said by the label, as an
+ * unassigned step is. The window's and the name's words are the page's pass over the copy (`${at}`, `${name}`); the filter's label arrives
+ * resolved by the server's. All of it is copy, which the cell draws as inline Markdown, so a person's name is escaped to read as written.
  *
  * Theme: #TPLPS.
  */
@@ -1307,9 +1312,10 @@ fun waitingReasonOf(
         return entry.opensAt?.let { at(words.opens, it) } ?: entry.closedAt?.let { at(words.closed, it) } ?: words.closedUndated
     }
     return when (WfWaitsOn.entries.firstOrNull { it.name == reason?.get(WCOL.waitsOn) }) {
-        WfWaitsOn.filter -> reason?.get(WFS.ctaAssignee).toOptStr()?.let { names(it)?.shownName }?.let(words::waitingOnPersonText)
+        WfWaitsOn.filter -> reason?.get(WFS.ctaAssignee).toOptStr()?.let { names(it)?.shownName }
+            ?.let { words.waitingOnPersonText(it.escapeMarkdown()) }
             ?: reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingOnOthers
-        WfWaitsOn.approval -> words.waitingForApproval
+        WfWaitsOn.approval -> reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingForApproval
         WfWaitsOn.owner -> words.waitingOnOwner
         WfWaitsOn.others -> words.waitingOnOthers
         null -> words.waiting

@@ -156,13 +156,21 @@ says who that is. Left out, it is a reviewer who does not own the form, `kdr:rev
 approves their own form. A step that is the owner's own to confirm says `"approveWhen": "kdr:isOwner"`. Its `display`
 chooses what the step shows, by trying its branches in order against the facts of whoever is looking.
 
+An approval is often something else in a client's own words: it commits a decision, or files a return. So the rest of
+what a person reads around the button can be worded on the approval too. Its `label` is what its record says once it is
+given, in place of "Approved", and its `waiting` says who it waits on to anyone who cannot give it. Its `confirm` and
+`confirmNote` are what the button asks before anything happens and the line under that, and `unsaved` and `failed` are
+what is shown when unsaved changes are in the way and when it could not be given. Each is optional. (An approval that a
+saved change reverses says so after its `confirmNote`, so the note need not.) The grants demo's
+[last step](../grants-demo/process-words.md#the-words) uses all six.
+
 An approval can also be given in **steps**, by different people in turn. Its `steps` list them in order, and each step
 has its own `prompt`, `button`, and `approveWhen`, a `label` that names it once it is given, and `waiting`, which says
-who it waits on to anyone who cannot give it. The approval's fact holds once every step is given, and a step can assert
-a fact of its own as it is given, with `cfact`. Only the step the form waits on can be given. While it waits, its
-`approveWhen` decides whose turn the form is in the forms list, which works that out without reading the form, so a
-step's `approveWhen` may name only facts about the person looking and `kdr:isOwner`. The
-[committee review](committee-review.md#workflow) gives its acceptance in two steps.
+who it waits on to anyone who cannot give it, with the other words above if it wants them. The approval's fact holds
+once every step is given, and a step can assert a fact of its own as it is given, with `cfact`. Only the step the form
+waits on can be given. While it waits, its `approveWhen` decides whose turn the form is in the forms list, which works
+that out without reading the form, so a step's `approveWhen` may name only facts about the person looking and
+`kdr:isOwner`. The [committee review](committee-review.md#workflow) gives its acceptance in two steps.
 
 A task can also say **who it waits on** from the form's own data, with a `ctaFilterByValue` function. The function
 reads one field, such as a site's region, and picks a filter for each value it lists, with an `otherwise` for every

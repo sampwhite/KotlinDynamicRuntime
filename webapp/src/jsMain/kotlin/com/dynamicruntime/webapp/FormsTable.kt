@@ -852,6 +852,7 @@ private enum class CellPopover { more, all }
 private val WorkflowCell = FC<WorkflowCellProps> { props ->
     var reasonsFor by useState<WorkflowCellItem?>(null)
     var popover by useState<CellPopover?>(null)
+    val copyLinks = useShellFacts().copyLinkResolver()
     val all = props.items
     val words = props.words
     // The links this cell draws (issue #1599): the split layout gives the caller's turn a column of its own.
@@ -898,7 +899,13 @@ private val WorkflowCell = FC<WorkflowCellProps> { props ->
                 WorkflowCellKind.waiting -> {
                     // The reason is drawn under the link, so it is not repeated as a tooltip a screen reader reads twice.
                     link(it, "wf-w-waiting") { +it.entry.label }
-                    it.reason?.let { reason -> div { className = ClassName("wf-reason"); +reason } }
+                    it.reason?.let { reason ->
+                        div {
+                            className = ClassName("wf-reason")
+                            // Copy, so drawn as the form draws it (issue #2017).
+                            MarkdownInline { source = reason; linkResolver = copyLinks }
+                        }
+                    }
                 }
                 WorkflowCellKind.finished -> link(it, "wf-w-settled", tip = words.group(WorkflowCellKind.finished)) {
                     span { className = ClassName("wf-check"); +"\u2713" }

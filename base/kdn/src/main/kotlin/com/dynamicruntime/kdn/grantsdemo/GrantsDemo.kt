@@ -27,6 +27,7 @@ import com.dynamicruntime.common.gedra.workflow.CTAK
 import com.dynamicruntime.common.gedra.workflow.CtaKeywordCopy
 import com.dynamicruntime.common.gedra.workflow.CTKF
 import com.dynamicruntime.common.gedra.workflow.WFC
+import com.dynamicruntime.common.gedra.workflow.WfApprovalWords
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.WSC
@@ -407,12 +408,20 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 saveWhen("${WFC.reviewer},${WFC.isCta}")
             }
             task(GrantsDemo.commitTask, "Commit the decision") {
-                comment = "Commits the decision, whichever it is: an approval of a denial is still a commit."
+                comment = "Commits the decision, whichever it is: an approval of a denial is still a commit, so every word says so."
                 approval(
                     GrantsDemo.decided,
                     prompt = "Read the score and the decision, then commit it. Once you do, the applicant sees the decision.",
                     button = "Commit the decision",
                     showTraits = listOf(GT.name, GrantsDemo.request, GrantsDemo.proposal, GrantsDemo.scoreTrait),
+                    label = "Final decision",
+                    waiting = "Awaiting the fund's decision",
+                    words = WfApprovalWords(
+                        confirm = "Commit this decision?",
+                        confirmNote = "The applicant sees it once you do. Only an administrator can reverse it.",
+                        unsaved = "Save or undo your changes before committing the decision.",
+                        failed = "Couldn't commit the decision.",
+                    ),
                 )
                 function(userHasLabel { label = GrantsDemo.reviewerLabel })
             }

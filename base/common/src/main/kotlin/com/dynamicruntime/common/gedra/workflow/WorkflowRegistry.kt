@@ -459,7 +459,8 @@ fun buildWorkflowRegistries(
             val displayTexts = task.display?.let { displayBranches(it) }.orEmpty()
                 .mapNotNull { it[WDSP.text].toOptStr() }
                 .map { "display text of task '${task.id}'" to it }
-            // An approval's copy: its own prompt and button, or each step's prompt, button, label, and waiting (issue #1702).
+            // An approval's copy: its prompt, button, label, waiting, and the words around them (issue #2017), its own or each
+            // step's (issue #1702).
             val declaresSteps = !task.approval?.steps.isNullOrEmpty()
             val approvalCopy = task.approvalSteps.flatMap { step ->
                 val of = if (declaresSteps) "approval step '${step.id}'" else "approval"
@@ -468,7 +469,7 @@ fun buildWorkflowRegistries(
                     "$of button of task '${task.id}'" to step.button,
                     step.label?.let { "$of label of task '${task.id}'" to it },
                     step.waiting?.let { "$of waiting text of task '${task.id}'" to it },
-                )
+                ) + step.words.toJsonMap().map { (key, text) -> "$of '$key' text of task '${task.id}'" to text }
             }
             val labels = buildList {
                 addAll(listOf("task '${task.id}'" to task.label))

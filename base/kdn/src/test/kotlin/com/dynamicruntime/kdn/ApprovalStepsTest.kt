@@ -20,6 +20,7 @@ import com.dynamicruntime.common.gedra.workflow.CTAK
 import com.dynamicruntime.common.gedra.workflow.CTKQ
 import com.dynamicruntime.common.gedra.workflow.RCF
 import com.dynamicruntime.common.gedra.workflow.SWF
+import com.dynamicruntime.common.gedra.workflow.WCOL
 import com.dynamicruntime.common.gedra.workflow.WDSP
 import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WFD
@@ -27,11 +28,18 @@ import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WfApprovalStep
+import com.dynamicruntime.common.gedra.workflow.WfApprovalWords
 import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfWaitsOn
+import com.dynamicruntime.common.gedra.workflow.parseWfDef
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.gedra.report.RCR
+import com.dynamicruntime.common.gedra.report.RRUN
+import com.dynamicruntime.common.gedra.report.RWF
+import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UADEP
@@ -54,7 +62,8 @@ import io.kotest.matchers.string.shouldContain
  *
  * Over a client of its own, whose `signoff` workflow's one task is approved by a reviewer (the `reviewer` label), then
  * by an administrator. Approval steps fail silently when they go wrong -- a form waiting on nobody, or finished with a
- * step missing -- so each surface is checked.
+ * step missing -- so each surface is checked. And the words an approval says itself in (issue #2017), given in steps or at
+ * once.
  */
 class ApprovalStepsTest : StringSpec({
     val cxt = TestInstances.default("approvalSteps1702")
@@ -235,6 +244,130 @@ class ApprovalStepsTest : StringSpec({
         admin.expectError(EXC.conflict, GEP.workflowApprove, approve(gid, "admin")).toString() shouldContain "already approved"
     }
 
+    // Issue #2017: an approval given at once that commits a decision, worded as a commit on each surface, and the platform's
+    // own words nowhere a person reads.
+    "an approval given at once says itself in its own words, on the form, in the forms list, and once given" {
+        val id = "commit2017"
+        val words = WfApprovalWords(
+            confirm = "Commit this?", confirmNote = "The owner sees it.", unsaved = "Save before committing.", failed = "Couldn't commit.",
+        )
+        val committed = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
+            stepsClient(id)
+            workflow(workflowId, WfEntry.normal) {
+                task(taskId, "Commit") {
+                    approval(
+                        "signedOff", prompt = "Commit it.", button = "Commit", label = "Final decision",
+                        waiting = "Awaiting the decision", words = words,
+                    )
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        }
+        svc.writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 17021L }, committed)
+        GedraConfigReload.reloadClient(cxt, id)
+        val mine = TestUser.create(cxt, "owner@$id.test", userClient = id)
+        val boss = TestUser.create(cxt, "admin@$id.test", level = ROLE.admin, userClient = id)
+        val judge = TestUser.create(cxt, "judge@$id.test", capabilities = listOf(ROLE.editor), userClient = id)
+        boss.postData(UADEP.userSetLabels, mapOf(ADF.userId to judge.userId, ADF.labels to listOf("reviewer")))
+        val gid = mine.postItem(GEP.formDocCreate, mapOf(GDF.entries to emptyList<Any>()))[GDF.gedraId].toOptStr()!!
+        mine.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId))
+
+        // The forms list gives its words as the reason, and the state keeps them for a report, with no filter beside them.
+        val row = mine.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }
+        row[GDF.waitingReasons].toJsonListOfMaps().single().let {
+            it[WCOL.waitsOn] shouldBe WfWaitsOn.approval.name
+            it[WFS.ctaFilterLabel] shouldBe "Awaiting the decision"
+        }
+        row[GDF.states].toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }[GE.data].toJsonMapOrEmpty().let {
+            it[WFS.ctaFilterLabel] shouldBe "Awaiting the decision"
+            it[WFS.ctaFilterRule] shouldBe null
+        }
+        task(mine, gid)[WVF.approval].toJsonMapOrEmpty().let {
+            it[WFD.waiting] shouldBe "Awaiting the decision"
+            WfApprovalWords.of(it).toJsonMap() shouldBe words.toJsonMap()
+        }
+        judge.postData(GEP.workflowApprove, approve(gid, null))
+        task(mine, gid)[WVF.approval].toJsonMapOrEmpty()[WVF.steps].toJsonListOfMaps().single().let {
+            it[WVF.approved] shouldBe true
+            it[WFD.label] shouldBe "Final decision"
+        }
+    }
+
+    // Issue #2017: beside a filter that says nobody, an approval given at once says whom it waits on itself, the assignee's
+    // fallback included; a blank `waiting` is none, leaving the page's plain sentence and nothing for a report to show.
+    "an approval given at once says whom it waits on where its CTA filter does not, and a blank one says nothing" {
+        val id = "waiting2017"
+        val filtered = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
+            stepsClient(id)
+            cfact("isDecider", "Review", "The viewer is the one who decides.")
+            trait("DeciderEntry", "decider", setOf(GedraDataType.formDoc), "Who decides.") { property("who", "Who decides.") { user() } }
+            for ((wf, text) in listOf(workflowId to "Awaiting the decision", "blank" to " ")) {
+                workflow(wf, WfEntry.normal) {
+                    task(taskId, "Commit") {
+                        approval("${wf}Given", prompt = "Commit it.", button = "Commit", waiting = text)
+                        function(userHasLabel { label = "reviewer" })
+                        function(
+                            ctaFilterByUser {
+                                trait = "decider"
+                                valuePath = "who"
+                                fact = "isDecider"
+                                filter = "isDecider"
+                                otherwise(WFC.reviewer)
+                            },
+                        )
+                    }
+                }
+                cfact("${wf}Given", "Review", "It was committed.")
+            }
+        }
+        svc.writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 17021L }, filtered)
+        GedraConfigReload.reloadClient(cxt, id)
+        val boss = TestUser.create(cxt, "admin@$id.test", level = ROLE.admin, userClient = id)
+        val judge = TestUser.create(cxt, "judge@$id.test", capabilities = listOf(ROLE.editor), userClient = id)
+        val decider = mapOf(GE.traitId to "decider", GE.data to mapOf("who" to judge.userId.toString()))
+        val gid = boss.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(decider)))[GDF.gedraId].toOptStr()!!
+        for (wf in listOf(workflowId, "blank")) boss.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to wf))
+
+        val states = boss.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }[GDF.states]
+            .toJsonListOfMaps().filter { it[GE.traitId] == WFS.workflowState }.map { it[GE.data].toJsonMapOrEmpty() }
+            .associateBy { it[WFD.workflowId] }
+        fun labels(wf: String) = states.getValue(wf).let { listOf(it[WFS.ctaFilterLabel], it[WFS.ctaFallbackLabel]) }
+        states.getValue(workflowId)[WFS.ctaFilterRule] shouldBe "isDecider"
+        labels(workflowId) shouldBe listOf("Awaiting the decision", "Awaiting the decision")
+        labels("blank") shouldBe listOf(null, null)
+
+        fun waitingOnText(wf: String) = boss.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to wf))[WFD.tasks]
+            .toJsonListOfMaps().single()[WVF.waitingOn]
+        waitingOnText(workflowId) shouldBe "Awaiting the decision"
+        waitingOnText("blank") shouldBe "This step is waiting on someone else."
+
+        // The report editor offers "Waiting on" for the workflow that can say, though its filter has no label.
+        val offered = boss.getItem(UADEP.reportPaths)[RCR.groups].toJsonListOfMaps().associateBy { it[RCR.sourceId] }
+            .mapValues { (_, group) -> group[RCR.paths].toJsonListOfMaps().map { it[RRUN.path] } }
+        offered.getValue(workflowId) shouldContain "workflow.$workflowId.${RWF.ctaFilterLabel}"
+        offered.getValue("blank") shouldNotContain "workflow.blank.${RWF.ctaFilterLabel}"
+    }
+
+    "a step's own words are sent while it is the one waited on, and an approval with steps has none beside them" {
+        val step = WfApprovalStep("look", "Look", "P", "B", null, null, null, WfApprovalWords(confirm = "Look it over?"))
+        fun def(extra: Map<String, Any?>) = parseWfDef(
+            cxt,
+            mapOf(
+                WFD.workflowId to workflowId, WFD.entry to WfEntry.normal.name,
+                WFD.tasks to listOf(
+                    mapOf(
+                        WFD.id to taskId, WFD.label to "Approve", WFD.traits to emptyList<Any>(), WFD.saves to emptyList<Any>(),
+                        WFD.approval to mapOf(WFD.cfact to "signedOff", WFD.steps to listOf(step.toJsonMap())) + extra,
+                    ),
+                ),
+            ),
+        )
+        def(emptyMap()).task(taskId)!!.approvalSteps.single().words.confirm shouldBe "Look it over?"
+        for (key in listOf(WFD.label, WFD.waiting, WFD.confirm, WFD.confirmNote, WFD.unsaved, WFD.failed)) {
+            shouldThrow<KdrException> { def(mapOf(key to "Words")) }.message.orEmpty() shouldContain "With steps, each step has its own."
+        }
+    }
+
     "a step's copy is checked when the configuration is checked, as an approval's own is" {
         val id = "stepscopy1702"
         val bad = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
@@ -252,6 +385,22 @@ class ApprovalStepsTest : StringSpec({
         svc.writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 17021L }, bad)
         shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty() shouldContain
             "approval step 'admin' waiting text of task 'approve'"
+    }
+
+    "an approval's own words are checked as its prompt is" {
+        val id = "commitcopy2017"
+        val bad = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
+            stepsClient(id)
+            workflow(workflowId, WfEntry.normal) {
+                task(taskId, "Commit") {
+                    approval("signedOff", "Commit it.", "Commit", words = WfApprovalWords(failed = "%{@t(\"nope.ns.key\")}"))
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        }
+        svc.writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 17021L }, bad)
+        shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty() shouldContain
+            "approval 'failed' text of task 'approve'"
     }
 
     "a step's rule naming a fact that is not about the person is refused when the configuration is checked" {

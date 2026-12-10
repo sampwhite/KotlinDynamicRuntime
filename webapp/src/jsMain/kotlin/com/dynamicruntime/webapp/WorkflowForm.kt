@@ -689,20 +689,23 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // so it waits while any task holds edits not yet saved, and while another approval or reversal runs ([busy]).
     fun ChildrenBuilder.reverseControl(task: WfTaskView, step: WfApprovalStepView, anyUnsaved: Boolean, busy: Boolean) {
         val gid = gedraId ?: return
+        // A step with a label is called by it throughout (issue #2017), as its record is: it may not be an approval in the
+        // client's words.
+        val named = step.label?.let { "“$it”" }
         if (anyUnsaved) {
             p {
                 className = ClassName("subtitle")
-                +"Save or undo your changes before reversing an approval."
+                +"Save or undo your changes before reversing ${named ?: "an approval"}."
             }
             return
         }
         val key = "${task.id}.${step.id}"
         DangerConfirm {
             recordKey = "$gid:$key"
-            // A step with a label is named, so beside a display's text, which lists no steps, each says which it reverses.
-            actionText = step.label?.let { "Reverse “$it”…" } ?: "Reverse approval…"
+            // Named, so beside a display's text, which lists no steps, each says which it reverses.
+            actionText = named?.let { "Reverse $it…" } ?: "Reverse approval…"
             question = reversalQuestion(wf, task.id, step.id)
-            confirmText = "Reverse approval"
+            confirmText = if (named == null) "Reverse approval" else "Reverse it"
             keepText = "Keep it"
             inProgress = reversingKey == key
             blocked = busy && reversingKey != key
@@ -714,7 +717,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                         WorkflowApi.reverseApproval(gid, wf.workflowId, task.id, reason, props.client, step.id)
                         props.onApproveSettled?.invoke(task.id, null)
                     } catch (e: Throwable) {
-                        settleFailure(task.id, e, "Couldn't reverse the approval.")
+                        settleFailure(task.id, e, "Couldn't reverse ${named ?: "the approval"}.")
                     } finally {
                         reversingKey = null
                     }
@@ -812,7 +815,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                     div {
                         className = ClassName("row")
                         Popconfirm {
-                            title = "Approve this $form?"
+                            // The approval's own words where it has them (issue #2017): it may commit, or file.
+                            title = approveQuestion(approval, form)
                             description = approveConfirmText(approval)
                             okText = approval.button.ifBlank { "Approve" }
                             cancelText = "Cancel"
@@ -825,7 +829,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                                         WorkflowApi.approve(gid, wf.workflowId, task.id, props.client, approval.currentStep)
                                         props.onApproveSettled?.invoke(task.id, null)
                                     } catch (e: Throwable) {
-                                        settleFailure(task.id, e, "Couldn't approve the $form.")
+                                        settleFailure(task.id, e, approveFailedText(approval, form))
                                     } finally {
                                         approvingTask = null
                                     }
@@ -842,7 +846,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                     if (anyUnsaved) {
                         p {
                             className = ClassName("subtitle")
-                            +"Save or undo your changes before approving."
+                            +approveUnsavedText(approval)
                         }
                     }
                 }

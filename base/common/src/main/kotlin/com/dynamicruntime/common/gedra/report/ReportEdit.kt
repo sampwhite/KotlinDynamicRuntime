@@ -203,7 +203,7 @@ object ReportEdit {
      * What a report says about [wf] on a form: where the form stands, when anyone last acted on it there (issue #1787),
      * and each approval task's approval and, while it stands reversed, when and why -- and, for a
      * workflow whose calls to action carry search keywords ([withKeywords], issue #1600), its next task and that task's
-     * keyword, and whom it waits on when one of its CTA filters may say ([labelsCtaFilter]).
+     * keyword, and whom it waits on when one of its CTA filters, or an approval's own `waiting`, may say ([labelsCtaFilter]).
      */
     private fun workflowPaths(scope: ReportScope, wf: WfDef, withKeywords: Boolean): List<Map<String, Any?>> = buildList {
         offered(scope, WorkflowPath(wf.workflowId, RWF.category).canonicalText, "Where it stands")?.let { add(it) }

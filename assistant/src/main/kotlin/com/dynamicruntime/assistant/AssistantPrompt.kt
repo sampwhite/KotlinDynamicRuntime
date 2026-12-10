@@ -189,6 +189,10 @@ object AssistantPrompt {
             |  or the tasks its 'showTasks' names; an approval names one list or the other, never both.
             |- An approval can lay out what it shows its own way, in a 'types' of its own written as a workflow's is:
             |  which fields, in what order, and their labels, on the approval alone.
+            |- An approval that is something else in the client's words (it commits a decision, or files a return) says so
+            |  wherever it is shown: beside its 'prompt' and 'button', give it, or each of its steps, a 'label' (a noun its
+            |  record reads with, as in "Final decision by Ada on May 2"), 'waiting', 'confirm', 'confirmNote', 'unsaved',
+            |  and 'failed'. Left out, each says "approve".
             |- read_doc '${ConfDemo.docIdPrefix}committee-review' is a whole review: its eligibility test, a task only the
             |  committee saves, and an approval in two steps.
             |- Who approves can depend on an amount, or another field: read_doc '${ClaimsDemo.docIdPrefix}settlement' has

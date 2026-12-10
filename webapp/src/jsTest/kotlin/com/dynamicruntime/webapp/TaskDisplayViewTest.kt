@@ -5,6 +5,7 @@ import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.approvalName
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfPhase
 import kotlin.test.Test
@@ -166,10 +167,10 @@ class TaskDisplayViewTest {
             reversalQuestion(view, "a", "a"),
         )
         assertEquals(
-            "Reverse this approval? It has to be given again. It also reverses “Sign it off: Sign-off”.",
+            "Reverse “First look”? It has to be given again. It also reverses “Sign it off: Sign-off”.",
             reversalQuestion(view, "b", "look"),
         )
-        assertEquals("Reverse this approval? It has to be given again.", reversalQuestion(view, "b", "sign"))
+        assertEquals("Reverse “Sign-off”? It has to be given again.", reversalQuestion(view, "b", "sign"))
         // A later step not given goes with nothing.
         assertEquals(listOf("Sign it off: First look"), reversalTakesWith(reversalView(signGiven = false), "a", "a"))
     }
@@ -221,5 +222,54 @@ class TaskDisplayViewTest {
             "An administrator can reverse an approval, and a saved change to what it shows reverses it too.",
             approveConfirmText(onEdit),
         )
+    }
+
+    @Test
+    fun anApprovalThatCommitsSaysSoInItsOwnWords() {
+        // Issue #2017: each word around the button is the approval's own where it has one, else the page's.
+        val plain = parseApproval(mapOf(WFD.prompt to "Approve it.", WFD.button to "Approve"))!!
+        assertEquals("Approve this application?", approveQuestion(plain, "application"))
+        assertEquals("Save or undo your changes before approving.", approveUnsavedText(plain))
+        assertEquals("Couldn't approve the application.", approveFailedText(plain, "application"))
+        val commit = parseApproval(
+            mapOf(
+                WFD.prompt to "Commit it.", WFD.button to "Commit", WFD.reverseOnEdit to true, WFD.confirm to "Commit this decision?",
+                WFD.confirmNote to "The applicant sees it.", WFD.unsaved to "Save before committing.", WFD.failed to "Couldn't commit it.",
+                WVF.steps to listOf(
+                    mapOf(
+                        WFD.id to "commit", WFD.label to "Final decision", WVF.approved to true, WVF.approvedByName to "Robin Reviewer",
+                        WFS.approvedAt to "2026-11-11T19:18:34.577Z",
+                    ),
+                ),
+            ),
+        )!!
+        assertEquals("Commit this decision?", approveQuestion(commit, "application"))
+        // That an edit reverses it is said after its own words too: it is what the approval does, not how it is worded.
+        assertEquals("The applicant sees it. A saved change to what is shown here reverses it.", approveConfirmText(commit))
+        fun note(text: String, onEdit: Boolean) =
+            approveConfirmText(parseApproval(mapOf(WFD.confirmNote to text, WFD.reverseOnEdit to onEdit))!!)
+        assertEquals("The applicant sees it.", note("The applicant sees it.", false))
+        assertEquals("It is final. A saved change to what is shown here reverses it.", note("It is final", true))
+        assertEquals("Only an administrator can reverse an approval.", note(" ", false))
+        assertEquals("Save before committing.", approveUnsavedText(commit))
+        assertEquals("Couldn't commit it.", approveFailedText(commit, "application"))
+        assertEquals(listOf("Final decision by Robin Reviewer on 2026-11-11."), givenStepLines(commit))
+    }
+
+    @Test
+    fun anApprovalGivenAtOnceIsCalledByItsOwnLabelWhereverAReversalNamesIt() {
+        val view = view(
+            mapOf(WFD.id to "a", WVF.approval to mapOf(WVF.steps to listOf(mapOf(WFD.id to "a", WVF.approved to true)))),
+            mapOf(
+                WFD.id to "commit", WFD.label to "Commit the decision",
+                WVF.approval to mapOf(
+                    WVF.steps to listOf(mapOf(WFD.id to "commit", WFD.label to "Final decision", WVF.approved to true)),
+                ),
+            ),
+        )
+        assertEquals(listOf("Final decision"), reversalTakesWith(view, "a", "a"))
+        // Without one it is called by its task.
+        assertEquals("Commit the decision", approvalName("commit", "Commit the decision", "commit", null))
+        assertEquals("Reverse “Final decision”? It has to be given again.", reversalQuestion(view, "commit", "commit"))
     }
 }

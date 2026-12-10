@@ -15,6 +15,7 @@ import com.dynamicruntime.common.gedra.workflow.CTKQ
 import com.dynamicruntime.common.gedra.workflow.FormWorkflow
 import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.util.renderMarkdownInline
 import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -236,6 +237,10 @@ class WorkflowColumnViewTest {
         val words = WorkflowCellWords()
         val open = five.first { it.workflowId == "intake" }
         assertEquals("Waiting for approval", waitingReasonOf(open, reason("intake", WfWaitsOn.approval), words, now))
+        // An approval that says whom it waits on is said so (issue #2017).
+        assertEquals(
+            "Awaiting the decision", waitingReasonOf(open, reason("intake", WfWaitsOn.approval, "Awaiting the decision"), words, now),
+        )
         assertEquals("Waiting on the owner", waitingReasonOf(open, reason("intake", WfWaitsOn.owner), words, now))
         assertEquals("Waiting on someone else", waitingReasonOf(open, reason("intake", WfWaitsOn.others), words, now))
         // A filter with no label of its own still says someone else's turn.
@@ -285,6 +290,9 @@ class WorkflowColumnViewTest {
         val assigned = reason("intake", WfWaitsOn.filter, "Waiting on the assigned adjuster") + (WFS.ctaAssignee to "42")
         val names = mapOf("42" to UserNameView("Ash Adjuster", true), "43" to UserNameView(null, true))
         assertEquals("Waiting on Ash Adjuster", waitingReasonOf(open, assigned, words, now, names::get))
+        // The reason is drawn as Markdown (issue #2017), and a name is not the client's to have drawn: it reads as written.
+        val marked = waitingReasonOf(open, assigned, words, now) { UserNameView("[Ash](https://x.test)", true) }
+        assertEquals("Waiting on [Ash](https://x.test)", marked.renderMarkdownInline())
         // A name the row was not told, or one the caller may not see, leaves the client's label.
         assertEquals("Waiting on the assigned adjuster", waitingReasonOf(open, assigned, words, now) { null })
         val unnamed = assigned + (WFS.ctaAssignee to "43")

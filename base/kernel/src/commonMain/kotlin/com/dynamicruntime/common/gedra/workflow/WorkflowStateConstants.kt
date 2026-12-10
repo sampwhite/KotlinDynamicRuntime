@@ -110,7 +110,10 @@ object WFS {
      */
     const val ctaFilterRule = "ctaFilterRule"
 
-    /** The [ctaFilterRule]'s label (issue #1594): a template saying who the CTA waits on, for a page to give as the reason. */
+    /**
+     * The [ctaFilterRule]'s label (issue #1594): a template saying who the CTA waits on, for a page to give as the reason.
+     * Where no function sets one, an approval's own `waiting` (issues #1702, #2017), which may stand without a rule.
+     */
     const val ctaFilterLabel = "ctaFilterLabel"
 
     /**

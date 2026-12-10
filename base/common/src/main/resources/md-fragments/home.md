@@ -243,7 +243,8 @@ here, and is removed by itself after a while; one ${aForm} uses is taken out of 
 /-where Forms: under a workflow in the workflow column that is your turn, when its step waits on you as one of the
    people who may take it, and nobody has. -/
 # +unassigned Not taken yet
-/-where Forms: a workflow in the workflow column waiting on an approval you may not give. -/
+/-where Forms: a workflow in the workflow column waiting on an approval you may not give, unless the approval's own
+   `waiting` says whom it waits on. -/
 # +waitingForApproval Waiting for approval
 # +opens Opens ${at}
 # +closed Closed ${at}

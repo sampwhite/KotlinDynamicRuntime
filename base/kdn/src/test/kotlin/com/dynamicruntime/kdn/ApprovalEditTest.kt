@@ -72,7 +72,7 @@ class ApprovalEditTest : StringSpec({
         workflow(workflowId, WfEntry.normal) {
             task("record", "Record the notes") { trait("notes") }
             task("a", "Approve the notes") {
-                approval("aApproved", "Approve the notes.", "Approve", reverseOnEdit = true)
+                approval("aApproved", "Approve the notes.", "Approve", reverseOnEdit = true, label = "Notes approval")
                 function(userHasLabel { label = "reviewer" })
             }
             task("more", "Record more") { trait("more") }
@@ -160,7 +160,7 @@ class ApprovalEditTest : StringSpec({
         facts(gid) shouldContain WSC.finished
         // Said beforehand, on the view and the raw editor's locks alike: a change to the notes reverses `a` and with it `b`,
         // and to the more `b` alone.
-        val expected = mapOf("notes" to listOf("Approve the notes", "Sign it off"), "more" to listOf("Sign it off"))
+        val expected = mapOf("notes" to listOf("Notes approval", "Sign it off"), "more" to listOf("Sign it off"))
         editReverses(view(owner, gid)) shouldBe expected
         editReverses(owner.getData(GEP.formDocLocks, mapOf(GDF.gedraId to gid))) shouldBe expected
 
@@ -180,7 +180,7 @@ class ApprovalEditTest : StringSpec({
             it[WVF.reversedEdited] shouldBe listOf("Notes")
             it[WVF.reversedReason] shouldBe null
         }
-        steps(owner, gid, "b").map { it[WVF.reversedWith] } shouldBe listOf("Approve the notes", "Approve the notes")
+        steps(owner, gid, "b").map { it[WVF.reversedWith] } shouldBe listOf("Notes approval", "Notes approval")
         // Nothing given now, so nothing more an edit would reverse.
         view(owner, gid)[WVF.editReverses] shouldBe null
         // Given again, it is reversed again by the next change.

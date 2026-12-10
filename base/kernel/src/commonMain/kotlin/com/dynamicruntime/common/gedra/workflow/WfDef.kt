@@ -8,6 +8,7 @@ import com.dynamicruntime.common.naming.isOwnedName
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.SchTypeBuilder
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.schemaDefs
@@ -115,7 +116,8 @@ object WFD {
 
     /**
      * On a task: makes it an **approval task** (issue #787) -- a button a reviewer presses rather than traits a
-     * person fills in. Holds the [cfact] an approval emits, and the [prompt] and [button] copy.
+     * person fills in. Holds the [cfact] an approval emits, the [prompt] and [button] copy, and any words of its own
+     * around them ([label], [waiting], [confirm], [confirmNote], [unsaved], [failed]).
      */
     const val approval = "approval"
 
@@ -124,6 +126,22 @@ object WFD {
 
     /** On an approval: the button's own text -- a template, like a label. */
     const val button = "button"
+
+    /**
+     * On an approval or one of its [steps] (issue #2017): what the confirmation asks before it is given -- a template,
+     * like a label, as the three after it are. Absent, "Approve this form?". With [waiting] and [label], these let an
+     * approval that is something else, such as committing a decision, say so everywhere it is shown.
+     */
+    const val confirm = "confirm"
+
+    /** On an approval or a step: the line under [confirm]. Absent, the page says who can reverse an approval. */
+    const val confirmNote = "confirmNote"
+
+    /** On an approval or a step: what is shown while unsaved edits keep it from being given. */
+    const val unsaved = "unsaved"
+
+    /** On an approval or a step: what leads the reason when giving it fails. */
+    const val failed = "failed"
 
     /**
      * On an approval (issue #1595): who may approve it -- a cfact expression over the facts a task's `saveWhen` sees,
@@ -156,12 +174,12 @@ object WFD {
 
     /**
      * On an approval (issue #1702): its **ordered steps**, each given by a person in turn -- a step's [id], [label],
-     * [prompt], [button], [approveWhen], [waiting], and optional [cfact]. Absent, the approval is one implicit step made
-     * of its own [prompt], [button], and [approveWhen].
+     * [prompt], [button], [approveWhen], [waiting], the words around them ([confirm] and the rest), and optional [cfact].
+     * Absent, the approval is one implicit step made of its own.
      */
     const val steps = "steps"
 
-    /** On an approval step (issue #1702): who it waits on, for whoever cannot give it -- a template, like a label. */
+    /** On an approval or a step (issues #1702, #2017): who it waits on, for whoever cannot give it -- a template, like a label. */
     const val waiting = "waiting"
 
     /** The named type of one of an approval's [steps]. */
@@ -331,7 +349,7 @@ object WVF {
     /**
      * On each step of an approval task's [approval] that is not given now (issue #1787): the step's latest reversal in
      * the current engagement -- when, by whom (as [approvedByName] names a reviewer), why, and, for one reversed along
-     * with an earlier approval, that approval's name ([approvalName]: its task's label, and its step's).
+     * with an earlier approval, that approval's name (the `approvalName` function's).
      */
     const val reversedAt = "reversedAt"
     const val reversedByName = "reversedByName"
@@ -363,7 +381,7 @@ object WVF {
      * On a view resolved against a form, and the locks endpoint's answer (issue #2054): the approvals given now that a
      * save changing a trait would reverse ([WFD.reverseOnEdit]), and the later approvals of their workflows that go with
      * them, one entry per trait and approval -- its `traitId` and [traitName], the `workflowId` and `label` of the
-     * approval's workflow, and the approval's name ([approvalName]: its task's label) -- so the page can say so where the
+     * approval's workflow, and the [approvalName] (its own label, or its task's) -- so the page can say so where the
      * trait is edited. Absent when an edit reverses nothing. Every workflow the form is engaged with, as [lockedTraits]
      * lists them, since an edit on one page may reverse another workflow's approval.
      */
@@ -484,8 +502,9 @@ object WVF {
 
     /**
      * On an **approval task**'s view (issue #787): its approval, resolved for the page -- the [WFD.cfact], the
-     * backend-passed [WFD.prompt] and [WFD.button] copy, the tasks whose traits it shows ([WFD.showTasks], resolved by
-     * `WfDef.approvalShows`, issue #1695), whether it is [approved], and when so `approvedAt` and the
+     * backend-passed [WFD.prompt] and [WFD.button] copy, the current step's own words where it has them ([WFD.waiting],
+     * [WFD.confirm], [WFD.confirmNote], [WFD.unsaved], and [WFD.failed], issue #2017), the tasks whose traits it shows
+     * ([WFD.showTasks], resolved by `WfDef.approvalShows`, issue #1695), whether it is [approved], and when so `approvedAt` and the
      * approver's [approvedByName] -- the name another person sees them called (issue #1430): their profile's name, else
      * their public name, which is their email while they have chosen no username, and which a member of a client that
      * hides addresses is not sent (issue #1937). Not their user id: the view reaches the form's owner, who could not
@@ -705,12 +724,41 @@ class WfEligibility(val id: String, val test: String, val explanation: String, v
 class WfSingleton(val cfact: String, val whenExpr: String)
 
 /**
+ * The words around an approval's button that it may say its own way (issue #2017), each a template evaluated like a label,
+ * and null for the page's own: what the confirmation asks ([confirm]) and the line under it ([confirmNote]), what is shown
+ * while unsaved edits keep it from being given ([unsaved]), and what leads the reason when giving it fails ([failed]).
+ * Written beside the approval's or the step's `prompt` and `button`, not in a map of their own.
+ */
+class WfApprovalWords(
+    val confirm: String? = null,
+    val confirmNote: String? = null,
+    val unsaved: String? = null,
+    val failed: String? = null,
+) {
+    /** Each word given, by its key, in the order written. */
+    fun toJsonMap(): Map<String, String> = buildMap {
+        confirm?.let { put(WFD.confirm, it) }
+        confirmNote?.let { put(WFD.confirmNote, it) }
+        unsaved?.let { put(WFD.unsaved, it) }
+        failed?.let { put(WFD.failed, it) }
+    }
+
+    companion object {
+        /** The words an approval's or a step's map [m] gives. */
+        fun of(m: Map<String, Any?>): WfApprovalWords = WfApprovalWords(
+            m[WFD.confirm].toOptStr(), m[WFD.confirmNote].toOptStr(), m[WFD.unsaved].toOptStr(), m[WFD.failed].toOptStr(),
+        )
+    }
+}
+
+/**
  * What makes a task an **approval task** (issue #787): instead of collecting traits, it asks a reviewer to approve
  * the form at this point in the workflow. Approving records the fact (who, when) in the form's state, and from then
  * on the workflow's own cfacts include [cfact] -- the name is the task's choice, so a workflow with several approval
  * points can tell them apart (`siteApproved`, `financeApproved`), and one that names `finished` feeds the Finished
  * status through an ordinary singleton rule. [prompt] is the text above the button and [button] the button's own;
- * both are templates evaluated like a label.
+ * both are templates evaluated like a label. An approval is often something else in the client's words (it commits a
+ * decision, or files a return), so it may also word the rest of what a person reads of it: [label], [waiting], and [words].
  */
 class WfApproval(
     val cfact: String,
@@ -748,14 +796,20 @@ class WfApproval(
     val typeBasis: Map<String, Map<String, Any?>> = emptyMap(),
     /** Whether an edit of what it shows reverses it (issue #2054); see [WFD.reverseOnEdit]. */
     val reverseOnEdit: Boolean = false,
+    /** What its record calls it once given, of an approval without [steps] (issue #2017); null for "Approved". */
+    val label: String? = null,
+    /** Who it waits on, for whoever cannot give it, of an approval without [steps] (issue #2017); null for the page's words. */
+    val waiting: String? = null,
+    /** The words around its button, of an approval without [steps] (issue #2017). */
+    val words: WfApprovalWords = WfApprovalWords(),
 ) {
     /**
      * The steps a person gives in turn (issue #1702): [steps], or for an approval without them one implicit step, its id
      * [implicitStepId] -- the task's, so its record is keyed as an approval was before steps -- made of the approval's
-     * own [prompt], [button], and [approveWhen].
+     * own [prompt], [button], [approveWhen], [label], [waiting], and [words].
      */
     fun effectiveSteps(implicitStepId: String): List<WfApprovalStep> =
-        steps.ifEmpty { listOf(WfApprovalStep(implicitStepId, null, prompt, button, approveWhen, null, null)) }
+        steps.ifEmpty { listOf(WfApprovalStep(implicitStepId, label, prompt, button, approveWhen, waiting, null, words)) }
 
     /** Every step's rule for who may give it, the default where a step says none: what a check of who approves reads. */
     val approveWhens: List<String>
@@ -777,7 +831,8 @@ class WfApproval(
  * (what the record shows once it is given), its [prompt] and [button], who may give it ([approveWhen], left out the
  * approval's default, [WfApproval.defaultApproveWhen]), who it waits on ([waiting], a template shown to whoever cannot
  * give it), and an optional [cfact], asserted once it is given, so locks, display branches, and eligibility can react to
- * partial progress. The approval's own cfact is asserted once every step is given.
+ * partial progress. The approval's own cfact is asserted once every step is given. [words] are the rest of what a person
+ * reads around its button (issue #2017).
  */
 class WfApprovalStep(
     val id: String,
@@ -787,6 +842,7 @@ class WfApprovalStep(
     val approveWhen: String?,
     val waiting: String?,
     val cfact: String?,
+    val words: WfApprovalWords = WfApprovalWords(),
 ) {
     /** Who may give the step: [approveWhen], or [WfApproval.defaultApproveWhen]. */
     val effectiveApproveWhen: String get() = approveWhen ?: WfApproval.defaultApproveWhen
@@ -798,6 +854,7 @@ class WfApprovalStep(
         put(WFD.button, button)
         approveWhen?.let { put(WFD.approveWhen, it) }
         waiting?.let { put(WFD.waiting, it) }
+        putAll(words.toJsonMap())
         cfact?.let { put(WFD.cfact, it) }
     }
 }
@@ -809,11 +866,15 @@ class WfApprovalStep(
 fun approvalKey(taskId: String, stepId: String?): String = if (stepId == null || stepId == taskId) taskId else "$taskId.$stepId"
 
 /**
- * What an approval is called where a reversal names it (issue #1787): its task's label, and its step's when it has one.
- * Labels as shown, already resolved from copy. One rule for the view's `reversedWith` and the page's confirmation, so
- * the two name an approval alike.
+ * What an approval is called where a reversal names it (issue #1787): its task's label, and its step's when it is one of
+ * several and has one. An approval given at once ([stepId] is the [taskId]) is called by its own label when it has one (issue
+ * #2017), as its record is, else by its task's. Labels as shown, already resolved from copy; a blank one is none. One rule
+ * for the view's `reversedWith` and `editReverses` and the page's confirmation, so they name an approval alike.
  */
-fun approvalName(taskLabel: String, stepLabel: String?): String = listOfNotNull(taskLabel, stepLabel).joinToString(": ")
+fun approvalName(taskId: String, taskLabel: String, stepId: String, stepLabel: String?): String {
+    val own = stepLabel?.ifBlank { null } ?: return taskLabel
+    return if (stepId == taskId) own else "$taskLabel: $own"
+}
 
 /**
  * A task's **task layout** -- as opposed to a *field* layout (`SchLayout`, `g-layout`), which presents the fields
@@ -979,6 +1040,10 @@ class WfTask(
         if (approval.prompt.isNotBlank() || approval.button.isNotBlank() || approval.approveWhen != null) {
             return "Approval task '$id' has steps, and a prompt, a button, or an approveWhen of its own. With steps, each " +
                 "step has its own."
+        }
+        if (approval.label != null || approval.waiting != null || approval.words.toJsonMap().isNotEmpty()) {
+            return "Approval task '$id' has steps, and a label, a waiting text, or other words of its own. With steps, each step " +
+                "has its own."
         }
         val ids = HashSet<String>()
         for (step in approval.steps) {
@@ -1489,6 +1554,22 @@ class WfDef(
  * has to say so where the default says otherwise.
  */
 object WfDefSchema {
+    /**
+     * The properties of the words around an approval's button (issue #2017, [WfApprovalWords]), the same on an approval and
+     * on one of its steps: [what] names which, and [more] ends each description.
+     */
+    private fun SchTypeBuilder.approvalWordProperties(what: String, more: String = "") {
+        fun word(key: String, text: String) = property(key, "$text $more".trim())
+        word(WFD.confirm, "What the button asks before the $what is given -- a template, like a label. Absent, \"Approve this form?\".")
+        word(
+            WFD.confirmNote,
+            "The line under that question -- a template. Absent, it says who can reverse an approval. With reverseOnEdit, the page " +
+                "adds that a saved change reverses it.",
+        )
+        word(WFD.unsaved, "What is shown while unsaved changes keep the $what from being given -- a template.")
+        word(WFD.failed, "What is shown, before the reason, when giving the $what fails -- a template.")
+    }
+
     /** The `$defs` of the definition schema, under [WFD.namespace]. */
     fun defs(cxt: KdrCxtBase): Map<String, Any?> = schemaDefs(cxt, WFD.namespace) {
         type(WFD.traitRefType) {
@@ -1543,6 +1624,7 @@ object WfDefSchema {
                     "Absent means a reviewer who does not own the form (${WfApproval.defaultApproveWhen}).",
             )
             property(WFD.waiting, "Who the step waits on, for whoever cannot give it -- a template, like a label.")
+            approvalWordProperties("step")
             property(WFD.cfact, "A cfact the workflow gains once this step is given, before the approval's own.")
         }
         type(WFD.approvalType) {
@@ -1564,6 +1646,17 @@ object WfDefSchema {
                 "Who may approve: a cfact expression over the caller's task and viewer facts and kdr:isOwner. Absent means " +
                     "a reviewer who does not own the form (${WfApproval.defaultApproveWhen}). With steps, each step has its own.",
             )
+            property(
+                WFD.label,
+                "What the record shows once the approval is given, before who gave it and when -- a template, like a task's " +
+                    "label. Absent, \"Approved\". With steps, each step has its own.",
+            )
+            property(
+                WFD.waiting,
+                "Who the approval waits on, for whoever cannot give it, on the form and in the forms list -- a template, like " +
+                    "a label. With steps, each step has its own.",
+            )
+            approvalWordProperties("approval", "With steps, each step has its own.")
             property(
                 WFD.steps,
                 "The approval's ordered steps, each given by a person in turn. Absent, the approval is given at once.",
@@ -1774,6 +1867,9 @@ fun WfDef.toJsonMap(): Map<String, Any?> = buildMap {
                                 put(WFD.prompt, it.prompt)
                                 put(WFD.button, it.button)
                             }
+                            it.label?.let { label -> put(WFD.label, label) }
+                            it.waiting?.let { waiting -> put(WFD.waiting, waiting) }
+                            putAll(it.words.toJsonMap())
                             it.approveWhen?.let { rule -> put(WFD.approveWhen, rule) }
                             it.showTasks?.let { shown -> put(WFD.showTasks, shown) }
                             it.showTraits?.let { shown -> put(WFD.showTraits, shown) }
@@ -1858,13 +1954,16 @@ fun parseWfDef(cxt: KdrCxtBase, raw: Map<String, Any?>, templateOverlay: Map<Str
                             WfApprovalStep(
                                 sm[WFD.id].toOptStr() ?: "", sm[WFD.label].toOptStr(), sm[WFD.prompt].toOptStr() ?: "",
                                 sm[WFD.button].toOptStr() ?: "", sm[WFD.approveWhen].toOptStr(), sm[WFD.waiting].toOptStr(),
-                                sm[WFD.cfact].toOptStr(),
+                                sm[WFD.cfact].toOptStr(), WfApprovalWords.of(sm),
                             )
                         },
                         showTraits = (am[WFD.showTraits] as? List<*>)?.mapNotNull { it.toOptStr() },
                         typeAlterations = am[WFD.types].toJsonMapOrEmpty().mapValues { it.value.toJsonMapOrEmpty() },
                         typeBasis = am[WFD.typeBasis].toJsonMapOrEmpty().mapValues { it.value.toJsonMapOrEmpty() },
                         reverseOnEdit = am[WFD.reverseOnEdit] == true,
+                        label = am[WFD.label].toOptStr(),
+                        waiting = am[WFD.waiting].toOptStr(),
+                        words = WfApprovalWords.of(am),
                     )
                 },
                 display = (t[WFD.display] as? Map<*, *>)?.toJsonMapOrEmpty(),
@@ -2084,7 +2183,8 @@ class WfTaskBuilder(private val id: String, private val label: String) {
      * the form ([WfApproval.defaultApproveWhen]). [showTasks] names the tasks whose traits it shows above its prompt
      * (issue #1695); left out, the nearest earlier task that collects traits. [showTraits] names the traits it shows
      * instead (issue #1875), never beside [showTasks]. [reverseOnEdit] has a save that changes what it shows reverse it
-     * (issue #2054).
+     * (issue #2054). [label] (what its record says once given), [waiting] (who it waits on), and [words] say an approval
+     * that is something else, such as a commit, in its own words (issue #2017).
      */
     fun approval(
         cfact: String,
@@ -2094,8 +2194,14 @@ class WfTaskBuilder(private val id: String, private val label: String) {
         showTasks: List<String>? = null,
         showTraits: List<String>? = null,
         reverseOnEdit: Boolean = false,
+        label: String? = null,
+        waiting: String? = null,
+        words: WfApprovalWords = WfApprovalWords(),
     ) {
         approval = linkedMapOf<String, Any?>(WFD.cfact to cfact, WFD.prompt to prompt, WFD.button to button).apply {
+            label?.let { put(WFD.label, it) }
+            waiting?.let { put(WFD.waiting, it) }
+            putAll(words.toJsonMap())
             approveWhen?.let { put(WFD.approveWhen, it) }
             showTasks?.let { put(WFD.showTasks, it) }
             showTraits?.let { put(WFD.showTraits, it) }

@@ -130,7 +130,8 @@ object ApprovalEdits {
                             WVF.traitName to formTraitName(cxt, client, traitId),
                             WFD.workflowId to def.workflowId,
                             WFD.label to workflowLabel(def, resolve),
-                            WVF.approvalName to resolve(task.label),
+                            // By its own label when it is given at once and has one (issue #2017); one in steps has none.
+                            WVF.approvalName to approvalName(task.id, resolve(task.label), task.id, task.approval?.label?.let(resolve)),
                         )
                     }
                 }

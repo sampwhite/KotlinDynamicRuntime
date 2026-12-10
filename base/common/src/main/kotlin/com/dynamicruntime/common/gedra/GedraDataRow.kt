@@ -284,7 +284,10 @@ class GedraDataRow(
                             type = SCT.kObject
                             property(WFD.workflowId, "The workflow.", required = true)
                             property(WCOL.waitsOn, "Whom its current task waits on.", required = true) { options(WfWaitsOn.entries) }
-                            property(WFS.ctaFilterLabel, "Who passes the call to action's filter, which you do not, when it says.")
+                            property(
+                                WFS.ctaFilterLabel,
+                                "Who passes the call to action's filter, which you do not, or whom the approval waits on, when it says.",
+                            )
                             property(
                                 WFS.ctaAssignee,
                                 "The user the step is assigned to, by id, when it is assigned to someone else who still " +
