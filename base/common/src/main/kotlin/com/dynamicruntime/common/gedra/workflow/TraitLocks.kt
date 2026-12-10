@@ -7,6 +7,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraDataRow
+import com.dynamicruntime.common.gedra.GedraGuardAnswer
 import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.ftypeOf
@@ -131,7 +132,7 @@ object TraitLocks {
  * nothing for the trail to be read on.
  */
 object TraitLockGuard : GedraWriteGuard {
-    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
+    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         // Cheap first: most edits touch no trait any workflow of this client locks, and then there is nothing to read.
         val registry = WorkflowService.get(cxt).forClient(write.row.client)
         val lockedSomewhere = registry.workflows.values.any { d -> d.def.locks.any { it.traitId in write.changedTraits } }
@@ -167,7 +168,7 @@ object TraitLockGuard : GedraWriteGuard {
         val at = cxt.instanceNow()
         val by = cxt.userProfile.userId
         val byWorkflow = held.groupBy { it.declared.def.workflowId }
-        return { current ->
+        return GedraGuardAnswer { current ->
             byWorkflow.entries.fold(current) { acc, (workflowId, locks) ->
                 val event = linkedMapOf<String, Any?>(
                     WFS.kind to WFS.lockOverriddenEvent,

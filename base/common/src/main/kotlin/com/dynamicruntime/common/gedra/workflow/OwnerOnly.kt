@@ -6,6 +6,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraDataRow
+import com.dynamicruntime.common.gedra.GedraGuardAnswer
 import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.startup.SchemaService
@@ -114,7 +115,7 @@ object OwnerOnly {
  * written -- every patch, workflow save and delete of an existing form, whichever surface asks. See [OwnerOnly].
  */
 object OwnerOnlyGuard : GedraWriteGuard {
-    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
+    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         // `keepsOut` asks whether the caller is an editor before it reads the (lazy) state, so no one else costs a read.
         OwnerOnly.requireMayChange(cxt, write.row, write.states)
         return null

@@ -78,6 +78,9 @@ offers no save. To show the form's answers above its button, the approval names 
 them out its own way in a `types` of its own. Naming none, it shows the nearest task before it that
 collects traits, or the tasks its `showTasks` names, never both lists. With `reverseOnEdit` set to
 `true`, a saved change to what it shows reverses the approval, so changed answers are approved again.
+Data that means something only while the approval stands, such as a release, is named in its
+`removesTraits`: those traits are removed from the form when the approval is reversed, by an
+administrator or by such an edit, or when the form is taken out of the workflow.
 An approval that is something else to the client, such as committing a decision, says so in its own
 `label`, `waiting`, `confirm`, `confirmNote`, `unsaved`, and
 `failed`, beside its `prompt` and `button`.

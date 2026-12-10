@@ -8,6 +8,7 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraStateChange
 import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -260,7 +261,8 @@ object WorkflowApprovals {
      * every reader of [of] -- the recompute, locks, reports, Needs Review -- sees them gone with no change of its own, and
      * an [WFS.approvalReversedEvent] is appended for each, which is the record of the reversal. The recompute after puts
      * the call to action back on the reversed step, takes away the cfacts the approvals gave, and re-arms their locks.
-     * The form's data is untouched.
+     * The form's data is left as it is, but for the traits an approval taken away lists to go with it
+     * ([ApprovalRemovals], issue #2067), removed in the same transaction.
      */
     fun reverse(
         cxt: KdrCxt,
@@ -288,42 +290,73 @@ object WorkflowApprovals {
         // The actor and the moment, taken before the owner binding -- they are who reversed, not whose form it is.
         val at = cxt.instanceNow()
         val by = cxt.userProfile.userId
-        return GedraDataService.get(cxt).changeState(cxt, row) { current ->
+        return GedraDataService.get(cxt).changeStateAndData(cxt, row) { form, current ->
             if (workflowId !in engagedWorkflowIds(current)) {
                 throw KdrException.mkInput(
                     "This form is not in workflow '$workflowId', so it has no approval there to reverse.",
                 )
             }
-            val reversed = reversedWith(def, of(current, workflowId), key)
-            if (reversed.isEmpty()) {
+            if (reversedWith(def, of(current, workflowId), key).isEmpty()) {
                 throw KdrException(
                     "Step '${step.id}' of task '${task.id}' of workflow '$workflowId' is not approved for this form, so " +
                         "there is nothing to reverse.",
                     code = EXC.conflict,
                 )
             }
-            takeAway(current, workflowId, reversed, key, at, by, WFS.reason to reason)
+            val taken = reverseFrom(cxt, form.client, def, current, key, ApprovalRemovals.heldIn(form.entries), at, by, reason)
+            GedraStateChange(taken.states, taken.removed)
         }
     }
 
     /**
-     * State [entries] with the approvals [reversed] of [workflowId] taken away (issues #1787, #2054): their records
-     * removed, and an [WFS.approvalReversedEvent] appended to the trail for each, by [by] at [at], naming the one the
-     * reversal began from ([from]) and [why] -- an administrator's reason, or the traits an edit changed.
+     * State [states] of a form of [client], holding the traits [held], with the approval [key] of [def] reversed by [by] at
+     * [at] for [reason]: it and every later one that counts ([reversedWith]), what they remove, and the approvals elsewhere
+     * a removal reverses ([ApprovalRemovals]). Pure of the form, so the page is told what a reversal would do by doing it.
+     */
+    fun reverseFrom(
+        cxt: KdrCxt,
+        client: String,
+        def: WfDef,
+        states: List<Map<String, Any?>>,
+        key: String,
+        held: Set<String>,
+        at: Instant,
+        by: Long?,
+        reason: String,
+    ): ApprovalRemovals.Taken {
+        val reversed = reversedWith(def, of(states, def.workflowId), key)
+        val taken = takeAway(states, def, reversed, key, held, at, by, WFS.reason to reason)
+        return ApprovalEdits.alsoReversed(cxt, client, taken, held, at, by)
+    }
+
+    /**
+     * State [entries] with the approvals [reversed] of [def] taken away (issues #1787, #2054): their records removed, and
+     * an [WFS.approvalReversedEvent] appended to the trail for each, by [by] at [at], naming the one the reversal began
+     * from ([from]) and [why] -- an administrator's reason, or the traits an edit changed. With them, the traits of those
+     * the form holds ([held]) that go with an approval no longer whole ([ApprovalRemovals.removedBy], issue #2067), named on
+     * the event of its first step reversed.
      */
     fun takeAway(
         entries: List<Map<String, Any?>>,
-        workflowId: String,
+        def: WfDef,
         reversed: List<String>,
         from: String,
+        held: Set<String>,
         at: Instant,
         by: Long?,
         why: Pair<String, Any?>,
-    ): List<Map<String, Any?>> {
+    ): ApprovalRemovals.Taken {
+        val workflowId = def.workflowId
+        val given = of(entries, workflowId).keys
+        val removedBy = ApprovalRemovals.removedBy(def, given, given - reversed.toSet(), held)
+        val removedAt = removedBy.entries.associate { (taskId, traits) ->
+            val keys = def.task(taskId)?.approvalSteps.orEmpty().map { approvalKey(taskId, it.id) }
+            reversed.first { it in keys } to traits
+        }
         val kept = entries.filterNot { isRecordOf(it, workflowId, reversed.toSet()) }
         // One event per approval taken away, each after every stamp already on the engagement (issue #1267), so the
         // trail keeps their order even inside one millisecond.
-        return reversed.fold(kept) { acc, k ->
+        val states = reversed.fold(kept) { acc, k ->
             val stamp = WorkflowEngagement.stampAfter(acc, workflowId, at)
             val event = linkedMapOf<String, Any?>(
                 WFS.kind to WFS.approvalReversedEvent,
@@ -333,7 +366,9 @@ object WorkflowApprovals {
                 WFS.reversedFrom to from,
                 why,
             )
+            removedAt[k]?.let { event[WFS.removedTraits] = it }
             WorkflowEngagement.withEvent(acc, workflowId, event)
         }
+        return ApprovalRemovals.Taken(states, removedBy.values.flatMapTo(LinkedHashSet()) { it })
     }
 }

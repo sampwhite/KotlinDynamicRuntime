@@ -711,6 +711,12 @@ clear an edge's Google gate is staff, and the gate is the whole of the decision.
   withheld — it is a capability rather than a rung, so the full-scope admin sections stay closed to an
   env-authed caller, which is the natural first thing to revisit rather than the last.
 
+## When an administrator has to see on the Clients page what an approval does to a form
+
+- **Say on the Workflows panel what an approval reverses on and removes** *(from #2067).* The panel lists an approval with
+  what it shows (`workflowTaskSummary`), and not that an edit reverses it (`reverseOnEdit`) or which traits go with it
+  (`removesTraits`). Both stay in the stored definition, which is where they are read today.
+
 ## When the workflow designer is greatly expanded in scope and functionality
 
 The point at which the workflow designer is grown to let a client author workflows well beyond rewording shipped

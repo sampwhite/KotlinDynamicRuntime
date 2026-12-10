@@ -174,6 +174,14 @@ object WFD {
     const val reverseOnEdit = "reverseOnEdit"
 
     /**
+     * On an approval (issue #2067): the traits, by id, removed from the form when an act on it takes the approval away --
+     * an administrator's reversal, an edit that reverses it ([reverseOnEdit]), or a withdrawal of the form from the
+     * workflow. For data that means something only while the approval stands, such as a release. Only an approval that
+     * was given as a whole removes them. Absent, the form's data is left as it is.
+     */
+    const val removesTraits = "removesTraits"
+
+    /**
      * On an approval (issue #1702): its **ordered steps**, each given by a person in turn -- a step's [id], [label],
      * [prompt], [button], [approveWhen], [waiting], the words around them ([confirm] and the rest), and optional [cfact].
      * Absent, the approval is one implicit step made of its own.
@@ -396,6 +404,20 @@ object WVF {
      */
     const val editReverses = "editReverses"
     const val approvalName = "approvalName"
+
+    /**
+     * The names, as the pages head them, of the traits the form holds that would be removed (issue #2067,
+     * [WFD.removesTraits]): on an [editReverses] entry, those its approval removes; on a step with [canReverse], all that
+     * reversing the step removes. Absent for none.
+     */
+    const val removes = "removes"
+
+    /**
+     * On a step with [canReverse] (issue #2067): the approvals reversing it would reverse beyond the later ones of its
+     * workflow, each shown a trait that is removed and reversed by a change to it ([WFD.reverseOnEdit]) -- its
+     * [approvalName] and its workflow's `label`. Absent for none.
+     */
+    const val alsoReverses = "alsoReverses"
 
     /**
      * On a view resolved against a form, and the locks endpoint's answer (issue #1433): true when the whole form is
@@ -805,6 +827,8 @@ class WfApproval(
     val typeBasis: Map<String, Map<String, Any?>> = emptyMap(),
     /** Whether an edit of what it shows reverses it (issue #2054); see [WFD.reverseOnEdit]. */
     val reverseOnEdit: Boolean = false,
+    /** The traits removed from the form when the approval is taken away (issue #2067); see [WFD.removesTraits]. */
+    val removesTraits: List<String> = emptyList(),
     /** What its record calls it once given, of an approval without [steps] (issue #2017); null for "Approved". */
     val label: String? = null,
     /** Who it waits on, for whoever cannot give it, of an approval without [steps] (issue #2017); null for the page's words. */
@@ -1465,6 +1489,11 @@ class WfDef(
                         "('${WFD.reverseOnEdit}'), but shows no trait; name what it shows, or leave '${WFD.reverseOnEdit}' out.",
                 )
             }
+            approval.removesTraits.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.firstOrNull()?.let {
+                throw KdrException.mkConv(
+                    "Approval task '${task.id}' in workflow '$workflowId' names trait '$it' twice in '${WFD.removesTraits}'.",
+                )
+            }
             // Its own layouts vary presentation only, as the workflow's do.
             for ((typeName, body) in approval.typeAlterations) {
                 val others = body.keys - SCH.layout
@@ -1750,6 +1779,15 @@ object WfDefSchema {
                 type = SCT.boolean
             }
             property(
+                WFD.removesTraits,
+                "The traits, by id, removed from the form when the approval is taken away once it was given: by an " +
+                    "administrator's reversal, by an edit that reverses it, or by withdrawing the form from the workflow. For " +
+                    "data that means something only while the approval stands. Absent, the form's data is left as it is.",
+            ) {
+                type = SCT.array
+                items { type = SCT.string }
+            }
+            property(
                 WFD.types,
                 "The approval's own alterations of types, by qualified type name, in the shape a workflow's take: a field " +
                     "layout (g-layout) for what it shows, over the workflow's, on the approval alone.",
@@ -1944,6 +1982,7 @@ fun WfDef.toJsonMap(): Map<String, Any?> = buildMap {
                             it.showTasks?.let { shown -> put(WFD.showTasks, shown) }
                             it.showTraits?.let { shown -> put(WFD.showTraits, shown) }
                             if (it.reverseOnEdit) put(WFD.reverseOnEdit, true)
+                            if (it.removesTraits.isNotEmpty()) put(WFD.removesTraits, it.removesTraits)
                             if (it.steps.isNotEmpty()) put(WFD.steps, it.steps.map { step -> step.toJsonMap() })
                             if (it.typeAlterations.isNotEmpty()) put(WFD.types, it.typeAlterations)
                             if (it.typeBasis.isNotEmpty()) put(WFD.typeBasis, it.typeBasis)
@@ -2032,6 +2071,7 @@ fun parseWfDef(cxt: KdrCxtBase, raw: Map<String, Any?>, templateOverlay: Map<Str
                         typeAlterations = am[WFD.types].toJsonMapOrEmpty().mapValues { it.value.toJsonMapOrEmpty() },
                         typeBasis = am[WFD.typeBasis].toJsonMapOrEmpty().mapValues { it.value.toJsonMapOrEmpty() },
                         reverseOnEdit = am[WFD.reverseOnEdit] == true,
+                        removesTraits = (am[WFD.removesTraits] as? List<*>).orEmpty().mapNotNull { it.toOptStr() },
                         label = am[WFD.label].toOptStr(),
                         waiting = am[WFD.waiting].toOptStr(),
                         words = WfApprovalWords.of(am),
@@ -2257,8 +2297,9 @@ class WfTaskBuilder(private val id: String, private val label: String) {
      * the form ([WfApproval.defaultApproveWhen]). [showTasks] names the tasks whose traits it shows above its prompt
      * (issue #1695); left out, the nearest earlier task that collects traits. [showTraits] names the traits it shows
      * instead (issue #1875), never beside [showTasks]. [reverseOnEdit] has a save that changes what it shows reverse it
-     * (issue #2054). [label] (what its record says once given), [waiting] (who it waits on), and [words] say an approval
-     * that is something else, such as a commit, in its own words (issue #2017).
+     * (issue #2054). [removesTraits] names the traits removed from the form when it is taken away (issue #2067). [label]
+     * (what its record says once given), [waiting] (who it waits on), and [words] say an approval that is something else,
+     * such as a commit, in its own words (issue #2017).
      */
     fun approval(
         cfact: String,
@@ -2268,6 +2309,7 @@ class WfTaskBuilder(private val id: String, private val label: String) {
         showTasks: List<String>? = null,
         showTraits: List<String>? = null,
         reverseOnEdit: Boolean = false,
+        removesTraits: List<String> = emptyList(),
         label: String? = null,
         waiting: String? = null,
         words: WfApprovalWords = WfApprovalWords(),
@@ -2280,12 +2322,14 @@ class WfTaskBuilder(private val id: String, private val label: String) {
             showTasks?.let { put(WFD.showTasks, it) }
             showTraits?.let { put(WFD.showTraits, it) }
             if (reverseOnEdit) put(WFD.reverseOnEdit, true)
+            if (removesTraits.isNotEmpty()) put(WFD.removesTraits, removesTraits)
         }
     }
 
     /**
      * Makes this an approval task given in **ordered steps** (issue #1702): each of [steps] by a person in turn, then
-     * [cfact] once every one is given. [showTasks], [showTraits], and [reverseOnEdit] as for a single approval.
+     * [cfact] once every one is given. [showTasks], [showTraits], [reverseOnEdit], and [removesTraits] as for a single
+     * approval; the traits are removed when one that had every step given loses any of them.
      */
     fun approvalSteps(
         cfact: String,
@@ -2293,11 +2337,13 @@ class WfTaskBuilder(private val id: String, private val label: String) {
         showTasks: List<String>? = null,
         showTraits: List<String>? = null,
         reverseOnEdit: Boolean = false,
+        removesTraits: List<String> = emptyList(),
     ) {
         approval = linkedMapOf<String, Any?>(WFD.cfact to cfact).apply {
             showTasks?.let { put(WFD.showTasks, it) }
             showTraits?.let { put(WFD.showTraits, it) }
             if (reverseOnEdit) put(WFD.reverseOnEdit, true)
+            if (removesTraits.isNotEmpty()) put(WFD.removesTraits, removesTraits)
             put(WFD.steps, steps.map { it.toJsonMap() })
         }
     }

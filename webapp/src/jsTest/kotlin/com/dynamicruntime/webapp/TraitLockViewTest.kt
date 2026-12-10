@@ -87,6 +87,32 @@ class TraitLockViewTest {
     }
 
     @Test
+    fun aChangeThatReversesAnApprovalSaysWhatGoesWithIt() {
+        // Issue #2067: the traits an approval takes from the form, said once each after what it reverses.
+        val reverses = parseEditReverses(
+            listOf(
+                mapOf(WFD.traitId to "clip", WVF.traitName to "Clip", WFD.workflowId to "v", WVF.approvalName to "Approve",
+                    WVF.removes to listOf("Release")),
+                mapOf(WFD.traitId to "clip", WVF.traitName to "Clip", WFD.workflowId to "v", WVF.approvalName to "Publish",
+                    WVF.removes to listOf("Release", "Schedule")),
+            ),
+        )
+        assertEquals(
+            "Saving a change here reverses “Approve” and “Publish”, which then have to be given again. " +
+                "It also removes Release and Schedule from the form.",
+            editReversesHere(reverses),
+        )
+        assertEquals(
+            listOf(
+                "Saving a change to Clip reverses “Approve”, which then has to be given again. It also removes Release from the form.",
+                "Saving a change to Clip reverses “Publish”, which then has to be given again. " +
+                    "It also removes Release and Schedule from the form.",
+            ),
+            editReversesLines(reverses),
+        )
+    }
+
+    @Test
     fun approvalsOfTwoWorkflowsAreToldApartByTheirWorkflow() {
         // Issue #2054: two workflows each with an approval named "Approve" are two lines, each naming its workflow.
         val reverses = parseEditReverses(

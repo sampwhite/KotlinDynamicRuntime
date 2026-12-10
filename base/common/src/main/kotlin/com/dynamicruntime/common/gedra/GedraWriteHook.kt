@@ -22,6 +22,11 @@ class GedraWriteContext(
     val priorEntries: List<Map<String, Any?>>,
     /** The write the server sanctions for one field (issue #1937), when this is one; see [GedraWriteGrant]. */
     val grant: GedraWriteGrant? = null,
+    /**
+     * The traits the **server** removed with the write (issue #2067), as an approval taken away asks: a hook judging what
+     * the caller may change does not judge these.
+     */
+    val removedTraits: Set<String> = emptySet(),
 )
 
 /**

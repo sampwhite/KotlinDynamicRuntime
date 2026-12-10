@@ -176,6 +176,31 @@ class TaskDisplayViewTest {
     }
 
     @Test
+    fun reversingAnApprovalNamesWhatItRemovesAndReversesElsewhere() {
+        // Issue #2067: the traits it takes from the form, and an approval of another workflow that showed one of them.
+        val view = view(
+            mapOf(
+                WFD.id to "a",
+                WFD.label to "Approve",
+                WVF.approval to mapOf(
+                    WFD.prompt to "Approve.", WFD.button to "Approve", WVF.approved to true,
+                    WVF.steps to listOf(
+                        mapOf(
+                            WFD.id to "a", WVF.approved to true, WVF.canReverse to true, WVF.removes to listOf("Release"),
+                            WVF.alsoReverses to listOf(mapOf(WVF.approvalName to "Publish", WFD.label to "Publishing")),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            "Reverse this approval? It has to be given again. It also reverses “Publish” of Publishing. " +
+                "It also removes Release from the form.",
+            reversalQuestion(view, "a", "a"),
+        )
+    }
+
+    @Test
     fun aReversedStepSaysWhoReversedItWhenAndWhy() {
         fun step(extra: Map<String, Any?>) = view(
             approvalTask(

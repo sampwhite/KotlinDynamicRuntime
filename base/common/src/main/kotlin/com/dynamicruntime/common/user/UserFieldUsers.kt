@@ -224,9 +224,16 @@ object UserFieldUsers {
      * still checked. So is a field `assignUser` filled or cleared on this write ([AUSR.pickedLocal], issue #2050): the
      * server chose the user, so a caller who may not set the field is not refused for it, while whom it names is judged.
      * A list the server fills with who wrote the entry (`g-writers`) is not checked at all: no caller sets it, and
-     * whoever it names wrote the entry, a platform operator from outside the client included.
+     * whoever it names wrote the entry, a platform operator from outside the client included. Nor is a field that went with
+     * a trait the server removed ([removedTraits], issue #2067).
      */
-    fun check(cxt: KdrCxt, row: GedraDataRow, priorEntries: List<Map<String, Any?>>, grant: GedraWriteGrant? = null) {
+    fun check(
+        cxt: KdrCxt,
+        row: GedraDataRow,
+        priorEntries: List<Map<String, Any?>>,
+        grant: GedraWriteGrant? = null,
+        removedTraits: Set<String> = emptySet(),
+    ) {
         if (!row.kind.carriesEntries) return
         val union = GedraDataService.get(cxt).entryUnion(cxt, row.client, row.kind) ?: return
         if (!UserFields.holdsUsers(union)) return
@@ -262,7 +269,8 @@ object UserFieldUsers {
             picked.remove(record)
             return true
         }
-        val changedPlaces = (named.map { it.first } + cleared).distinct().filterNot { granted(it) || serverFilled(it) || serverPicked(it) }
+        val changedPlaces = (named.map { it.first } + cleared).distinct()
+            .filterNot { it.traitId in removedTraits || granted(it) || serverFilled(it) || serverPicked(it) }
         if (changedPlaces.isNotEmpty() && !maySet(cxt)) {
             val field = changedPlaces.first().let { "'${it.fieldPath}' of '${it.traitId}'" }
             throw KdrException("Only an editor or an administrator may change who $field names.", code = EXC.notAuthorized)
@@ -305,6 +313,6 @@ object UserFieldUsers {
  */
 object UserFieldHook : GedraWriteHook {
     override fun afterWrite(cxt: KdrCxt, write: GedraWriteContext) {
-        UserFieldUsers.check(cxt, write.row, write.priorEntries, write.grant)
+        UserFieldUsers.check(cxt, write.row, write.priorEntries, write.grant, write.removedTraits)
     }
 }

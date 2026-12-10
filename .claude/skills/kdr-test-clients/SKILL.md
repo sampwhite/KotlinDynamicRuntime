@@ -271,6 +271,13 @@ later schema rejects" test.
     and a later step taken or given back (`selfAssign`) change nothing; the trail's `approvalReversed` event has
     `WFS.editedTraits` in place of a reason, and the view and the locks endpoint list what an edit would reverse as
     `WVF.editReverses`. One that shows no trait is a refused `reloadClient`. `ApprovalEditTest` (kdn) is the reference.
+  - **Data that goes with an approval** (issue #2067): `approval(..., removesTraits = listOf("release"))` (or
+    `approvalSteps`) removes those traits from the form when an act takes the approval away while it was whole: a
+    reversal, an edit that reverses it, or a withdrawal (or engaging anew). It happens in the act's transaction, past any
+    lock or write rule on the trait, and the event records `WFS.removedTraits`. A removed trait reverses another
+    `reverseOnEdit` approval that shows it. The view and the locks endpoint say what would go (`WVF.removes`,
+    `WVF.alsoReverses`). A trait the client lacks, one creation or core details requires, a form's type, and a counter's
+    field are each a refused `reloadClient`. `ApprovalRemovalTest` (kdn) is the reference.
   - **A workflow made from a template** (issue #1120): `workflowFromMap(mapOf(WFD.workflowId to "mine", WFD.fromTemplate
     to "kdr:coreDetails", ...))`, after `workflowTemplates = WorkflowTemplates.lookup(cxt)` in the block -- the map is
     an overlay, only what differs from the template, and is stored as such. Templates are the global workflows (core

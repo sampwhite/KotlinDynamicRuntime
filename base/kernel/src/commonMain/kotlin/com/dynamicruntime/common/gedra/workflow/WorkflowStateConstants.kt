@@ -315,6 +315,14 @@ object WFS {
      * changed that the approval it reversed ([reversedFrom]) shows. [by] is whoever saved the edit.
      */
     const val editedTraits = "editedTraits"
+
+    /**
+     * On the event of an act that took an approval away (issue #2067): the ids of the traits it removed from the form,
+     * which the approval lists (`removesTraits`) and the form held. On an [approvalReversedEvent], the traits of the
+     * approval its [note] names, on the first of its steps reversed; on a [disengagedEvent], and on the [engagedEvent] of a
+     * form engaged anew while engaged, those of every approval that ended with it. Absent when none was.
+     */
+    const val removedTraits = "removedTraits"
 }
 
 /**

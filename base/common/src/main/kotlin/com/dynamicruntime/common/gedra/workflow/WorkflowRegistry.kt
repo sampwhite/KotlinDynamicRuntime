@@ -418,6 +418,20 @@ fun buildWorkflowRegistries(
                     )
                     return false
                 }
+                // So must those that go with it when it is taken away (issue #2067): a name that is no trait removes nothing,
+                // and the data it was meant for would stay.
+                approval.removesTraits.firstOrNull { it !in usable }?.let {
+                    reportConfigProblem(
+                        cxt,
+                        problem(
+                            scope, w,
+                            "has an approval task '${task.id}' removing the trait '$it' (${WFD.removesTraits}), which " +
+                                (scope?.let { c -> "client '$c' does not support" } ?: "no global config declares") + ".",
+                        ),
+                        issues,
+                    )
+                    return false
+                }
                 val emitted = listOf(approval.cfact) + approval.steps.mapNotNull { it.cfact }
                 emitted.firstOrNull { it !in cfactNames(scope) }?.let { cfact ->
                     reportConfigProblem(

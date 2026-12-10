@@ -807,8 +807,9 @@ class GedraDataService : ServiceInitializer {
         row: GedraDataRow,
         priorEntries: List<Map<String, Any?>>,
         grant: GedraWriteGrant? = null,
+        removedTraits: Set<String> = emptySet(),
     ) {
-        val write = GedraWriteContext(sqlCxt, row, priorEntries, grant)
+        val write = GedraWriteContext(sqlCxt, row, priorEntries, grant, removedTraits)
         for (hook in SchemaService.get(cxt).writeHooks()) {
             // Each hook its own span when timed (issue #1990), named by its class, which is looked up only then.
             if (cxt.timer == null) hook.afterWrite(cxt, write) else cxt.timed("hook", hook::class.simpleName) { hook.afterWrite(cxt, write) }
@@ -1085,6 +1086,19 @@ class GedraDataService : ServiceInitializer {
         cxt: KdrCxt,
         row: GedraDataRow,
         change: (List<Map<String, Any?>>) -> List<Map<String, Any?>>,
+    ): List<Map<String, Any?>> = changeStateAndData(cxt, row) { _, states -> GedraStateChange(change(states)) }
+
+    /**
+     * [changeState] for an act that may also remove traits from the form (issue #2067): [change] is handed the row as it
+     * stands under the lock beside its state, and answers with the state to store and the traits to remove. Both are
+     * written in the one transaction, so neither happens without the other. The removal is the server's, part of an act
+     * judged by its own rule, so the write guards -- a trait's lock or write rule -- are not asked about it, and the
+     * post-write hooks are told it is ([GedraWriteContext.removedTraits]). It is stamped with whoever acted.
+     */
+    fun changeStateAndData(
+        cxt: KdrCxt,
+        row: GedraDataRow,
+        change: (current: GedraDataRow, states: List<Map<String, Any?>>) -> GedraStateChange,
     ): List<Map<String, Any?>> {
         ServicePrincipals.refuseWrite(cxt, "change a form's state") // a principal only reads (issue #2033)
         val txCxt = cxt.mkTransactionSubContext(tranStateChange)
@@ -1099,11 +1113,40 @@ class GedraDataService : ServiceInitializer {
                 ?: throw KdrException("The gedra '${row.gedraId}' is no longer there.", code = EXC.notFound)
             txCxt.bindTransactionOwner(current.userId, current.client, current.org)
             recomputeDerivedStateUnderLock(txCxt, sqlCxt, current)
-            writeState(txCxt, row.gedraId, change(entriesUnderLock()))
-            recomputeDerivedStateUnderLock(txCxt, sqlCxt, current)
+            val changed = change(current, entriesUnderLock())
+            writeState(txCxt, row.gedraId, changed.states)
+            val prior = current.entries
+            if (removeTraitsUnderLock(txCxt, sqlCxt, current, changed.removesTraits)) {
+                // A data write like any other, so the hooks follow it, the built-in one deriving the state from what is left.
+                fireWriteHooks(txCxt, sqlCxt, current, prior, removedTraits = changed.removesTraits)
+            } else {
+                recomputeDerivedStateUnderLock(txCxt, sqlCxt, current)
+            }
             result = entriesUnderLock()
         }
         return result
+    }
+
+    /**
+     * Stores [row]'s data without its entries of [traitIds] (issue #2067), **under the open write transaction** ([sqlCxt])
+     * with [cxt] bound to the gedra, and says whether it held any; [row]'s entries are then what is stored.
+     */
+    private fun removeTraitsUnderLock(cxt: KdrCxt, sqlCxt: SqlCxt, row: GedraDataRow, traitIds: Set<String>): Boolean {
+        val kept = row.entries.filterNot { it[GE.traitId].toOptStr() in traitIds }
+        if (kept.size == row.entries.size) return false
+        val table = gedraDataTable(cxt)
+        val bind = mutableMapOf<String, Any?>()
+        val stmt = mkScopedGedraUpdate(sqlCxt, table, ReadScope.unrestricted, "uGedraDataRemove", "c:${GD.data} = :${GD.data}", bind)
+        checkNotNull(SqlTopicUtil.prepForStdUpdate(cxt, table, bind, row.updatedAt)) {
+            "${GDT.gedraData} must declare ${PF.updatedAt} for a removal to stamp it."
+        }
+        bind[GD.gedraId] = row.gedraId.fullId
+        bind[GD.data] = row.storedData(kept)
+        if (sqlCxt.sqlDb.executeStatement(cxt, stmt, bind) == 0) {
+            throw KdrException("The gedra '${row.gedraId}' is no longer there.", code = EXC.notFound)
+        }
+        row.entries = kept
+        return true
     }
 
     /**
@@ -1763,8 +1806,17 @@ class GedraDataService : ServiceInitializer {
                 row, changedTraits, target.overrideReason, grant = target.grant, entries = byKey.values.toList(),
             ) { statesNow }
             // What a write the server sanctions records with it (issue #1937) -- the trail's event -- follows the guards'.
-            val stateChanges = SchemaService.get(txCxt).writeGuards().mapNotNull { it.check(txCxt, guarded) } +
+            val answers = SchemaService.get(txCxt).writeGuards().mapNotNull { it.check(txCxt, guarded) }
+            val stateChanges = answers.map { it.stateChange } +
                 listOfNotNull(target.grant?.stateChange?.takeIf { _ -> changedTraits.isNotEmpty() })
+            // What an approval this write reverses takes with it (issue #2067), whatever the edits did to it. An edit of a
+            // trait the gedra did not hold has then changed nothing.
+            val removed = answers.flatMapTo(LinkedHashSet()) { it.removesTraits }
+            if (removed.isNotEmpty()) {
+                byKey.values.removeAll { it[GE.traitId].toOptStr() in removed }
+                val had = row.entries.mapNotNullTo(HashSet()) { it[GE.traitId].toOptStr() }
+                outcomes.replaceAll { if (it.traitId in removed) GedraEditOutcome(it.traitId, applied = it.traitId in had) else it }
+            }
             val entries = byKey.values.toList()
             checkStoredEntries(txCxt, kind, entries)
             bind[GD.gedraId] = target.gedraId.fullId
@@ -1790,7 +1842,7 @@ class GedraDataService : ServiceInitializer {
             // exactly as on the core details save. `row` carries the post-edit entries so a deriver reads what is stored.
             val prior = row.entries
             row.entries = entries
-            fireWriteHooks(txCxt, sqlCxt, row, prior, target.grant)
+            fireWriteHooks(txCxt, sqlCxt, row, prior, target.grant, removed)
         }
         return GedraPatchResult(target.gedraId, outcomes)
     }
@@ -2624,6 +2676,12 @@ enum class StateRecomputeOutcome {
     /** The gedra is gone -- deleted, or never there -- so there was nothing to derive for. */
     gone,
 }
+
+/**
+ * What an act on a gedra asks to be stored (issue #2067), from [GedraDataService.changeStateAndData]: its complete [states],
+ * and the traits whose entries go from its data ([removesTraits]).
+ */
+class GedraStateChange(val states: List<Map<String, Any?>>, val removesTraits: Set<String> = emptySet())
 
 /** The outcome of a derived-state recompute, and for an [StateRecomputeOutcome.invalid] one, why. */
 class StateRecompute(val outcome: StateRecomputeOutcome, val message: String? = null)
