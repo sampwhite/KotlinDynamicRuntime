@@ -1814,9 +1814,10 @@ private fun lockedTraitsOf(cxt: KdrCxt, row: GedraDataRow, states: List<Map<Stri
 
 /**
  * The approvals a save by this caller would reverse (issue #2054), for the traits they may write now (issue #2073): none on
- * a form [keptToOwner], and none for a trait with an entry in [locked] (as `lockedTraitsOf` lists them) that they may not
- * override, a lock held against them or a write rule that does not hold. So each surface reads what the caller can act
- * on, without filtering it again.
+ * a form [keptToOwner], none for a trait with an entry in [locked] (as `lockedTraitsOf` lists them) that they may not
+ * override, and none for a trait whose write rule does not hold. The rules are asked again rather than read from [locked],
+ * which names an unmet rule's trait only where the form holds it or the client supports it. So each surface reads what
+ * the caller can act on, without filtering it again.
  */
 private fun editReversesOf(
     cxt: KdrCxt,
@@ -1826,8 +1827,9 @@ private fun editReversesOf(
     keptToOwner: Boolean,
 ): List<Map<String, Any?>> {
     if (keptToOwner) return emptyList()
-    val unwritable = locked.filter { it[WVF.canOverride] != true }.mapNotNullTo(HashSet()) { it[WFD.traitId].toOptStr() }
-    return ApprovalEdits.describe(cxt, row.client, states, row.entries, unwritable)
+    val heldAgainst = locked.filter { it[WVF.canOverride] != true }.mapNotNull { it[WFD.traitId].toOptStr() }
+    val ruledOut = TraitWriteRules.unmet(cxt, row.client) { states }.map { it.traitId }
+    return ApprovalEdits.describe(cxt, row.client, states, row.entries, (heldAgainst + ruledOut).toSet())
 }
 
 /**
