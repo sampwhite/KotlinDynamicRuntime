@@ -215,7 +215,7 @@ class GrantsSiteTest : StringSpec({
         states().single { it[GE.traitId] == GT.cfacts }[GE.data].toJsonMapOrEmpty()[GT.facts].toJsonListOrEmpty() shouldContain WSC.finished
     }
 
-    "the core details workflow saves an application with no score, and the review is what requires its decision" {
+    "the core details workflow saves an application with no score, and shows the score once the review gives one" {
         val applicant = TestUser.create(cxt, "details@grantssite2007.test", userClient = GrantsDemo.client)
         val reviewer = TestUser.create(
             cxt, "reviewer@${GrantsDemo.client}.example", capabilities = listOf(ROLE.editor), userClient = GrantsDemo.client,
@@ -232,34 +232,39 @@ class GrantsSiteTest : StringSpec({
                 ),
             ),
         )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
-        // As the page saves it: an empty entry for each section left alone.
+        // What the page draws for a new application: the budget, to fill in here or in its own step, and no score.
+        fun details(): List<Any?> = applicant.getData(GEP.workflowView, mapOf(GDF.gedraId to gid))[WFD.tasks].toJsonListOfMaps()
+            .single()[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] }
+        val unscored = listOf(GT.name, GrantsDemo.request, GrantsDemo.proposal, GrantsDemo.budget)
+        details() shouldBe unscored
+        // As the page saves it: an empty entry for each section it draws and the applicant left alone.
         val saved = applicant.postData(
             GEP.workflowSave,
             mapOf(
                 WFD.workflowId to GrantsDemo.detailsWorkflow, GDF.taskId to GrantsDemo.detailsTask, GDF.saveId to GrantsDemo.saveDetails,
                 GDF.gedraId to gid,
-                GDF.entries to listOf(
-                    project, entry(GrantsDemo.request, GrantsDemo.amount to 450), entry(GrantsDemo.budget), entry(GrantsDemo.scoreTrait),
-                ),
+                GDF.entries to listOf(project, entry(GrantsDemo.request, GrantsDemo.amount to 450), entry(GrantsDemo.budget)),
             ),
         )
         saved[WSF.saved] shouldBe true
         // An empty section does not do another workflow's step: each workflow requires what its own step asks for.
-        fun valid(user: TestUser, workflow: String, task: String): Any? =
+        fun status(user: TestUser, workflow: String, task: String): Map<String, Any?> =
             user.getData(GEP.workflowView, mapOf(WFD.workflowId to workflow, GDF.gedraId to gid))[WFD.tasks].toJsonListOfMaps()
-                .single { it[WFD.id] == task }[WVF.status].toJsonMapOrEmpty()[CDF.valid]
-        valid(applicant, GrantsDemo.budgetWorkflow, GrantsDemo.listTask) shouldBe false
+                .single { it[WFD.id] == task }[WVF.status].toJsonMapOrEmpty()
+        status(applicant, GrantsDemo.budgetWorkflow, GrantsDemo.listTask)[CDF.valid] shouldBe false
 
         reviewer.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to GrantsDemo.reviewWorkflow))
-        valid(reviewer, GrantsDemo.reviewWorkflow, GrantsDemo.scoreTask) shouldBe false
-        // The review's layout requires the decision the trait leaves optional.
-        reviewer.expectError(
-            EXC.badInput, GEP.workflowSave,
-            mapOf(
-                WFD.workflowId to GrantsDemo.reviewWorkflow, GDF.taskId to GrantsDemo.scoreTask, GDF.saveId to GrantsDemo.saveScore,
-                GDF.gedraId to gid, GDF.entries to listOf(entry(GrantsDemo.scoreTrait, GrantsDemo.scoreField to 3)),
-            ),
-        )[EP.errorMessage].toString() shouldContain GrantsDemo.decisionField
+        status(reviewer, GrantsDemo.reviewWorkflow, GrantsDemo.scoreTask)[CDF.complete] shouldBe false
+        // A score has its decision, or it is no score.
+        fun score(vararg data: Pair<String, Any?>) = mapOf(
+            WFD.workflowId to GrantsDemo.reviewWorkflow, GDF.taskId to GrantsDemo.scoreTask, GDF.saveId to GrantsDemo.saveScore,
+            GDF.gedraId to gid, GDF.entries to listOf(entry(GrantsDemo.scoreTrait, *data)),
+        )
+        reviewer.expectError(EXC.badInput, GEP.workflowSave, score(GrantsDemo.scoreField to 3)).toString() shouldContain
+            GrantsDemo.decisionField
+        details() shouldBe unscored
+        reviewer.postData(GEP.workflowSave, score(GrantsDemo.scoreField to 3, GrantsDemo.decisionField to GrantsDemo.approved))
+        details() shouldBe unscored + GrantsDemo.scoreTrait
     }
 
     // --- the application's questions ---------------------------------------------------------------------------------

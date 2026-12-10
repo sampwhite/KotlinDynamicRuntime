@@ -436,12 +436,13 @@ Each is a type the server declares, named as the endpoint catalog names it. A fi
 
 ### WfTraitRef
 
-`kdr.wfdef.WfTraitRef`: One trait a task collects, and whether an entry of it is required for completeness.
+`kdr.wfdef.WfTraitRef`: One trait a task collects, and whether an entry of it is required for completeness -- or one it only shows, once the form has a value for it.
 
 | Field | Type | Required | What it is |
 |---|---|---|---|
 | `traitId` | string | yes | The trait this task collects. |
-| `required` | boolean |  | Whether an entry of this trait must be present for the task to be complete; true when absent. |
+| `required` | boolean |  | Whether an entry of this trait must be present for the task to be complete; true when absent, unless `onlyWithValue` is true. |
+| `onlyWithValue` | boolean |  | Whether the task shows the trait only once the form has a value for it, and then read-only: for a trait another workflow collects first. The task never saves the trait, so it can't also be required. Without this, an optional trait is always shown, and can be filled in here. |
 
 ### WfSave
 

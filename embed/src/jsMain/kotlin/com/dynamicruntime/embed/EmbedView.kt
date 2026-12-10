@@ -62,7 +62,8 @@ class EmbedView(
 fun embedViewOf(results: Map<String, Any?>): EmbedView? {
     if (results[WVF.found] != true) return null
     val types = parseSchemaTypes(results[SCH.dDefs].toJsonMapOrEmpty())
-    fun traitsOf(raw: Any?): List<EmbedTrait> = raw.toJsonListOfMaps().map { tr ->
+    // Not a trait the task only shows (issue #2071), which its save refuses; its data still comes with the task's entries.
+    fun traitsOf(raw: Any?): List<EmbedTrait> = raw.toJsonListOfMaps().filter { it[WFD.onlyWithValue] != true }.map { tr ->
         val traitId = tr[WFD.traitId].toOptStr().orEmpty()
         val ref = tr[WVF.schemaRef].toOptStr().orEmpty()
         val type = refName(ref)?.let { types[it] } ?: error("The workflow view's trait '$traitId' names no type it carries ('$ref').")

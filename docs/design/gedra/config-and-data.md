@@ -373,7 +373,8 @@ count it among its failures, and the Clients page lists it as a warning rather t
 **optional trait whose data requires a field outside a gate**, listed optional by a task or a form type, or whose
 workflow's form requires one. A workflow's form sends an entry for every trait it draws and checks it, so the required
 field makes the trait required there. A field required only in a conditional's `then` (a gate), a key field, and a
-field a counter fills or that is derived are not warned about.
+field a counter fills or that is derived are not warned about. Nor is a trait listed `onlyWithValue` (issue #2071),
+which no form sends from there, and which the warning offers as a way out when another workflow collects the trait.
 
 **A fault costs only itself** (issue #841). In a client's own schema, the smallest faulty piece is dropped rather
 than the boot or the reload refused: an unregistered `g-optionsSource` -- or, in stored config, one not registered

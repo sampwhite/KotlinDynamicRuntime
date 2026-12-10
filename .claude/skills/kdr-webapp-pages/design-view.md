@@ -171,3 +171,8 @@ override is the workflow's copy, not the shared one, so their words say so (`Ove
 (`ownCopy`). It links [the form layouts reference](../../../docs/reference/form-layouts.md) and
 [the schema dialect reference](../../../docs/reference/schema-dialect.md) (issue #1633), each by its `/docs/...` path,
 which the copy's link resolver opens in the app. `HomeUiConfigEndpointTest` holds both links to served documents.
+
+**A trait shown only once it has a value** (issue #2071, `onlyWithValue` on the task's trait entry) is drawn read-only,
+and the inspector says so: under **Only shows** on the task, and in the trait's own "In this task" (`taskTraitWords`).
+While the form has no value for it the page is not sent the trait, so nothing of it is drawn, in Design View either: lay
+it out on a form that has a value.

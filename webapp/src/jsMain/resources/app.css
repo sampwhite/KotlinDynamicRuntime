@@ -1522,8 +1522,8 @@ textarea.copy-edit { font-family: inherit; min-height: 5rem; }
 }
 .collects-trait { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .collects-name { font-weight: 600; }
-.collects-actions { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
-.collects-actions .ant-checkbox-wrapper { margin-right: 6px; }
+.collects-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; white-space: nowrap; }
+.collects-actions .ant-checkbox-wrapper { margin-right: 6px; white-space: normal; }
 /* What each ftype brings to a step that collects its form's type's traits (issue #1903). */
 .collects-by-type { margin: 4px 0 0; padding-left: 18px; }
 /* Design View's choice of the ftype the page is drawn for (issue #1903). */

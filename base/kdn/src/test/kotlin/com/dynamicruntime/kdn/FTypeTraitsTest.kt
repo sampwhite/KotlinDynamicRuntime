@@ -199,10 +199,11 @@ class FTypeTraitsTest : StringSpec({
         val lead = site.user.make(typed("lead"), entry("ask", "A demo?"), entry("clip", "Left over."))
         val view = site.viewOf(lead)
         view.drawn() shouldContainExactly listOf(listOf(ftype, "ask" to true, "contact" to true), remarks)
-        // What the type does not bring is not drawn, though the form holds it.
-        view.task("basics")[WVF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldContainExactly listOf(GT.ftype, "ask")
+        // What the type does not bring is not drawn, though the form holds it. Its data comes all the same, since the form may
+        // become a video on the page (issue #1904), and its clip must not then be blank, and saved so (issue #2071).
+        view.task("basics")[WVF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldContainExactly listOf(GT.ftype, "ask", "clip")
         fun hasClipType(view: Map<String, Any?>) = view[SCH.dDefs].toJsonMapOrEmpty().keys.any { it.endsWith(".ClipData") }
-        // Its schema still arrives, since the form may become a video on the page (issue #1904).
+        // So does its schema.
         hasClipType(view) shouldBe true
         // Two types share a trait, required by one of them.
         val video = site.user.make(typed("video"))

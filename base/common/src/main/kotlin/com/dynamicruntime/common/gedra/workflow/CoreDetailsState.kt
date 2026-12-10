@@ -124,8 +124,8 @@ object CoreDetailsStateDeriver : GedraStateDeriver {
         // missing required value is *incomplete*, not *invalid*). Validated against the client's own entry union,
         // the same union the write path checks against, so validity here means what it means on a save. A form
         // created cleanly is always valid at create -- the interesting cases are a lenient import and a schema
-        // narrowed after capture (the recompute path).
-        val coreDetailsTraitIds = def.tasks.flatMap { task -> task.traits.map { it.traitId } }.toSet()
+        // narrowed after capture (the recompute path). A trait it only shows (issue #2071) is another workflow's to judge.
+        val coreDetailsTraitIds = def.tasks.flatMap { it.savedTraitIds }.toSet()
         val invalidTraits = coreDetailsContentFailures(cxt, row.client, coreDetailsTraitIds, entries, declared).keys.toList()
         val valid = invalidTraits.isEmpty()
 

@@ -1,6 +1,5 @@
 package com.dynamicruntime.common.gedra
 
-import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WfTraitRef
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toOptStr
@@ -69,7 +68,7 @@ class FTypeDef(
         put(FTYPE.label, label)
         description?.let { put(FTYPE.description, it) }
         if (traits.isNotEmpty()) {
-            put(FTYPE.traits, traits.map { linkedMapOf(WFD.traitId to it.traitId, WFD.required to it.required) })
+            put(FTYPE.traits, traits.map { it.toJsonMap() })
         }
         setWhen?.let { put(FTYPE.setWhen, it) }
         if (mayLeave) put(FTYPE.mayLeave, true)
@@ -89,8 +88,7 @@ class FTypeDef(
             ftypeId = entry[FTYPE.ftypeId].toOptStr().orEmpty(),
             label = entry[FTYPE.label].toOptStr().orEmpty(),
             description = entry[FTYPE.description].toOptStr(),
-            traits = entry[FTYPE.traits].toJsonListOfMaps()
-                .map { WfTraitRef(it[WFD.traitId].toOptStr().orEmpty(), it[WFD.required] as? Boolean ?: true) },
+            traits = entry[FTYPE.traits].toJsonListOfMaps().map { WfTraitRef.of(it) },
             setWhen = entry[FTYPE.setWhen].toOptStr(),
             mayLeave = entry[FTYPE.mayLeave] == true,
             configName = configName,
@@ -108,8 +106,11 @@ class FTypeDef(
 class FTypeBuilder {
     internal val traits: MutableList<WfTraitRef> = mutableListOf()
 
-    /** A trait a form of the type collects, and whether an entry of it is [required]. */
-    fun trait(traitId: String, required: Boolean = true) {
-        traits.add(WfTraitRef(traitId, required))
+    /**
+     * A trait a form of the type collects, and whether an entry of it is [required] -- or, [onlyWithValue], one shown
+     * read-only once the form has a value for it (issue #2071).
+     */
+    fun trait(traitId: String, required: Boolean? = null, onlyWithValue: Boolean = false) {
+        traits.add(WfTraitRef(traitId, required, onlyWithValue))
     }
 }

@@ -105,7 +105,8 @@ internal fun SchModuleBuilder.clientWorkflowsEndpoints() {
         property(FTYPE.label, "What the type is called.", required = true)
         property(
             FTYPE.traits,
-            "The traits a form of the type collects, each its `${WFD.traitId}` and whether it is `${WFD.required}`.",
+            "The traits a form of the type collects, each its `${WFD.traitId}`, whether it is `${WFD.required}`, and " +
+                "`${WFD.onlyWithValue}` when it is shown only once the form has a value for it.",
             required = true,
         ) {
             type = SCT.array
@@ -192,7 +193,8 @@ internal fun SchModuleBuilder.clientWorkflowsEndpoints() {
                 CWF.slots,
                 "The workflow's slots: `${WFD.workflowId}` (absent for a new workflow), `${WFD.fromTemplate}` (for a new " +
                     "workflow; a change takes its workflow's own, and refuses another), `${WFD.label}`, and `${WFD.tasks}`, " +
-                    "each with its `${WFD.id}`, `${WFD.label}` and `${WFD.traits}`, and `${WFD.ftypeTraits}`, whether it also " +
+                    "each with its `${WFD.id}`, `${WFD.label}` and `${WFD.traits}` (a `${WFD.traitId}`, and `${WFD.required}` " +
+                    "or `${WFD.onlyWithValue}`), and `${WFD.ftypeTraits}`, whether it also " +
                     "collects its form's type's traits (absent, as it is now); and for a normal workflow `${WFD.ftypes}`, the " +
                     "form types it is for, empty for every form (absent, as it is now).",
                 required = true,

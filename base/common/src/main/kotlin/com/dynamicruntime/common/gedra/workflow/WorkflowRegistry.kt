@@ -393,10 +393,13 @@ fun buildWorkflowRegistries(
             // the workflow is admitted, so a workflow dropped by a later check is not also warned about. Judged under the
             // layouts the workflow's pages draw, its own alterations merged in, as its save judges them.
             workflowStore?.let { store ->
-                for (ref in task.traits.filter { !it.required }) {
+                for (ref in task.traits.filter { !it.required && !it.onlyWithValue }) {
                     val required = requiredOfEmptyEntry(traitsById[ref.traitId], store)
                     if (required.isEmpty()) continue
-                    val message = optionalTraitWarning("Workflow '${w.ref}'", ref.traitId, " in task '${task.id}'", required)
+                    val message = optionalTraitWarning(
+                        "Workflow '${w.ref}'", ref.traitId, " in task '${task.id}'", required,
+                        mayOnlyShow = w.def.entry != WfEntry.creation,
+                    )
                     warnings += w.bundle.issue(message, optionalTraitKept, GCEL.workflow, w.def.workflowId, warning = true)
                 }
             }

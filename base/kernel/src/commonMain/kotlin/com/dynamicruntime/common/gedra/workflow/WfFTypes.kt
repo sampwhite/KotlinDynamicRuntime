@@ -25,12 +25,16 @@ val WfDef.collectsFtype: Boolean get() = tasks.any { it.ftypeTraits }
  *
  * An explicit list takes its traits for its own task, so one another task lists is left to that task, required there or
  * not as it says.
+ *
+ * A trait the task only shows ([WfTraitRef.onlyWithValue], issue #2071) counts as one it lists as optional: a type that
+ * requires it has the task collect it. One the type only shows changes nothing of a task that lists it, and is not brought
+ * to a task of a workflow whose [entry] is creation at all, since a new form has no values.
  */
-fun ftypeBrings(own: List<WfTraitRef>, elsewhere: Set<String>, type: FTypeDef): List<WfTraitRef> {
+fun ftypeBrings(entry: WfEntry, own: List<WfTraitRef>, elsewhere: Set<String>, type: FTypeDef): List<WfTraitRef> {
     val listed = own.associateBy { it.traitId }
     return type.traits.filter { ref ->
         when (val mine = listed[ref.traitId]) {
-            null -> ref.traitId !in elsewhere
+            null -> ref.traitId !in elsewhere && !(entry == WfEntry.creation && ref.onlyWithValue)
             else -> ref.required && !mine.required
         }
     }
@@ -52,7 +56,7 @@ fun WfDef.forFtype(type: FTypeDef?): WfDef {
     if (type == null || !collectsFtype) return this
     val resolved = tasks.map { task ->
         if (!task.ftypeTraits) return@map task
-        val brought = ftypeBrings(task.traits, listedElsewhere(task), type).associateBy { it.traitId }
+        val brought = ftypeBrings(entry, task.traits, listedElsewhere(task), type).associateBy { it.traitId }
         val own = task.traits.map { brought[it.traitId] ?: it }
         val added = brought.values.filter { task.trait(it.traitId) == null }
         task.collecting(own + added)
@@ -72,14 +76,31 @@ fun WfDef.withoutTraits(left: Set<String>): WfDef =
     if (tasks.none { t -> t.traits.any { it.traitId in left } }) this else withTasks(tasks.map { it.withoutTraits(left) })
 
 /**
+ * This task as a form holding [entries] shows it (issue #2071): without the traits it shows only once they have a value
+ * ([WfTraitRef.onlyWithValue]) and the form has none for -- a field the server fills in itself ([filledByServer]) is not
+ * one ([WfEngine.traitsWithValue]). This task itself when it leaves none out. For drawing only: its save and its status
+ * leave every such trait out, value or not ([WfTask.savedTraitIds]).
+ */
+fun WfTask.shownFor(
+    entries: List<Map<String, Any?>>,
+    filledByServer: (traitId: String) -> Set<String> = { emptySet() },
+): WfTask {
+    if (traits.none { it.onlyWithValue }) return this
+    val held = WfEngine.traitsWithValue(entries, filledByServer)
+    return withoutTraits(traits.filter { it.onlyWithValue && it.traitId !in held }.map { it.traitId }.toSet())
+}
+
+/**
  * The traits [task] of this workflow may collect from some form, over every type of [types] (issue #1903): its own, then
  * what each type brings to it. What is asked without a form: a check that they exist, a function's, where a type is used.
+ * With [savedOnly], only those it may save on some form, and none it only shows ([WfTraitRef.onlyWithValue], issue #2071).
  */
-fun WfDef.traitIdsOverFtypes(task: WfTask, types: Collection<FTypeDef>): List<String> {
-    val own = task.traits.map { it.traitId }
+fun WfDef.traitIdsOverFtypes(task: WfTask, types: Collection<FTypeDef>, savedOnly: Boolean = false): List<String> {
+    val own = if (savedOnly) task.savedTraitIds else task.traits.map { it.traitId }
     if (!task.ftypeTraits) return own
     val elsewhere = listedElsewhere(task)
-    return (own + types.flatMap { type -> ftypeBrings(task.traits, elsewhere, type).map { it.traitId } }).distinct()
+    val brought = types.flatMap { type -> ftypeBrings(entry, task.traits, elsewhere, type).filterNot { savedOnly && it.onlyWithValue } }
+    return (own + brought.map { it.traitId }).distinct()
 }
 
 /** [traitIdsOverFtypes] of every task of this workflow, in task order. */

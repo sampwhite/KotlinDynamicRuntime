@@ -80,7 +80,7 @@ val workflowTaskMergeSpec: MergeSpec = MergeSpec(
     choices = mapOf(
         WFD.traits to mapOf(
             MCH.restate to MergeRule.RestateKeyed(WFD.traitId),
-            MCH.merge to MergeRule.Keyed(WFD.traitId, KeyedElement.merge, OnNew.append),
+            MCH.merge to MergeRule.Keyed(WFD.traitId, KeyedElement.merge, OnNew.append, implied = WfTraitRef::impliedByOverlay),
         ),
     ),
 )
@@ -233,7 +233,7 @@ class WfTemplateSlots(
                 linkedMapOf(
                     WFD.id to t.taskId,
                     WFD.label to t.label,
-                    WFD.traits to t.traits.map { linkedMapOf(WFD.traitId to it.traitId, WFD.required to it.required) },
+                    WFD.traits to t.traits.map { it.toJsonMap() },
                 ).apply { t.ftypeTraits?.let { put(WFD.ftypeTraits, it) } }
             },
         )
@@ -249,7 +249,7 @@ fun templateSlotsFromInfo(raw: Map<String, Any?>): WfTemplateSlots = WfTemplateS
         WfTaskSlot(
             taskId = t[WFD.id].toOptStr().orEmpty(),
             label = t[WFD.label].toOptStr()?.trim().orEmpty(),
-            traits = t[WFD.traits].toJsonListOfMaps().map { WfTraitRef(it[WFD.traitId].toOptStr().orEmpty(), it[WFD.required] as? Boolean ?: true) },
+            traits = t[WFD.traits].toJsonListOfMaps().map { WfTraitRef.of(it) },
             ftypeTraits = t[WFD.ftypeTraits] as? Boolean,
         )
     },
@@ -285,7 +285,7 @@ fun withTemplateSlots(cxt: KdrCxtBase, base: WfDef, slots: WfTemplateSlots, work
         val slot = slots.task(task[WFD.id].toOptStr().orEmpty()) ?: return@map task
         val filled = task + mapOf(
             WFD.label to slot.label,
-            WFD.traits to slot.traits.map { linkedMapOf(WFD.traitId to it.traitId, WFD.required to it.required) },
+            WFD.traits to slot.traits.map { it.toJsonMap() },
         )
         // As a definition states it: there when it is so, and absent when it is not.
         when (slot.ftypeTraits) {
@@ -325,9 +325,12 @@ fun templateSlotProblems(template: WfDef, slots: WfTemplateSlots): List<String> 
                 if (slot.traits.isEmpty() && slot.ftypeTraits != true) {
                     add("Task '${slot.label.ifBlank { slot.taskId }}' collects at least one trait.")
                 }
-                slot.traits.groupBy { it.traitId }.filterValues { it.size > 1 }.keys.forEach {
-                    add("Task '${slot.label.ifBlank { slot.taskId }}' collects '$it' twice.")
-                }
+                val named = "Task '${slot.label.ifBlank { slot.taskId }}'"
+                slot.traits.groupBy { it.traitId }.filterValues { it.size > 1 }.keys.forEach { add("$named collects '$it' twice.") }
+                // A trait shown only once it has a value (issue #2071), as the definition itself is held to it.
+                val ftypeToo = slot.ftypeTraits ?: task.ftypeTraits
+                onlyWithValueProblem(named, slot.traits, savesOnlyThese = task.saves.isNotEmpty() && !ftypeToo)?.let { add(it) }
+                if (template.entry == WfEntry.creation) onlyWithValueAtCreation(named, slot.traits)?.let { add(it) }
             }
         }
     }

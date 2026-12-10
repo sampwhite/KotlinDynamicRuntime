@@ -71,6 +71,7 @@ fun resolveWorkflowFunctions(
                     bundleScope.resolveList(
                         def.workflowId, "task '${task.id}'", task.functionUsages, WfEventScope.task,
                         collectedTraits = def.traitIdsOverFtypes(task, ftypes).toSet(), def.approvalCfacts,
+                        savedTraits = def.traitIdsOverFtypes(task, ftypes, savedOnly = true).toSet(),
                     ),
                 )
                 if (assign) task.resolvedFunctions = taskFunctions
@@ -266,7 +267,9 @@ private fun ResolutionScope.checkSaveRuleLocks(def: WfDef) {
 /**
  * Resolves one placement's usage list, dropping (with a reported problem) any that will not build.
  * [collectedTraits] is what the placement collects, for the referenced-trait check -- null on the workflow-global
- * list, whose functions read anywhere in the form rather than one task's collected traits.
+ * list, whose functions read anywhere in the form rather than one task's collected traits. [savedTraits] is what of it the
+ * task saves (issue #2071), which a `prefillData` function's traits must be among: one it only shows is never drawn while
+ * it has no entry, and a default is given only where there is none, so a default for it would never be seen.
  *
  * A function emitting one of the workflow's [approvalCfacts] is dropped too (issue #2056): every task of the workflow
  * holds an approval's cfact once it is given, and the steps waiting on a caller read it from the workflow's stored
@@ -280,6 +283,7 @@ private fun ResolutionScope.resolveList(
     collectedTraits: Set<String>?,
     /** The cfacts the workflow's approvals give ([WfDef.approvalCfacts]): names no function of it may emit. */
     approvalCfacts: Set<String>,
+    savedTraits: Set<String>? = null,
 ): List<WfFunction> {
     if (usages.isEmpty()) {
         return emptyList()
@@ -300,6 +304,11 @@ private fun ResolutionScope.resolveList(
         val approvalNamed = creation?.let { it.emittedCfacts(usage) intersect approvalCfacts } ?: emptySet()
         val uncollectedTraits =
             if (creation != null && collectedTraits != null) creation.referencedTraits(usage) - collectedTraits else emptySet()
+        val onlyShown = if (creation != null && creation.event == WfEventType.prefillData && savedTraits != null) {
+            creation.referencedTraits(usage) - savedTraits
+        } else {
+            emptySet()
+        }
         val unsuggestedLabels =
             if (creation != null && suggestedLabels != null) creation.referencedUserLabels(usage) - suggestedLabels else emptySet()
         when {
@@ -313,6 +322,8 @@ private fun ResolutionScope.resolveList(
                 drop("emits cfact(s) ${approvalNamed.sorted()} that an approval of the workflow gives")
             uncollectedTraits.isNotEmpty() ->
                 drop("references trait(s) ${uncollectedTraits.sorted()} the task does not collect")
+            onlyShown.isNotEmpty() ->
+                drop("gives defaults for trait(s) ${onlyShown.sorted()} the task only shows once they have a value, so never")
             unsuggestedLabels.isNotEmpty() ->
                 drop("tests for user label(s) ${unsuggestedLabels.sorted()} the client does not suggest (userLabels)")
             else -> {

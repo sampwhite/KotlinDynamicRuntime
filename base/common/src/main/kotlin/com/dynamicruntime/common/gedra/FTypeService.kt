@@ -8,6 +8,7 @@ import com.dynamicruntime.common.endpoint.SchModule
 import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WfTraitRef
 import com.dynamicruntime.common.gedra.workflow.rowFactProblem
 import com.dynamicruntime.common.schema.SchOption
@@ -185,14 +186,14 @@ class FTypeService : ServiceInitializer {
                 )
                 // An optional trait whose data requires a field outside a gate (issue #1948): warned about, and kept.
                 if (scope != null) {
-                    for (ref in typed.traits.filter { !it.required }) {
+                    for (ref in typed.traits.filter { !it.required && !it.onlyWithValue }) {
                         val required = requiredOfEmptyEntry(traitsById[ref.traitId], scope.store)
                         if (required.isEmpty()) continue
                         reportConfigProblem(
                             cxt,
                             config.issue(
-                                optionalTraitWarning(named, ref.traitId, "", required), optionalTraitKept, GCEL.ftype, def.ftypeId,
-                                warning = true,
+                                optionalTraitWarning(named, ref.traitId, "", required, mayOnlyShow = true), optionalTraitKept,
+                                GCEL.ftype, def.ftypeId, warning = true,
                             ),
                             issues,
                         )
@@ -231,6 +232,9 @@ class FTypeService : ServiceInitializer {
     private fun traitProblem(def: FTypeDef, index: Int, ref: WfTraitRef, scope: Scope?): String? = when {
         def.traits.indexOfFirst { it.traitId == ref.traitId } < index -> "lists the trait '${ref.traitId}' twice."
         ref.traitId == GT.ftype -> "lists the trait '${ref.traitId}', which is where a form says its type."
+        ref.onlyWithValue && ref.required ->
+            "requires the trait '${ref.traitId}' and shows it only once it has a value ('${WFD.onlyWithValue}'). A trait shown " +
+                "that way is collected by another workflow, so the type can't require it."
         scope != null && ref.traitId !in scope.traitIds ->
             "lists the trait '${ref.traitId}', which the client's forms cannot hold."
         else -> null
