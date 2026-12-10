@@ -217,10 +217,11 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   decides nothing. The trait pickers (`NewFormPage`, `CreateForUserPage`) read the catalog's `notAtCreation`, which is the
   named client's, and offer no section of those traits.
 - **A save that would reverse an approval says so first** (#2054). The view and the locks answer list `editReverses`:
-  per trait, each approval given now that a saved change to it would reverse, with the later approvals that go with
-  it. The workflow form puts a heads-up line under such a trait on a task the caller may save, when no lock keeps it
-  from them (`editReversesHere`), and the raw editor one line per approval naming its traits, leaving out a trait locked
-  for the caller (`editReversesLines`); approvals of two workflows are each named with their workflow. Either ends with
+  per trait the caller may write now (past its locks and its write rule, and none on a form kept to its owner, #2073),
+  each approval given now that a saved change to it would reverse, with the later approvals that go with it. So the
+  page filters nothing out: the workflow form puts a heads-up line under such a trait on a task the caller may save
+  (`editReversesHere`), and the raw editor one line per approval naming its traits (`editReversesLines`); approvals of
+  two workflows are each named with their workflow. Either ends with
   the traits those approvals take from the form (#2067, each entry's `removes`): "It also removes Release from the form."
   The reverse confirmation says the same of its step (`removes`), with any approval of another workflow that goes for
   showing one of them (`alsoReverses`), in `reversalQuestion`. The page has no control that withdraws a form from a

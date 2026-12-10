@@ -1022,9 +1022,11 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             } else {
                 emptyList()
             }
+            // Kept to its owner (issue #1433): the whole form read-only for this caller, as the guard would refuse a save.
+            val keptToOwner = row != null && states != null && OwnerOnly.keepsOut(c, row, states)
             // The approvals an edit would reverse (issue #2054), of every workflow the form is in, as the locks are.
             val editReverses =
-                if (row != null && states != null) ApprovalEdits.describe(c, row.client, states, row.entries) else emptyList()
+                if (row != null && states != null) editReversesOf(c, row, states, lockedTraits, keptToOwner) else emptyList()
             if (declared.def.entry == WfEntry.normal && !WorkflowPhases.of(c, registry.client, declared.def).isShown(formFacts?.engaged == true)) {
                 throw KdrException("No workflow '$requested' for this caller.", code = EXC.notFound)
             }
@@ -1034,8 +1036,6 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             val ownerAttributes = prefillOwnerAttributes(c, declared, row?.userId ?: c.userId)
             // A form's approvals (issue #787) -- only read when the workflow has an approval task.
             val approvals = WorkflowApprovals.forView(c, declared.def, row?.gedraId?.fullId)
-            // Kept to its owner (issue #1433): the whole form read-only for this caller, as the guard would refuse a save.
-            val keptToOwner = row != null && states != null && OwnerOnly.keepsOut(c, row, states)
             // Whether this caller may reverse the form's approvals (issue #1787), by the reverse endpoint's rule.
             // Asked only of a workflow with an approval task, which is all it is read for.
             val mayReverse = row != null && declared.def.entry == WfEntry.normal &&
@@ -1404,7 +1404,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         property(WVF.keptToOwner, "True when the whole form is read-only for the caller: kept to its owner and its reviewers.") {
             type = SCT.boolean
         }
-        property(WVF.editReverses, "The approvals given now that a save changing each trait would reverse; absent for none.") {
+        property(
+            WVF.editReverses,
+            "The approvals given now that a save changing each trait the caller may write would reverse; absent for none.",
+        ) {
             type = SCT.array
             items {
                 type = SCT.kObject
@@ -1426,7 +1429,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         "Lists the traits of a form locked for the caller by the workflows it is engaged with, and whether the " +
             "caller may override each lock, with the traits whose write rule does not hold on the form now -- and, as " +
             "keptToOwner, whether the whole form is read-only for the caller, and, as " +
-            "editReverses, which approvals a save changing each trait would reverse.",
+            "editReverses, which approvals a save changing each trait the caller may write would reverse.",
         HttpMethod.GET,
         outputRef = GEP.formDocLocksType,
         inputFields = { field(GDF.gedraId, "The form.", required = true) },
@@ -1435,12 +1438,14 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
     ) { c, request ->
         val row = stateTargetRow(c, request)
         val states = GedraDataService.get(c).readState(c, row.gedraId, ReadScopeRules.forCaller(c))
+        val locked = lockedTraitsOf(c, row, states)
+        // The whole form, read-only for this caller (issue #1433), by the computation the write's guard refuses by.
+        val keptToOwner = OwnerOnly.keepsOut(c, row, states)
         buildMap {
             put(GDF.gedraId, row.gedraId.fullId)
-            put(WVF.lockedTraits, lockedTraitsOf(c, row, states))
-            // The whole form, read-only for this caller (issue #1433), by the computation the write's guard refuses by.
-            if (OwnerOnly.keepsOut(c, row, states)) put(WVF.keptToOwner, true)
-            ApprovalEdits.describe(c, row.client, states, row.entries).takeIf { it.isNotEmpty() }?.let { put(WVF.editReverses, it) }
+            put(WVF.lockedTraits, locked)
+            if (keptToOwner) put(WVF.keptToOwner, true)
+            editReversesOf(c, row, states, locked, keptToOwner).takeIf { it.isNotEmpty() }?.let { put(WVF.editReverses, it) }
         }
     }
 
@@ -1805,6 +1810,26 @@ private fun lockedTraitsOf(cxt: KdrCxt, row: GedraDataRow, states: List<Map<Stri
     val held = row.entries.mapNotNull { it[GE.traitId].toOptStr() }.toSet()
     return TraitLocks.describe(cxt, row.client, TraitLocks.heldFor(cxt, row, states)) +
         TraitWriteRules.describe(cxt, row.client, TraitWriteRules.unmet(cxt, row.client) { states }, held)
+}
+
+/**
+ * The approvals a save by this caller would reverse (issue #2054), for the traits they may write now (issue #2073): none on
+ * a form [keptToOwner], none for a trait with an entry in [locked] (as `lockedTraitsOf` lists them) that they may not
+ * override, and none for a trait whose write rule does not hold. The rules are asked again rather than read from [locked],
+ * which names an unmet rule's trait only where the form holds it or the client supports it. So each surface reads what
+ * the caller can act on, without filtering it again.
+ */
+private fun editReversesOf(
+    cxt: KdrCxt,
+    row: GedraDataRow,
+    states: List<Map<String, Any?>>,
+    locked: List<Map<String, Any?>>,
+    keptToOwner: Boolean,
+): List<Map<String, Any?>> {
+    if (keptToOwner) return emptyList()
+    val heldAgainst = locked.filter { it[WVF.canOverride] != true }.mapNotNull { it[WFD.traitId].toOptStr() }
+    val ruledOut = TraitWriteRules.unmet(cxt, row.client) { states }.map { it.traitId }
+    return ApprovalEdits.describe(cxt, row.client, states, row.entries, (heldAgainst + ruledOut).toSet())
 }
 
 /**

@@ -277,7 +277,8 @@ later schema rejects" test.
     saves, so a test needs no administrator for it. Fields the server fills (`g-derived`, `g-writers`), a re-sent entry,
     and a later step taken or given back (`selfAssign`) change nothing; the trail's `approvalReversed` event has
     `WFS.editedTraits` in place of a reason, and the view and the locks endpoint list what an edit would reverse as
-    `WVF.editReverses`. One that shows no trait is a refused `reloadClient`. `ApprovalEditTest` (kdn) is the reference.
+    `WVF.editReverses`, for the traits the caller may write now (issue #2073). One that shows no trait is a refused
+    `reloadClient`. `ApprovalEditTest` (kdn) is the reference.
   - **Data that goes with an approval** (issue #2067): `approval(..., removesTraits = listOf("release"))` (or
     `approvalSteps`) removes those traits from the form when an act takes the approval away while it was whole: a
     reversal, an edit that reverses it, or a withdrawal (or engaging anew). It happens in the act's transaction, past any

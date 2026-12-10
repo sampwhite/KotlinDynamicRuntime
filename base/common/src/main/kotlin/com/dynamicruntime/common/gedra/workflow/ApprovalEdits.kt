@@ -168,6 +168,9 @@ object ApprovalEdits {
      * by reversing them in the form's [states], holding [entries], so it says what the save does: once for each set of
      * approvals a trait's edit reverses, since what follows depends on those alone. Empty when an edit reverses nothing.
      *
+     * A trait in [unwritable] -- one the caller may not write now, past a lock or its write rule (issue #2073) -- has no
+     * entry, since no save of theirs changes it. What an entry says is unchanged by it: it is the same save whoever makes it.
+     *
      * Theme: #TPLPS.
      */
     fun describe(
@@ -175,6 +178,7 @@ object ApprovalEdits {
         client: String,
         states: List<Map<String, Any?>>,
         entries: List<Map<String, Any?>>,
+        unwritable: Set<String> = emptySet(),
     ): List<Map<String, Any?>> {
         val standing = standing(cxt, client, states)
         if (standing.isEmpty()) return emptyList()
@@ -182,7 +186,7 @@ object ApprovalEdits {
         val held = ApprovalRemovals.heldIn(entries)
         val at = cxt.instanceNow()
         val lostByHit = HashMap<Set<Standing>, List<ApprovalRemovals.Lost>>()
-        return standing.flatMapTo(LinkedHashSet()) { it.shownTraits }.flatMap { traitId ->
+        return standing.flatMapTo(LinkedHashSet()) { it.shownTraits }.filter { it !in unwritable }.flatMap { traitId ->
             val hit = standing.filter { traitId in it.shownTraits }
             val gone = lostByHit.getOrPut(hit.toSet()) {
                 val after = reverseFor(cxt, client, states, setOf(traitId), held, at, by = null, hitFirst = hit).states

@@ -25,11 +25,13 @@ import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
+import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WfApprovalStep
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
+import com.dynamicruntime.common.gedra.workflow.computeCFactsFromData
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
@@ -256,17 +258,27 @@ class ApprovalRemovalTest : StringSpec({
         reversals(published, publish) shouldBe listOf("p" to null)
     }
 
+    /** What [user] is told a save would reverse, as the locks answer or [workflowId]'s view lists it: trait, approval, removes. */
+    fun editReverses(user: TestUser, gid: String, workflowId: String? = null): List<List<Any?>> {
+        val answer = if (workflowId == null) {
+            user.getData(GEP.formDocLocks, mapOf(GDF.gedraId to gid))
+        } else {
+            user.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId))
+        }
+        return answer[WVF.editReverses].toJsonListOfMaps().map { listOf(it[WFD.traitId], it[WVF.approvalName], it[WVF.removes]) }
+    }
+
+    val notesReverse = listOf(
+        listOf("notes", "Notes approval", listOf("Release")),
+        listOf("notes", "Sign it off", listOf("Extra")),
+        listOf("notes", "Publish it", null),
+    )
+
     "an edit that reverses an approval removes its traits in its own write, whoever saves, whatever the lock says" {
         val gid = form()
-        // Said beforehand, where the notes are edited.
-        val reverses = owner.getData(GEP.formDocLocks, mapOf(GDF.gedraId to gid))[WVF.editReverses].toJsonListOfMaps()
-        reverses.map { listOf(it[WFD.traitId], it[WVF.approvalName], it[WVF.removes]) } shouldBe listOf(
-            listOf("notes", "Notes approval", listOf("Release")),
-            listOf("notes", "Sign it off", listOf("Extra")),
-            listOf("notes", "Publish it", null),
-            // The publishing shows the release, so a change to it reverses that alone.
-            listOf("release", "Publish it", null),
-        )
+        // Said beforehand, where the notes are edited. The publishing shows the release too, so a change to it reverses
+        // that alone, for an administrator, who may write it.
+        editReverses(admin, gid) shouldBe notesReverse + listOf(listOf("release", "Publish it", null))
         // The owner may not write the release, which is locked to an administrator's task; the edit removes it all the same.
         owner.postData(GEP.patch, patch(gid, "notes" to "Corrected."))
         traitsOf(gid) shouldBe setOf("notes")
@@ -280,6 +292,72 @@ class ApprovalRemovalTest : StringSpec({
             .single()[GPF.outcomes].toJsonListOfMaps().associate { it[GE.traitId] to it[GPF.applied] }
         outcomes shouldBe mapOf("notes" to true, "release" to true)
         traitsOf(both) shouldBe setOf("notes")
+    }
+
+    "what an edit would reverse is listed only for the traits the caller may write now" {
+        // Issue #2073: the release is locked to an administrator's task, so the owner, whose patch of it the lock refuses,
+        // is told nothing about it, on the locks answer or a workflow's view; an administrator, who may write it, is.
+        val gid = form()
+        for (workflowId in listOf(null, review, publish)) {
+            editReverses(owner, gid, workflowId) shouldBe notesReverse
+            editReverses(admin, gid, workflowId) shouldBe notesReverse + listOf(listOf("release", "Publish it", null))
+        }
+    }
+
+    "nor for a trait whose write rule does not hold, and for nothing on a form kept from the caller" {
+        // Issue #2073, on a client of its own: the check approves the note and the memo, and the memo is written only once
+        // the form is opened, which nothing here does. A note that says "yes" keeps the form to its owner.
+        val own = "rw2073"
+        write(cxt, gedraConfig(cxt, "${own}cfg", clientNamespace(own), own) {
+            defineClient(clientDef(own))
+            cfact("opened", "Check", "The form was opened for a memo.")
+            cfact("keptClosed", "Check", "The note asks to be kept to its owner.")
+            cfact("checked", "Check", "The note was checked.")
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "Notes.") {
+                property("text", "The notes.")
+                property("kept", "Whether it is kept to its owner: yes or no.")
+            }
+            trait(
+                "MemoEntry", "memo", setOf(GedraDataType.formDoc), "A memo.",
+                writeWhen = "opened", writeMessage = "The memo is written once the form is opened.",
+            ) { property("text", "The memo.") }
+            workflow("check", WfEntry.normal) {
+                function(computeCFactsFromData { trait = "note"; valuePath = "kept"; map("yes", "keptClosed") })
+                singleton(WSC.ownerOnly, "keptClosed")
+                task("write", "Write the note") { trait("note") }
+                task("ok", "Check it") {
+                    approval("checked", "Check the note.", "Check", showTraits = listOf("note", "memo"), reverseOnEdit = true)
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        })
+        GedraConfigReload.reloadClient(cxt, own)
+        val writer = TestUser.create(cxt, "owner@$own.test", userClient = own)
+        val chief = TestUser.create(cxt, "admin@$own.test", level = ROLE.admin, userClient = own)
+        val checker = TestUser.create(cxt, "reviewer@$own.test", capabilities = listOf(ROLE.editor), userClient = own)
+        val editor = TestUser.create(cxt, "editor@$own.test", capabilities = listOf(ROLE.editor), userClient = own)
+        chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to checker.userId, ADF.labels to listOf("reviewer")))
+
+        fun checkedForm(kept: String): String {
+            val note = mapOf(GE.traitId to "note", GE.data to mapOf("text" to "Ready.", "kept" to kept))
+            val gid = writer.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(note)))[GDF.gedraId].toOptStr()!!
+            writer.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "check", WFS.engaged to true))
+            checker.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to "check", GDF.taskId to "ok"))
+            return gid
+        }
+        val noteOnly = listOf(listOf("note", "Check it", null))
+
+        // The memo's rule holds for nobody, so nobody is told a change to it would reverse the check.
+        val open = checkedForm(kept = "no")
+        for (user in listOf(writer, chief, editor)) {
+            editReverses(user, open) shouldBe noteOnly
+            editReverses(user, open, "check") shouldBe noteOnly
+        }
+        // Kept to its owner: an editor who is neither the owner nor the check's reviewer is told nothing; the owner still is.
+        val kept = checkedForm(kept = "yes")
+        editReverses(editor, kept) shouldBe emptyList()
+        editReverses(editor, kept, "check") shouldBe emptyList()
+        editReverses(writer, kept) shouldBe noteOnly
     }
 
     "withdrawing the form removes the traits of each approval that was given" {
