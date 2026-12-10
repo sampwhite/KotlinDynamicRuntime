@@ -22,7 +22,7 @@ Here is the whole `register` bundle:
         "columns": [
           { "columnId": "number", "label": "Incident", "path": "form.filing.incidentNumber" },
           { "columnId": "filed", "label": "Filed", "path": "meta.createdAt" },
-          { "columnId": "kind", "label": "Kind", "path": "form.incident.kind" },
+          { "columnId": "kind", "label": "Kind", "path": "form.kdr:ftype.ftype" },
           { "columnId": "policyholder", "label": "Policyholder", "path": "user.name" },
           { "columnId": "status", "label": "Status", "path": "meta.formStatus" },
           { "columnId": "outcome", "label": "Outcome", "path": "form.assessment.outcome" },
@@ -45,8 +45,12 @@ Here is the whole `register` bundle:
 }
 ```
 
-The keys are explained on the conference demo's [Reports](../demo-client/reports.md#report). Two columns use a path it
-does not.
+The keys are explained on the conference demo's [Reports](../demo-client/reports.md#report). Three columns use a path
+it does not.
+
+**A claim's kind is its form type.** The path `form.kdr:ftype.ftype` is the field of the platform's form type trait that
+holds the kind (see [Kinds of claim](kinds.md)). The report shows each kind by its label, **Vehicle**, as it does any
+field with choices, and a CSV download has the id, `vehicle`.
 
 **An approval can be a column.** The path `workflow.settlement.approval[approveOutcome].approvedAt` is when the
 `approveOutcome` task of the settlement was approved, and `approvedBy` is the user id of whoever approved it. Both are

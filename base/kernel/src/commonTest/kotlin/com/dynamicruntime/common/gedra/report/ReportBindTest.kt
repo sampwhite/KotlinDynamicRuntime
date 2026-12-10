@@ -9,6 +9,7 @@ import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.util.Parsed
 import com.dynamicruntime.common.util.ProblemCode
@@ -17,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -31,6 +33,7 @@ class ReportBindTest {
         trait("AuditEntry", "audit", setOf(GedraDataType.formDoc), "A site audit.") {
             property("auditor", "Who audited.")
             property("grade", "How it did.") { option("pass", "Passed"); option("fail", "Failed") }
+            property("region", "Where.") { optionsSource("regions") }
             property("visitedOn", "The visit.") { dayOnlyDate() }
             property("loggedAt", "When it was logged.") { dateTime() }
             property("revisits", "Later visits.") { type = SCT.array; items { dayOnlyDate() } }
@@ -84,13 +87,20 @@ class ReportBindTest {
         ),
         // Both declare `total` as a number; they disagree on `settled`, a flag on a card and a count on cash.
         // Both date `paidOn` by the day; `clearedOn` is a day on a card and a moment on cash (issue #1086).
-        "$ns.Card" to dated(
-            branch("card", "last4" to SCT.string, "total" to SCT.number, "settled" to SCT.boolean),
-            "paidOn" to SFMT.date, "clearedOn" to SFMT.date,
+        // Both declare a `till`: a card lists its choices, and cash draws its own from a source (issue #1949).
+        "$ns.Card" to with(
+            dated(
+                branch("card", "last4" to SCT.string, "total" to SCT.number, "settled" to SCT.boolean),
+                "paidOn" to SFMT.date, "clearedOn" to SFMT.date,
+            ),
+            "till" to mapOf(SCH.type to SCT.string, SCH.options to listOf(mapOf("value" to "front", SCH.label to "Front desk"))),
         ),
-        "$ns.Cash" to dated(
-            branch("cash", "tendered" to SCT.number, "total" to SCT.number, "settled" to SCT.integer),
-            "paidOn" to SFMT.date, "clearedOn" to SFMT.dateTime,
+        "$ns.Cash" to with(
+            dated(
+                branch("cash", "tendered" to SCT.number, "total" to SCT.number, "settled" to SCT.integer),
+                "paidOn" to SFMT.date, "clearedOn" to SFMT.dateTime,
+            ),
+            "till" to mapOf(SCH.type to SCT.string, SCH.optionsSource to "tills"),
         ),
     )
 
@@ -99,6 +109,10 @@ class ReportBindTest {
         type + (SCH.properties to (type[SCH.properties] as Map<*, *>) + fields.associate { (name, format) ->
             name to mapOf(SCH.type to SCT.string, SCH.format to format)
         })
+
+    /** [type] with [property] added to its properties. */
+    private fun with(type: Map<String, Any?>, property: Pair<String, Map<String, Any?>>): Map<String, Any?> =
+        type + (SCH.properties to (type[SCH.properties] as Map<*, *>) + property)
 
     private fun branch(kind: String, vararg fields: Pair<String, String>) = mapOf(
         SCH.type to SCT.kObject,
@@ -196,6 +210,38 @@ class ReportBindTest {
         val described = columns.first().describe { it }[RRUN.choices].toJsonListOfMaps()
         assertEquals(listOf(mapOf(RRUN.value to "pass", RRUN.label to "Passed"), mapOf(RRUN.value to "fail", RRUN.label to "Failed")), described)
         assertFalse(columns.last().describe { it }.containsKey(RRUN.choices))
+    }
+
+    // A field whose choices are drawn from a source (issue #1949): bound with the source, and described with the choices
+    // the caller asks it for, by the field's name -- none when it asks for none.
+    @Test
+    fun aFieldWhoseChoicesAreSourcedIsDescribedWithWhatItsSourceGives() {
+        assertEquals("regions", bound("form.audit.region").choicesSource)
+        assertNull(bound("form.audit.grade").choicesSource)
+        assertNull(bound("form.audit.auditor").choicesSource)
+        val column = assertIs<Parsed.Ok<BoundReport>>(bindReport(report(col("region", "form.audit.region")), scope)).value.columns.single()
+        assertFalse(column.describe { it }.containsKey(RRUN.choices))
+        val asked = mutableListOf<Pair<String, String>>()
+        val described = column.describe({ source, field ->
+            asked.add(source to field)
+            listOf(SchOption("west", "The West"))
+        }) { it }[RRUN.choices].toJsonListOfMaps()
+        assertEquals(listOf("regions" to "region"), asked)
+        assertEquals(listOf(mapOf(RRUN.value to "west", RRUN.label to "The West")), described)
+        // A count is not a choice.
+        val counted = assertIs<Parsed.Ok<BoundReport>>(
+            bindReport(report(col("region", "form.audit.region", combine = ReportCombine.count)), scope),
+        ).value.columns.single()
+        assertFalse(counted.describe({ _, _ -> listOf(SchOption("west", "The West")) }) { it }.containsKey(RRUN.choices))
+        // A field one place lists the choices of and another draws them for: both, a value both have by the listed label.
+        assertEquals("tills", bound("form.audit.payment.till").choicesSource)
+        val till = assertIs<Parsed.Ok<BoundReport>>(bindReport(report(col("till", "form.audit.payment.till")), scope))
+            .value.columns.single()
+        val tills = till.describe({ _, _ -> listOf(SchOption("front", "Front"), SchOption("back", "Back office")) }) { it }
+        assertEquals(
+            listOf("front" to "Front desk", "back" to "Back office"),
+            tills[RRUN.choices].toJsonListOfMaps().map { it[RRUN.value] to it[RRUN.label] },
+        )
     }
 
     // Which form a date takes where a path reads it (issue #1086): what a typed run brings each value to.

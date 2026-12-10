@@ -34,7 +34,9 @@ import com.dynamicruntime.common.gedra.workflow.WfPhase
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchTypesBuilder
+import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.AuthUserRow
 import com.dynamicruntime.common.user.ReadScopeRules
@@ -205,7 +207,8 @@ fun reportSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, REP.namespace) {
     ) { c, request ->
         val client = overseenClient(c, request[RRUN.client].toOptStr())
         val copy = copyResolver(c, client)
-        val items = ReportService.get(c).forClient(client).reports.values.map { describeReport(it, copy) }
+        val sourced = SchemaService.get(c).sourcedChoicesFor(c, client)
+        val items = ReportService.get(c).forClient(client).reports.values.map { describeReport(it, copy, sourced) }
         val issues = ClientConfigIssues.get(c).let { reg ->
             reg.issuesFor(client) + if (client == GID.globalClient) emptyList() else reg.issuesFor(GID.globalClient)
         }.filter { it.elementKind == GCEL.report }
@@ -392,14 +395,18 @@ private fun SchTypesBuilder.columnInfoType() {
     }
 }
 
-/** A report as the listing describes it, its choices' labels through [copy], the client's. */
-private fun describeReport(declared: ReportDeclared, copy: (String) -> String): Map<String, Any?> {
+/** A report as the listing describes it, its choices' labels through [copy], the client's, and a sourced field's from [sourced]. */
+private fun describeReport(
+    declared: ReportDeclared,
+    copy: (String) -> String,
+    sourced: (String, String) -> List<SchOption>,
+): Map<String, Any?> {
     val report = declared.bound.report
     return buildMap {
         put(RRUN.reportId, report.reportId)
         put(RRUN.label, report.label)
         report.description?.let { put(RRUN.description, it) }
-        put(RRUN.columns, declared.bound.columns.map { it.describe(copy) })
+        put(RRUN.columns, declared.bound.columns.map { it.describe(sourced, copy) })
         put(RRUN.groupBy, report.groupBy)
         put(RRUN.excludeEmpty, report.excludeEmpty)
         put(RRUN.configName, declared.bundle.name)
@@ -471,6 +478,8 @@ fun runBoundReport(
     val scope = reportScope(c, client)
     // The client's copy (issue #1600): a keyword's report label, and a CTA filter's label read as a value.
     val copy = copyResolver(c, client)
+    // A form type's choices (issue #1949), the client's, as the forms list names them.
+    val sourced = SchemaService.get(c).sourcedChoicesFor(c, client)
     val zone = ClientService.get(c).timeZoneOf(client)
     val queryId = reportQueryId(client, bound, mode, groupBy, exactDates, zone)
     fun summary(scanned: Int, excluded: Int) = mapOf(
@@ -480,7 +489,7 @@ fun runBoundReport(
         RRUN.mode to mode.name,
         RRUN.groupBy to groupBy.map { it.columnId },
         RRUN.excludeEmpty to excludeEmpty.map { it.columnId },
-        RRUN.columns to bound.columns.map { it.describe(copy) },
+        RRUN.columns to bound.columns.map { it.describe(sourced, copy) },
         RRUN.scanned to scanned,
         RRUN.excluded to excluded,
     )
@@ -500,7 +509,7 @@ fun runBoundReport(
     } else {
         // Excluded counts the forms read and left out; one deleted since its id was listed is neither.
         val read = c.timed("report.read") { reader.read(ids, excludeEmpty) }
-        val kept = read.filterNot { bound.excludes(it, excludeEmpty) }.map { it.meta[RMETA.gedraId] as String }
+        val kept = read.filterNot { it.isExcludedBy(excludeEmpty) }.map { it.meta[RMETA.gedraId] as String }
         kept to read.size - kept.size
     }
     return cursorPageOf(request, queryId, pagedIds, { it }, naturalOrder(), CursorKeys.string, summary(ids.size, excluded)) { page ->
@@ -584,7 +593,7 @@ fun aggregateReportRun(
     val ids = c.timed("report.scan") { scannableIds(c, client, scope) }
     val rolled = bound.columns.filter { it.column.rollup != null }
     val read = c.timed("report.read") { SubjectReader(c, client, scope).read(ids, groupBy + rolled + excludeEmpty) }
-    val kept = read.filterNot { bound.excludes(it, excludeEmpty) }
+    val kept = read.filterNot { it.isExcludedBy(excludeEmpty) }
     val groups = c.timed("report.group") { aggregateReport(kept, groupBy, rolled, exactDates, zone) }
     return AggregateRun(groups, ids.size, read.size - kept.size)
 }

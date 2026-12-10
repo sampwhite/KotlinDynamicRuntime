@@ -158,7 +158,8 @@ class ReportSubject(
  *
  * [choices] are the options of the text field the path ends at (issue #1438), in every place it can end, so a page can
  * show a stored value by its label; empty for anything else. The value a run reads, and a file holds, stays the stored
- * one.
+ * one. A field whose options are drawn from a source has none here, and its [choicesSource] instead (issue #1949), which
+ * a run's description asks the client's choices of.
  */
 class BoundPath(
     val path: ReportPath,
@@ -167,6 +168,7 @@ class BoundPath(
     val multiValued: Boolean,
     val dayOnly: Boolean = false,
     val choices: List<SchOption> = emptyList(),
+    val choicesSource: String? = null,
 )
 
 /**

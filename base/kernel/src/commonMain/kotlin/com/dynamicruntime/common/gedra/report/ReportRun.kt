@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra.report
 
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.util.formatDay
 import kotlinx.datetime.LocalDate
 import com.dynamicruntime.common.util.serverTimeZone
@@ -92,12 +93,12 @@ enum class ReportMode {
 }
 
 /**
- * Whether [subject] is left out of a run because a column of [excludeEmpty] has no value for it (issue #981) -- the
+ * Whether this subject is left out of a run because a column of [excludeEmpty] has no value for it (issue #981) -- the
  * columns that must have one. Empty is [isEmptyReportValue]'s: no value, a blank, an empty list. A count of zero is
  * a value, so a count column never excludes.
  */
-fun BoundReport.excludes(subject: ReportSubject, excludeEmpty: List<BoundColumn>): Boolean =
-    excludeEmpty.any { isEmptyReportValue(it.valueOf(subject)) }
+fun ReportSubject.isExcludedBy(excludeEmpty: List<BoundColumn>): Boolean =
+    excludeEmpty.any { isEmptyReportValue(it.valueOf(this)) }
 
 /**
  * This column's value for [subject], by its own combine -- each date in the form the column declares when
@@ -177,9 +178,16 @@ fun reportWireValue(value: Any?, depth: Int = 0): Any? = when (value) {
  * copy; a field's label is plain text, which the backend's pass leaves as it is. [copy] has no default, so every caller
  * decides: the client's copy for anything a page or a snapshot shows, the identity only where the text is a key.
  *
+ * A field whose choices are drawn from a source ([BoundPath.choicesSource], a form's type) has them from [sourced]
+ * (issue #1949), which asks the client's source as the forms list does, after the choices of any place it ends that
+ * lists its own; with none given, it shows its stored values.
+ *
  * Theme: #TPLPS.
  */
-fun BoundColumn.describe(copy: (String) -> String): Map<String, Any?> = buildMap {
+fun BoundColumn.describe(
+    sourced: (source: String, field: String) -> List<SchOption> = { _, _ -> emptyList() },
+    copy: (String) -> String,
+): Map<String, Any?> = buildMap {
     put(RRUN.columnId, columnId)
     put(RRUN.label, column.label)
     put(RRUN.path, column.path)
@@ -188,7 +196,12 @@ fun BoundColumn.describe(copy: (String) -> String): Map<String, Any?> = buildMap
     column.rollup?.let { put(RRUN.rollup, it.name) }
     put(RRUN.multiValued, path.multiValued)
     // Only while the column's value is still the field's text: a count or a sum is not a choice.
-    if (kind == ReportKind.string && path.choices.isNotEmpty()) {
-        put(RRUN.choices, path.choices.map { mapOf(RRUN.value to it.value, RRUN.label to copy(it.label)) })
+    if (kind == ReportKind.string) {
+        val source = path.choicesSource
+        val field = (path.path as? FormPath)?.fields?.lastOrNull()
+        val drawn = if (source != null && field != null) sourced(source, field) else emptyList()
+        // A place that lists its options is named by them, a value both have by the listed label.
+        val choices = path.choices + drawn.filter { d -> path.choices.none { it.value == d.value } }
+        if (choices.isNotEmpty()) put(RRUN.choices, choices.map { mapOf(RRUN.value to it.value, RRUN.label to copy(it.label)) })
     }
 }

@@ -79,6 +79,7 @@ import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchFunctionCreation
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchMetaSchema
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchOptionsProvider
 import com.dynamicruntime.common.schema.SchStdKeywords
 import com.dynamicruntime.common.schema.SchType
@@ -1093,6 +1094,35 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     }
 
     /**
+     * The choices a field whose options are drawn from a source has for [client] (issue #1949): what a report column
+     * reading it names each stored value by, as [listingColumnsFor] gives a forms-list column's. Asked as [client]: a
+     * column's choices are the client's, the same for every reader. None for a source this node does not register, or
+     * one that fails. Each source and field is asked once for what is returned, which serves one request or one snapshot:
+     * a report listing asks it for each column of each report.
+     */
+    fun sourcedChoicesFor(cxt: KdrCxt, client: String): (source: String, field: String) -> List<SchOption> {
+        val asClient = if (cxt.client == client) cxt else cxt.mkSubContext("reportChoices", client)
+        val asked = HashMap<Pair<String, String>, List<SchOption>>()
+        return { source, field ->
+            asked.getOrPut(source to field) {
+                optionsProviders[source]?.let { askSource(asClient, it, source, field) }.orEmpty()
+            }
+        }
+    }
+
+    /**
+     * What [provider], the source [source], gives [field] for a column's choices, or none when it fails: a column whose
+     * labels cannot be had shows the stored values, rather than failing the page, the run, or the snapshot it is in.
+     */
+    private fun askSource(cxt: KdrCxt, provider: SchOptionsProvider, source: String, field: String): List<SchOption> =
+        try {
+            provider(cxt, field)
+        } catch (e: Exception) {
+            LogSchema.warn(cxt) { "Options source '$source' failed for field '$field' of client '${cxt.client}': ${e.message}" }
+            emptyList()
+        }
+
+    /**
      * [client]'s listing columns ([listingColumnsFor]) as a request reads them (issue #1970): a column over a field whose
      * choices are drawn from a source has them asked of the source now, so they are current -- a type added or renamed
      * since the schema was built shows at once. Asked as [client]: a column's choices are the client's, the same for
@@ -1104,9 +1134,11 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         if (columns.none { it.shape.choicesSource != null }) return columns
         val asClient = if (cxt.client == client) cxt else cxt.mkSubContext("listingChoices", client)
         return columns.map { column ->
-            val provider = column.shape.choicesSource?.let { optionsProviders[it] } ?: return@map column
+            val source = column.shape.choicesSource ?: return@map column
+            val provider = optionsProviders[source] ?: return@map column
             val field = column.usage.display.loneFieldPath()?.lastOrNull() ?: return@map column
-            column.withChoices(provider(asClient, field))
+            // A source that fails leaves the column's stored values showing (issue #1949), not the listing failing.
+            column.withChoices(askSource(asClient, provider, source, field))
         }
     }
 

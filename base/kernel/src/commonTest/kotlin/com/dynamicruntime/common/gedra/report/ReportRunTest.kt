@@ -49,12 +49,12 @@ class ReportRunTest {
 
     @Test
     fun aFormWithoutAValueForAnExcludingColumnIsLeftOut() {
-        val kept = subjects.filterNot { report.excludes(it, listOf(auditor)) }.map { it.meta[RMETA.gedraId] }
+        val kept = subjects.filterNot { it.isExcludedBy(listOf(auditor)) }.map { it.meta[RMETA.gedraId] }
         // A blank is empty, as is no value at all.
         assertEquals(listOf("a", "b", "c", "f"), kept)
         // A count of nothing is a value, so it excludes nothing.
         val counted = column("n", "form.yearly[*].year", ReportKind.number, multi = true, combine = ReportCombine.count)
-        assertFalse(subjects.any { report.excludes(it, listOf(counted)) })
+        assertFalse(subjects.any { it.isExcludedBy(listOf(counted)) })
     }
 
     @Test

@@ -1,4 +1,4 @@
-[← Reporting an incident](reporting.md) · [Contents](README.md#the-pages)
+[← Kinds of claim](kinds.md) · [Contents](README.md#the-pages)
 
 # Numbering incidents
 

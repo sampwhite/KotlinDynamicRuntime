@@ -15,6 +15,8 @@ import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientJoinRole
 import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GCFG
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
@@ -26,6 +28,7 @@ import com.dynamicruntime.common.gedra.report.RUSR
 import com.dynamicruntime.common.gedra.report.RWF
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.report.ReportSource
+import com.dynamicruntime.common.gedra.traitDataTypeName
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.CTAK
 import com.dynamicruntime.common.gedra.workflow.PFO
@@ -142,11 +145,19 @@ object ClaimsDemo {
     const val adjusterSouthwestRole = "adjusterSouthwest"
     const val managerRole = "manager"
 
+    /**
+     * The kinds of incident (issue #1949): the client's form types, each asking questions of its own but the last, which
+     * only classifies. The forms list's and the register's column of the kind.
+     */
+    const val kindVehicle = "vehicle"
+    const val kindProperty = "property"
+    const val kindInjury = "injury"
+    const val kindOther = "other"
+    const val kindColumn = "kind"
+
     // The client's traits, and their fields.
     const val incident = "incident"
     const val incidentEntry = "IncidentEntry"
-    const val kind = "kind"
-    const val kindProperty = "property"
     const val occurredAt = "occurredAt"
     const val place = "place"
     const val whatHappened = "whatHappened"
@@ -198,6 +209,28 @@ object ClaimsDemo {
     /** Whether the claim's adjuster is chosen by the server (issue #2050): the region's adjuster with the least open work. */
     const val autoAssign = "autoAssign"
 
+    /** A vehicle incident's questions (issue #1949): the policyholder's vehicle, and the others involved. */
+    const val vehicles = "vehicles"
+    const val vehiclesEntry = "VehiclesEntry"
+    const val yourVehicle = "yourVehicle"
+    const val drivable = "drivable"
+    const val otherVehicles = "otherVehicles"
+
+    /** A property incident's questions (issue #1949): what was damaged, and whether it is safe now. */
+    const val damage = "damage"
+    const val damageEntry = "DamageEntry"
+    const val damaged = "damaged"
+    const val repairEstimate = "estimate"
+    const val secured = "secured"
+
+    /** An injury's questions (issue #1949): who was hurt, how, and where they were treated, if they were. */
+    const val injuries = "injuries"
+    const val injuriesEntry = "InjuriesEntry"
+    const val injured = "injured"
+    const val injuryDetails = "details"
+    const val treated = "treated"
+    const val treatedAt = "treatedAt"
+
     /** The most an adjuster approves, in whole dollars: a larger payment waits on a claims manager. */
     const val adjusterLimit = 5000
     const val maxAmount = 250_000
@@ -225,6 +258,7 @@ fun claimsDemoDocs(): List<MarkdownDocDef> = listOf(
         "evidence, approval limits by role, and a register for the auditors.", listed = true),
     claimsDemoDoc("client", "Claims demo: client", "The demo's client definition, its roles, and its forms list."),
     claimsDemoDoc("reporting", "Claims demo: reporting an incident", "The demo's creation workflow, and the two traits it asks for."),
+    claimsDemoDoc("kinds", "Claims demo: kinds of claim", "The kinds of incident, each a form type asking questions of its own."),
     claimsDemoDoc("numbering", "Claims demo: numbering incidents", "The counter that numbers each incident as its report is " +
         "filed, with a prefix that changes each day, and why it does so then."),
     claimsDemoDoc("evidence", "Claims demo: evidence", "A workflow that collects files: photographs and a document."),
@@ -328,15 +362,18 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
             }
         }
 
+        // The platform's form type trait, as the demo's forms show it (issue #1949): a claim's type is its kind of incident.
+        type("${GCFG.globalNamespace}.${traitDataTypeName(GT.ftypeEntry)}") {
+            layout(label = "Kind of incident", comment = "The platform's form type, as the demo's forms show it.") {
+                field(
+                    GT.ftypeField, label = "What kind of incident was it?",
+                    description = "Choose the closest. The questions at the end follow from it.",
+                )
+            }
+        }
+
         trait(ClaimsDemo.incidentEntry, ClaimsDemo.incident, setOf(GedraDataType.formDoc), "What happened, when, and where.") {
             title = "Incident"
-            property(ClaimsDemo.kind, "Choose the closest.", required = true) {
-                title = "What kind of incident was it?"
-                option("vehicle", "Vehicle")
-                option(ClaimsDemo.kindProperty, "Property")
-                option("injury", "Injury")
-                option("other", "Something else")
-            }
             property(ClaimsDemo.occurredAt, "If you are not sure, give the time you think it was.", required = true) {
                 title = "When did it happen?"
                 dateTime()
@@ -467,6 +504,78 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
             // While it is yes, a save naming no adjuster, or one of another region, names the region's least-loaded one.
             onWrite(assignUser(ClaimsDemo.handlingAdjuster, condition = ClaimsDemo.autoAssign))
         }
+        // The questions of each kind of incident (issue #1949), which its form type lists.
+        trait(ClaimsDemo.vehiclesEntry, ClaimsDemo.vehicles, setOf(GedraDataType.formDoc), "The vehicles involved.") {
+            title = "Vehicles"
+            property(ClaimsDemo.yourVehicle, "Its year, make, and model, and its license plate.", required = true) {
+                title = "Your vehicle"
+                trimmed()
+            }
+            // A yes or no starts at No, a box left clear, rather than unanswered, which would take a tick and a clear to say No.
+            property(ClaimsDemo.drivable, "Leave it clear if you are not sure.", required = true) {
+                title = "Can it still be driven?"
+                type = SCT.boolean
+                default = false
+            }
+            property(ClaimsDemo.otherVehicles, "None, if yours was the only one.", required = true) {
+                title = "How many other vehicles were involved?"
+                type = SCT.integer
+                minimum = 0
+                maximum = 20
+            }
+        }
+        trait(ClaimsDemo.damageEntry, ClaimsDemo.damage, setOf(GedraDataType.formDoc), "What was damaged.") {
+            title = "Damage"
+            property(ClaimsDemo.damaged, "Each thing, and how badly.", required = true) {
+                title = "What was damaged?"
+                longText = true
+                trimmed()
+            }
+            property(ClaimsDemo.repairEstimate, "A rough figure, in whole dollars. Leave it empty if you have no idea.") {
+                title = "What do you think repairs will cost?"
+                type = SCT.integer
+                minimum = 1
+                maximum = ClaimsDemo.maxAmount
+            }
+            property(ClaimsDemo.secured, "Locked, covered, or otherwise safe from more damage.", required = true) {
+                title = "Is the property secure now?"
+                type = SCT.boolean
+                default = false
+            }
+        }
+        trait(ClaimsDemo.injuriesEntry, ClaimsDemo.injuries, setOf(GedraDataType.formDoc), "Who was hurt, and their treatment.") {
+            title = "Injuries"
+            property(ClaimsDemo.injured, "Their names, or how they were involved if you do not know them.", required = true) {
+                title = "Who was hurt?"
+                trimmed()
+            }
+            property(ClaimsDemo.injuryDetails, "As far as you know them.", required = true) {
+                title = "What are the injuries?"
+                longText = true
+                trimmed()
+            }
+            property(ClaimsDemo.treated, "By a doctor, a hospital, or an ambulance crew.", required = true) {
+                title = "Was anyone treated?"
+                type = SCT.boolean
+                default = false
+            }
+            property(ClaimsDemo.treatedAt, "A hospital or clinic, and its town.") {
+                title = "Where were they treated?"
+                trimmed()
+            }
+            presentWhen(ClaimsDemo.treatedAt, on = ClaimsDemo.treated, value = true)
+        }
+        // The kinds of incident (issue #1949). A kind may be changed, since a policyholder may choose the wrong one.
+        ftype(ClaimsDemo.kindVehicle, "Vehicle", "A road accident, or damage to a vehicle.", mayLeave = true) {
+            trait(ClaimsDemo.vehicles)
+        }
+        ftype(ClaimsDemo.kindProperty, "Property", "Damage to a home or a building, or to what is in it.", mayLeave = true) {
+            trait(ClaimsDemo.damage)
+        }
+        ftype(ClaimsDemo.kindInjury, "Injury", "Someone hurt.", mayLeave = true) {
+            trait(ClaimsDemo.injuries)
+        }
+        ftype(ClaimsDemo.kindOther, "Something else", "Anything the others do not cover. It asks no more questions.", mayLeave = true)
 
         // Numbers the incidents as their reports are saved, starting over each day.
         counter(
@@ -478,7 +587,7 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
         // The forms list names a claim by its incident's number, which a person on the phone can read out. Not narrow: with
         // its day, a number is as long as a name.
         traitUsage(ClaimsDemo.filing, "Incident", $$"${incidentNumber}", substring = true, columnId = ClaimsDemo.incidentNumber)
-        traitUsage(ClaimsDemo.incident, "Kind", $$"${kind}", columnId = ClaimsDemo.kind)
+        traitUsage(GT.ftype, "Kind", $$"${ftype}", columnId = ClaimsDemo.kindColumn)
         traitUsage(ClaimsDemo.incident, "Where", $$"${place}", substring = true, columnId = ClaimsDemo.place)
         // Whose claim it is, for as long as it is theirs -- not only while a step waits on them, as the Workflows column says.
         traitUsage(ClaimsDemo.handling, "Adjuster", $$"${adjuster}", columnId = ClaimsDemo.handlingAdjuster)
@@ -529,10 +638,13 @@ fun claimsDemoReport(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.cl
                 "the report is saved."
             label = "Report an incident"
             task(ClaimsDemo.describeTask, "What happened") {
+                // The kind first, since the questions at the end of the report follow from it.
+                trait(GT.ftype)
                 trait(ClaimsDemo.incident)
                 trait(ClaimsDemo.reporter)
                 // Filled by the server, never typed, and not required, so a program filing a report need not send it.
                 trait(ClaimsDemo.filing, required = false)
+                ftypeTraits = true
                 save(ClaimsDemo.fileSave, "File the report", WfSaveKind.create)
                 function(prefillFromOwner {
                     userAttribute = PFO.name
@@ -553,8 +665,10 @@ fun claimsDemoDetails(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.c
             task(ClaimsDemo.reviseTask, "What happened") {
                 // First, so a claim's own page opens with its number.
                 trait(ClaimsDemo.filing, required = false)
+                trait(GT.ftype)
                 trait(ClaimsDemo.incident)
                 trait(ClaimsDemo.reporter)
+                ftypeTraits = true
                 save(ClaimsDemo.saveDetails, "Save", WfSaveKind.edit)
             }
         }
@@ -670,14 +784,14 @@ fun claimsDemoRegister(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.
             description = "Every claim, what was decided on it, and when and by whom the decision was approved."
             column("number", "Incident", "$form.${ClaimsDemo.filing}.${ClaimsDemo.incidentNumber}")
             column("filed", "Filed", "${ReportSource.meta.name}.${RMETA.createdAt}")
-            column("kind", "Kind", "$form.${ClaimsDemo.incident}.${ClaimsDemo.kind}")
+            column(ClaimsDemo.kindColumn, "Kind", "$form.${GT.ftype}.${GT.ftypeField}")
             column("policyholder", "Policyholder", "${ReportSource.user.name}.${RUSR.name}")
             column("status", "Status", "${ReportSource.meta.name}.${RMETA.formStatus}")
             column("outcome", "Outcome", "$form.${ClaimsDemo.assessment}.${ClaimsDemo.outcome}")
             column("amount", "Amount", "$form.${ClaimsDemo.assessment}.${ClaimsDemo.amount}", rollup = ReportCombine.sum)
             column("approvedAt", "Approved", "$approval.${RWF.approvedAt}")
             column("approvedBy", "Approved by (user)", "$approval.${RWF.approvedBy}")
-            groupBy = listOf("kind", "outcome")
+            groupBy = listOf(ClaimsDemo.kindColumn, "outcome")
         }
     }
 

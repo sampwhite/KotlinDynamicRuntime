@@ -59,7 +59,8 @@ The first part is the **source**, and what follows depends on it.
 - **A list has several values.** A path through a list in the data reads every item, and the column's
   `$${RDEF.combine}` makes them one (see [Several values](#several-values)).
 - **The value's kind comes from the field's schema:** text, a number, a date, or yes or no. A field with choices shows
-  its label in the report's table, and its stored value in a downloaded file.
+  its label in the report's table, and its stored value in a downloaded file. That includes choices the field draws from
+  elsewhere, such as a form's type: `form.kdr:ftype.ftype` shows each type by its label.
 
 ### Keyed traits
 
