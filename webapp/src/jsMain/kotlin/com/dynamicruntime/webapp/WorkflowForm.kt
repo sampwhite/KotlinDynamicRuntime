@@ -237,7 +237,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         emptyList()
     } else {
         counterSlotsToFill(
-            wf.tasks.flatMap { it.traits }.filterNot { it.traitId in wf.lockedTraits }.map { it.traitId to it.type }, wf.countersOnSave,
+            wf.tasks.flatMap { wf.savedTraits(it) }.map { it.traitId to it.type }, wf.countersOnSave,
         ) { valuesByTrait[it] ?: emptyMap() }
     }
     useEffect(counterSlots.joinToString { "${it.traitId}.${it.field}" }) {
@@ -351,7 +351,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
     /** Whether [task] holds edits not yet saved: its fields' values, or its traits' grids' rows (issue #1885). */
     fun taskHasUnsaved(task: WfTaskView): Boolean =
-        taskUnsaved(task, valuesByTrait, stored) || drafts.anyDirty(task.traits.map { it.traitId }.toSet())
+        taskUnsaved(task, valuesByTrait, stored) || drafts.anyDirty(wf.savedTraits(task).map { it.traitId }.toSet())
 
     // The per-field supplied-default descriptors for a trait's form (issue #710): each defaulted field's mode, an
     // `offer`'s value for its "Use it" link, whether a `filled` default is still a suggestion, and -- once the
@@ -363,14 +363,14 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         friendly = true, gateAllows = buildCfactGate(wf.cfacts), fieldLayouts = wf.fieldLayouts, countersOnSave = wf.countersOnSave,
     )
 
-    /** The fields of [trait] a counter gives an id when this form is saved (issue #1852); none of a trait locked here. */
+    /** The fields of [trait] a counter gives an id when this form is saved (issue #1852); none of a trait not written here. */
     fun givenAtSave(trait: WfTraitView): Set<String> = when {
-        wf.countersOnSave.isEmpty() || trait.traitId in wf.lockedTraits -> emptySet()
+        wf.countersOnSave.isEmpty() || !wf.writes(trait) -> emptySet()
         else -> fieldsGivenAtSave(trait.type, valuesOf(trait.traitId), fieldOpts)
     }
 
     // A unique field (issue #1851): asked about as it is left, of the forms of whoever this form is or is being made for. A
-    // trait locked here is not this caller's to change, so it is not asked about.
+    // trait locked here, or only shown, is not this caller's to change, so it is not asked about.
     val uniqueChecks = useUniqueChecks(
         props.client, gedraId.takeIf { isEdit }, pickedUser?.ref.takeIf { !isEdit },
         // Where the form draws the field now: on the task shown, and not one its layout or a gate leaves out.
@@ -382,7 +382,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         },
     ) { key ->
         val traitId = key.substringBefore(uniqueKeyMark)
-        wf.tasks.firstNotNullOfOrNull { t -> t.traits.firstOrNull { it.traitId == traitId && traitId !in wf.lockedTraits } }
+        wf.tasks.firstNotNullOfOrNull { t -> t.traits.firstOrNull { it.traitId == traitId && wf.writes(it) } }
             ?.let { uniqueAskOf(traitId, it.type, key.substringAfter(uniqueKeyMark), valuesOf(traitId)) }
     }
 
@@ -460,7 +460,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         // Client-side schema check per trait first; a failure keeps the save from leaving. A Save checks the
         // task's traits as a whole, so every failure shows from here on (issue #718), and a clean check clears
         // what an earlier one left.
-        // Not a trait locked for this caller, nor one whose value is settled: they stay as stored (`savedTraits`).
+        // Only the traits this task writes here (`savedTraits`): any other stays as stored.
         val checks = wf.savedTraits(task)
             .associate { it.traitId to checkTrait(it, byTrait[it.traitId] ?: emptyMap()) }
         failuresByTrait = failuresByTrait + checks.mapValues { it.value.failures }
@@ -489,7 +489,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             emptyList()
         }
         // What this save sends, by trait, as the working values held it at the click -- what "stored" becomes for them.
-        val savedTraitIds = task.traits.map { it.traitId }.toSet()
+        // Not a trait the task only shows (issue #2071): another task here may hold unsaved changes to it.
+        val savedTraitIds = wf.savedTraits(task).map { it.traitId }.toSet()
         var sent = byTrait.filterKeys { it in savedTraitIds }
         savingTask = task.id
         runError = null
@@ -597,7 +598,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
      */
     fun onSaveClicked(task: WfTaskView) {
         if (savingTask != null || !drafts.beginSave()) return
-        val scopes = task.traits.map { it.traitId }.toSet()
+        val scopes = wf.savedTraits(task).map { it.traitId }.toSet()
         val atClick = valuesByTrait
         // Busy from the click, through the grids' uploads, so a second click cannot save twice. The save marks it again
         // once it sends, and clears it however it ends.
@@ -888,7 +889,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
     /** Whether [trait]'s section has nothing to show until this form is saved and its id is given (issue #1852). */
     fun sectionHidden(task: WfTaskView, trait: WfTraitView): Boolean =
-        editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits &&
+        editing && wf.isEditable(task, isEdit) && wf.writes(trait) &&
             hiddenUntilSaved(trait.type, valuesOf(trait.traitId), fieldOpts)
 
     // One trait of a task, as its panel draws it (issue #1695 made it its own, so an approval draws the traits of the
@@ -924,8 +925,16 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             // Locked for this caller (issue #857): shown as stored, and said why -- but only on a task they
             // could otherwise save. On the locking workflow's own task the lock exempts exactly that task's
             // savers, so the step is already read-only for them and said to be someone else's above.
-            // A trait its write rule holds (issue #2065) says what the rule does.
-            if (task.canSave) {
+            // A trait its write rule holds (issue #2065) says what the rule does. One this task only shows (issue #2071) is
+            // read-only here for everyone, lock or none, so while the rest is edited it says that instead.
+            if (trait.onlyWithValue) {
+                if (shownBy == null && editing && wf.isEditable(task, isEdit)) {
+                    p {
+                        className = ClassName("type-hint")
+                        +"This is filled in elsewhere, and only shown here."
+                    }
+                }
+            } else if (task.canSave) {
                 for (line in heldLines(wf.lockedTraits[trait.traitId].orEmpty(), form)) {
                     p {
                         className = ClassName("heads-up")
@@ -934,8 +943,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 }
             }
             // An approval a saved change here would reverse (issue #2054), said where the change is made -- on a task this
-            // caller may save, and a trait not locked for them.
-            if (task.canSave && trait.traitId !in wf.lockedTraits) {
+            // caller may save, and a trait they may write there.
+            if (task.canSave && wf.writes(trait)) {
                 editReversesHere(wf.editReverses[trait.traitId].orEmpty())?.let { line ->
                     p {
                         className = ClassName("heads-up")
@@ -962,12 +971,11 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                             SchemaForm {
                                 type = trait.type
                                 this.values = shownBy?.takeIf { it.shownTraits != null }?.shownValues?.get(trait.traitId)
-                                    ?: valuesOf(trait.traitId)
+                                    ?: if (trait.onlyWithValue) stored[trait.traitId].orEmpty() else valuesOf(trait.traitId)
                                 // A step this caller may not save (issue #856) or that has no save of this page's kind (issue
-                                // #817), a trait locked for them (issue #857), or one whose value is settled (issue #1904), stays
-                                // read-only while the rest is edited.
-                                val traitEditable = editing && wf.isEditable(task, isEdit) &&
-                                    trait.traitId !in wf.lockedTraits && trait.traitId !in wf.fixedTraits
+                                // #817), or a trait it does not write ([WorkflowView.writes]), stays read-only while the rest is
+                                // edited.
+                                val traitEditable = editing && wf.isEditable(task, isEdit) && wf.writes(trait)
                                 editable = traitEditable
                                 friendly = true
                                 // In the read-only "View Info" view, show a trait's derived data values (issue #712) --
@@ -1008,7 +1016,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             }
             // Under the form's type (issue #1904): that a type it can't leave is chosen, or that it is settled.
             if (trait.traitId == GT.ftype && shownBy == null) {
-                val editable = editing && wf.isEditable(task, isEdit) && trait.traitId !in wf.lockedTraits
+                val editable = editing && wf.isEditable(task, isEdit) && wf.writes(trait)
                 ftypeNote(wf, task, valuesByTrait, editable, shellFacts.ftypeWords)?.let { note ->
                     p {
                         className = ClassName("heads-up")

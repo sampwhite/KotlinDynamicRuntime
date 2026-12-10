@@ -324,9 +324,7 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 title = "Notes for the applicant"
                 longText = true
             }
-            // Not required here: the review requires it, in its own layout, so the core details workflow can show an
-            // application with no score yet.
-            property(GrantsDemo.decisionField, "Whether the fund gives the grant: final once the review commits it.") {
+            property(GrantsDemo.decisionField, "Whether the fund gives the grant: final once the review commits it.", required = true) {
                 title = "Decision"
                 option(GrantsDemo.approved, "Approved")
                 option(GrantsDemo.denied, "Denied")
@@ -365,12 +363,13 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 "the budget and the score are required by the workflows that ask for them."
             label = "Your application"
             task(GrantsDemo.detailsTask, "The application") {
-                comment = "A score is shown read-only to whoever may not save it, once its review has begun."
+                comment = "The budget may be filled in here too. The score is the reviewer's: not shown until there is one, and " +
+                    "then read-only."
                 trait(GT.name)
                 trait(GrantsDemo.request)
                 trait(GrantsDemo.proposal)
                 trait(GrantsDemo.budget, required = false)
-                trait(GrantsDemo.scoreTrait, required = false)
+                trait(GrantsDemo.scoreTrait, onlyWithValue = true)
                 save(GrantsDemo.saveDetails, "Save", WfSaveKind.edit)
             }
         }
@@ -390,13 +389,6 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
         }
         workflow(GrantsDemo.reviewWorkflow, WfEntry.normal) {
             label = "Review"
-            alterType(
-                "${clientNamespace(client)}.${traitDataTypeName(GrantsDemo.scoreEntry)}",
-                mapOf(
-                    SCH.layout to SchLayoutBuilder(null, comment = "A score is saved with its decision.")
-                        .apply { field(GrantsDemo.decisionField, required = true) }.build(),
-                ),
-            )
             // Its Begin is highlighted for a reviewer, who may act on its task.
             highlightStart = true
             task(GrantsDemo.scoreTask, "Score the application") {

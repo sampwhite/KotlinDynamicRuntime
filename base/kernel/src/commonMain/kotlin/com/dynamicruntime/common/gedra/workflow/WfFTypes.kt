@@ -25,6 +25,9 @@ val WfDef.collectsFtype: Boolean get() = tasks.any { it.ftypeTraits }
  *
  * An explicit list takes its traits for its own task, so one another task lists is left to that task, required there or
  * not as it says.
+ *
+ * A trait the task only shows ([WfTraitRef.onlyWithValue], issue #2071) counts as one it lists as optional: a type that
+ * requires it has the task collect it. One the type only shows changes nothing of a task that lists it.
  */
 fun ftypeBrings(own: List<WfTraitRef>, elsewhere: Set<String>, type: FTypeDef): List<WfTraitRef> {
     val listed = own.associateBy { it.traitId }
@@ -45,6 +48,9 @@ private fun WfDef.listedElsewhere(task: WfTask): Set<String> =
  * task that collects the form's type's traits lists them, after its own, as though it had been written so. This
  * definition itself when nothing changes.
  *
+ * A creation workflow takes none of the traits the type only shows once they have a value ([WfTraitRef.onlyWithValue],
+ * issue #2071), since a new form has no values.
+ *
  * What results is for drawing, saving, and judging one form. What an editor changes, and what a stamp is made of, is the
  * definition as written.
  */
@@ -52,7 +58,8 @@ fun WfDef.forFtype(type: FTypeDef?): WfDef {
     if (type == null || !collectsFtype) return this
     val resolved = tasks.map { task ->
         if (!task.ftypeTraits) return@map task
-        val brought = ftypeBrings(task.traits, listedElsewhere(task), type).associateBy { it.traitId }
+        val brought = ftypeBrings(task.traits, listedElsewhere(task), type)
+            .filterNot { entry == WfEntry.creation && it.onlyWithValue }.associateBy { it.traitId }
         val own = task.traits.map { brought[it.traitId] ?: it }
         val added = brought.values.filter { task.trait(it.traitId) == null }
         task.collecting(own + added)
@@ -70,6 +77,17 @@ fun WfTask.withoutTraits(left: Set<String>): WfTask =
 /** This workflow with each task [withoutTraits]; this definition itself when nothing changes. */
 fun WfDef.withoutTraits(left: Set<String>): WfDef =
     if (tasks.none { t -> t.traits.any { it.traitId in left } }) this else withTasks(tasks.map { it.withoutTraits(left) })
+
+/**
+ * This task as a form holding [entries] shows it (issue #2071): without the traits it shows only once they have a value
+ * ([WfTraitRef.onlyWithValue]) and the form has none for. This task itself when it leaves none out. For drawing only: its
+ * save and its status leave every such trait out, value or not ([WfTask.savedTraitIds]).
+ */
+fun WfTask.shownFor(entries: List<Map<String, Any?>>): WfTask {
+    if (traits.none { it.onlyWithValue }) return this
+    val held = WfEngine.traitsWithValue(entries)
+    return withoutTraits(traits.filter { it.onlyWithValue && it.traitId !in held }.map { it.traitId }.toSet())
+}
 
 /**
  * The traits [task] of this workflow may collect from some form, over every type of [types] (issue #1903): its own, then

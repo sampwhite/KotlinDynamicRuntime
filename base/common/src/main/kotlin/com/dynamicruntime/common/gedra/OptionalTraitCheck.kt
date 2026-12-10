@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.context.KdrSchemaStore
+import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.formRequirementFailures
@@ -13,6 +14,9 @@ import com.dynamicruntime.common.util.toOptStr
  * of it through [store]'s layouts, as a workflow's pages draw them ([formRequirementFailures], the rule the workflow's
  * save and its page run), each in the order the type declares them. Empty for a trait or type the store does not have,
  * which other checks report.
+ *
+ * Not asked of a trait a task or a form type shows only once it has a value (`WfTraitRef.onlyWithValue`, issue #2071): no
+ * form sends an entry for it.
  *
  * The data allows an optional trait whose type requires a field: a form may hold no entry of the trait, and the field is
  * required only inside an entry that exists. A workflow's form does not. It sends an entry for every trait it draws,
@@ -55,8 +59,15 @@ class EmptyEntryRequirements(val data: List<String>, val form: List<String>) {
 /**
  * The warning that [subject] -- "Workflow 'acme.createForm'", say -- lists [traitId] as optional, [where] it does (" in
  * task 'identify'", or empty), though [required] makes the trait required there in practice ([requiredOfEmptyEntry]).
+ * [mayOnlyShow] is whether it could show the trait only once it has a value instead (issue #2071), as creation can't.
  */
-fun optionalTraitWarning(subject: String, traitId: String, where: String, required: EmptyEntryRequirements): String {
+fun optionalTraitWarning(
+    subject: String,
+    traitId: String,
+    where: String,
+    required: EmptyEntryRequirements,
+    mayOnlyShow: Boolean,
+): String {
     val clauses = buildList {
         if (required.data.isNotEmpty()) add("its data requires ${fieldsNamed(required.data)} outside a gate")
         if (required.form.isNotEmpty()) add("the workflow's form requires ${fieldsNamed(required.form)}")
@@ -67,6 +78,9 @@ fun optionalTraitWarning(subject: String, traitId: String, where: String, requir
         val gated = them(required.data)
         if (required.data.isNotEmpty()) add("gate $gated: a yes/no field, with $gated required only on yes")
         if (required.form.isNotEmpty()) add("drop the form's requirement of ${them(required.form)}")
+        if (mayOnlyShow) {
+            add("show the trait only once it has a value ('${WFD.onlyWithValue}': true), when another workflow collects it")
+        }
     }
     return "$subject lists the trait '$traitId' as optional$where, but ${clauses.joinToString(", and ")}. A form that " +
         "draws the trait sends an entry for it and checks it, so the trait is required there in practice. " +

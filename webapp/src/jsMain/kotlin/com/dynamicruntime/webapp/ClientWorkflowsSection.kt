@@ -1,6 +1,7 @@
 package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.gedra.workflow.WfDef
+import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfTemplateSlots
 import com.dynamicruntime.common.gedra.workflow.WfVisibility
 import com.dynamicruntime.common.gedra.workflow.WfVisibilityMode
@@ -757,6 +758,19 @@ val WorkflowSlotEditor = FC<WorkflowSlotEditorProps> { props ->
                                             draft = draft.withTraitRequired(task.taskId, trait.traitId, e.target.checked == true)
                                         }
                                         +"Required"
+                                    }
+                                    // For a trait another workflow collects first (issue #2071). A new form has no values, so
+                                    // a creation workflow has no use for it.
+                                    if (props.template.entry != WfEntry.creation) {
+                                        Checkbox {
+                                            checked = trait.onlyWithValue
+                                            disabled = busy
+                                            asDynamic()["title"] = onlyWithValueHint
+                                            onChange = { e ->
+                                                draft = draft.withTraitOnlyWithValue(task.taskId, trait.traitId, e.target.checked == true)
+                                            }
+                                            +"Only once it has a value"
+                                        }
                                     }
                                     Button {
                                         type = "link"

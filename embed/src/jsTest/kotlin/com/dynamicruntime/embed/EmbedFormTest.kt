@@ -130,6 +130,21 @@ class EmbedFormTest {
         )
     }
 
+    /** A trait the task only shows (issue #2071) is not the page's to send: its save would refuse it. */
+    @Test
+    fun aTraitTheTaskOnlyShowsIsNotCollected() {
+        val score = mapOf(WFD.traitId to "score", WFD.required to false, WFD.onlyWithValue to true, WVF.schemaRef to "#/\$defs/t.Name")
+        val name = mapOf(WFD.traitId to "kdr:name", WFD.required to false, WVF.schemaRef to "#/\$defs/t.Name")
+        val task = mapOf(
+            WFD.id to "start", WFD.traits to listOf(name, score), WFD.saves to listOf(mapOf(WFD.id to "create", WFD.kind to "create")),
+            WVF.entries to listOf(mapOf(GE.traitId to "score", GE.data to mapOf("name" to "4"))),
+        )
+        val read = embedViewOf(viewResults + (WFD.tasks to listOf(task)))!!.tasks.single()
+        assertEquals(listOf("kdr:name"), read.traits.map { it.traitId })
+        // What it holds is still there for a page to show.
+        assertEquals(mapOf<String, Any?>("name" to "4"), read.entries["score"])
+    }
+
     @Test
     fun aFormIsCheckedByTheKernelsRulesAndCoercedForTheSave() {
         val good = checkForm(

@@ -711,7 +711,9 @@ workflow not made from a template says why its slots cannot be changed here. **U
 editors open, lifting the table's height cap while it is open (`.op-table-scroll.detail-open`), on the **slots** -- the
 kernel's `WfTemplateSlots`: the workflow's name, and per data-entry task its label and the traits it collects, each
 required or not, named as a form names it (the catalog's trait `name`, `catalogTraitName`, issue #1438). **Collects**
-(issue #1891) is a list, a row per trait: its name and description (`catalogTraitDescription`), **Required**, ↑ and ↓
+(issue #1891) is a list, a row per trait: its name and description (`catalogTraitDescription`), **Required**, **Only once
+it has a value** (issue #2071, `withTraitOnlyWithValue`: shown read-only, for a trait another workflow collects; checking
+it unchecks Required and the reverse, and a creation step does not offer it), ↑ and ↓
 for its place in the step's order -- which a form draws its traits in where its layout names none
 (`withTraitMoved`) -- and **Remove**; then **Add a trait…**, a searchable single choice of only the traits the step
 does not collect yet (`traitsToAdd`), and a hint that a step may collect several -- or, with nothing else offered, that

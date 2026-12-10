@@ -86,6 +86,12 @@ object WFD {
     const val traitId = "traitId"
     const val required = "required"
 
+    /**
+     * On a task's or a form type's trait entry (issue #2071): whether the trait is shown only once the form has a value for
+     * it, read-only. For a trait another workflow collects first; see [WfTraitRef.onlyWithValue].
+     */
+    const val onlyWithValue = "onlyWithValue"
+
     const val kind = "kind"
 
     const val order = "order"
@@ -694,8 +700,59 @@ enum class WfEditMode { inline }
  * **Requiredness lives here, on the workflow**, never on the trait's schema: the trait marks its fields
  * optional and the workflow says which entries it needs -- the soft-validation seam `docs/design/gedra/entry.md`
  * draws ("Changing a gedra: the patch").
+ *
+ * Absent, [required] is true: a workflow names a trait because it wants it. Not so for one shown [onlyWithValue], which
+ * this task never asks for.
  */
-class WfTraitRef(val traitId: String, val required: Boolean = true)
+class WfTraitRef(
+    val traitId: String,
+    required: Boolean? = null,
+    /**
+     * Whether the task shows the trait only once the form has a value for it (issue #2071, [WfEngine.traitsWithValue]), and
+     * then read-only: the way core details lists what another workflow collects, without offering it to be filled in there
+     * first. The task never saves such a trait, and its status does not judge it. Whoever may write it elsewhere -- the
+     * workflow that collects it, the raw editor, a patch -- still does. Without it, an optional trait is always shown, and
+     * may be filled in, whether or not another workflow collects it too.
+     */
+    val onlyWithValue: Boolean = false,
+) {
+    val required: Boolean = required ?: !onlyWithValue
+
+    /** This entry as a definition, a form type, and a template's slots all write it; [of] reads it back. */
+    fun toJsonMap(): Map<String, Any?> = buildMap {
+        put(WFD.traitId, traitId)
+        put(WFD.required, required)
+        if (onlyWithValue) put(WFD.onlyWithValue, true)
+    }
+
+    companion object {
+        fun of(raw: Map<String, Any?>): WfTraitRef =
+            WfTraitRef(raw[WFD.traitId].toOptStr().orEmpty(), raw[WFD.required] as? Boolean, raw[WFD.onlyWithValue] == true)
+    }
+}
+
+/**
+ * What is wrong with how [task], as a message names it, lists [refs] shown [WfTraitRef.onlyWithValue] (issue #2071), or null:
+ * one also required, which the task could never be given, and -- when it [savesOnlyThese], offering a save and collecting no
+ * form type's traits besides -- every one of them so, which leaves nothing to save.
+ */
+internal fun onlyWithValueProblem(task: String, refs: List<WfTraitRef>, savesOnlyThese: Boolean): String? {
+    refs.firstOrNull { it.onlyWithValue && it.required }?.let {
+        return "$task requires the trait '${it.traitId}' and shows it only once it has a value ('${WFD.onlyWithValue}'). " +
+            "A trait shown that way is collected by another workflow, so this task can't require it."
+    }
+    if (savesOnlyThese && refs.isNotEmpty() && refs.all { it.onlyWithValue }) {
+        return "$task offers a save, but shows every trait it lists only once it has a value ('${WFD.onlyWithValue}'), " +
+            "read-only, so there is nothing to save."
+    }
+    return null
+}
+
+/** What is wrong with [refs] as [task] of a **creation** workflow lists them (issue #2071): a new form has no values. */
+internal fun onlyWithValueAtCreation(task: String, refs: List<WfTraitRef>): String? = refs.firstOrNull { it.onlyWithValue }?.let {
+    "$task shows the trait '${it.traitId}' only once it has a value ('${WFD.onlyWithValue}'), but it is a creation " +
+        "workflow's, and a new form has no values, so the trait would never show."
+}
 
 /** One way a task can be saved: what the button says, and what pressing it does. */
 class WfSave(val id: String, val label: String, val kind: WfSaveKind)
@@ -1008,6 +1065,8 @@ class WfTask(
                     "what the task collects; it cannot add to it.",
             )
         }
+        onlyWithValueProblem("Task '$id'", traits, savesOnlyThese = saves.isNotEmpty() && !ftypeTraits)
+            ?.let { throw KdrException.mkConv(it) }
         if (approval != null) {
             // An approval is pressed, not filled in: its completion is the approval itself (issue #787), so a
             // trait or a save on it would be a second, competing idea of what finishing the task means.
@@ -1125,6 +1184,12 @@ class WfTask(
     val requiredTraitIds: List<String> get() = traits.filter { it.required }.map { it.traitId }
 
     /**
+     * The traits a save of this task writes, and its status judges: all it lists but those it only shows
+     * ([WfTraitRef.onlyWithValue], issue #2071), which another workflow collects.
+     */
+    val savedTraitIds: List<String> get() = traits.filterNot { it.onlyWithValue }.map { it.traitId }
+
+    /**
      * The traits in the order a page draws them: the layout's order first, then any the layout did not mention
      * in declaration order, so a layout may say "these first" without having to name everything.
      */
@@ -1140,10 +1205,17 @@ class WfTask(
     /** The save named, or null. */
     fun save(saveId: String): WfSave? = saves.firstOrNull { it.id == saveId }
 
-    /** This task collecting [refs] in place of its own traits, its resolved functions with it; see [forFtype]. */
-    internal fun collecting(refs: List<WfTraitRef>): WfTask = WfTask(
-        id, label, refs, saves, layout, functionUsages, approval, display, saveWhen, comment, keyword, ftypeTraits, doneWhen,
-    ).also { it.resolvedFunctions = resolvedFunctions }
+    /**
+     * This task collecting [refs] in place of its own traits, its resolved functions with it; see [forFtype]. Its layout
+     * orders those of them it named.
+     */
+    internal fun collecting(refs: List<WfTraitRef>): WfTask {
+        val kept = refs.map { it.traitId }.toSet()
+        val order = layout?.let { l -> WfLayout(l.order.filter { it in kept }, l.edit) }
+        return WfTask(
+            id, label, refs, saves, order, functionUsages, approval, display, saveWhen, comment, keyword, ftypeTraits, doneWhen,
+        ).also { it.resolvedFunctions = resolvedFunctions }
+    }
 }
 
 /**
@@ -1390,6 +1462,10 @@ class WfDef(
                 )
             }
         }
+        if (entry == WfEntry.creation) {
+            tasks.firstNotNullOfOrNull { onlyWithValueAtCreation("Task '${it.id}' of workflow '$workflowId'", it.traits) }
+                ?.let { throw KdrException.mkConv(it) }
+        }
         // The traits of a form's type (issue #1903) are for the workflows that collect whatever a type asks for, of which a
         // client has one each. A normal workflow's steps mean something for particular data, so it lists its traits.
         val byType = tasks.filter { it.ftypeTraits }
@@ -1486,7 +1562,7 @@ class WfDef(
                     "The lock on trait '${lock.traitId}' in workflow '$workflowId' is writable via task " +
                         "'${lock.writableVia}', which the workflow does not have.",
                 )
-            if (via.traits.none { it.traitId == lock.traitId }) {
+            if (lock.traitId !in via.savedTraitIds) {
                 throw KdrException.mkConv(
                     "The lock on trait '${lock.traitId}' in workflow '$workflowId' is writable via task '${via.id}', " +
                         "which does not collect it -- the task a lock names is the one that owns the trait.",
@@ -1636,10 +1712,22 @@ object WfDefSchema {
     fun defs(cxt: KdrCxtBase): Map<String, Any?> = schemaDefs(cxt, WFD.namespace) {
         type(WFD.traitRefType) {
             type = SCT.kObject
-            description = "One trait a task collects, and whether an entry of it is required for completeness."
+            description = "One trait a task collects, and whether an entry of it is required for completeness -- or one it " +
+                "only shows, once the form has a value for it."
             property(WFD.traitId, "The trait this task collects.", required = true)
-            property(WFD.required, "Whether an entry of this trait must be present for the task to be complete; true when absent.") {
+            property(
+                WFD.required,
+                "Whether an entry of this trait must be present for the task to be complete; true when absent, unless " +
+                    "`${WFD.onlyWithValue}` is true.",
+            ) { type = SCT.boolean }
+            property(
+                WFD.onlyWithValue,
+                "Whether the task shows the trait only once the form has a value for it, and then read-only: for a trait " +
+                    "another workflow collects first. The task never saves the trait, so it can't also be required. Without " +
+                    "this, an optional trait is always shown, and can be filled in here.",
+            ) {
                 type = SCT.boolean
+                allowCoerce = false
             }
         }
         type(WFD.saveType) {
@@ -1922,7 +2010,7 @@ fun WfDef.toJsonMap(): Map<String, Any?> = buildMap {
                 put(WFD.id, task.id)
                 task.comment?.let { put(SCH.dComment, it) }
                 put(WFD.label, task.label)
-                put(WFD.traits, task.traits.map { linkedMapOf(WFD.traitId to it.traitId, WFD.required to it.required) })
+                put(WFD.traits, task.traits.map { it.toJsonMap() })
                 if (task.ftypeTraits) put(WFD.ftypeTraits, true)
                 put(WFD.saves, task.saves.map { linkedMapOf(WFD.id to it.id, WFD.label to it.label, WFD.kind to it.kind.name) })
                 task.layout?.let { put(WFD.layout, linkedMapOf(WFD.order to it.order, WFD.edit to it.edit.name)) }
@@ -1996,11 +2084,7 @@ fun parseWfDef(cxt: KdrCxtBase, raw: Map<String, Any?>, templateOverlay: Map<Str
             WfTask(
                 id = t[WFD.id].toOptStr() ?: "",
                 label = t[WFD.label].toOptStr() ?: "",
-                traits = t[WFD.traits].toJsonListOfMaps().map { r ->
-                    // Absent reads as required: a workflow names a trait because it wants it, and saying so
-                    // twice would be the common case.
-                    WfTraitRef(r[WFD.traitId].toOptStr() ?: "", (r[WFD.required] as? Boolean) ?: true)
-                },
+                traits = t[WFD.traits].toJsonListOfMaps().map { WfTraitRef.of(it) },
                 saves = t[WFD.saves].toJsonListOfMaps().map { s ->
                     WfSave(s[WFD.id].toOptStr() ?: "", s[WFD.label].toOptStr() ?: "", enumNamed(WfSaveKind.entries, s[WFD.kind]))
                 },
@@ -2100,7 +2184,7 @@ fun WfDef.unlockedSaveRuleTraits(): Map<String, List<String>> {
     if (entry != WfEntry.normal) return emptyMap()
     val locked = locks.map { it.traitId }.toSet()
     return tasks.filter { it.saveWhen != null }
-        .associate { task -> task.id to task.traits.map { it.traitId }.filter { it !in locked } }
+        .associate { task -> task.id to task.savedTraitIds.filter { it !in locked } }
         .filterValues { it.isNotEmpty() }
 }
 
@@ -2240,9 +2324,12 @@ class WfTaskBuilder(private val id: String, private val label: String) {
         functions.add(initData)
     }
 
-    /** A trait this task collects; required unless said otherwise. */
-    fun trait(traitId: String, required: Boolean = true) {
-        traits.add(linkedMapOf(WFD.traitId to traitId, WFD.required to required))
+    /**
+     * A trait this task collects; required unless said otherwise -- or, [onlyWithValue], one it shows read-only once the
+     * form has a value for it, and never asks for (issue #2071).
+     */
+    fun trait(traitId: String, required: Boolean? = null, onlyWithValue: Boolean = false) {
+        traits.add(WfTraitRef(traitId, required, onlyWithValue).toJsonMap())
     }
 
     /** A save this task offers. */
@@ -2431,6 +2518,14 @@ object WfEngine {
         }.toSet()
         return requiredTraitIds.filter { it !in satisfied }
     }
+
+    /**
+     * The traits [entries] hold a **value** for (issue #2071): an entry with something in its data. An empty entry is not
+     * one, since a form that draws an optional trait stores `{}` for it untouched. What [WfTraitRef.onlyWithValue] goes by.
+     */
+    fun traitsWithValue(entries: List<Map<String, Any?>>): Set<String> = entries
+        .filter { entry -> (entry[GE.data] as? Map<*, *>)?.values?.any { it != null } == true }
+        .mapNotNullTo(LinkedHashSet()) { it[GE.traitId].toOptStr() }
 
     /**
      * Whether [entries] say [task]'s work is finished ([WfTask.doneWhen], issue #2053): true of a task that declares no such

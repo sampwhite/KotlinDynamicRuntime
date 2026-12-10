@@ -215,8 +215,9 @@ Join the demo as an applicant (see [Try it](README.md#try-it)), and open **My ap
 3. Choose **Begin**: the **Budget** page opens, and the line under its title says **This application has not begun this
    step**. Choose **Begin** there: **Budget lines** is a grid with the columns **Item** and **Cost (dollars)**. Choose
    **Add row** and type a line, or paste lines from a spreadsheet, then choose **Save the budget**.
-4. Back in the list, choose the project's name. **Your application** shows everything the application holds, its
-   budget and score included, and **Edit** opens it to change.
+4. Back in the list, choose **View Info**. **Your application** shows everything the application holds so far, and
+   **Edit** opens it to change. The budget is here too, and can be filled in here as well as in its own step. The score is
+   not here yet, because it is for a reviewer to give.
 
 Then join as a reviewer, from the same card on the home page, and open the forms list.
 
@@ -227,7 +228,8 @@ Then join as a reviewer, from the same card on the home page, and open the forms
 3. Open **Filters**: **Needs a score** narrows the list to the applications waiting for one.
 4. Choose **Score**, give a score, notes for the applicant, and a **Decision**, and choose **Save the score**. The review
    moves on to its last step, **Commit the decision**. Until a reviewer commits it, the applicant's workflow column says
-   **Awaiting the fund's decision**.
+   **Awaiting the fund's decision**, and **Your application** now shows the score, which the applicant can read but not
+   change.
 5. Choose **Commit the decision**. It asks **Commit this decision?** first, and once you confirm, the step says **Final
    decision**, with your name and the day.
 

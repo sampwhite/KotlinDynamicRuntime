@@ -189,7 +189,9 @@ object GrantsPolish {
     private fun scoring(view: ConfigView): Scoring? {
         val tasks = view.review?.get(WFD.tasks).toJsonListOfMaps()
         return tasks.withIndex().firstNotNullOfOrNull { (i, task) ->
-            val traits = task[WFD.traits].toJsonListOfMaps().mapNotNull { it[WFD.traitId].toOptStr() }.toSet()
+            // Not a trait it only shows (issue #2071), which it does not ask for.
+            val traits = task[WFD.traits].toJsonListOfMaps().filter { it[WFD.onlyWithValue] != true }
+                .mapNotNull { it[WFD.traitId].toOptStr() }.toSet()
             view.fields.filter { it.traitId in traits }.takeIf { fields -> fields.any { it.mentions(scoreTerms) } }
                 ?.let { Scoring(i, task, it) }
         }

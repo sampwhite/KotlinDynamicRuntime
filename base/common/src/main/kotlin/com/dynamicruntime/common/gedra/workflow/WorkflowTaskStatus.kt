@@ -44,7 +44,8 @@ class WfTaskStatus(
  */
 object WorkflowTaskStatus {
     /**
-     * [task]'s status over the form's [entries] (only the task's own traits' entries matter). An **approval task**
+     * [task]'s status over the form's [entries] (only the entries of the traits it saves matter, and none of a trait it
+     * only shows, issue #2071, which the workflow that collects it judges). An **approval task**
      * (issue #787) collects no traits, so presence cannot judge it: it is complete exactly when [approved], and
      * always valid -- which is what lets it be the CTA until a reviewer approves it, and not after. With [declared],
      * the workflow the task is in, its form requirements count toward valid (issue #1022, [coreDetailsContentFailures]).
@@ -61,7 +62,7 @@ object WorkflowTaskStatus {
             return WfTaskStatus(approved, true, emptyList(), emptyList(), emptyMap())
         }
         val missing = WfEngine.missingTraits(task.requiredTraitIds, entries)
-        val failures = coreDetailsContentFailures(cxt, client, task.traits.map { it.traitId }.toSet(), entries, declared)
+        val failures = coreDetailsContentFailures(cxt, client, task.savedTraitIds.toSet(), entries, declared)
         val finished = WfEngine.saysFinished(task, entries) { e ->
             LogSchema.warn(cxt) {
                 "Task '${task.id}' of client '$client' could not judge its '${WFD.doneWhen}' ('${task.doneWhen?.text}'); " +

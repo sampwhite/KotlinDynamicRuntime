@@ -288,8 +288,8 @@ fun WfTemplateSlots.withFtypeTraits(taskId: String, on: Boolean) =
     withTask(taskId) { WfTaskSlot(it.taskId, it.label, it.traits, on) }
 
 /**
- * These slots with task [taskId] collecting [traitIds], in that order: a trait it already collects keeps whether it is
- * required, and one added is required, as a workflow naming a trait wants it.
+ * These slots with task [taskId] collecting [traitIds], in that order: a trait it already collects keeps how it lists it,
+ * and one added is required, as a workflow naming a trait wants it.
  */
 fun WfTemplateSlots.withTaskTraits(taskId: String, traitIds: List<String>) = withTask(taskId) { t ->
     val traits = traitIds.distinct().map { id -> t.traits.firstOrNull { it.traitId == id } ?: WfTraitRef(id) }
@@ -312,9 +312,23 @@ fun WfTemplateSlots.withTraitMoved(taskId: String, traitId: String, by: Int) = w
     }
 }
 
-/** These slots with trait [traitId] of task [taskId] required, or not. */
-fun WfTemplateSlots.withTraitRequired(taskId: String, traitId: String, required: Boolean) = withTask(taskId) { t ->
-    WfTaskSlot(t.taskId, t.label, t.traits.map { if (it.traitId == traitId) WfTraitRef(traitId, required) else it }, t.ftypeTraits)
+/** These slots with trait [traitId] of task [taskId] required, or not: collected by the task either way. */
+fun WfTemplateSlots.withTraitRequired(taskId: String, traitId: String, required: Boolean) =
+    withTraitRef(taskId, WfTraitRef(traitId, required))
+
+/**
+ * These slots with trait [traitId] of task [taskId] shown only once it has a value (issue #2071), or collected by the task
+ * again, as an optional trait.
+ */
+fun WfTemplateSlots.withTraitOnlyWithValue(taskId: String, traitId: String, on: Boolean) =
+    withTraitRef(taskId, WfTraitRef(traitId, required = false, onlyWithValue = on))
+
+/** What the slot editor's "Only once it has a value" means, on hover (issue #2071). */
+const val onlyWithValueHint =
+    "Not shown until the form has a value for it, and then read-only. For a trait another workflow collects first."
+
+private fun WfTemplateSlots.withTraitRef(taskId: String, ref: WfTraitRef) = withTask(taskId) { t ->
+    WfTaskSlot(t.taskId, t.label, t.traits.map { if (it.traitId == ref.traitId) ref else it }, t.ftypeTraits)
 }
 
 /**
@@ -352,13 +366,20 @@ fun ftypeTraitsHint(catalog: WorkflowCatalogView): String =
 
 /**
  * Each ftype's name with the traits it brings to [task] of [slots] (issue #1903), named as the catalog names them and
- * marked when required: the kernel's rule ([ftypeBrings]), so it is what a form of the type shows there.
+ * marked when required or only shown: the kernel's rule ([ftypeBrings]), so it is what a form of the type shows there.
  */
 fun ftypeTraitLines(catalog: WorkflowCatalogView, slots: WfTemplateSlots, task: WfTaskSlot): List<Pair<String, String>> {
     val elsewhere = slots.tasks.filter { it.taskId != task.taskId }.flatMap { t -> t.traits.map { it.traitId } }.toSet()
     return catalog.ftypes.map { type ->
         val brought = ftypeBrings(task.traits, elsewhere, type)
-            .map { catalogTraitName(catalog, it.traitId) + if (it.required) " (required)" else "" }
+            .map {
+                val how = when {
+                    it.onlyWithValue -> " (only once it has a value)"
+                    it.required -> " (required)"
+                    else -> ""
+                }
+                catalogTraitName(catalog, it.traitId) + how
+            }
         type.label.ifBlank { type.ftypeId } to brought.joinToString(", ").ifEmpty { "nothing more" }
     }
 }

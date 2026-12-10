@@ -210,6 +210,10 @@ a trait the task does not require is left out when the visitor fills in none of 
 asked for. Fill in any of it, and the whole trait is checked. A trait the task requires is always sent, so an
 unchecked box there means no.
 
+**A trait the task only shows is never sent.** A task can list a trait with `onlyWithValue: true`, to show what another
+workflow collected, and its save refuses the trait. Show its data from `kdr:loaded`
+([below](#a-form-that-edits-one-that-exists)) rather than in controls.
+
 **Problems are shown the browser's way**, so your CSS styles them. A control with a problem gets `aria-invalid="true"`
 and the message as its custom validity, which the `:invalid` selector matches, and your `data-kdr-error-for` element
 for it shows the message. A problem with a field your page has no control for goes to your `data-kdr-error` element,

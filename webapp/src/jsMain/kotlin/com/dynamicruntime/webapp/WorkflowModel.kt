@@ -68,6 +68,11 @@ class WfTraitView(
      * the type declares none, and the trait then renders from its schema alone.
      */
     val fieldLayout: SchLayout?,
+    /**
+     * Whether the task only shows the trait (issue #2071): another workflow collects it, and the view sends it here once the
+     * form has a value for it. Drawn read-only, from what is stored, and neither sent nor judged by this task.
+     */
+    val onlyWithValue: Boolean = false,
 )
 
 /**
@@ -336,14 +341,17 @@ data class WorkflowView(
      */
     fun isEditable(task: WfTaskView, isEdit: Boolean): Boolean =
         task.canSave && !task.isDisabled && saveOfKind(task, isEdit) != null &&
-            (task.traits.isEmpty() || task.traits.any { it.traitId !in lockedTraits && it.traitId !in fixedTraits })
+            (task.traits.isEmpty() || task.traits.any { writes(it) })
 
     /**
-     * The traits a save of [task] sends: those it draws, but for one locked for this caller (issue #857) -- not theirs to
-     * send, and a save naming it is refused whole -- or one whose value is settled (issue #1904).
+     * Whether a save may write [trait] of a task here: not one locked for this caller (issue #857) -- not theirs to send, and
+     * a save naming it is refused whole -- one whose value is settled (issue #1904), or one the task only shows (issue #2071).
      */
-    fun savedTraits(task: WfTaskView): List<WfTraitView> =
-        task.traits.filterNot { it.traitId in lockedTraits || it.traitId in fixedTraits }
+    fun writes(trait: WfTraitView): Boolean =
+        trait.traitId !in lockedTraits && trait.traitId !in fixedTraits && !trait.onlyWithValue
+
+    /** The traits a save of [task] sends: those it draws and [writes]. */
+    fun savedTraits(task: WfTaskView): List<WfTraitView> = task.traits.filter { writes(it) }
 
     /**
      * The traits of [task] its whole check judges when the caller leaves it (issue #718): those a save of it sends, while
@@ -526,7 +534,9 @@ private fun parseTraitRef(tr: Map<String, Any?>, defTypes: Map<String, SchType>,
         ?: error($$"Workflow view trait '$${tr[WFD.traitId]}' has a schemaRef '$$ref' that is not a local $defs pointer.")
     val type = defTypes[name]
         ?: error($$"Workflow view references '$$name', which its own $defs does not carry.")
-    return WfTraitView(tr[WFD.traitId].toOptStr() ?: "", tr[WFD.required] == true, type, name, layouts[name])
+    return WfTraitView(
+        tr[WFD.traitId].toOptStr() ?: "", tr[WFD.required] == true, type, name, layouts[name], tr[WFD.onlyWithValue] == true,
+    )
 }
 
 /** A task's delivered display branch (issue #788), or null when it carried none -- the task's own rendering. */
@@ -604,7 +614,7 @@ fun approvalShownTraits(view: WorkflowView, task: WfTaskView): List<WfTraitView>
     val shows = approval.showTasks
     val traits = view.tasks.filter { it.id in shows && it.id != task.id }.flatMap { it.traits }.distinctBy { it.traitId }
     val own = approval.fieldLayouts ?: return traits
-    return traits.map { WfTraitView(it.traitId, it.required, it.type, it.typeName, own[it.typeName]) }
+    return traits.map { WfTraitView(it.traitId, it.required, it.type, it.typeName, own[it.typeName], it.onlyWithValue) }
 }
 
 /**
@@ -829,12 +839,14 @@ fun railExplanation(
  * Compared through [comparableValues] (issue #718): a text box holds what was typed as a string against a
  * stored number, and a cleared box holds `""` against an absent key, so a raw comparison read a value typed
  * back as its original, or a field emptied that was never set, as an edit.
+ *
+ * A trait the task only shows (issue #2071) is never its unsaved work, though another task of the page may be changing it.
  */
 fun taskUnsaved(
     task: WfTaskView,
     values: Map<String, Map<String, Any?>>,
     stored: Map<String, Map<String, Any?>>,
-): Boolean = task.traits.any { trait ->
+): Boolean = task.traits.filterNot { it.onlyWithValue }.any { trait ->
     val working: Map<String, Any?> = values[trait.traitId] ?: emptyMap()
     val kept: Map<String, Any?> = stored[trait.traitId] ?: emptyMap()
     comparableValues(working) != comparableValues(kept)
@@ -892,6 +904,8 @@ fun localTaskStatus(
     val problems = mutableListOf<WfProblem>()
     val data = mutableListOf<Map<String, Any?>>()
     for (trait in task.traits) {
+        // One the task only shows is not its to judge (issue #2071), as the server does not.
+        if (trait.onlyWithValue) continue
         val working = values[trait.traitId] ?: emptyMap()
         // An optional trait left empty has nothing to judge. A required one is judged by its schema, empty or not.
         if (!trait.required && comparableValues(working).isEmpty()) continue

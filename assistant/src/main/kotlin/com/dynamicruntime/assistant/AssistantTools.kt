@@ -960,6 +960,12 @@ object AssistantTools {
                         objectSchema(
                             WFD.traitId to stringSchema("A trait the client has."),
                             WFD.required to mapOf("type" to "boolean", "description" to "Whether the task requires it; true when absent."),
+                            WFD.onlyWithValue to mapOf(
+                                "type" to "boolean",
+                                "description" to "Show the trait, read-only, only once the form has a value for it: for a trait " +
+                                    "another workflow collects first, listed in core details. Not with '${WFD.required}' true, " +
+                                    "and not in a creation workflow.",
+                            ),
                             required = listOf(WFD.traitId),
                         ),
                     ),

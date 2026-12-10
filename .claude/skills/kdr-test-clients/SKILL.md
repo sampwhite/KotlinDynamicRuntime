@@ -181,6 +181,12 @@ later schema rejects" test.
     before it is judged -- `WfDeclared.forForm(cxt, client, entries)` -- and `def.traitIdsOverFtypes(types)` answers what
     asks without a form; `WfTask.traits` of the definition as written holds only what the task lists. `FTypeTraitsTest`
     is the example.
+  - **A trait shown only once it has a value** (issue #2071): `trait("score", onlyWithValue = true)` in a task's block or
+    an `ftype`'s, for what another workflow collects. It is left out of the task while the form has no value for it (`{}`
+    is not one) and read-only after; a save naming it is refused, and the task's status ignores it. Refused with
+    `required = true`, in a creation task, and where it leaves a task's save nothing to save. An ordinary
+    `required = false` trait is always drawn, edited, and sent. In code, `task.savedTraitIds` is what a task writes and
+    judges, and `task.shownFor(entries)` what a form's page draws. `OnlyWithValueTest` (kdn) is the example.
   - **A normal workflow for some form types only** (issue #1905): `ftypes = listOf("lead")` in its block. A form of
     another type, or of none, does not have it at all -- no state entry (the deriver skips it), its view refused as not
     found, its engage, save, and approvals refused -- and a form whose type changes keeps its engagement hidden, its locks

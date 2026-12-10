@@ -161,7 +161,7 @@ object ClientWorkflowEdit {
     private fun ftypeInfo(type: FTypeDef, own: List<WfDeclared>): Map<String, Any?> = linkedMapOf(
         FTYPE.ftypeId to type.ftypeId,
         FTYPE.label to type.label,
-        FTYPE.traits to type.traits.map { linkedMapOf(WFD.traitId to it.traitId, WFD.required to it.required) },
+        FTYPE.traits to type.traits.map { it.toJsonMap() },
         CWF.workflows to own.filter { it.def.entry == WfEntry.normal && it.def.appliesTo(type.ftypeId) }.map { it.def.workflowId },
     )
 

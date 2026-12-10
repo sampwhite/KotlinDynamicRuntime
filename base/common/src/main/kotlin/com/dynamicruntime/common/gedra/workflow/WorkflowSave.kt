@@ -61,8 +61,15 @@ fun saveWorkflow(
 
     // A mistake, not a soft outcome: an entry naming a trait the task does not collect is a client error, so
     // it is refused loudly rather than folded into the completeness reasons. Applies to every save kind.
-    val declaredTraits = task.traits.map { it.traitId }.toSet()
+    val declaredTraits = task.savedTraitIds.toSet()
     entries.mapNotNull { it[GE.traitId].toOptStr() }.firstOrNull { it !in declaredTraits }?.let {
+        // One the task lists and only shows (issue #2071), whether or not the form has a value for it.
+        if (task.trait(it) != null) {
+            throw KdrException.mkInput(
+                "Task '$taskId' shows the trait '$it' read-only, once it has a value, and does not save it$ofType. " +
+                    "Change it through the workflow that collects it.",
+            )
+        }
         throw KdrException.mkInput("Task '$taskId' does not collect the trait '$it'$ofType.")
     }
     // What this workflow's form asks for beyond the schema (issue #1022): refused here as the page refuses it, so a

@@ -39,8 +39,10 @@ class TrialForm(view: Map<String, Any?>, private val tag: String) {
     /** The fields left out because no value could be made for them, as `trait.field`. */
     val skipped = mutableListOf<String>()
 
-    /** An entry for each trait of [task], a task of the view, filled in. */
-    fun entries(task: Map<String, Any?>): List<Map<String, Any?>> = task[WFD.traits].toJsonListOfMaps().map { trait ->
+    /** An entry for each trait [task], a task of the view, saves, filled in: not one it only shows (issue #2071). */
+    fun entries(task: Map<String, Any?>): List<Map<String, Any?>> = task[WFD.traits].toJsonListOfMaps().filter {
+        it[WFD.onlyWithValue] != true
+    }.map { trait ->
         val traitId = trait[WFD.traitId].toOptStr().orEmpty()
         val type = trait[WVF.schemaRef].toOptStr()?.let { refName(it) }?.let { types[it] }
         mapOf(GE.traitId to traitId, GE.data to type?.let { fillObject(it, traitId, depth = 0) }.orEmpty())

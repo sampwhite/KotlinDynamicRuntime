@@ -582,11 +582,12 @@ displays are left for the rich display work:
 
 A form's info page is drawn from its client's core details workflow, so it shows only the core details, and a line
 under its title says they are not all of the form's data (issue #1571). The traits the form holds from its workflows
-are reached through **View raw**.
+are reached through **View raw**, or shown where the client's core details lists them: with `onlyWithValue: true` a
+trait appears there, read-only, once a workflow has collected it (issue #2071).
 
 - **List a form's workflow traits on its info page** *(#1571, deferred here 2026-11-03).* Read-only, each under the
-  workflow that collects it. Left out because **View raw** already shows them, and nobody has asked to see them
-  beside the core details.
+  workflow that collects it, with nothing to configure. Left out because **View raw** already shows them, a client can
+  list the ones it wants seen (above), and nobody has asked for all of them beside the core details.
 
 ## When a client wants a gated trait from the traits editor
 

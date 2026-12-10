@@ -138,11 +138,11 @@ fun resolveWorkflowView(
         val dataRef = trait.dataSchema[SCH.dRef].toOptStr()
             ?: throw KdrException($$"Trait '$${ref.traitId}' has no data $ref to render against.")
         refName(dataRef)?.let { seedRefs.add(it) }
-        return linkedMapOf(
+        return linkedMapOf<String, Any?>(
             WFD.traitId to ref.traitId,
             WFD.required to ref.required,
             WVF.schemaRef to dataRef,
-        )
+        ).apply { if (ref.onlyWithValue) put(WFD.onlyWithValue, true) }
     }
 
     // Each task's status (issues #700, #785), from the one computation the stored CTA also uses
@@ -260,12 +260,16 @@ fun resolveWorkflowView(
     }
 
     fun taskView(task: WfTask): Map<String, Any?> {
-        val entries = entriesByTask[task.id] ?: emptyList()
+        // As this form shows it (issue #2071): a trait shown only once it has a value is left out while it has none, so the
+        // page neither draws nor seeds it. What judges the task below goes by the task itself.
+        val drawn = task.shownFor(formEntries)
+        val drawnIds = drawn.traits.map { it.traitId }.toSet()
+        val entries = entriesByTask[task.id].orEmpty().filter { it[GE.traitId].toOptStr() in drawnIds }
         // Draw the traits in the page's order, each already a ref+flag; the task layout named the order, and any
         // trait it left out follows in declaration order (`WfTask.displayOrder`). Today that order is all the task
         // layout does, so the layout itself is not sent: nothing on the page would read it (issue #834).
-        val byId = task.traits.associateBy { it.traitId }
-        val orderedTraits = task.displayOrder.mapNotNull { byId[it] }.map { traitView(it) }
+        val byId = drawn.traits.associateBy { it.traitId }
+        val orderedTraits = drawn.displayOrder.mapNotNull { byId[it] }.map { traitView(it) }
         // The task's own facts, plus what its viewerCfacts functions conclude about the person looking at it
         // (issue #786) -- a reviewer, say. Temporary by nature: they are about this viewer, so never stored.
         val taskFacts = judge.taskFacts(task)
@@ -313,9 +317,9 @@ fun resolveWorkflowView(
         // with any prefillData defaults (issue #679). A default enriches only the *presented* set, never the
         // `entries` above that `taskFacts` and `taskStatus` judge completeness and validity from -- a person never
         // entered it, so it must not count toward requiredness. A real value always wins over a default.
-        var presented = runPrefillData(cxt, task, ownerAttributes, entries)
-        // Where the ftype may still be chosen here (issue #1904): what the task draws for each, and the defaults of the
-        // traits only another ftype brings, so the page draws a switch with no request and seeds what it draws.
+        var presented = runPrefillData(cxt, drawn, ownerAttributes, entries)
+        // Where the ftype may still be chosen here (issue #1904): what the task draws for each, and the stored entries or
+        // defaults of the traits only another ftype brings, so the page draws a switch with no request and seeds what it draws.
         ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes, leftOut)?.let { alternatives ->
             raw[WVF.byFtype] = alternatives.map { alt ->
                 val byId = alt.task.traits.associateBy { it.traitId }
@@ -328,8 +332,10 @@ fun resolveWorkflowView(
                 }
             }
             val seen = presented.mapNotNull { it[GE.traitId].toOptStr() }.toMutableSet()
-            presented = presented + alternatives.flatMap { runPrefillData(cxt, it.task, ownerAttributes, entries) }
-                .filter { seen.add(it[GE.traitId].toOptStr().orEmpty()) }
+            presented = presented + alternatives.flatMap { alt ->
+                val held = formEntries.filter { e -> alt.task.trait(e[GE.traitId].toOptStr().orEmpty()) != null }
+                runPrefillData(cxt, alt.task, ownerAttributes, held)
+            }.filter { seen.add(it[GE.traitId].toOptStr().orEmpty()) }
         }
         if (presented.isNotEmpty()) raw[WVF.entries] = presented
         // The content pipeline, per task: the request facts (hoisted) plus this task's own, then drop anything
@@ -429,7 +435,7 @@ internal fun ftypeAlternatives(
     /** The traits a new form may not hold (issue #2065), which no ftype brings to creation. */
     leftOut: Set<String> = emptySet(),
 ): List<FtypeAlternative>? {
-    if (!task.ftypeTraits || task.trait(GT.ftype) == null || drawnTypes?.asked != null) return null
+    if (!task.ftypeTraits || GT.ftype !in task.savedTraitIds || drawnTypes?.asked != null) return null
     val service = FTypeService.getOrNull(cxt) ?: return null
     val types = service.forClient(cxt.client).takeIf { it.isNotEmpty() } ?: return null
     val current = ftypeOf(formEntries)
@@ -438,7 +444,8 @@ internal fun ftypeAlternatives(
     val choices = service.choicesFor(cxt, cxt.client, current).map { it.value }
     return (listOf<String?>(null) + choices).mapNotNull { id ->
         val type = id?.let { types[it] }
-        written.forFtype(type).def.task(task.id)?.let { FtypeAlternative(id, type, it.withoutTraits(leftOut)) }
+        written.forFtype(type).def.task(task.id)
+            ?.let { FtypeAlternative(id, type, it.withoutTraits(leftOut).shownFor(formEntries)) }
     }
 }
 

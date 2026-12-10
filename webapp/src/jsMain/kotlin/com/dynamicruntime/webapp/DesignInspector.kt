@@ -475,7 +475,11 @@ private fun ChildrenBuilder.taskSummary(target: DesignTarget.Task, session: Desi
     h2 { +task.label.ifBlank { task.id } }
     fact("Task", task.id, mono = true)
     // Each by its name, as the trait's own summary heads it (issue #1438); the id is the trait's to show.
-    fact("Collects", task.traits.joinToString(", ") { traitNameOf(it.traitId, it.fieldLayout?.label, it.type.title) }.ifEmpty { "nothing" })
+    val (shown, collected) = task.traits.partition { it.onlyWithValue }
+    fun names(traits: List<WfTraitView>) = traits.joinToString(", ") { traitNameOf(it.traitId, it.fieldLayout?.label, it.type.title) }
+    fact("Collects", names(collected).ifEmpty { "nothing" })
+    // What it lists for reading only, once the form has a value for it (issue #2071).
+    if (shown.isNotEmpty()) fact("Only shows", names(shown))
     // Its saves, which the page draws only while the form is being filled in: each opens its button's label.
     if (task.saves.isNotEmpty()) pickList("Saves", task.saves.map { sv -> sv.label.ifBlank { sv.id } to { session.select(DesignTarget.Save(task, sv)) } })
 }
@@ -520,13 +524,20 @@ private fun shownLabel(view: WorkflowView, slot: LabelSlot): String {
     return slot.saveId?.let { id -> task.saves.firstOrNull { it.id == id }?.label.orEmpty() } ?: task.label
 }
 
+/** How the task lists [trait], as the inspector says it: one it only shows (issue #2071) is neither required nor optional there. */
+fun taskTraitWords(trait: WfTraitView): String = when {
+    trait.onlyWithValue -> "shown only once it has a value, read-only"
+    trait.required -> "required"
+    else -> "optional"
+}
+
 private fun ChildrenBuilder.traitSummary(target: DesignTarget.Trait) {
     val trait = target.trait
     // The trait's name, by the rule every page names a trait with (issue #1520).
     h2 { +traitNameOf(trait.traitId, trait.fieldLayout?.label, trait.type.title) }
     fact("Trait", trait.traitId, mono = true)
     fact("Data type", trait.typeName, mono = true)
-    fact("In this task", if (trait.required) "required" else "optional")
+    fact("In this task", taskTraitWords(trait))
     fact("Fields", trait.type.properties.size.toString())
 }
 
