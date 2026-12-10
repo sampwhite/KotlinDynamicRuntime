@@ -428,6 +428,7 @@ fun ctaAssignment(
     // Any filter may name a pool's fact (issue #1937), whether or not this form has a pool: with none (its region not yet
     // set, say) the fact holds for nobody, and the filter is not dropped for naming it, which would open the step to all.
     // So may any name a fact a function holds for particular users (issue #1937), held for them whatever the filter.
+    @Suppress("CollectionConcatenationToBuildCollection")
     val personFacts = personFactNames(registry.requestNames, task) + fns.flatMap { it.poolFacts } + fns.flatMap { it.namedFacts }
     // A filter set with a user assigned may name the assignee's fact as well (issue #1937); one set with nobody may not.
     fun checked(filter: String?, assigneeFact: String? = null): String? = filter?.takeIf {

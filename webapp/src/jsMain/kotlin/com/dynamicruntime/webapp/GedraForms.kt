@@ -848,6 +848,7 @@ fun presentedCellTip(display: DisplayValue, shown: String): String? = when {
  * and the filter cannot disagree -- **invalid trumps incomplete**, and a workflow's Needs Review or Finished takes
  * the place of Valid only.
  */
+@Suppress("EnumEntryName")
 enum class FormStatus(val wire: String, val label: String, val pstat: String) {
     valid(FSV.valid, "Valid", PSTAT.ok),
     needsInfo(FSV.needsInfo, "Needs Info", PSTAT.warning),
