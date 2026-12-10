@@ -212,8 +212,9 @@ fun resolveSegments(
 fun pluckDataPath(data: Map<String, Any?>, dottedPath: String): Any? =
     resolvePath(ScriptState(dottedPath, '$'), data, PathNode(dottedPath.split('.'), dottedPath), tolerant = true, spreadArrays = true)
 
-@KdrPrivate
+
 /** Returns a value or throws; null only for a negated absent value under [ScriptState.absentIsNull]. */
+@KdrPrivate
 fun evalUnary(state: ScriptState, data: Map<String, Any?>, node: UnaryNode, tolerant: Boolean, depth: Int): Any? {
     val v = evalNode(state, data, node.operand, tolerant, depth)
     if (node.op == "!") return !truthy(v)
@@ -227,8 +228,9 @@ fun evalUnary(state: ScriptState, data: Map<String, Any?>, node: UnaryNode, tole
     }
 }
 
-@KdrPrivate
+
 /** Returns a value or throws; null only for an operand that is not there under [ScriptState.absentIsNull], as [evalUnary]. */
+@KdrPrivate
 fun evalBinary(state: ScriptState, data: Map<String, Any?>, node: BinaryNode, tolerant: Boolean, depth: Int): Any? {
     // `&&` and `||` short-circuit, so the right side is not evaluated when the left decides the answer.
     if (node.op == "&&" || node.op == "||") {

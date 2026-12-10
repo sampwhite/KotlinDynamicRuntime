@@ -181,7 +181,7 @@ val scriptFunctions: Map<String, ScriptFunction> = listOf(
     },
     ScriptFunction(
         SFN.currency, 2, 2, "An amount of money, written for its three-letter ISO 4217 currency code.", listOf("number", "code"),
-        "currency(1234.5, \"USD\")", "\$1,234.50",
+        "currency(1234.5, \"USD\")", $$"$1,234.50",
         checkArgs = ::checkCurrencyLiteral,
     ) { state, args ->
         val n = numberArg(state, SFN.currency, args[0])

@@ -3,7 +3,6 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.counter.CTR
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.gedra.DSV
-import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GE
