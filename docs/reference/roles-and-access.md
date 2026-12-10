@@ -52,6 +52,7 @@ apply to it. A page whose section is not listed here is open to anyone.
 | `demo` | Anyone | Demonstrations of a capability for a person to see, such as uploading a file. |
 | `home` | Anyone | The shell's configuration: its layout, links, and menu. |
 | `logout` | Anyone | Signing out. |
+| `svcp` | Anyone | What a public website reads, such as a list of released videos and the files it plays. Every endpoint here acts as a service principal, so it answers anyone, signed in or not, the same. |
 | `user` | Signed in | The signed-in user's own account: their API keys, their other users and clients and switching between them, joining or creating a client, and opening a sandbox. |
 | `profile` | Signed in | The signed-in user's profile: their name and password. |
 | `gedra` | Signed in | Forms and the data in them. How far a caller reaches here is their read scope, not the section's rule. |

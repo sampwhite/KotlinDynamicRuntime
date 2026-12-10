@@ -11,6 +11,7 @@ import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.GedraConfigOrigin
 import com.dynamicruntime.common.gedra.isSandboxClient
 import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.http.request.SECT
 import com.dynamicruntime.common.http.request.SectionAccess
 import com.dynamicruntime.common.http.request.sectionOf
 import com.dynamicruntime.common.logging.LogStartup
@@ -136,7 +137,8 @@ object ServicePrincipals {
      * defined in code, whose definition could then come and go with stored configuration; and an endpoint whose `actsAs`
      * names no declared principal, is not a GET (a principal only reads), gets a copy per client (a principal is of one
      * client; every endpoint of the gedra section does), or is in a section whose rules the principal does not meet, where
-     * it could never answer.
+     * it could never answer. And an endpoint in the [SECT.svcp] section that acts as no principal (issue #2080), since what
+     * a public website reads must answer everyone the same.
      */
     fun checkBoot(cxt: KdrCxt, principals: List<DeclaredPrincipal>, endpoints: Collection<KdrEndpoint>) {
         fun refuse(why: String): Nothing = throw KdrException("Service principals: $why")
@@ -150,8 +152,12 @@ object ServicePrincipals {
             }
         }
         for (endpoint in endpoints) {
-            val name = endpoint.actsAs ?: continue
             val where = "${endpoint.method} ${endpoint.path}"
+            if (endpoint.actsAs == null && sectionOf(endpoint.path) == SECT.svcp) {
+                refuse("'$where' is in the '${SECT.svcp}' section, what a public website reads, and acts as no principal. " +
+                    "Every endpoint there names one with actsAs, so it answers anyone the same.")
+            }
+            val name = endpoint.actsAs ?: continue
             if (name !in declared) {
                 refuse("'$where' acts as '$name', which no loaded component declares. The declared principals are " +
                     "${declared.keys.sorted().joinToString(", ").ifEmpty { "none" }}.")

@@ -120,11 +120,15 @@ object SectionAccess {
     // -- `gedra` and `file` were both heading for exactly that collision.
     //
     // `content` and `site`, carried over from the original port, were dropped (issue #1610): nothing was served under
-    // either, and a section with no rules is served to anyone anyway. So was `portal` (issue #2006), with the endpoint
-    // explorer page it was the section of, which the web app's endpoint catalog replaced.
+    // either. So was `portal` (issue #2006), with the endpoint explorer page it was the section of, which the web app's
+    // endpoint catalog replaced.
+    //
+    // `svcp` (issue #2080) is what a public website reads, every endpoint acting as a service principal, which the boot
+    // holds it to. A component outside this repository writes such endpoints, and cannot name a section of its own: the
+    // boot refuses a section with no rules.
     val anonSections: List<String> = listOf(
         "health", "schema", "auth", "app",
-        "fixture", "demo", "home", "logout",
+        "fixture", "demo", "home", "logout", SECT.svcp,
     )
     // `gedra` is login-gated and nothing more: how far a caller reaches into stored gedras is a *scope*
     // question, answered per request by `ReadScopeRules.forCaller`, so one surface serves an ordinary user
@@ -256,6 +260,8 @@ object SectionAccess {
         "demo" to "Demonstrations of a capability for a person to see, such as uploading a file.",
         "home" to "The shell's configuration: its layout, links, and menu.",
         "logout" to "Signing out.",
+        SECT.svcp to "What a public website reads, such as a list of released videos and the files it plays. Every endpoint " +
+            "here acts as a service principal, so it answers anyone, signed in or not, the same.",
         "user" to "The signed-in user's own account: their API keys, their other users and clients and switching between " +
             "them, joining or creating a client, and opening a sandbox.",
         "profile" to "The signed-in user's profile: their name and password.",

@@ -293,7 +293,8 @@ class KdrEndpoint(
      *
      * A component declares the principal (`ComponentDefinition.servicePrincipals`), and the boot refuses an endpoint
      * naming one nobody declared, one that is not a GET, one copied per client, and one in a section the principal could
-     * not pass (`ServicePrincipals.checkBoot`). Behind the env gate, its path still has to be on the gate's allow list.
+     * not pass (`ServicePrincipals.checkBoot`). Its home is the `svcp` section, what a public website reads, where every
+     * endpoint must act as one (issue #2080). Behind the env gate, its path still has to be on the gate's allow list.
      *
      * Theme: #SVCPR.
      */
