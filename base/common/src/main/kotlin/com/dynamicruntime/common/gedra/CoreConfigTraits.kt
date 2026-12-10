@@ -196,6 +196,10 @@ fun coreConfigTraits(cxt: KdrCxtBase): GedraConfig = gedraConfig(cxt, CCT.config
             type = SCT.boolean
             allowCoerce = false
         }
+        property(
+            CCT.userLabel,
+            "The user label that gives the cfact: present while the caller holds it. A label the client suggests.",
+        )
         overridesCodeProperty()
     }
     // What a file *is* --

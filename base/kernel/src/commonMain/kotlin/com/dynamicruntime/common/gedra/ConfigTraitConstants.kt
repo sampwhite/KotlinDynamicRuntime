@@ -152,6 +152,9 @@ object CCT {
     const val group = "group"
     const val toFrontend = "toFrontend"
 
+    /** On a cfact declaration (issue #2076): the user label that gives the cfact; see `CFactDef.userLabel`. */
+    const val userLabel = "userLabel"
+
     const val refId = "refId"
     const val source = "source"
     const val hash = "hash"

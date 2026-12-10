@@ -244,7 +244,11 @@ fun checkTraitWriteRules(
         if (visible.none { it.writeWhen != null || it.writeMessage != null }) continue
         val names = cfactNamesOf(client)
         val registry = registryOf(client)
-        val unseen = requestNames + TraitWriteRules.personFacts(registry.workflows.values.map { it.def }, creations)
+        // The client's own facts about the caller too: those a user label gives (issue #2076), read from its declarations
+        // so a trial judges the configuration it is trying.
+        val labelFacts = configs.configs.filter { it.gedraId.client == client }.flatMap { it.cfacts }
+            .filter { it.userLabel != null }.map { it.name }
+        val unseen = requestNames + labelFacts + TraitWriteRules.personFacts(registry.workflows.values.map { it.def }, creations)
         for (bundle in configs.configs.filter { it.gedraId.client == client && it.checkMode(cxt) != BootCheckMode.off }) {
             // Only the declarations in force: one another stands over is nobody's rule.
             for (trait in bundle.traits.values.filter { t -> visible.any { it === t } }) {

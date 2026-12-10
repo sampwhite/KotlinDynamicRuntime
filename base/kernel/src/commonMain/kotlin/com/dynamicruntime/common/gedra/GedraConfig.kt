@@ -913,9 +913,12 @@ class GedraConfigBuilder(
      * Collisions are settled where the registry is built rather than here, because that is the first moment
      * holding every contributor: a name is unique across components *and* every config of one client, and no
      * single config can see enough to say so.
+     *
+     * [userLabel] has the cfact given by that user label (issue #2076, `CFactDef.userLabel`): present while the caller
+     * holds it, so any rule over the request's facts can test a label. The client has to suggest the label.
      */
-    fun cfact(name: String, group: String, description: String, toFrontend: Boolean = false) {
-        cfacts.add(CFactDef(name, group, description, toFrontend))
+    fun cfact(name: String, group: String, description: String, toFrontend: Boolean = false, userLabel: String? = null) {
+        cfacts.add(CFactDef(name, group, description, toFrontend, userLabel))
     }
 
     /**
