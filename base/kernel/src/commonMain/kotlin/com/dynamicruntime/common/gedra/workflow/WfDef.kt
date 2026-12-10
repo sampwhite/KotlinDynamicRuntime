@@ -177,7 +177,8 @@ object WFD {
      * On an approval (issue #2067): the traits, by id, removed from the form when an act on it takes the approval away --
      * an administrator's reversal, an edit that reverses it ([reverseOnEdit]), or a withdrawal of the form from the
      * workflow. For data that means something only while the approval stands, such as a release. Only an approval that
-     * was given as a whole removes them. Absent, the form's data is left as it is.
+     * was given as a whole removes them. Absent, the form's data is left as it is. Not a form's type, a trait whose field
+     * a counter fills, one creation or core details requires, or one whose edit would reverse the approval removing it.
      */
     const val removesTraits = "removesTraits"
 

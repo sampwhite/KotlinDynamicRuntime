@@ -108,7 +108,6 @@ class WorkflowService : ServiceInitializer {
         checkApprovalRemovals(
             cxt, collector.gedraConfigs, found, onlyClient,
             registryOf = { registries.forClient(it) },
-            storeOf = { SchemaService.get(cxt).storeFor(it) },
         )
         return registries
     }
@@ -201,7 +200,6 @@ class WorkflowService : ServiceInitializer {
         checkApprovalRemovals(
             cxt, scratch.gedraConfigs, found, client,
             registryOf = { built.forClient(it) },
-            storeOf = { scope -> if (scope == client && schemaStore != null) schemaStore else SchemaService.get(cxt).storeFor(scope) },
         )
         return built.forClient(client)
     }

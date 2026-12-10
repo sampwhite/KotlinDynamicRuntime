@@ -29,10 +29,12 @@ import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WfApprovalStep
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.startup.ComponentDefinition
+import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UADEP
@@ -81,7 +83,9 @@ class ApprovalRemovalTest : StringSpec({
         workflow(review, WfEntry.normal) {
             task("record", "Record the notes") { trait("notes") }
             task("a", "Approve the notes") {
-                approval("aApproved", "Approve the notes.", "Approve", reverseOnEdit = true, removesTraits = aRemoves, label = "Notes approval")
+                approval(
+                    "aApproved", "Approve the notes.", "Approve", reverseOnEdit = true, removesTraits = aRemoves, label = "Notes approval",
+                )
                 function(userHasLabel { label = "reviewer" })
             }
             task("rel", "Release it") {
@@ -179,7 +183,8 @@ class ApprovalRemovalTest : StringSpec({
     }
 
     fun traitsOf(gid: String): Set<String> =
-        owner.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().mapNotNull { it[GE.traitId].toOptStr() }.toSet()
+        owner.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
+            .mapNotNull { it[GE.traitId].toOptStr() }.toSet()
 
     fun states(gid: String): List<Map<String, Any?>> =
         fullAdmin.getItem(GEP.adminGedraState, mapOf(GDF.gedraId to gid))[GDF.states].toJsonListOfMaps()
@@ -336,14 +341,14 @@ class ApprovalRemovalTest : StringSpec({
     "a trait core details requires is refused, in the workflow or for a form type" {
         fun GedraConfigBuilder.core(required: Boolean) = workflow("core", WfEntry.coreDetails) {
             task("details", "Details") {
-                trait("notes", required = required)
+                trait("extra", required = required)
                 save("save", "Save", WfSaveKind.edit)
             }
         }
-        refusedReload(with("rmcore", listOf("notes")) { core(required = true) }) shouldContain
-            "removes the trait 'notes' (${WFD.removesTraits}) when the approval is taken away, but workflow"
-        val typed = with("rmtyped", listOf("notes")) {
-            ftype("piece", "Piece", mayLeave = true) { trait("notes") }
+        refusedReload(with("rmcore", listOf("extra")) { core(required = true) }) shouldContain
+            "removes the trait 'extra' (${WFD.removesTraits}) when the approval is taken away, but workflow"
+        val typed = with("rmtyped", listOf("extra")) {
+            ftype("piece", "Piece", mayLeave = true) { trait("extra") }
             workflow("core", WfEntry.coreDetails) {
                 task("details", "Details") {
                     trait(GT.ftype)
@@ -354,8 +359,29 @@ class ApprovalRemovalTest : StringSpec({
         }
         refusedReload(typed) shouldContain "requires it for the form type 'piece'"
         // Optional there, it may go.
-        write(cxt, with("rmoptional", listOf("notes")) { core(required = false) })
+        write(cxt, with("rmoptional", listOf("extra")) { core(required = false) })
         GedraConfigReload.reloadClient(cxt, "rmoptional")
+    }
+
+    "an approval whose own edit would remove the trait edited is refused, directly or through another" {
+        // The notes approval reverses on an edit of the notes; removing them as well would lose the edit as it is saved.
+        refusedReload(with("rmlost", listOf("notes"))) shouldContain
+            "is reversed by an edit of the trait 'notes' it shows, and that reversal removes the trait (${WFD.removesTraits} of " +
+            "approval task 'a' of workflow '$review'), so the edit would be lost"
+        // Through another: an edit of the release reverses the publishing, which removes the notes, whose approval removes
+        // the release.
+        val around = with("rmaround", listOf("release")) {
+            workflow("unpublish", WfEntry.normal) {
+                task("u", "Unpublish it") {
+                    approval(
+                        "pApproved", "Take it down.", "Take down", showTraits = listOf("release"), reverseOnEdit = true,
+                        removesTraits = listOf("notes"),
+                    )
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        }
+        refusedReload(around) shouldContain "so the edit would be lost"
     }
 
     "a form's type and a counter's field are refused" {
@@ -370,7 +396,7 @@ class ApprovalRemovalTest : StringSpec({
         refusedReload(counted) shouldContain "a counter fills its field 'ticketNo'"
     }
 
-    "where configuration is forgiven, a removal refused leaves the act undone" {
+    "where configuration is forgiven, a workflow removing a form's type is dropped, not kept to fail" {
         val warn = TestInstances.storedConfigWarn("approvalRemovalWarn")
         val id = "rmforgiven"
         val config = gedraConfig(warn, "${id}cfg", clientNamespace(id), id) {
@@ -383,23 +409,37 @@ class ApprovalRemovalTest : StringSpec({
             it.elementKind shouldBe GCEL.workflow
             it.message shouldContain "a form's type is not removed that way"
         }
-        val user = TestUser.create(warn, "owner@$id.test", userClient = id)
-        val chief = TestUser.create(warn, "admin@$id.test", level = ROLE.admin, userClient = id)
+        WorkflowService.get(warn).forClient(id).workflows.keys shouldBe setOf(publish)
+    }
+
+    "a removal refused leaves the act undone: a reversal, an edit, and a withdrawal" {
+        // Its own instance (issue #1075): a write hook only this test registers, which refuses removing the release.
+        val own = Startup.mkTestBootCxt("removalRefused", "removalRefused2067", additionalComponents = listOf(RefuseRemovalComponent()))
+        val id = RefuseRemovalComponent.client
+        write(own, gedraConfig(own, "${id}cfg", clientNamespace(id), id) { defineClient(clientDef(id)); reviewAndPublish() })
+        GedraConfigReload.reloadClient(own, id)
+        val user = TestUser.create(own, "owner@$id.test", userClient = id)
+        val chief = TestUser.create(own, "admin@$id.test", level = ROLE.admin, userClient = id)
         chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to chief.userId, ADF.labels to listOf("reviewer")))
-        val piece = mapOf(GE.traitId to GT.ftype, GE.data to mapOf(GT.ftypeField to "piece"))
-        val gid = user.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(piece, entry("notes", "Ready."))))[GDF.gedraId]
-            .toOptStr()!!
+        val gid = user.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry("notes", "Ready."))))[GDF.gedraId].toOptStr()!!
         user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to review))
         chief.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to review, GDF.taskId to "a"))
         chief.postData(GEP.patch, patch(gid, "release" to "Out now."))
-        // The form's type is fixed, so its removal is refused, and the reversal with it: the approval and the release stay.
+        val full = TestUser.createFullAdmin(own, "full@$id.test")
+        fun unchanged() {
+            user.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().map { it[GE.traitId] }.toSet() shouldBe
+                setOf("notes", "release")
+            full.getItem(GEP.adminGedraState, mapOf(GDF.gedraId to gid))[GDF.states].toJsonListOfMaps()
+                .count { it[GE.traitId] == WFS.workflowApproval } shouldBe 1
+        }
         val reversal = mapOf(GDF.gedraId to gid, GDF.workflowId to review, GDF.taskId to "a", GDF.reason to "Not yet.")
-        chief.expectError(EXC.badInput, GEP.workflowReverseApproval, reversal)[EP.errorMessage].toOptStr().orEmpty()
-            .shouldContain("settled")
-        val held = user.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().map { it[GE.traitId] }
-        held.toSet() shouldBe setOf(GT.ftype, "notes", "release")
-        TestUser.createFullAdmin(warn, "full@$id.test").getItem(GEP.adminGedraState, mapOf(GDF.gedraId to gid))[GDF.states]
-            .toJsonListOfMaps().count { it[GE.traitId] == WFS.workflowApproval } shouldBe 1
+        chief.expectError(EXC.badInput, GEP.workflowReverseApproval, reversal)[EP.errorMessage].toOptStr().orEmpty() shouldContain
+            RefuseRemovalComponent.refusal
+        unchanged()
+        user.expectError(EXC.badInput, GEP.patch, patch(gid, "notes" to "Corrected."))
+        unchanged()
+        user.expectError(EXC.badInput, GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to review, WFS.engaged to false))
+        unchanged()
     }
 
     "a removal in source configuration is held to the same, as the node boots" {
@@ -440,4 +480,21 @@ private class SourceRemovalComponent : ComponentDefinition {
             }
         },
     )
+}
+
+/** A write hook that refuses removing the release from a form of [client] (issue #2067), to show the act is undone with it. */
+private class RefuseRemovalComponent : ComponentDefinition {
+    override val providerName: String = "refuseRemoval"
+    override val ownerRoot: String = "rfrm"
+    override fun isLoaded(cxt: KdrCxt): Boolean = true
+    override fun addSchema(cxt: KdrCxt, collector: SchemaCollector) {
+        collector.addWriteHook { _, write ->
+            if (write.row.client == client && "release" in write.removedTraits) throw KdrException.mkInput(refusal)
+        }
+    }
+
+    companion object {
+        const val client = "rmrefused"
+        const val refusal = "The release may not be removed here."
+    }
 }

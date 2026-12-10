@@ -88,7 +88,8 @@ object ApprovalEdits {
      * State [states] of a form of [client], holding the traits [held], after an edit of [edited] by [by] at [at]: with every
      * approval that shows one of them and reverses on an edit taken away ([reversed]), and the traits those remove
      * ([ApprovalRemovals], issue #2067). A trait removed is as changed as one edited, so the approvals that show it go the
-     * same way, until none is left to reverse.
+     * same way, until none is left to reverse. [hitFirst] is the approvals the edit itself reverses, for a caller that has
+     * already worked them out of [states].
      */
     fun reverseFor(
         cxt: KdrCxt,
@@ -98,12 +99,15 @@ object ApprovalEdits {
         held: Set<String>,
         at: Instant,
         by: Long?,
+        hitFirst: List<Standing>? = null,
     ): ApprovalRemovals.Taken {
         var now = states
         val removed = LinkedHashSet<String>()
         var changed = edited
+        var known = hitFirst
         while (changed.isNotEmpty()) {
-            val hit = standing(cxt, client, now).filter { s -> s.shownTraits.any { it in changed } }
+            val hit = known ?: standing(cxt, client, now).filter { s -> s.shownTraits.any { it in changed } }
+            known = null
             if (hit.isEmpty()) break
             val taken = reversed(now, hit, changed, held - removed, at, by)
             now = taken.states
@@ -161,8 +165,8 @@ object ApprovalEdits {
      * entry per trait and approval an edit of it would reverse, in [client]'s wording -- the approval that reverses on the
      * edit, each later one of its workflow given now, which goes with it ([WorkflowApprovals.reversedWith]), and any a
      * removal then reverses -- with the names of the traits that approval removes ([WVF.removes], issue #2067). Worked out
-     * by reversing them in the form's [states], holding [entries], so it says what the save does. Empty when an edit
-     * reverses nothing.
+     * by reversing them in the form's [states], holding [entries], so it says what the save does: once for each set of
+     * approvals a trait's edit reverses, since what follows depends on those alone. Empty when an edit reverses nothing.
      *
      * Theme: #TPLPS.
      */
@@ -177,9 +181,14 @@ object ApprovalEdits {
         val resolve = copyResolver(cxt, client)
         val held = ApprovalRemovals.heldIn(entries)
         val at = cxt.instanceNow()
+        val lostByHit = HashMap<Set<Standing>, List<ApprovalRemovals.Lost>>()
         return standing.flatMapTo(LinkedHashSet()) { it.shownTraits }.flatMap { traitId ->
-            val after = reverseFor(cxt, client, states, setOf(traitId), held, at, by = null).states
-            ApprovalRemovals.lost(cxt, client, states, after, held).map { lost ->
+            val hit = standing.filter { traitId in it.shownTraits }
+            val gone = lostByHit.getOrPut(hit.toSet()) {
+                val after = reverseFor(cxt, client, states, setOf(traitId), held, at, by = null, hitFirst = hit).states
+                ApprovalRemovals.lost(cxt, client, states, after, held)
+            }
+            gone.map { lost ->
                 linkedMapOf<String, Any?>(
                     WFD.traitId to traitId,
                     WVF.traitName to formTraitName(cxt, client, traitId),
@@ -198,9 +207,10 @@ object ApprovalEdits {
  * The guard that reverses approvals on an edit (issue #2054), registered after the trait lock's so an override's event
  * comes first on the trail. It refuses nothing: on a patch that changes, in what a person supplies, a trait an approval
  * given now shows ([ApprovalEdits]), it hands back the reversal to record with the write, as the lock guard hands back
- * an override's trail, and the traits that go with the approvals (issue #2067). The recompute that follows the write puts the call to action back on the reversed approval and
- * takes away the cfacts it gave. A delete reverses nothing: the form is gone. Neither does a recompute of computed
- * values, which only checks the guards; its changes are the server's in any case.
+ * an override's trail, and the traits that go with the approvals (issue #2067). The recompute that follows the write puts
+ * the call to action back on the reversed approval and takes away the cfacts it gave. A delete reverses nothing: the form
+ * is gone. Neither does a recompute of computed values, which only checks the guards; its changes are the server's in any
+ * case.
  */
 object ApprovalEditGuard : GedraWriteGuard {
     override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {

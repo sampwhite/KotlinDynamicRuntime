@@ -1023,7 +1023,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 emptyList()
             }
             // The approvals an edit would reverse (issue #2054), of every workflow the form is in, as the locks are.
-            val editReverses = if (row != null && states != null) ApprovalEdits.describe(c, row.client, states, row.entries) else emptyList()
+            val editReverses =
+                if (row != null && states != null) ApprovalEdits.describe(c, row.client, states, row.entries) else emptyList()
             if (declared.def.entry == WfEntry.normal && !WorkflowPhases.of(c, registry.client, declared.def).isShown(formFacts?.engaged == true)) {
                 throw KdrException("No workflow '$requested' for this caller.", code = EXC.notFound)
             }

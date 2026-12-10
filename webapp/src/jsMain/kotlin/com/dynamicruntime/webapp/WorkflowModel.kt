@@ -1222,7 +1222,8 @@ fun editReversesHere(reverses: List<EditReverse>): String? {
  * "Saving a change to Assessment or Evidence reverses “Approve the outcome”, which then has to be given again." An
  * approval is told apart by its workflow as well as its name, so two workflows' approvals of one name are two lines,
  * each naming its workflow, and each ends with the traits it takes from the form (issue #2067). The traits in [locked] --
- * locked for this caller, who cannot save them -- are left out, and an approval left with none has no line. Pure, and covered under `jsNodeTest`.
+ * locked for this caller, who cannot save them -- are left out, and an approval left with none has no line. Pure, and
+ * covered under `jsNodeTest`.
  */
 fun editReversesLines(reverses: List<EditReverse>, locked: Set<String> = emptySet()): List<String> {
     val open = reverses.filter { it.traitId !in locked }
