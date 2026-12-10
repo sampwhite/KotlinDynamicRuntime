@@ -245,7 +245,7 @@ object ReportHistoryWriter {
             put(RHIS.rows, rows)
             if (run.groups.size > maxGroups) put(RHIS.truncated, true)
         }
-        val row = linkedMapOf<String, Any?>(
+        val row = linkedMapOf(
             PF.client to client,
             RRUN.reportId to bound.reportId,
             RHT.takenAt to takenAt,

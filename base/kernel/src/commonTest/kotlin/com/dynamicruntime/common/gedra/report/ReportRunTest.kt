@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlin.test.assertSame
 
 /**
  * A report run's shared half (issue #981): which forms a run leaves out, a detail row's values, and an aggregate
@@ -181,7 +181,7 @@ class ReportRunTest {
         assertEquals("2024-01-05", reportWireValue("2024-01-05".parseDay()))
         assertEquals(listOf("2024-01-05", null), reportWireValue(listOf("2024-01-05".parseDay(), null)))
         val instant = "2026-03-01T10:00:00Z".parseDate()
-        assertTrue(reportWireValue(instant) === instant)
+        assertSame(reportWireValue(instant), instant)
         assertEquals(7L, reportWireValue(7L))
     }
 
