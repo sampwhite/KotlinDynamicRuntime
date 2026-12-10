@@ -783,12 +783,14 @@ GUI reports.
 ordinary optional one is drawn, may be filled in, and is sent with the rest, `{}` when untouched -- also in core details,
 for a trait another workflow collects too. That is wrong for a trait which only means something once that workflow has
 collected it, such as a reviewer's score in an applicant's core details. Its entry can say `onlyWithValue: true` (issue
-#2071): the task leaves the trait out while the form has no value for it, and shows it read-only once it does. An entry
-with nothing in its data is not a value, and neither is a prefilled default. The task never saves the trait and its
-status does not judge it, so the trait's data may require fields without core details asking for them. It is a rule of
-that one form, not of the data: the workflow that collects the trait, a patch, and the raw editor write it as ever (a
-trait's `writeWhen` is the rule about the data). A form type's list takes the same key. A creation task can't, since a new
-form has no values.
+#2071): the task leaves the trait out while the form has no value for it, and shows it read-only once it does. A value is
+something a person gave, so an entry holding only empty text, empty lists, or what the server fills in itself (a derived
+field, a counter's id, what a `g-onWrite` function writes) is not one, and neither is a prefilled default. The task never
+saves the trait and its status does not judge it, so the trait's data may require fields without core details asking for
+them. Nor does it count as a step that collects traits, which an approval that names nothing shows. It is a rule of that
+one form, not of the data: the workflow that collects the trait, a patch, and the raw editor write it as ever (a trait's
+`writeWhen` is the rule about the data). A form type's list takes the same key. A creation task can't, since a new form
+has no values, and a creation task collecting its form's type's traits leaves out those the type lists so.
 
 The intent goes further: a task would also name which primary keys it expects, including a range, such as the
 years 2020 through 2024. That expectation language would be its own small vocabulary (traits, keys, and ranges

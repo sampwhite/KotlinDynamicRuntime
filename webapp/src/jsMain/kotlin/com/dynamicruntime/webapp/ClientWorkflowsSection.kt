@@ -617,6 +617,9 @@ val WorkflowSlotEditor = FC<WorkflowSlotEditorProps> { props ->
     val base = props.workflow ?: props.template
     val baseline = props.workflow?.let { workflowSlots(it) }
     var draft by useState(baseline ?: newWorkflowSlots(props.template))
+    // Whether each trait was required when its "Only once it has a value" was checked (issue #2071), by task and trait, so
+    // unchecking it puts back what checking it took away.
+    var requiredBefore by useState<Map<Pair<String, String>, Boolean>>(emptyMap())
     // A Collects control to focus once the draft is drawn (issue #1891): a move or a removal redraws the rows, and the
     // button pressed is moved, disabled, or gone, which would drop a keyboard user's focus to the page's start.
     var focusAfter by useState<String?>(null)
@@ -767,7 +770,12 @@ val WorkflowSlotEditor = FC<WorkflowSlotEditorProps> { props ->
                                             disabled = busy
                                             asDynamic()["title"] = onlyWithValueHint
                                             onChange = { e ->
-                                                draft = draft.withTraitOnlyWithValue(task.taskId, trait.traitId, e.target.checked == true)
+                                                val on = e.target.checked == true
+                                                val key = task.taskId to trait.traitId
+                                                if (on) requiredBefore = requiredBefore + (key to trait.required)
+                                                val restore =
+                                                    requiredWhenShownOff(baseline, task.taskId, trait.traitId, requiredBefore[key])
+                                                draft = draft.withTraitOnlyWithValue(task.taskId, trait.traitId, on, restore)
                                             }
                                             +"Only once it has a value"
                                         }
@@ -846,7 +854,8 @@ val WorkflowSlotEditor = FC<WorkflowSlotEditorProps> { props ->
                                     +ftypeTraitsHint(props.workflowCatalog)
                                     ul {
                                         className = ClassName("collects-by-type")
-                                        ftypeTraitLines(props.workflowCatalog, draft, task).forEachIndexed { i, (type, brought) ->
+                                        val lines = ftypeTraitLines(props.workflowCatalog, draft, task, props.template.entry)
+                                        lines.forEachIndexed { i, (type, brought) ->
                                             li {
                                                 key = i.toString().unsafeCast<Key>()
                                                 +"$type: $brought"

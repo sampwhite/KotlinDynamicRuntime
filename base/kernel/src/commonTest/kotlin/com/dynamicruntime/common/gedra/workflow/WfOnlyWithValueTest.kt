@@ -5,6 +5,9 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.FTypeDef
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.overlay.MCH
+import com.dynamicruntime.common.overlay.mergeOverlay
+import com.dynamicruntime.common.util.toJsonListOfMaps
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,6 +59,15 @@ class WfOnlyWithValueTest {
         assertEquals(listOf("score", "name", "budget"), shown(entry("score", "points" to 4)))
         // A value like `false` or zero is one.
         assertEquals(listOf("score", "name", "budget"), shown(entry("score", "passed" to false)))
+        // Empty text, an emptied list, and an object holding nothing are not.
+        val nothing = entry("score", "note" to " ", "rows" to emptyList<Any?>(), "more" to mapOf("a" to null))
+        assertEquals(listOf("name", "budget"), shown(nothing))
+        assertEquals(listOf("score", "name", "budget"), shown(entry("score", "rows" to listOf(mapOf("points" to 2)))))
+        // Nor is a field the server fills in itself, a derived total, say: what is around it decides.
+        val filled = { traitId: String -> if (traitId == "score") setOf("total") else emptySet() }
+        assertEquals(listOf("name", "budget"), task.shownFor(listOf(entry("score", "total" to 0)), filled).displayOrder)
+        val given = entry("score", "total" to 0, "points" to 1)
+        assertEquals(listOf("score", "name", "budget"), task.shownFor(listOf(given), filled).displayOrder)
         // Nothing to leave out: the task itself.
         val plain = def { trait("name"); save("save", "Save", WfSaveKind.edit) }.tasks.single()
         assertSame(plain, plain.shownFor(emptyList()))
@@ -75,6 +87,35 @@ class WfOnlyWithValueTest {
         // A task that saves nothing may show only such traits, and one collecting its form's type's has those to save.
         def(WfEntry.normal) { trait("score", onlyWithValue = true) }
         def { trait("score", onlyWithValue = true); ftypeTraits = true; save("save", "Save", WfSaveKind.edit) }
+    }
+
+    @Test
+    fun anApprovalByDefaultShowsTheStepThatCollects() {
+        val review = parseWfDef(
+            cxt,
+            WfDefBuilder("review", WfEntry.normal).apply {
+                task("apply", "Apply") { trait("budget"); save("save", "Save", WfSaveKind.edit) }
+                task("seen", "Seen") { trait("score", onlyWithValue = true) }
+                task("accept", "Accept") { approval("reviewed", "Accept it?", "Accept") }
+            }.build(),
+        )
+        // The step only showing the score collects nothing, so the approval shows the one before it.
+        assertEquals(listOf("apply"), review.approvalShows(review.task("accept")!!))
+        assertEquals(listOf("budget"), review.approvalShownTraits(review.task("accept")!!))
+    }
+
+    @Test
+    fun anOverlayMergingItInLeavesTheTraitOptional() {
+        val base = mapOf(WFD.id to "all", WFD.traits to listOf(WfTraitRef("score").toJsonMap()))
+        fun merged(entry: Map<String, Any?>) = mergeOverlay(
+            workflowTaskMergeSpec, base, mapOf(WFD.merge to mapOf(WFD.traits to MCH.merge), WFD.traits to listOf(entry)),
+        ).value[WFD.traits].toJsonListOfMaps().single().let { WfTraitRef.of(it) }
+        val shown = merged(mapOf(WFD.traitId to "score", WFD.onlyWithValue to true))
+        assertEquals(false to true, shown.required to shown.onlyWithValue)
+        // What the overlay does say stands, refused or not.
+        val stated = merged(mapOf(WFD.traitId to "score", WFD.onlyWithValue to true, WFD.required to true))
+        assertEquals(true to true, stated.required to stated.onlyWithValue)
+        assertEquals(true, merged(mapOf(WFD.traitId to "score", WFD.onlyWithValue to false)).required)
     }
 
     @Test
@@ -114,8 +155,15 @@ class WfOnlyWithValueTest {
             assertEquals(listOf("ftype", "ask", "score"), it.traits.map { t -> t.traitId })
             assertEquals(listOf("ftype", "ask"), it.savedTraitIds)
         }
-        // A new form has no values, so creation takes the rest.
+        // A new form has no values, so creation takes the rest, and an editor listing what a type brings says so.
         assertEquals(listOf("ftype", "ask"), collects(WfEntry.creation).traits.map { it.traitId })
+        assertEquals(listOf("ask"), ftypeBrings(WfEntry.creation, emptyList(), emptySet(), type).map { it.traitId })
+        assertEquals(listOf("ask", "score"), ftypeBrings(WfEntry.coreDetails, emptyList(), emptySet(), type).map { it.traitId })
+        // What a function may give defaults for is what the task may save.
+        val byType = def { trait("ftype"); ftypeTraits = true; save("save", "Save", WfSaveKind.edit) }
+        assertEquals(listOf("ftype", "ask", "score"), byType.traitIdsOverFtypes(byType.tasks.single(), listOf(type)))
+        assertEquals(listOf("ftype", "ask"), byType.traitIdsOverFtypes(byType.tasks.single(), listOf(type), savedOnly = true))
+        assertEquals(listOf("name", "budget"), details.traitIdsOverFtypes(details.tasks.single(), listOf(type), savedOnly = true))
         // A task's own ordinary entry stands; and a type that requires a trait the task only shows has it collected there.
         assertEquals(listOf("score", "ask"), collects(WfEntry.coreDetails) { trait("score", required = false) }.savedTraitIds)
         collects(WfEntry.coreDetails) { trait("ftype"); trait("ask", onlyWithValue = true) }.let {

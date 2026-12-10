@@ -130,10 +130,13 @@ class ClientWorkflowsTest {
         // Required where the type says so, and left out where another step lists it.
         assertEquals(
             listOf("Lead" to "The ask (required)", "Video" to "Clip", "Memo" to "nothing more"),
-            ftypeTraitLines(typed, slots, slots.task("basics")!!),
+            ftypeTraitLines(typed, slots, slots.task("basics")!!, WfEntry.coreDetails),
         )
         val unlisted = newWorkflowSlots(details).withTaskTraits("more", emptyList())
-        assertEquals("Lead" to "The ask (required), notes", ftypeTraitLines(typed, unlisted, slots.task("basics")!!).first())
+        assertEquals(
+            "Lead" to "The ask (required), notes",
+            ftypeTraitLines(typed, unlisted, slots.task("basics")!!, WfEntry.coreDetails).first(),
+        )
         // Every other edit of a step keeps the choice.
         val edited = slots.withTaskLabel("basics", "B").withTaskTraits("basics", listOf("ask", "clip")).withTraitMoved("basics", "clip", -1)
             .withTraitRequired("basics", "clip", false)

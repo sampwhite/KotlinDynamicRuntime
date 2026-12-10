@@ -36,6 +36,7 @@ import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.gedra.workflow.prefillFromOwner
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.computeValue
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -175,21 +176,37 @@ class OnlyWithValueTest : StringSpec({
         }
     }
 
-    "a default is no value" {
-        val client = "onlyval3"
-        write(
-            client,
-            details = {
-                trait("title")
-                trait("budget", onlyWithValue = true)
-                function(prefillFromOwner { userAttribute = "publicName"; targetTrait = "budget"; targetValuePath = "text" })
-            },
-        )
-        val user = TestUser.create(cxt, "user@$client.test", userClient = client)
-        user.task(user.make(title)).let {
-            it.drawn() shouldContainExactly listOf("title")
-            it.sent() shouldContainExactly listOf("title")
+    "nor is a field the server fills in itself" {
+        val client = "onlyval7"
+        write(client, details = { trait("title"); trait("tally", onlyWithValue = true) }) {
+            trait("TallyEntry", "tally", setOf(GedraDataType.formDoc), "A tally.") {
+                property("note", "A note.")
+                property("count", "Always one; computed, not supplied.") { type = SCT.integer; derived = true }
+                onWrite(computeValue("count", "1"))
+            }
         }
+        val user = TestUser.create(cxt, "user@$client.test", userClient = client)
+        // Stored untouched, the entry still holds the count its write function gave it.
+        val gid = user.make(title, entry("tally"))
+        user.held(gid)["tally"]?.get("count").toString() shouldBe "1"
+        user.task(gid).drawn() shouldContainExactly listOf("title")
+        user.postData(GEP.patch, patch(gid, entry("tally", "note" to "Seen")))
+        user.task(gid).drawn() shouldContainExactly listOf("title", "tally")
+    }
+
+    "a default for it is reported, since it could never be seen" {
+        val client = "onlyval3"
+        shouldThrow<KdrException> {
+            write(
+                client,
+                trial = true,
+                details = {
+                    trait("title")
+                    trait("budget", onlyWithValue = true)
+                    function(prefillFromOwner { userAttribute = "publicName"; targetTrait = "budget"; targetValuePath = "text" })
+                },
+            )
+        }.message.orEmpty() shouldContain "gives defaults for trait(s) [budget] the task only shows once they have a value"
     }
 
     "the status of the task and of core details leaves the trait out" {

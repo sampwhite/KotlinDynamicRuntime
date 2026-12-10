@@ -86,5 +86,12 @@ class OnlyWithValueTest {
         assertEquals(false to true, shown.withTaskTraits("all", listOf("score", "more")).score())
         assertEquals(false to false, shown.withTraitOnlyWithValue("all", "score", false).score())
         assertEquals(true to false, shown.withTraitRequired("all", "score", true).score())
+        // Unchecked again, it is required as it was when checked; else as the workflow lists it, else not.
+        assertEquals(true to false, shown.withTraitOnlyWithValue("all", "score", false, requiredWhenOff = true).score())
+        assertTrue(requiredWhenShownOff(null, "all", "score", before = true))
+        assertTrue(requiredWhenShownOff(slots, "all", "score", before = null))
+        assertFalse(requiredWhenShownOff(slots, "all", "score", before = false))
+        assertFalse(requiredWhenShownOff(shown, "all", "score", before = null))
+        assertFalse(requiredWhenShownOff(null, "all", "score", before = null))
     }
 }

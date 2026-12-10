@@ -163,6 +163,11 @@ sealed interface MergeRule {
          * element's parts may in turn be restated, merged, or keyed. Without one, an element is folded entry by entry.
          */
         val elementSpec: ((base: Map<String, Any?>, overlay: Map<String, Any?>) -> MergeSpec)? = null,
+        /**
+         * For [KeyedElement.merge] without an [elementSpec]: what an overlay element says without writing it, folded in
+         * under what it writes -- a workflow's trait entry shown only once it has a value is not required (issue #2071).
+         */
+        val implied: ((overlay: Map<String, Any?>) -> Map<String, Any?>)? = null,
     ) : MergeRule
 
     /**
@@ -360,7 +365,7 @@ private fun mergeKeyed(
             out[at] = when {
                 rule.element == KeyedElement.replace -> element
                 rule.elementSpec != null -> mergeResource(rule.elementSpec, prior, element, "$path[$key]", problems)
-                else -> prior + element
+                else -> prior + (rule.implied?.invoke(element) ?: emptyMap()) + element
             }
             continue
         }

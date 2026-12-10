@@ -728,6 +728,14 @@ class WfTraitRef(
     companion object {
         fun of(raw: Map<String, Any?>): WfTraitRef =
             WfTraitRef(raw[WFD.traitId].toOptStr().orEmpty(), raw[WFD.required] as? Boolean, raw[WFD.onlyWithValue] == true)
+
+        /**
+         * What an overlay's trait entry [over] says without writing it, for one merged into a base's entry (issue #2071):
+         * `onlyWithValue: true` with nothing said of `required` means it is not required, as it would read alone. Without
+         * this, the base's `required: true`, which every written entry has, would be kept, and the two refused together.
+         */
+        fun impliedByOverlay(over: Map<String, Any?>): Map<String, Any?> =
+            if (over[WFD.onlyWithValue] == true && WFD.required !in over) mapOf(WFD.required to false) else emptyMap()
     }
 }
 
@@ -1640,8 +1648,9 @@ class WfDef(
     /**
      * The tasks whose traits approval task [task] shows, read-only, above its prompt (issue #1695), so a reviewer
      * approves what is in front of them: those its approval names ([WfApproval.showTasks]), else the nearest task before
-     * it that collects traits -- the work it approves, as a review's acceptance follows the review. Empty for a task that
-     * is no approval, one that names none, or one that names its traits instead ([WfApproval.showTraits], issue #1875).
+     * it that collects traits -- the work it approves, as a review's acceptance follows the review. A task that only shows
+     * its traits ([WfTraitRef.onlyWithValue], issue #2071) collects none, so it is passed over. Empty for a task that is no
+     * approval, one that names none, or one that names its traits instead ([WfApproval.showTraits], issue #1875).
      */
     fun approvalShows(task: WfTask): List<String> {
         val approval = task.approval ?: return emptyList()
@@ -1649,7 +1658,7 @@ class WfDef(
         if (approval.showTraits != null) return emptyList()
         approval.showTasks?.let { return it }
         val before = tasks.takeWhile { it.id != task.id }
-        return listOfNotNull(before.lastOrNull { it.traits.isNotEmpty() }?.id)
+        return listOfNotNull(before.lastOrNull { it.savedTraitIds.isNotEmpty() }?.id)
     }
 
     /**
@@ -2520,12 +2529,29 @@ object WfEngine {
     }
 
     /**
-     * The traits [entries] hold a **value** for (issue #2071): an entry with something in its data. An empty entry is not
-     * one, since a form that draws an optional trait stores `{}` for it untouched. What [WfTraitRef.onlyWithValue] goes by.
+     * The traits [entries] hold a **value** for (issue #2071): an entry with something a person gave in its data. What
+     * [WfTraitRef.onlyWithValue] goes by. A form that draws an optional trait stores it untouched, so none of these is one:
+     * an empty entry (`{}`), empty text, an empty list or object, and a field of the trait the server fills in itself
+     * ([filledByServer], by trait id: a derived value, a counter's id, what a `g-onWrite` function writes).
      */
-    fun traitsWithValue(entries: List<Map<String, Any?>>): Set<String> = entries
-        .filter { entry -> (entry[GE.data] as? Map<*, *>)?.values?.any { it != null } == true }
-        .mapNotNullTo(LinkedHashSet()) { it[GE.traitId].toOptStr() }
+    fun traitsWithValue(
+        entries: List<Map<String, Any?>>,
+        filledByServer: (traitId: String) -> Set<String> = { emptySet() },
+    ): Set<String> = entries.mapNotNullTo(LinkedHashSet()) { entry ->
+        val traitId = entry[GE.traitId].toOptStr() ?: return@mapNotNullTo null
+        val data = entry[GE.data] as? Map<*, *> ?: return@mapNotNullTo null
+        val filled = filledByServer(traitId)
+        traitId.takeIf { data.any { (field, value) -> field !in filled && holdsValue(value) } }
+    }
+
+    /** Whether [value] is something given rather than nothing: not null, empty text, or an empty list or object. */
+    private fun holdsValue(value: Any?): Boolean = when (value) {
+        null -> false
+        is String -> value.isNotBlank()
+        is Map<*, *> -> value.values.any { holdsValue(it) }
+        is List<*> -> value.any { holdsValue(it) }
+        else -> true
+    }
 
     /**
      * Whether [entries] say [task]'s work is finished ([WfTask.doneWhen], issue #2053): true of a task that declares no such

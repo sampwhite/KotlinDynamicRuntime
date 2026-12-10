@@ -18,6 +18,7 @@ import com.dynamicruntime.common.gedra.GedraTrait
 import com.dynamicruntime.common.gedra.formTraitName
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.collectDefClosure
 import com.dynamicruntime.common.schema.refName
 import com.dynamicruntime.common.schema.resolveDeliveredLayouts
@@ -112,6 +113,13 @@ fun resolveWorkflowView(
     // The workflow's own view of those types (issue #984): the client's, with the workflow's type alterations applied --
     // its own wording for the forms it draws. The client's store itself when the workflow alters nothing.
     val store = workflowSchemaStore(clientStore, declared)
+    // The fields of each trait the server fills in itself (issue #2071), by trait id: none of them is a value a person gave,
+    // so none makes a trait shown only once it has one appear.
+    val serverFilled = HashMap<String, Set<String>>()
+    fun filledByServer(traitId: String): Set<String> = serverFilled.getOrPut(traitId) {
+        traitsById[traitId]?.dataSchema?.get(SCH.dRef).toOptStr()?.let { refName(it) }?.let { clientStore.types[it] }
+            ?.let { serverFilledFields(cxt, it) }.orEmpty()
+    }
     // The trait data types the workflow references, collected as they are rendered; the seeds of the closure.
     val seedRefs = LinkedHashSet<String>()
     // The request-scoped cfacts, computed once: they are the same for every task, so only each task's own
@@ -262,7 +270,7 @@ fun resolveWorkflowView(
     fun taskView(task: WfTask): Map<String, Any?> {
         // As this form shows it (issue #2071): a trait shown only once it has a value is left out while it has none, so the
         // page neither draws nor seeds it. What judges the task below goes by the task itself.
-        val drawn = task.shownFor(formEntries)
+        val drawn = task.shownFor(formEntries, ::filledByServer)
         val drawnIds = drawn.traits.map { it.traitId }.toSet()
         val entries = entriesByTask[task.id].orEmpty().filter { it[GE.traitId].toOptStr() in drawnIds }
         // Draw the traits in the page's order, each already a ref+flag; the task layout named the order, and any
@@ -320,7 +328,7 @@ fun resolveWorkflowView(
         var presented = runPrefillData(cxt, drawn, ownerAttributes, entries)
         // Where the ftype may still be chosen here (issue #1904): what the task draws for each, and the stored entries or
         // defaults of the traits only another ftype brings, so the page draws a switch with no request and seeds what it draws.
-        ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes, leftOut)?.let { alternatives ->
+        ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes, leftOut, ::filledByServer)?.let { alternatives ->
             raw[WVF.byFtype] = alternatives.map { alt ->
                 val byId = alt.task.traits.associateBy { it.traitId }
                 linkedMapOf<String, Any?>().apply {
@@ -331,11 +339,15 @@ fun resolveWorkflowView(
                     put(WFD.traits, alt.task.displayOrder.mapNotNull { byId[it] }.map { traitView(it) })
                 }
             }
+            // A trait's entries come whole from the first alternative that has the trait -- all of them, as the drawn task
+            // sends its own, so a trait with several entries is drawn from the one the page would draw it from.
             val seen = presented.mapNotNull { it[GE.traitId].toOptStr() }.toMutableSet()
-            presented = presented + alternatives.flatMap { alt ->
+            for (alt in alternatives) {
                 val held = formEntries.filter { e -> alt.task.trait(e[GE.traitId].toOptStr().orEmpty()) != null }
-                runPrefillData(cxt, alt.task, ownerAttributes, held)
-            }.filter { seen.add(it[GE.traitId].toOptStr().orEmpty()) }
+                val theirs = runPrefillData(cxt, alt.task, ownerAttributes, held).filter { it[GE.traitId].toOptStr().orEmpty() !in seen }
+                presented = presented + theirs
+                theirs.mapNotNullTo(seen) { it[GE.traitId].toOptStr() }
+            }
         }
         if (presented.isNotEmpty()) raw[WVF.entries] = presented
         // The content pipeline, per task: the request facts (hoisted) plus this task's own, then drop anything
@@ -434,6 +446,8 @@ internal fun ftypeAlternatives(
     drawnTypes: DrawnFTypes?,
     /** The traits a new form may not hold (issue #2065), which no ftype brings to creation. */
     leftOut: Set<String> = emptySet(),
+    /** The fields of a trait the server fills in itself (issue #2071), which do not make a value; see [shownFor]. */
+    filledByServer: (traitId: String) -> Set<String> = { emptySet() },
 ): List<FtypeAlternative>? {
     if (!task.ftypeTraits || GT.ftype !in task.savedTraitIds || drawnTypes?.asked != null) return null
     val service = FTypeService.getOrNull(cxt) ?: return null
@@ -445,9 +459,17 @@ internal fun ftypeAlternatives(
     return (listOf<String?>(null) + choices).mapNotNull { id ->
         val type = id?.let { types[it] }
         written.forFtype(type).def.task(task.id)
-            ?.let { FtypeAlternative(id, type, it.withoutTraits(leftOut).shownFor(formEntries)) }
+            ?.let { FtypeAlternative(id, type, it.withoutTraits(leftOut).shownFor(formEntries, filledByServer)) }
     }
 }
+
+/**
+ * The fields of a trait's data [type] the server fills in itself (issue #2071): derived ones, those a counter gives an id,
+ * and those its `g-onWrite` functions write. What a form holds in them is no value a person gave.
+ */
+internal fun serverFilledFields(cxt: KdrCxt, type: SchType): Set<String> =
+    type.properties.values.filter { it.valueType.derived || it.valueType.counter != null }.mapTo(HashSet()) { it.name } +
+        SchemaService.get(cxt).writeFunctionsFor(cxt, type).flatMap { it.writes }
 
 /** The traits a view of a form holding [formEntries] draws read-only (issue #1904): its ftype, when it may not be left. */
 internal fun fixedTraitsOf(cxt: KdrCxt, formEntries: List<Map<String, Any?>>): List<String> {

@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WfTraitRef
 import com.dynamicruntime.common.overlay.DiffOutcome
 import com.dynamicruntime.common.overlay.KeyedElement
 import com.dynamicruntime.common.overlay.MCH
@@ -79,7 +80,7 @@ val codeWorkflowTaskMergeSpec: MergeSpec = MergeSpec(
     choices = mapOf(
         WFD.traits to mapOf(
             MCH.restate to MergeRule.RestateKeyed(WFD.traitId),
-            MCH.merge to MergeRule.Keyed(WFD.traitId, KeyedElement.merge, OnNew.append),
+            MCH.merge to MergeRule.Keyed(WFD.traitId, KeyedElement.merge, OnNew.append, implied = WfTraitRef::impliedByOverlay),
         ),
     ),
 )

@@ -169,9 +169,9 @@ class ConfigView(val bundles: Map<String, Map<String, Any?>>) {
     val review: Map<String, Any?>? get() =
         normalWorkflows.firstOrNull { wf -> wf[WFD.tasks].toJsonListOfMaps().any { it[WFD.approval] != null } }
 
-    /** The traits [workflow]'s tasks collect. */
+    /** The traits [workflow]'s tasks collect: not one a task only shows once it has a value (issue #2071), which it never saves. */
     fun collected(workflow: Map<String, Any?>?): Set<String> = workflow?.get(WFD.tasks).toJsonListOfMaps()
-        .flatMap { task -> task[WFD.traits].toJsonListOfMaps().mapNotNull { it[WFD.traitId].toOptStr() } }.toSet()
+        .flatMap { task -> collectedBy(task) }.toSet()
 
     /**
      * The copy the client rewords: file, then namespace, then key, to its value. Entries for one file, in one bundle or
@@ -267,7 +267,7 @@ object Checks {
         // Without names: the tasks it names, else the nearest earlier task that collects traits.
         val shownTasks = approval[WFD.showTasks].toJsonListOfStrings().ifEmpty { null }
             ?.let { ids -> tasks.filter { it[WFD.id] in ids } }
-            ?: listOfNotNull(tasks.take(at).lastOrNull { it[WFD.traits].toJsonListOfMaps().isNotEmpty() })
+            ?: listOfNotNull(tasks.take(at).lastOrNull { collectedBy(it).isNotEmpty() })
         val viaTasks = shownTasks.flatMap { t -> t[WFD.traits].toJsonListOfMaps().mapNotNull { it[WFD.traitId].toOptStr() } }.toSet()
         return when {
             own.any { it in viaTasks } -> Outcome.varied(
@@ -609,3 +609,7 @@ fun usageSummary(usage: Map<String, Any?>): String = "'${usage[CCT.label]}' (${u
 
 /** A card in one line. */
 fun cardSummary(card: Map<String, Any?>): String = card.toJsonStr(compact = true).take(200)
+
+/** The traits [task], as a workflow definition writes it, saves: those it lists but any it only shows (issue #2071). */
+internal fun collectedBy(task: Map<String, Any?>): List<String> =
+    task[WFD.traits].toJsonListOfMaps().filter { it[WFD.onlyWithValue] != true }.mapNotNull { it[WFD.traitId].toOptStr() }

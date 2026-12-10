@@ -80,7 +80,7 @@ val workflowTaskMergeSpec: MergeSpec = MergeSpec(
     choices = mapOf(
         WFD.traits to mapOf(
             MCH.restate to MergeRule.RestateKeyed(WFD.traitId),
-            MCH.merge to MergeRule.Keyed(WFD.traitId, KeyedElement.merge, OnNew.append),
+            MCH.merge to MergeRule.Keyed(WFD.traitId, KeyedElement.merge, OnNew.append, implied = WfTraitRef::impliedByOverlay),
         ),
     ),
 )

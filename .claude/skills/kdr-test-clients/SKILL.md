@@ -182,9 +182,10 @@ later schema rejects" test.
     asks without a form; `WfTask.traits` of the definition as written holds only what the task lists. `FTypeTraitsTest`
     is the example.
   - **A trait shown only once it has a value** (issue #2071): `trait("score", onlyWithValue = true)` in a task's block or
-    an `ftype`'s, for what another workflow collects. It is left out of the task while the form has no value for it (`{}`
-    is not one) and read-only after; a save naming it is refused, and the task's status ignores it. Refused with
-    `required = true`, in a creation task, and where it leaves a task's save nothing to save. An ordinary
+    an `ftype`'s, for what another workflow collects. It is left out of the task while the form has no value for it (`{}`,
+    empty text or lists, and fields the server fills in are not one) and read-only after; a save naming it is refused, and
+    the task's status ignores it. Refused with `required = true`, in a creation task, where it leaves a task's save
+    nothing to save, and as the target of a `prefillData` function. An ordinary
     `required = false` trait is always drawn, edited, and sent. In code, `task.savedTraitIds` is what a task writes and
     judges, and `task.shownFor(entries)` what a form's page draws. `OnlyWithValueTest` (kdn) is the example.
   - **A normal workflow for some form types only** (issue #1905): `ftypes = listOf("lead")` in its block. A form of
