@@ -190,6 +190,11 @@ class ScriptState(
     val includeChain: List<String> = emptyList(),
     /** What the date functions read beside their arguments (issue #1321); null reads [ScriptEnv.deployment]. */
     val env: ScriptEnv? = null,
+    /**
+     * Whether a value that is not there is carried on as null (issue #2053), rather than being a mismatch for an operator
+     * that needs one: `amount * 2 > 5` with no amount is null, which is not a yes. See [ScriptExpression.evaluate].
+     */
+    val absentIsNull: Boolean = false,
 ) {
     /** [env], or the deployment's when this evaluation was handed none -- asked for only by a function that reads it. */
     val envOrDefault: ScriptEnv by lazy { env ?: ScriptEnv.deployment() }

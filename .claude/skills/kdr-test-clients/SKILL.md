@@ -253,6 +253,17 @@ later schema rejects" test.
     page's "approve" words; an approval with steps has none of its own beside them. The `waiting` of one given at once is
     stored as `WFS.ctaFilterLabel` with no rule, and is the listing's reason for it. `ApprovalStepsTest` (kdn) is the
     reference.
+  - **A task done only when a field says so** (issue #2053): `doneWhen("finished")` on a normal workflow's task is a script
+    expression over the fields of the task's own traits. Until it comes out `true` exactly, the task is not complete with
+    every trait there, so it stays the CTA: a save is a draft, its status has `CDF.unfinished`, it has no
+    `kdr:taskComplete`, and what follows `kdr:isCta` (a `saveWhen`, a lock `writableVia` the task, Waiting on you) stays
+    open. **A test that saves such a task and expects the next step must set the field.** A later edit making it false
+    reopens the task, past its lock by `GPF.overrideReason` where `overrideWhen` allows, and reverses an approval
+    with `reverseOnEdit`. A field not filled in yet is null, not a fault: `waived || finished` is decided by whichever is
+    there, `amount > 5` with no amount is not a yes, and `!onHold` with no answer **is** one. A rule that does not parse, that
+    could never come out `true` (`doneWhen("reasons")`, a text: write `reasons != null`), or that reads a field that none of
+    the task's traits has, that two have, that is a keyed trait's (`primaryKey`), or that the server computes (`derived`), is
+    a refused `reloadClient`. `DoneWhenTest` (kdn) is the reference.
   - **An approval an edit reverses** (issue #2054): `approval(..., reverseOnEdit = true)` (or `approvalSteps`) has a
     patch that changes a trait the approval shows (`WfDef.approvalShownTraits`: its `showTraits`, else the traits of the
     tasks it shows) reverse it, with every later step and approval, as `/gedra/workflow/reverseApproval` does -- whoever

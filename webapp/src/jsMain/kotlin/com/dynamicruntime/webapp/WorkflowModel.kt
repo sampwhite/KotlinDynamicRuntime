@@ -3,7 +3,6 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.counter.CTR
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.gedra.DSV
-import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GE
@@ -19,6 +18,7 @@ import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WfApprovalWords
+import com.dynamicruntime.common.gedra.workflow.WfDoneWhen
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfPhase
 import com.dynamicruntime.common.gedra.workflow.approvalName
@@ -96,7 +96,8 @@ class WfProblem(val failure: RefusedFailure) {
 /**
  * A task's status for the task rail (issue #700), as the view computed it: presence ([complete], [missingTraits])
  * and content ([valid], [invalidTraits], [problems]) kept apart, so "needs information" and "has a problem" draw
- * as different marks. Null on a task the view carried none for.
+ * as different marks. Null on a task the view carried none for. [unfinished] is a task with everything there whose
+ * data does not say it is finished (issue #2053, `doneWhen`): a draft, not [complete], with nothing missing.
  */
 class WfTaskStatus(
     val complete: Boolean,
@@ -104,6 +105,7 @@ class WfTaskStatus(
     val missingTraits: List<String>,
     val invalidTraits: List<String>,
     val problems: List<WfProblem>,
+    val unfinished: Boolean = false,
 )
 
 /**
@@ -119,6 +121,8 @@ data class WfTaskView(
     val entries: List<Map<String, Any?>> = emptyList(),
     /** The task's status for the rail (issue #700), as the view computed it; null when it carried none. */
     val status: WfTaskStatus? = null,
+    /** The task's rule for when its work is finished (issue #2053), which [localTaskStatus] runs over unsaved values; null for none. */
+    val doneWhen: WfDoneWhen? = null,
     /**
      * Whether this caller may save the task (issue #856), by its rule for who may -- the rule the save endpoint
      * enforces. True when the view says nothing (creation, core details workflow, or a task with no rule).
@@ -443,6 +447,7 @@ private fun parseTaskStatus(raw: Any?): WfTaskStatus? {
         problems = s[WVF.problems].toJsonListOfMaps().map {
             WfProblem(refusedFailure(it[GE.traitId].toOptStr().orEmpty(), it))
         },
+        unfinished = s[CDF.unfinished] == true,
     )
 }
 
@@ -468,6 +473,7 @@ fun parseWorkflowView(results: Map<String, Any?>): WorkflowView? {
             // Present only for a core details view resolved against a form (issue #659) -- the seed for each field.
             entries = t[WVF.entries].toJsonListOfMaps(),
             status = parseTaskStatus(t[WVF.status]),
+            doneWhen = t[WFD.doneWhen].toOptStr()?.let { WfDoneWhen(it) },
             canSave = t[WVF.canSave] != false,
             waitingOn = t[WVF.waitingOn].toOptStr(),
             canApprove = t[WVF.canApprove] == true,
@@ -784,9 +790,10 @@ fun nextTaskAfter(tasks: List<WfTaskView>, shownId: String?, shownMark: RailMark
 /**
  * What a rail mark means, in words, for the entry's tooltip and screen-reader label (issue #700): unsaved edits,
  * the required traits still missing (named by [nameOf] -- the rail passes the same heading the panel uses, so
- * the two agree; the default humanizes the id), each friendly problem as [problemText] has it -- with the label its form
- * gives the field, for the rail -- or, when nothing else applies, [satisfied], that the step asks nothing more (issue
- * #1694: never "Complete", since it can still be changed). One line each, in that order.
+ * the two agree; the default humanizes the id) or, with none missing, that the task is not finished yet (issue #2053), each
+ * friendly problem as [problemText] has it -- with the label its form gives the field, for the rail -- or, when nothing
+ * else applies, [satisfied], that the step asks nothing more (issue #1694: never "Complete", since it can still be
+ * changed). One line each, in that order.
  */
 fun railExplanation(
     status: WfTaskStatus?,
@@ -799,7 +806,13 @@ fun railExplanation(
         if (unsaved) add("Unsaved changes")
         if (status == null || !status.complete) {
             val missing = status?.missingTraits.orEmpty()
-            add(if (missing.isEmpty()) "Not started" else "Needs information: " + missing.joinToString(", ") { nameOf(it) })
+            add(
+                when {
+                    missing.isNotEmpty() -> "Needs information: " + missing.joinToString(", ") { nameOf(it) }
+                    status?.unfinished == true -> "Not finished yet"
+                    else -> "Not started"
+                },
+            )
         }
         status?.problems?.forEach { add(problemText(it)) }
         if (isEmpty()) add(satisfied)
@@ -863,6 +876,9 @@ private fun comparableValue(value: Any?): Any? = when (value) {
  * exactly the "needs information" the mark exists to show, so it makes the trait **missing** rather than
  * invalid -- and since the save refuses it, the server never sees that state and the two cannot disagree over
  * a saved form.
+ *
+ * A task with a rule for when its work is finished ([WfTaskView.doneWhen], issue #2053) is judged by it too, over the values
+ * as a save would coerce them.
  */
 fun localTaskStatus(
     task: WfTaskView,
@@ -874,22 +890,27 @@ fun localTaskStatus(
 ): WfTaskStatus {
     val missing = mutableListOf<String>()
     val problems = mutableListOf<WfProblem>()
+    val data = mutableListOf<Map<String, Any?>>()
     for (trait in task.traits) {
         val working = values[trait.traitId] ?: emptyMap()
         // An optional trait left empty has nothing to judge. A required one is judged by its schema, empty or not.
         if (!trait.required && comparableValues(working).isEmpty()) continue
-        val failures = checkFormInput(trait.type, working, layouts, givenAtSave(trait)).failures
+        val check = checkFormInput(trait.type, working, layouts, givenAtSave(trait))
+        val failures = check.failures
+        data.add(check.coerced.toJsonMapOrEmpty())
         if (failures.any { it.code == SchFailCode.missingRequired }) missing.add(trait.traitId)
         failures.filter { it.code != SchFailCode.missingRequired }.forEach {
             problems.add(WfProblem(RefusedFailure(trait.traitId, it.path, it.code.name, it.message, it.userMessage, it.options)))
         }
     }
+    val finished = task.doneWhen?.holds(data) ?: true
     return WfTaskStatus(
-        complete = missing.isEmpty(),
+        complete = missing.isEmpty() && finished,
         valid = problems.isEmpty(),
         missingTraits = missing,
         invalidTraits = problems.map { it.traitId }.distinct(),
         problems = problems,
+        unfinished = missing.isEmpty() && !finished,
     )
 }
 

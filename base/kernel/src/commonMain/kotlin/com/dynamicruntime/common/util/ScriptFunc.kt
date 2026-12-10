@@ -68,6 +68,8 @@ class ScriptFunction(
      * be wrong in itself, such as `formatDate`'s style. Throws, as the arity check does; null checks nothing.
      */
     val checkArgs: ((ScriptState, List<ScriptNode>) -> Unit)? = null,
+    /** Whether it answers yes or no (issue #2053), so a call can be a test by itself ([ScriptExpression.canBeTrue]). */
+    val answersYesNo: Boolean = false,
     val invoke: (ScriptState, List<Any?>) -> Any?,
 )
 
@@ -103,7 +105,7 @@ val scriptFunctions: Map<String, ScriptFunction> = listOf(
     // added when somebody wants one.
     ScriptFunction(
         SFN.contains, 2, 2, "Whether the text holds the part, exactly as written.", listOf("text", "part"),
-        "contains(\"ada@acme.test\", \"@\")", "true",
+        "contains(\"ada@acme.test\", \"@\")", "true", answersYesNo = true,
     ) { state, args ->
         textArg(state, SFN.contains, args[0]).contains(textArg(state, SFN.contains, args[1]))
     },
@@ -179,7 +181,7 @@ val scriptFunctions: Map<String, ScriptFunction> = listOf(
     },
     ScriptFunction(
         SFN.currency, 2, 2, "An amount of money, written for its three-letter ISO 4217 currency code.", listOf("number", "code"),
-        "currency(1234.5, \"USD\")", "\$1,234.50",
+        "currency(1234.5, \"USD\")", $$"$1,234.50",
         checkArgs = ::checkCurrencyLiteral,
     ) { state, args ->
         val n = numberArg(state, SFN.currency, args[0])

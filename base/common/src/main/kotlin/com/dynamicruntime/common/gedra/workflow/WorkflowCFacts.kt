@@ -31,7 +31,8 @@ fun addWorkflowCFacts(collector: SchemaCollector) {
         CFactDef(
             WFC.taskComplete, WFGRP.workflow,
             "True, about the task being rendered, when an entry is present for every trait the task requires. " +
-                "Presence, not content: an entry with empty data counts.",
+                "Presence, not content: an entry with empty data counts. For a task with a `${WFD.doneWhen}`, that has to " +
+                "come out true as well.",
         ),
     )
     collector.addCFact(

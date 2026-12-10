@@ -97,12 +97,14 @@ these pages show:
 - **Each policyholder's policy number** on their reports.
 
 A settled claim can already be opened again. An administrator of the client sees **Reverse approval…** on the
-approval, gives a reason, and the outcome then has to be approved again.
+approval, gives a reason, and the outcome then has to be approved again. To have the assessment itself done over, a
+claims manager [reopens it](settlement.md#a-claims-manager-reopens-it), and it goes back to its adjuster.
 
 Some of what an insurer would add is not configuration today:
 
-- **Work sent back.** An approval can only be given. A claims manager cannot return an assessment to its adjuster with
-  a note, and an adjuster cannot ask the policyholder for a missing document as a step that waits on the policyholder.
+- **Work sent back from the approval.** An approval can only be given. Whoever approves the outcome has no button there
+  that returns the assessment to its adjuster with a note, and an adjuster cannot ask the policyholder for a missing
+  document as a step that waits on the policyholder.
 - **Deadlines.** Nothing works out how long a claim has been open, so nothing can mark one as overdue, and the register
   cannot show it.
 - **A policy number checked against the insurer's own records,** and **a payment made through its own accounts.**

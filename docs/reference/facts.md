@@ -153,7 +153,7 @@ knows, its own included, with whether each is present for them now.
 
 | Fact | What makes it true | Reaches the page |
 |---|---|---|
-| `kdr:taskComplete` | True, about the task being rendered, when an entry is present for every trait the task requires. Presence, not content: an entry with empty data counts. | No |
+| `kdr:taskComplete` | True, about the task being rendered, when an entry is present for every trait the task requires. Presence, not content: an entry with empty data counts. For a task with a `doneWhen`, that has to come out true as well. | No |
 | `kdr:taskAvailable` | True, about the task being rendered, when it may be worked on now. **Always true today**: a placeholder holding the shape until availability rules (dates, prior tasks) exist. | No |
 | `kdr:isCta` | True, about the task being rendered, when it is the workflow's call to action: the earliest task, in list order, that is not both complete and valid. | No |
 | `kdr:reviewer` | True, about the task being rendered, when the person viewing it may review it -- concluded as the task is shown, by the task's own functions (typically `userHasLabel`), and never stored. | No |

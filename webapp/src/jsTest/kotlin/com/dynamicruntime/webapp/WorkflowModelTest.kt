@@ -526,6 +526,31 @@ class WorkflowModelTest {
     }
 
     /**
+     * A task with a `doneWhen` (issue #2053) is judged by it over the unsaved values, as the server will over the saved ones:
+     * a draft is not complete, with nothing missing, and the rail says so.
+     */
+    @Test
+    fun judgesWhetherATaskIsFinishedFromWorkingValues() {
+        val view = coreDetailsView(null, null, null).toMutableMap()
+        view[WFD.tasks] = view[WFD.tasks].toJsonListOfMaps().mapIndexed { i, t ->
+            if (i == 0) t + (WFD.doneWhen to "name == 'final'") else t
+        }
+        val task = parseWorkflowView(view)!!.tasks[0]
+        for (name in listOf(null, "draft")) {
+            val draft = localTaskStatus(task, mapOf("name" to mapOf("name" to name)))
+            assertTrue(!draft.complete && draft.valid && draft.unfinished && draft.missingTraits.isEmpty())
+            assertEquals(RailMark.incomplete, railMark(draft))
+            assertEquals("Unsaved changes\nNot finished yet", railExplanation(draft, unsaved = true))
+        }
+        val finished = localTaskStatus(task, mapOf("name" to mapOf<String, Any?>("name" to "final")))
+        assertTrue(finished.complete && !finished.unfinished)
+        // The server's own verdict reads the same.
+        val stored = status(false, true) + (CDF.unfinished to true)
+        val storedStatus = parseWorkflowView(coreDetailsView(stored, null, null))!!.tasks[0].status
+        assertEquals("Not finished yet", railExplanation(storedStatus, unsaved = false))
+    }
+
+    /**
      * What a trait needs of its *content* is its schema's required fields (issue #826): with `name` required, the
      * trait left empty is "needs information" -- the save would refuse it, so the server never sees that state.
      */

@@ -46,6 +46,13 @@ object CDF {
     const val missingTraits = "missingTraits"
     const val invalidTraits = "invalidTraits"
 
+    /**
+     * In a normal workflow task's status (issue #2053): true when its required traits are all there and only its rule for when
+     * its work is finished ([WFD.doneWhen]) keeps it from being complete -- a saved draft, or a task opened again. Absent
+     * otherwise.
+     */
+    const val unfinished = "unfinished"
+
     /** Under a [coreDetailsCompletion] entry: the core details revision the projection was computed against, as `WfRef` text. */
     const val computedAgainstCoreDetailsRef = "computedAgainstCoreDetailsRef"
 

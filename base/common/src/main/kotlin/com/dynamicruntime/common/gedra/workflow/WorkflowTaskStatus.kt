@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra.workflow
 
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.schema.LogSchema
 import com.dynamicruntime.common.schema.SchFailure
 
 /**
@@ -8,6 +9,9 @@ import com.dynamicruntime.common.schema.SchFailure
  * whether the present ones pass their schema ([valid]), with the traits behind each answer -- or, for an approval
  * task (issue #787), [complete] when approved and always [valid]. [failures] keeps the
  * content failures themselves, for a surface that shows them (the task rail's tooltip).
+ *
+ * A task that says when its work is finished ([WfTask.doneWhen], issue #2053) is [complete] only once its data says so.
+ * [unfinished] is that alone keeping it open: every required trait is there, and the rule does not hold.
  */
 class WfTaskStatus(
     val complete: Boolean,
@@ -15,17 +19,18 @@ class WfTaskStatus(
     val missingTraits: List<String>,
     val invalidTraits: List<String>,
     val failures: Map<String, List<SchFailure>>,
+    val unfinished: Boolean = false,
 ) {
     /** Neither incomplete nor invalid: nothing here for a person to do. */
     val done: Boolean get() = complete && valid
 
     /** The stored form -- what the workflow state keeps as [WFS.ctaStatus], in the core details workflow's own words. */
-    fun toStateMap(): Map<String, Any?> = linkedMapOf(
+    fun toStateMap(): Map<String, Any?> = linkedMapOf<String, Any?>(
         CDF.complete to complete,
         CDF.valid to valid,
         CDF.missingTraits to missingTraits,
         CDF.invalidTraits to invalidTraits,
-    )
+    ).apply { if (unfinished) put(CDF.unfinished, true) }
 }
 
 /**
@@ -34,7 +39,8 @@ class WfTaskStatus(
  * cfact, so none of them can disagree about where a person's next piece of work is.
  *
  * Presence from the same engine every completeness check uses ([WfEngine]); content from the core details workflow's
- * one validity rule ([coreDetailsContentFailures]), so "valid" means what it means on a save.
+ * one validity rule ([coreDetailsContentFailures]), so "valid" means what it means on a save. Who may save a task by
+ * `kdr:isCta`, and so a trait lock writable via it, follow from this too: they open and close with the step.
  */
 object WorkflowTaskStatus {
     /**
@@ -56,7 +62,16 @@ object WorkflowTaskStatus {
         }
         val missing = WfEngine.missingTraits(task.requiredTraitIds, entries)
         val failures = coreDetailsContentFailures(cxt, client, task.traits.map { it.traitId }.toSet(), entries, declared)
-        return WfTaskStatus(missing.isEmpty(), failures.isEmpty(), missing, failures.keys.toList(), failures)
+        val finished = WfEngine.saysFinished(task, entries) { e ->
+            LogSchema.warn(cxt) {
+                "Task '${task.id}' of client '$client' could not judge its '${WFD.doneWhen}' ('${task.doneWhen?.text}'); " +
+                    "taking it as not finished: ${e.message}"
+            }
+        }
+        return WfTaskStatus(
+            missing.isEmpty() && finished, failures.isEmpty(), missing, failures.keys.toList(), failures,
+            unfinished = missing.isEmpty() && !finished,
+        )
     }
 
     /**

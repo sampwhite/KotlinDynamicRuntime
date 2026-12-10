@@ -6,8 +6,9 @@ The settlement decides a claim, in three steps. First the claim is routed: it is
 regions, the Northwest or the Southwest, and maybe to one adjuster there. Then an adjuster assesses it, recommending
 that it be paid, and how much, or declined, and why. The adjuster it was given to does that, or, when it was given to
 nobody, any adjuster of its region. Last, the outcome is approved. An adjuster may approve a payment of up to $5,000,
-and a larger one waits for a claims manager, but nobody approves an outcome they assessed. Once an assessment is saved
-nobody can change it, so what was approved is what stays on the record.
+and a larger one waits for a claims manager, but nobody approves an outcome they assessed. The adjuster can save the
+assessment as a draft as often as they like. Once they say it is finished they can no longer change it, so what was
+approved is what stays on the record, unless a claims manager opens the assessment again.
 
 Four pieces of configuration go into it:
 
@@ -56,6 +57,11 @@ tests, a task that only some people may save, locks, and approval tasks.
         "g-longText": true,
         "g-outerWhitespace": "trim"
       },
+      "finished": {
+        "type": "boolean",
+        "title": "Finished with assessment",
+        "description": "Yes once the assessment is ready to be approved. Until then it can be saved as a draft, and changed."
+      },
       "overLimit": {
         "type": "boolean",
         "title": "Over the adjusters' limit",
@@ -90,6 +96,10 @@ tests, a task that only some people may save, locks, and approval tasks.
 **The amount is asked for only when there is one.** The schema's `if`, `then`, and `else` are standard JSON Schema.
 They say that the `amount` is required when the `outcome` is `pay`, and not allowed otherwise. So the form asks for it
 once the adjuster chooses **Pay the claim**, and takes it away again if they choose **Decline the claim**.
+
+**The adjuster says when it is finished.** The field `finished` is an ordinary yes or no. The trait does nothing with
+it. The workflow reads it to decide when the assessment is done, as [The assessment is
+finished](#the-assessment-is-finished) explains.
 
 **The limit is worked out, not typed.** The field `overLimit` has `"g-derived": true`, so no form asks for it, and one
 sent by a program is ignored. The type's `g-onWrite` lists what is done with the data each time it is saved. Here that
@@ -260,7 +270,7 @@ Here is the whole `settlement` bundle:
           },
           {
             "id": "assess",
-            "$comment": "An adjuster saves it while it is the step to do, so an assessment cannot change under its approval.",
+            "$comment": "An adjuster saves it as a draft until it is finished, and only while it is the step to do, so it cannot change under its approval.",
             "label": "Assess the claim",
             "keyword": "review",
             "traits": [{ "traitId": "assessment", "required": true }],
@@ -281,7 +291,8 @@ Here is the whole `settlement` bundle:
                 }
               }
             ],
-            "saveWhen": "kdr:reviewer,kdr:isCta"
+            "saveWhen": "kdr:reviewer,kdr:isCta",
+            "doneWhen": "finished"
           },
           {
             "id": "approveOutcome",
@@ -407,20 +418,48 @@ named. When two adjusters take one claim at the same moment, the second is told 
 requires is asked each time the step is worked out. One who is moved to the other region, or loses the `adjuster`
 label, no longer qualifies, and the claim goes back to its region's adjusters with no change to the claim itself.
 
-### The assessment is saved once
+### The assessment is finished
+
+Most tasks are complete as soon as the traits they require are saved. The `assess` task's `doneWhen` asks for one thing
+more. It is an expression over the fields of the task's own traits, and the task is complete only once it comes out
+true. Here it is the one field `finished`, so saving the assessment without setting **Finished with assessment** to
+**Yes** saves a draft. The task is still the workflow's current step, and it still waits on the same adjuster, who can
+come back to it and save it again. A draft has to have what the trait requires, an outcome and the reasons, as any
+save does.
+
+An expression can read any field a person fills in on the task's traits, and compare it: `status == 'final'` would work
+as well. A field not filled in yet counts as having no value. See the [expressions
+reference](../reference/expressions.md). A name in it has to be a field of exactly one of the task's traits, and the
+expression has to be able to come out true, or the demo reports it as it loads.
 
 The `assess` task runs `userHasLabel`, which asserts `kdr:reviewer` for a person with the `adjuster` label. Its
 `saveWhen` asks for two facts: `kdr:reviewer`, so that only an adjuster may save it, and `kdr:isCta`, so that they may
-save it only while it is the workflow's current step. Saving it makes the approval the current step. From then on the
-task can be read and not saved.
+save it only while it is the workflow's current step. Saving it as finished makes the approval the current step. From
+then on the task can be read and not saved.
 
 The lock on `assessment` closes the other ways in. While the claim is in the settlement, the trait may be changed only
-by whoever may save the `assess` task, which is nobody once it is saved. Its `overrideWhen` leaves one way: an
+by whoever may save the `assess` task, which is nobody once it is finished. Its `overrideWhen` leaves one way: an
 administrator, here a claims manager, may change it from the claim's **Raw edit** page, and only by giving a reason,
 which is kept with the claim.
 
 So an amount cannot grow after it is approved. A rule this strict is a choice. With `"saveWhen": "kdr:reviewer"` alone,
 as the conference demo's review has it, an adjuster could correct their own typing, before the approval and after it.
+
+### A claims manager reopens it
+
+A claims manager can give the assessment back to its adjuster. On **Raw edit** they set **Finished with assessment** to
+**No**, with a reason for changing a locked trait. Since `doneWhen` no longer comes out true, the `assess` task is the
+current step again. It waits on the claim's adjuster, and the lock opens for them, with no other change to the
+claim. To have someone else do it, the manager also [routes the claim again](#the-claim-is-routed), and the step waits
+on whoever the routing then names.
+
+An outcome already approved does not stand while this goes on. The manager's change is a change to the assessment, so it
+[reverses the approval](#a-change-reverses-the-approval), and the corrected assessment is approved again once it is
+finished.
+
+Reopening an assessment counts as having a hand in it. The manager is added to `assessedBy`, like anyone whose save
+changes the assessment, so they cannot approve the corrected outcome. For a payment over $5,000 that takes another
+claims manager.
 
 ### Who approves it
 
@@ -457,8 +496,8 @@ hold for each of them while the approval is the workflow's current step:
 The function sets no filter of its own. Its fact, `isAssessor`, is there for the task's other keys to ask for, and
 `approveWhen` asks for it negated, `~isAssessor`. So the adjuster who assessed a claim cannot approve it, whatever the
 amount, and it waits on another adjuster instead. That goes for a claims manager too: one who corrects an assessment
-past its lock is added to `assessedBy`, so another manager, or for a small payment another adjuster, approves it. A
-claim is not in **Waiting on you** for anyone it excludes.
+past its lock, or reopens it, is added to `assessedBy`, so another manager, or for a small payment another adjuster,
+approves it. A claim is not in **Waiting on you** for anyone it excludes.
 
 ### What the approval shows
 
@@ -467,7 +506,7 @@ the claim's number, the incident, the evidence, and the assessment, so whoever a
 one page.
 
 The task's `display` chooses what the step shows, trying its branches in order: once approved, who approved it and
-when; before the assessment is saved, a note that it comes first; for whoever assessed it, a note that someone else
+when; before the assessment is finished, a note that it comes first; for whoever assessed it, a note that someone else
 approves it, since `isAssessor` can be asked for here as in `approveWhen`; for an adjuster or a manager, what the
 approval shows, with the button for whoever the step waits on and its `label` for the other; and for the policyholder,
 a line saying that the outcome waits for approval.
@@ -502,16 +541,21 @@ After **Save the routing**, the claim is under **Waiting on you** for the adjust
 for every adjuster of its region, and nobody else. Under its link the forms list says which: *Assigned to you*, or *Not
 taken yet*, and the home page adds the same to the step, *(assigned to you)* or *(not taken yet)*. On a claim not taken
 yet, **Assess the claim** has the button **Take it** under the line saying whom it waits on, and once it is pressed the
-step is the adjuster's to fill in, with the line *This step is assigned to you.* and the button **Give it back**. The forms list shows the adjuster it names under **Adjuster**, and,
-while the assessment waits on them, says so to everyone else in the claim's **Workflows** column: *Waiting on Ash
-Adjuster*. The link **Next: Assess the claim** opens the next step: **Outcome**, **Reasons**, and, once the outcome is
-**Pay the claim**, **Amount to pay (dollars)**. The claim's status is **Needs Review**. Any other adjuster can read the
-step and not fill it in, and above it the step says whom it waits on: *The claim's adjuster assesses it.*, or *An
-adjuster of the claim's region assesses it.*
+step is the adjuster's to fill in, with the line *This step is assigned to you.* and the button **Give it back**. The
+forms list shows the adjuster it names under **Adjuster**, and, while the assessment waits on them, says so to everyone
+else in the claim's **Workflows** column: *Waiting on Ash Adjuster*. The link **Next: Assess the claim** opens the next
+step: **Outcome**, **Reasons**, and, once the outcome is **Pay the claim**, **Amount to pay (dollars)**; and **Finished
+with assessment**. The claim's status is **Needs Review**. Any other adjuster can read the step and not fill it in, and
+above it the step says whom it waits on: *The claim's adjuster assesses it.*, or *An adjuster of the claim's region
+assesses it.*
 
-After **Save the assessment**, the step is read-only and says *Nothing more is needed on this step*, and the assessment
-has two lines the adjuster did not type, **Over the adjusters' limit** and **Assessed by**, with their name. The link
-**Next: Approve the outcome** opens the next step, which says *You assessed this claim, so someone else approves its
+With **Finished with assessment** left empty, or set to **No**, **Save the assessment** saves a draft. The claim is still
+under the adjuster's **Waiting on you**, and the step can be changed and saved again.
+
+With it set to **Yes**, **Save the assessment** finishes the step, which is then read-only and says *Nothing more is
+needed on this step*, and the assessment has two lines the adjuster did not type, **Over the adjusters' limit** and
+**Assessed by**, with their name. The next step, **Approve the outcome**, is grayed out for them. The claim's
+**Settlement** link in the forms list opens it, and it says *You assessed this claim, so someone else approves its
 outcome.* For $5,000 or less the claim is under every other adjuster's **Waiting on you**, and for them the step shows
 the claim, its assessment, and the button **Approve the outcome**, which asks the adjuster to confirm. For more, in
 place of the button it says *A claims manager approves the outcome, since it pays more than $5,000.*
@@ -525,6 +569,10 @@ claim already routed and choosing another adjuster, or another region, gives it 
 A claims manager's home page lists each payment over $5,000 under **Waiting on you**, such as *INC-20261124-003 —
 Approve the outcome*. Opening it shows what the adjuster saw, with the button. Once it is pressed the step says who
 approved it, and the claim's status is **Finished**.
+
+To have an assessment done over, the manager opens the claim's **Raw edit**, sets **Finished with assessment** to
+**No**, checks **Override the lock**, and says why in the box that appears. After **Save changes** the claim is back
+under its adjuster's **Waiting on you**, at **Assess the claim**.
 
 On a settled claim's **Raw edit**, the page says what a change would do before it is saved: *Saving a change to
 Filing, Incident, Evidence, or Assessment reverses “Approve the outcome”, which then has to be given again.* After the

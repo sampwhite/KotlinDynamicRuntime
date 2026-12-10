@@ -24,6 +24,7 @@ What an expression can read depends on where it is written.
 | A layout's `hint` | The field's bounds, as `${min}` and `${max}`. |
 | A validation message | Its failure's parameters, listed in [Validation messages](validation-messages.md). |
 | A computed value's `script` | The object's own fields. It is a bare expression, with no `${` and `}`: `perItemAmount * itemCount`. |
+| A workflow task's `doneWhen` | The fields of the task's own traits, except those the server computes. It is a bare expression too, and has to come out as `true`: `finished`, or `status == "final"`. A field not filled in yet is null here, with no need for `?:`. |
 
 ## Values
 
@@ -67,6 +68,11 @@ quietly showing nothing. Three places accept a missing value, because there you 
 - the left side of `?:`: `${user.name ?: "there"}`;
 - the condition of `? :`, where a missing value is false: `${note ? note : "No note"}`;
 - a comparison with `null`: `${note == null ? "No note" : note}`.
+
+A task's `doneWhen` is judged on forms still being filled in, so there a missing value is null wherever it is read.
+Arithmetic, joining, and ordering with it give null as well, and null is not a yes: with no amount,
+`amount > 5 || finished` is decided by `finished`. `!onHold` is a yes until `onHold` is answered with yes. A misspelled
+name is noticed as the configuration loads.
 
 ## Copy from another line
 

@@ -66,7 +66,11 @@ fun workflowStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, WFS.stateBu
     type(WFS.workflowCtaStatus) {
         type = SCT.kObject
         description = "The general status of a workflow's CTA task: complete, valid, and the traits behind each."
-        property(CDF.complete, "Every trait the task requires has an entry present.", required = true) { type = SCT.boolean }
+        property(
+            CDF.complete,
+            "Every trait the task requires has an entry present, and the task's data says it is finished where the task asks.",
+            required = true,
+        ) { type = SCT.boolean }
         property(CDF.valid, "The present entries of the task's traits pass their schema.", required = true) { type = SCT.boolean }
         property(CDF.missingTraits, "Required traits of the task with no entry present.") {
             type = SCT.array
@@ -76,6 +80,7 @@ fun workflowStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, WFS.stateBu
             type = SCT.array
             items { type = SCT.string }
         }
+        property(CDF.unfinished, "True when only the task's '${WFD.doneWhen}' keeps it from being complete.") { type = SCT.boolean }
         additionalProperties = true
     }
 

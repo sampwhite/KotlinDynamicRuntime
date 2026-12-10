@@ -297,6 +297,8 @@ fun resolveWorkflowView(
                 null -> {}
             }
         }
+        // Its rule for when its work is finished (issue #2053), which the page runs over unsaved values by the same code.
+        task.doneWhen?.let { raw[WFD.doneWhen] = it.text }
         task.approval?.let {
             raw[WVF.approval] = approvalView(task, it, declared.def.approvalShows(task))
             // Whether this caller may approve it, by the rule the approve endpoint enforces -- so the page offers the
