@@ -1041,7 +1041,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             val mayReverse = row != null && declared.def.entry == WfEntry.normal &&
                 declared.def.tasks.any { it.approval != null } && WorkflowApprovals.mayReverse(c, row.client, declared.def)
             // What each reversal would remove (issue #2067), for its confirmation.
-            val reversalsDo = if (mayReverse && row != null && states != null) {
+            val reversalsDo = if (mayReverse && states != null) {
                 ApprovalRemovals.describeReversals(c, row.client, declared.def, states, row.entries)
             } else {
                 emptyMap()

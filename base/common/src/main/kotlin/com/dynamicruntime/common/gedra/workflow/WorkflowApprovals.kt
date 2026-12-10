@@ -358,7 +358,7 @@ object WorkflowApprovals {
         // trail keeps their order even inside one millisecond.
         val states = reversed.fold(kept) { acc, k ->
             val stamp = WorkflowEngagement.stampAfter(acc, workflowId, at)
-            val event = linkedMapOf<String, Any?>(
+            val event = linkedMapOf(
                 WFS.kind to WFS.approvalReversedEvent,
                 WFS.at to stamp,
                 WFS.by to by,

@@ -190,6 +190,7 @@ class ApprovalRemovalTest : StringSpec({
         fullAdmin.getItem(GEP.adminGedraState, mapOf(GDF.gedraId to gid))[GDF.states].toJsonListOfMaps()
 
     fun approvalKeys(gid: String, workflowId: String) = states(gid)
+        .asSequence()
         .filter { it[GE.traitId] == WFS.workflowApproval }.map { it[GE.data].toJsonMapOrEmpty() }
         .filter { it[WFD.workflowId] == workflowId }
         .map { a -> a[WFS.stepId].toOptStr().takeIf { it != a[WFS.taskId] }?.let { "${a[WFS.taskId]}.$it" } ?: a[WFS.taskId] }
@@ -493,6 +494,7 @@ private class RefuseRemovalComponent : ComponentDefinition {
         }
     }
 
+    @Suppress("ConstPropertyName")
     companion object {
         const val client = "rmrefused"
         const val refusal = "The release may not be removed here."
