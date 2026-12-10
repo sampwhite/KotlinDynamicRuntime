@@ -119,6 +119,12 @@ object CCT {
     const val typeName = "typeName"
     const val appliesTo = "appliesTo"
     const val dataSchema = "dataSchema"
+
+    /** On a trait (issue #2065): when an entry of it may be written, as a cfact expression; see `GedraTrait.writeWhen`. */
+    const val writeWhen = "writeWhen"
+
+    /** On a trait with a [writeWhen]: what a person is told when it does not hold. */
+    const val writeMessage = "writeMessage"
     const val description = "description"
 
     const val label = "label"

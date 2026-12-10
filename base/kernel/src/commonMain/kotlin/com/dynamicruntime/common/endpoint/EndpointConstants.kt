@@ -139,6 +139,13 @@ object EI {
      * workflow view carries the same shape under `WVF.fieldLayouts`.
      */
     const val fieldLayouts = "fieldLayouts"
+
+    /**
+     * On the catalog response (issue #2065): the ids of the client's traits a new form may not hold, by their write rules
+     * (`GedraTrait.writeWhen`), which a create page leaves out of the traits it offers. The create endpoint's schema still
+     * lists them, since the rule is about when a trait is written and not what is valid. Absent when there are none.
+     */
+    const val notAtCreation = "notAtCreation"
 }
 
 /**

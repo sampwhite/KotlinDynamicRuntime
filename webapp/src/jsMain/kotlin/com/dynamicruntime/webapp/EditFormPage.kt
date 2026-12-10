@@ -10,6 +10,7 @@ import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.schema.LAYSTR
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.clearedAt
+import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 import kotlinx.coroutines.MainScope
@@ -332,17 +333,17 @@ val EditFormPage = FC<Props> {
                 // lock allows -- sits by Save, where the refusal it answers appears. None of it on a form kept to its
                 // owner (issue #1433): nothing of it can be changed, which the notice above already says.
                 val shownLocks = if (keptToOwner) emptyList() else locks
-                val overridable = shownLocks.any { it.canOverride }
-                if (shownLocks.isNotEmpty()) {
+                // A trait its write rule holds (issue #2065) is named with what the rule says, whether the form has it yet or
+                // not, since the choice of a new section leaves it out.
+                val overridable = shownLocks.anyOverridable()
+                val notice = heldNotice(shownLocks, words.form)
+                if (notice.isNotEmpty()) {
                     div {
                         className = ClassName("lock-notice")
-                        p {
-                            +("Locked for you: " + shownLocks.joinToString("; ") { "${it.name} (by ${it.label})" } +
-                                ". Changes to ${if (shownLocks.size == 1) "it" else "them"} can't be saved" +
-                                if (overridable) " unless you override the lock, by Save." else ".")
-                        }
+                        for (line in notice) p { +line }
                     }
                 }
+                val ruled = shownLocks.filter { it.writeMessage != null }.mapTo(HashSet()) { it.traitId }
                 // The approvals a saved change would reverse (issue #2054), each with the traits it stands on: those this
                 // caller can save, so not a trait a lock keeps from them, and none on a form kept to its owner.
                 if (!keptToOwner) {
@@ -377,7 +378,13 @@ val EditFormPage = FC<Props> {
                             // The gedra id is the form being edited, not something to retype; it is seeded and hidden.
                             omit = listOf(GDF.gedraId)
                             // A locked section says so on itself (issue #857), where the person editing it is looking.
-                            elementNote = { _, element -> lockNoteFor(shownLocks, element[GE.traitId].toOptStr()) }
+                            elementNote = { _, element -> lockNoteFor(shownLocks, element[GE.traitId].toOptStr(), words.form) }
+                            // One its write rule holds (issue #2065) is read-only, since nobody may override a rule: as it
+                            // was loaded, so one changed before the locks were known can still be put back.
+                            elementHeld = { element ->
+                                element[GE.traitId].toOptStr() in ruled && element in seeded[GPF.edits].toJsonListOfMaps()
+                            }
+                            traitsNotOffered = ruled
                             // Let the trait be typed, not only chosen, when this is the cross-client admin surface (#667).
                             this.openTraitEntry = openTraitEntry
                             this.failures = withTaken(failures, uniqueChecks.failures)
@@ -413,6 +420,9 @@ val EditFormPage = FC<Props> {
                     // A local, not the state: a state set in this click still reads as its old value here.
                     val lockProblem = when {
                         changedLocks.isEmpty() -> null
+                        // A write rule first (issue #2065): nobody may override one.
+                        changedLocks.writeRules().isNotEmpty() ->
+                            TraitLockCopy.writeRefused(changedLocks.writeRules()) + " Reset to drop the change."
                         // The server's wording (`TraitLockCopy`), so a refusal reads the same whichever side catches it.
                         !overriding -> TraitLockCopy.changeRefused(changedLocks.map { it.names }) + " Reset to drop the change" +
                             (if (changedLocks.all { it.canOverride }) ", or override the lock." else ".")

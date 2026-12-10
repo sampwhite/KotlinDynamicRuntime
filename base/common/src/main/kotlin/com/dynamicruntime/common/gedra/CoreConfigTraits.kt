@@ -25,8 +25,8 @@ import com.dynamicruntime.common.schema.SchTypeBuilder
  * - **[CCT.customerDef]** -- a customer (issue #1107), by customer id, its fields declared inline from
  *   [CustomerDef.declareFields]. Only `hub`'s stored configuration may hold one.
  * - **[CCT.traitDef]** -- a data trait's **declaration**, by trait id. The DSL inputs are stored (`traitId`,
- *   `typeName`, `appliesTo`, description, and the data shape as a `schemaDocument()`, whose `g-primaryKey` keys
- *   the trait's entries), **not** the `<Name>Entry`/`<Name>Data` types the declaration generates: a trait is a
+ *   `typeName`, `appliesTo`, description, its write rule, and the data shape as a `schemaDocument()`, whose `g-primaryKey`
+ *   keys the trait's entries), **not** the `<Name>Entry`/`<Name>Data` types the declaration generates: a trait is a
  *   declaration re-run on load, not a schema (the trait-vs-schema line #316's review drew). There is no
  *   state-trait slot (issue #873): state is global, declared by components, and a stored config is always a
  *   client's.
@@ -375,4 +375,5 @@ private fun SchTypeBuilder.traitDeclarationFields() {
     property(CCT.dataSchema, "The schema of the trait's own data, validated by parsing it.", required = true) {
         schemaDocument()
     }
+    writeRuleFields()
 }

@@ -72,6 +72,8 @@ object GCEL {
     const val workflow = "workflow"
     /** One function usage on a workflow or task. */
     const val function = "function"
+    /** A trait, by its write rule (issue #2065). */
+    const val trait = "trait"
     /** A schema type a client altered. */
     const val type = "type"
     /** A trait-usage rule. */

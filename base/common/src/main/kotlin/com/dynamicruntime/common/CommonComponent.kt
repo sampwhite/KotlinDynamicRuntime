@@ -81,6 +81,7 @@ import com.dynamicruntime.common.gedra.workflow.OwnerOnlyGuard
 import com.dynamicruntime.common.gedra.workflow.PrefillFromOwnerCreation
 import com.dynamicruntime.common.gedra.workflow.ApprovalEditGuard
 import com.dynamicruntime.common.gedra.workflow.TraitLockGuard
+import com.dynamicruntime.common.gedra.workflow.TraitWriteGuard
 import com.dynamicruntime.common.gedra.workflow.UserHasLabelCreation
 import com.dynamicruntime.common.gedra.workflow.UserInFieldCreation
 import com.dynamicruntime.common.gedra.workflow.WfDefSchema
@@ -248,6 +249,8 @@ class CommonComponent : ComponentDefinition {
         // one kept to its owner (issue #1433) -- the whole form, not one trait -- and only then a trait's lock.
         collector.addWriteGuard(EditorDeleteGuard)
         collector.addWriteGuard(OwnerOnlyGuard)
+        // A trait's write rule (issue #2065) before the locks, since nobody may override it.
+        collector.addWriteGuard(TraitWriteGuard)
         collector.addWriteGuard(TraitLockGuard)
         // An edit of what an approval shows reverses it (issue #2054): after the lock's guard, so an override's event
         // comes first on the trail.

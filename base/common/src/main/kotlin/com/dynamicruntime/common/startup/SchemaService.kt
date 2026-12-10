@@ -28,6 +28,7 @@ import com.dynamicruntime.common.endpoint.renderEndpoint
 import com.dynamicruntime.common.endpoint.resolveEndpointInputType
 import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.ClientTraitUsage
@@ -61,6 +62,7 @@ import com.dynamicruntime.common.gedra.stateEntryUnionDefs
 import com.dynamicruntime.common.gedra.supportedTraits
 import com.dynamicruntime.common.gedra.usageColumnClashes
 import com.dynamicruntime.common.gedra.withSearchProperties
+import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WfFunctionCreation
 import com.dynamicruntime.common.home.HDOC
@@ -1553,6 +1555,15 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
                 ) {
                     type = SCT.kObject
                 }
+                property(
+                    EI.notAtCreation,
+                    "The ids of the client's traits a new form may not hold, by their write rules (`${CCT.writeWhen}`, issue #2065): " +
+                        "a create naming one is refused, so a page leaves them out of the traits it offers. Absent when there " +
+                        "are none.",
+                ) {
+                    type = SCT.array
+                    items { type = SCT.string }
+                }
             }
             generalEndpoint(
                 catalogPath,
@@ -2221,6 +2232,11 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
             // counter's field to the server. Only where there is one: a client with no counters answers as before.
             CounterService.getOrNull(cxt)?.deliveredFor(surface.client, defs)?.takeIf { it.isNotEmpty() }
                 ?.let { result[CTR.counters] = it }
+            // The traits a new form may not hold (issue #2065), which a create page offers no section of.
+            if (svc != null && surface.client != null) {
+                TraitWriteRules.unmetAtCreation(cxt, surface.client).map { it.traitId }.takeIf { it.isNotEmpty() }
+                    ?.let { result[EI.notAtCreation] = it }
+            }
             val providers = svc?.optionsProviders.orEmpty()
             // Bound to the surface's client (issue #1902), as the cfacts above are: a list that is a client's own is the
             // named client's. Who is asking is unchanged.

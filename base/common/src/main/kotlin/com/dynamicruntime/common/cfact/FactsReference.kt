@@ -88,7 +88,14 @@ What a test can see depends on where it is written.
 $${placesTable()}
 
 `$${RCF.isOwner}` is about one person and one form, so a test where the form is judged whoever looks -- an eligibility
-test, a singleton rule, a lock, or a lock's override -- may not name it, and is refused when its configuration is checked.
+test, a singleton rule, a lock, a lock's override, or a trait's `$${CCT.writeWhen}` -- may not name it, and is refused when
+its configuration is checked.
+
+A trait's `$${CCT.writeWhen}` and a workflow's lock both keep a trait as it is, for different reasons. A lock belongs to a
+workflow: it holds only while the form is in the workflow, and lets through whoever may save the task the trait belongs to.
+A `$${CCT.writeWhen}` belongs to the trait: it says what has to be true of the form first, such as an approval's fact, and so
+holds on a form no workflow has started on. Use a lock for "nobody changes this while it is being reviewed", and a
+`$${CCT.writeWhen}` for "this is set only once the form is approved".
 
 ## How a test is written
 
@@ -182,6 +189,13 @@ private fun placesTable(): String {
         Triple("A `${WFD.kWhen}` in a workflow's `${WFD.locks}`", "Whether the lock holds.", formAndWorkflow),
         Triple(
             "A lock's `${WFD.overrideWhen}`", "Who may change the locked trait anyway.", "The request's, for whoever is writing.",
+        ),
+        Triple(
+            "A trait's `${CCT.writeWhen}`",
+            "Whether the trait may be added, changed, or removed, by anyone and on every path: a page, an endpoint, a new form, " +
+                "or an import. Nobody may override it.",
+            "The form's, and those of every workflow it is in, as they stood before the write, so one save can't both " +
+                "satisfy the rule and rely on it. A new form has none. Never the caller's, nor a task's.",
         ),
         Triple(
             "A form type's `${FTYPE.setWhen}`", "Who may set a form to the type.", "The request's, for whoever is writing.",

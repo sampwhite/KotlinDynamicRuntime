@@ -70,7 +70,7 @@ val CreateForUserPage = FC<Props> {
             drawnEntryField(type, values, GDF.entries, traitId, field, catalog?.formOpts(entryLabel) ?: FormOpts())
         },
     ) { path ->
-        uniqueAskInEntries(values, path) { entryDataType(catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, GDF.entries, it) }
+        uniqueAskInEntries(values, path) { s -> entryDataType(catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, GDF.entries, s) }
     }
 
     // A counter's field (issue #1849): given its id, from the picked user's client, as its section is added -- unless its
@@ -161,6 +161,8 @@ val CreateForUserPage = FC<Props> {
                     friendly = true
                     cfacts = cat.cfacts
                     countersOnSave = cat.countersOnSave
+                    // No section of a trait a new form may not hold (issue #2065).
+                    traitsNotOffered = cat.notAtCreation
                     fieldLayouts = cat.fieldLayouts
                     // The fields the page answers itself, not the form (issue #762): the one list both create pages use.
                     omit = formCreateOmittedFields

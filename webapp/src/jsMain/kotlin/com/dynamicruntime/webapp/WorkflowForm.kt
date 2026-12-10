@@ -920,10 +920,13 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             // Locked for this caller (issue #857): shown as stored, and said why -- but only on a task they
             // could otherwise save. On the locking workflow's own task the lock exempts exactly that task's
             // savers, so the step is already read-only for them and said to be someone else's above.
-            wf.lockedTraits[trait.traitId]?.takeIf { task.canSave }?.let { held ->
-                p {
-                    className = ClassName("heads-up")
-                    +"Locked by ${held.joinToString(" and ") { it.label }}; it can't be changed here."
+            // A trait its write rule holds (issue #2065) says what the rule does.
+            if (task.canSave) {
+                for (line in heldLines(wf.lockedTraits[trait.traitId].orEmpty(), form)) {
+                    p {
+                        className = ClassName("heads-up")
+                        +line
+                    }
                 }
             }
             // An approval a saved change here would reverse (issue #2054), said where the change is made -- on a task this

@@ -61,6 +61,17 @@ fun WfDef.forFtype(type: FTypeDef?): WfDef {
 }
 
 /**
+ * This task without the traits [left] (issue #2065): what a creation workflow's task is while a new form may not hold
+ * them, by their write rules -- neither drawn, nor saved, nor required. This task itself when it lists none of them.
+ */
+fun WfTask.withoutTraits(left: Set<String>): WfTask =
+    if (traits.none { it.traitId in left }) this else collecting(traits.filter { it.traitId !in left })
+
+/** This workflow with each task [withoutTraits]; this definition itself when nothing changes. */
+fun WfDef.withoutTraits(left: Set<String>): WfDef =
+    if (tasks.none { t -> t.traits.any { it.traitId in left } }) this else withTasks(tasks.map { it.withoutTraits(left) })
+
+/**
  * The traits [task] of this workflow may collect from some form, over every type of [types] (issue #1903): its own, then
  * what each type brings to it. What is asked without a form: a check that they exist, a function's, where a type is used.
  */

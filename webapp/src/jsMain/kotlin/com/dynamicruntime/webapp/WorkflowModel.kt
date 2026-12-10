@@ -42,6 +42,8 @@ import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.util.humanizeFieldName
 import com.dynamicruntime.common.gedra.workflow.LockNames
 import com.dynamicruntime.common.gedra.workflow.TraitLockCopy
+import com.dynamicruntime.common.gedra.workflow.WriteRuleNames
+import com.dynamicruntime.common.util.joinAsPhrase
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 
 /**
@@ -286,8 +288,8 @@ data class WorkflowView(
     /** When it does not: why, resolved -- what the page lists in place of an Engage that would fail. */
     val ineligibleReasons: List<String> = emptyList(),
     /**
-     * The form's traits locked for this caller (issue #857), by trait id -- each with every lock on it, since two
-     * workflows may lock one trait; drawn read-only and left out of a save.
+     * The form's traits locked for this caller (issue #857), or held by their write rules (issue #2065), by trait id -- each
+     * with every lock on it, since two workflows may lock one trait; drawn read-only and left out of a save.
      */
     val lockedTraits: Map<String, List<TraitLock>> = emptyMap(),
     /** The approvals a saved change to each trait would reverse (issue #2054), by trait id; said where the trait is edited. */
@@ -1048,7 +1050,8 @@ fun parseSaveOutcome(results: Map<String, Any?>): WorkflowSaveOutcome = Workflow
 
 /**
  * A trait locked for this caller on a form (issue #857): which workflow locks it ([workflowId], [label]) and whether
- * this caller may override the lock with a reason ([canOverride]).
+ * this caller may override the lock with a reason ([canOverride]). Or, with a [writeMessage], a trait whose write rule does
+ * not hold on the form (issue #2065): no workflow's, and nobody's to override.
  */
 class TraitLock(
     val traitId: String,
@@ -1057,9 +1060,56 @@ class TraitLock(
     val canOverride: Boolean,
     /** The trait's name as the server's refusals give it, by the rule every page names a trait with (issue #1520). */
     val name: String = humanizeFieldName(traitId),
+    /** What the trait's write rule says (issue #2065), when that is what holds it; null for a workflow's lock. */
+    val writeMessage: String? = null,
 ) {
     /** How a lock message names this lock -- the wording the backend's refusals share ([TraitLockCopy]). */
     val names: LockNames get() = LockNames(name, label)
+}
+
+/** The workflows' locks among these, without the traits' write rules (issue #2065). */
+fun List<TraitLock>.workflowLocks(): List<TraitLock> = filter { it.writeMessage == null }
+
+/**
+ * Whether overriding a lock among these could save something: one this caller may override, on a trait no write rule holds
+ * as well (issue #2065), since nobody may override a rule.
+ */
+fun List<TraitLock>.anyOverridable(): Boolean {
+    val ruled = filter { it.writeMessage != null }.mapTo(HashSet()) { it.traitId }
+    return any { it.canOverride && it.traitId !in ruled }
+}
+
+/** The write rules among these (issue #2065), as the backend's refusal names them ([TraitLockCopy.writeRefused]). */
+fun List<TraitLock>.writeRules(): List<WriteRuleNames> = mapNotNull { l -> l.writeMessage?.let { WriteRuleNames(l.name, it) } }
+
+/**
+ * What a page says of one trait [held] for this caller, a line each: what its write rule says (issue #2065), then the
+ * workflows locking it (issue #857) -- "Locked while this claim is in the Settlement workflow." -- with [form] the client's
+ * word for a form. Empty for a trait not held. Pure, and covered under `jsNodeTest`.
+ */
+fun heldLines(held: List<TraitLock>, form: String = "form"): List<String> = buildList {
+    addAll(held.mapNotNull { it.writeMessage })
+    val workflows = held.workflowLocks().map { it.label }
+    if (workflows.isNotEmpty()) add(TraitLockCopy.lockedWhile(workflows, form) + ".")
+}
+
+/**
+ * The raw editor's notice of the traits its caller may not change: each write rule (issue #2065), naming its trait,
+ * then the workflows' locks (issue #857) together, and whether one may be overridden. Empty when nothing is held. Pure, and
+ * covered under `jsNodeTest`.
+ */
+fun heldNotice(held: List<TraitLock>, form: String = "form"): List<String> = buildList {
+    addAll(held.writeRules().map { it.line })
+    val locks = held.workflowLocks()
+    if (locks.isNotEmpty()) {
+        val byWorkflow = locks.groupBy({ it.label }, { it.name })
+        add(
+            byWorkflow.entries.joinToString(" ") { (workflow, traits) ->
+                "${TraitLockCopy.lockedWhile(listOf(workflow), form)}: ${joinAsPhrase(traits)}."
+            } + " Changes to ${if (locks.map { it.traitId }.distinct().size == 1) "it" else "them"} can't be saved" +
+                if (held.anyOverridable()) " unless you override the lock, by Save." else ".",
+        )
+    }
 }
 
 /**
@@ -1156,5 +1206,6 @@ fun parseTraitLocks(raw: Any?): List<TraitLock> = raw.toJsonListOfMaps().mapNotN
         label = l[WFD.label].toOptStr().orEmpty(),
         canOverride = l[WVF.canOverride] == true,
         name = l[WVF.traitName].toOptStr() ?: humanizeFieldName(l[WFD.traitId].toOptStr().orEmpty()),
+        writeMessage = l[WVF.writeMessage].toOptStr(),
     )
 }

@@ -160,6 +160,8 @@ val NewFormPage = FC<Props> {
                         // not see is hidden here. The backend enforces the condition regardless of what is drawn.
                         cfacts = cat.cfacts
                         countersOnSave = cat.countersOnSave
+                        // No section of a trait a new form may not hold (issue #2065).
+                        traitsNotOffered = cat.notAtCreation
                         // The per-type layouts (issue #586): a field's label/description come from the layout for
                         // its type, cascading over the schema's title/description. Joined by type name inside the form.
                         fieldLayouts = cat.fieldLayouts

@@ -47,9 +47,17 @@ fun saveWorkflow(
     underLock: ((GedraDataRow, List<Map<String, Any?>>) -> Unit)? = null,
 ): Map<String, Any?> {
     // Its steps are timed (issue #1990), under a request's timer when it has one.
-    val (task, ofType) = cxt.timed("workflow.task") { saveTaskOf(cxt, declared, taskId, entries, gedraId) }
-    val save = task.save(saveId)
+    val (found, ofType) = cxt.timed("workflow.task") { saveTaskOf(cxt, declared, taskId, entries, gedraId) }
+    val save = found.save(saveId)
         ?: throw KdrException.mkInput("Task '$taskId' of '${declared.ref}' has no save '$saveId'.")
+    // A new form may not hold a trait whose write rule it cannot meet (issue #2065), so a create asks for none, as its page
+    // draws none -- and one sent anyway is refused in the rule's words, not as a trait the task does not collect.
+    val task = if (save.kind == WfSaveKind.create) {
+        TraitWriteRules.requireAtCreation(cxt, cxt.client, entries)
+        found.withoutTraits(TraitWriteRules.unmetAtCreation(cxt, cxt.client).map { it.traitId }.toSet())
+    } else {
+        found
+    }
 
     // A mistake, not a soft outcome: an entry naming a trait the task does not collect is a client error, so
     // it is refused loudly rather than folded into the completeness reasons. Applies to every save kind.

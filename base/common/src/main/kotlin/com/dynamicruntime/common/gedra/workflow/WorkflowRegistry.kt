@@ -35,8 +35,8 @@ class WfDeclared private constructor(val bundle: GedraConfig, val def: WfDef, wr
     constructor(bundle: GedraConfig, def: WfDef) : this(bundle, def, null)
 
     /**
-     * This workflow as declared: itself, or, for one resolved for a form's type ([forFtype]), the one it was resolved
-     * from -- whose definition is what an editor changes.
+     * This workflow as declared: itself, or, for one resolved for a form's type ([forFtype]) or for a new form
+     * ([withoutTraits]), the one it was resolved from -- whose definition is what an editor changes.
      */
     val written: WfDeclared = written ?: this
 
@@ -73,6 +73,12 @@ class WfDeclared private constructor(val bundle: GedraConfig, val def: WfDef, wr
     /** This workflow as it is for a form of [client] holding [entries], by the type they say it is of; see [forFtype]. */
     fun forForm(cxt: KdrCxt, client: String, entries: List<Map<String, Any?>>): WfDeclared =
         if (def.collectsFtype) forFtype(FTypeService.getOrNull(cxt)?.forClient(client)?.get(ftypeOf(entries))) else this
+
+    /** This workflow without the traits [left], which a new form may not hold (issue #2065); itself when no task lists one. */
+    fun withoutTraits(left: Set<String>): WfDeclared {
+        val without = def.withoutTraits(left)
+        return if (without === def) this else WfDeclared(bundle, without, written)
+    }
 
     override fun toString(): String = ref.text
 }
@@ -567,7 +573,7 @@ fun buildWorkflowRegistries(
  * does not resolve for [client]. A pull that guards its own absence (`?:`, a null test) is left to its
  * default, as the fragment service's own check leaves it.
  */
-private fun labelProblem(client: String?, label: String, fragments: WfFragmentLookup): String? {
+internal fun labelProblem(client: String?, label: String, fragments: WfFragmentLookup): String? {
     val analysis = label.analyzeTemplate(prefix = '%')
     analysis.issues.firstOrNull()?.let { return "does not parse as a template: ${it.message}." }
     for (ref in analysis.refs) {

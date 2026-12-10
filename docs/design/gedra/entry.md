@@ -728,12 +728,12 @@ request's. Under the gedra's lock:
 2. the caller's `underLock` check runs;
 3. each edit is applied by its address, with the staleness and no-op rules and the `g-visibleWhen` gates;
 4. the write guards judge the traits the edits actually change (a trait lock refuses with a 409 naming the trait
-   and its workflow);
+   and its workflow, and a trait's write rule, #2065, with its own message);
 5. the assembled entries are validated, and written;
 6. any state a guard asked to record, such as an override's trail, is written;
 7. the post-write hooks run, so the gedra's derived state follows the edit (#675).
 
-Trait locks are checked under the lock, not at admission, because whether a lock holds depends on the form's
+Trait locks and write rules are checked under the lock, not at admission, because whether one holds depends on the form's
 workflow state, and which traits a patch changes is known only once its edits are folded over what is stored.
 
 **Atomicity is per target.** A refusal in the apply phase fails only that target, and the targets before it have

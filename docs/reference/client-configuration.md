@@ -201,6 +201,8 @@ Keyed by `traitId`.
 | `appliesTo` | array of one of `userData`, `formDoc`, `wfData`, `dataFile` | yes | The gedra kinds an entry of this trait may be carried on. |
 | `description` | string |  | What the trait is for. |
 | `dataSchema` | a schema | yes | The schema of the trait's own data, validated by parsing it. |
+| `writeWhen` | string |  | When an entry of the trait may be added, changed, or removed: a cfact expression over the facts of the form and of the workflows it is in, as they stood before the write. It holds for everyone, on every path, and a new form has no facts. Absent, the trait may be written at any time. |
+| `writeMessage` | string |  | What a person is told when `writeWhen` does not hold. Absent, a sentence naming the trait. |
 | `overrides` | one of `code` |  | Set to `code` when this entry stands over the client's code's entry of the same key -- its template's, or its own code's -- which it replaces whole. Without it, an entry matching a code entry is refused. |
 
 ### kdr:usageDef

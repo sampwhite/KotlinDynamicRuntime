@@ -33,6 +33,7 @@ import com.dynamicruntime.common.gedra.workflow.RowCfacts
 import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.gedra.workflow.SingletonWorkflows
 import com.dynamicruntime.common.gedra.workflow.TraitLocks
+import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.gedra.workflow.WCOL
 import com.dynamicruntime.common.gedra.workflow.WFC
@@ -994,10 +995,18 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             row?.let { WorkflowPhases.requireForForm(found, it.entries, EXC.notFound) }
             // As it is for a form of this one's type (issue #1903), or the type a Design View asks to be drawn for.
             val drawn = drawnFtypes(c, found, row, request[DSV.drawnFtype].toOptStr())
-            val declared = when (drawn?.asked) {
+            val ofType = when (drawn?.asked) {
                 null -> found.forForm(c, c.client, row?.entries.orEmpty())
                 else -> found.forFtype(drawn.types.firstOrNull { it.ftypeId == drawn.asked })
             }
+            // Creation leaves out the traits a new form may not hold, by their write rules (issue #2065), whichever ftype
+            // brings them.
+            val leftOut = if (found.def.entry == WfEntry.creation) {
+                TraitWriteRules.unmetAtCreation(c, c.client).map { it.traitId }.toSet()
+            } else {
+                emptySet()
+            }
+            val declared = ofType.withoutTraits(leftOut)
             // A normal workflow is shown only while it exists, and -- outside its engagement window -- only to a form
             // already engaged with it (issue #790). Refused as an unknown one is, since that is what it is meant to be.
             // The form's state, read once: where it stands with a normal workflow, and its locked traits (issue #857).
@@ -1008,7 +1017,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 null
             }
             val lockedTraits = if (row != null && states != null) {
-                TraitLocks.describe(c, row.client, TraitLocks.heldFor(c, row, states))
+                lockedTraitsOf(c, row, states)
             } else {
                 emptyList()
             }
@@ -1033,6 +1042,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 c, declared, entriesByTask, ownerAttributes, approvals.current, formFacts, lockedTraits, keptToOwner,
                 formEntries = row?.entries.orEmpty(), rowFacts = RowCfacts.of(c, row?.userId),
                 reversals = approvals.reversals, mayReverse = mayReverse, drawnTypes = drawn, editReverses = editReverses,
+                leftOut = leftOut,
             )
         }
     }
@@ -1360,16 +1370,26 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
     // lock is stored -- by the rule the lock guard enforces on the write.
     type(GEP.formDocLocksType) {
         type = SCT.kObject
-        description = "The traits of a form locked for the caller, and whether the caller may override each lock."
+        description = "The traits of a form the caller may not write now: locked by a workflow, or held by the trait's write rule."
         property(GDF.gedraId, "The form.", required = true)
-        property(WVF.lockedTraits, "Each locked trait, with the workflow locking it and whether the caller may override.", required = true) {
+        property(
+            WVF.lockedTraits,
+            "Each trait the caller may not write now: locked, with the workflow locking it and whether the caller may override, " +
+                "or with what its write rule says. A trait held both ways is listed for each.",
+            required = true,
+        ) {
             type = SCT.array
             items {
                 type = SCT.kObject
                 property(WFD.traitId, "The locked trait.", required = true)
                 property(WVF.traitName, "The locked trait's name, as the pages head it.", required = true)
-                property(WFD.workflowId, "The workflow locking it.", required = true)
-                property(WFD.label, "That workflow's name, resolved.", required = true)
+                property(WFD.workflowId, "The workflow locking it; absent for a write rule.")
+                property(WFD.label, "That workflow's name, resolved; absent for a write rule.")
+                property(
+                    WVF.writeMessage,
+                    "What the trait's write rule (`${CCT.writeWhen}`) says, resolved, when that is what holds it; nobody may " +
+                        "override one.",
+                )
                 property(WVF.canOverride, "Whether this caller may override the lock, with a reason.", required = true) { type = SCT.boolean }
             }
         }
@@ -1392,7 +1412,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
     generalEndpoint(
         GEP.formDocLocks,
         "Lists the traits of a form locked for the caller by the workflows it is engaged with, and whether the " +
-            "caller may override each lock -- and, as keptToOwner, whether the whole form is read-only for the caller, and, as " +
+            "caller may override each lock, with the traits whose write rule does not hold on the form now -- and, as " +
+            "keptToOwner, whether the whole form is read-only for the caller, and, as " +
             "editReverses, which approvals a save changing each trait would reverse.",
         HttpMethod.GET,
         outputRef = GEP.formDocLocksType,
@@ -1404,7 +1425,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val states = GedraDataService.get(c).readState(c, row.gedraId, ReadScopeRules.forCaller(c))
         buildMap {
             put(GDF.gedraId, row.gedraId.fullId)
-            put(WVF.lockedTraits, TraitLocks.describe(c, row.client, TraitLocks.heldFor(c, row, states)))
+            put(WVF.lockedTraits, lockedTraitsOf(c, row, states))
             // The whole form, read-only for this caller (issue #1433), by the computation the write's guard refuses by.
             if (OwnerOnly.keepsOut(c, row, states)) put(WVF.keptToOwner, true)
             ApprovalEdits.describe(c, row.client, states).takeIf { it.isNotEmpty() }?.let { put(WVF.editReverses, it) }
@@ -1762,6 +1783,16 @@ private fun coreDetailsFormRow(cxt: KdrCxt, fullId: String): GedraDataRow {
         )
     }
     return row
+}
+
+/**
+ * The traits of [row] the caller may not write now, as the pages read them: those a workflow locks (issue #857), then those
+ * whose write rule does not hold (issue #2065). [states] is the form's stored state.
+ */
+private fun lockedTraitsOf(cxt: KdrCxt, row: GedraDataRow, states: List<Map<String, Any?>>): List<Map<String, Any?>> {
+    val held = row.entries.mapNotNull { it[GE.traitId].toOptStr() }.toSet()
+    return TraitLocks.describe(cxt, row.client, TraitLocks.heldFor(cxt, row, states)) +
+        TraitWriteRules.describe(cxt, row.client, TraitWriteRules.unmet(cxt, row.client) { states }, held)
 }
 
 /**

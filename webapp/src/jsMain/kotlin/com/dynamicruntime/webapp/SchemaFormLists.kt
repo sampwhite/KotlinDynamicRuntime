@@ -62,6 +62,8 @@ internal fun ChildrenBuilder.renderObjectList(
         // failure inside a list with nowhere of its own to appear.
         val elementMessages = errors.messagesAt(elementPath).map { it.called(fieldLabel(name, prop, opts, copy)) }
         val header = headers[i]
+        // One the page holds as it is (issue #2065) is read while the others are edited.
+        val elementEditable = editable && !opts.elementHeld(element.toJsonMapOrEmpty())
         div {
             className = ClassName("nested")
             div {
@@ -81,7 +83,7 @@ internal fun ChildrenBuilder.renderObjectList(
                         +note
                     }
                 }
-                if (editable) {
+                if (elementEditable) {
                     removeControl(if (opts.friendly) header else "$name $header") {
                         // Noted against the list, not the element: removing re-indexes everything after it, so
                         // a failure held against element 2 would end up pointing at what used to be element 3.
@@ -92,7 +94,7 @@ internal fun ChildrenBuilder.renderObjectList(
                 }
             }
             fieldErrors(elementPath, elementMessages)
-            renderObject(elementType, element.toJsonMapOrEmpty(), childSeen, editable, elementPath, errors, { newElement ->
+            renderObject(elementType, element.toJsonMapOrEmpty(), childSeen, elementEditable, elementPath, errors, { newElement ->
                 emit(elements.mapIndexed { j, old -> if (j == i) newElement else old })
             }, opts)
         }

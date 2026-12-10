@@ -88,6 +88,8 @@ class Catalog(
      * asks none of theirs for an id and leaves their fields to the server. Empty when the node says none.
      */
     val countersOnSave: Set<String> = emptySet(),
+    /** The traits a new form may not hold, by their write rules (issue #2065): a create page offers no section of them. */
+    val notAtCreation: Set<String> = emptySet(),
 ) {
     /** The shared `$defs` parsed once into resolved kernel [SchType]s (refs bound). */
     val defTypes: Map<String, SchType> by lazy { parseSchemaTypes(defs) }

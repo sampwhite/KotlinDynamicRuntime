@@ -144,11 +144,21 @@ class FormOpts(
     val traitDataField: String? = null,
     /**
      * A note to draw beside a list element's `[i]` header (issue #857): asked per element with its path and value,
-     * and drawn when it answers one -- the raw editor's "Locked by Audit review" on a section the caller cannot
+     * and drawn when it answers one -- the raw editor's "Locked while this form is ..." on a section the caller cannot
      * change -- so what the page knows about an element is said on the element, not only in a notice above the
      * form. Purely presentational; nothing about the element's editing changes.
      */
     val elementNote: (path: String, element: Map<String, Any?>) -> String? = { _, _ -> null },
+    /**
+     * Whether a list element is drawn read-only, with no control to remove it, while the rest of the form is edited (issue
+     * #2065): the raw editor's section of a trait whose write rule does not hold.
+     */
+    val elementHeld: (element: Map<String, Any?>) -> Boolean = { false },
+    /**
+     * The traits a trait union's choice leaves out (issue #2065), since a section of one could not be saved: one already
+     * chosen stays, to be read by its name.
+     */
+    val traitsNotOffered: Set<String> = emptySet(),
     /**
      * The counters that give their ids when a form is saved (issue #1852): an empty field one of them fills is not
      * drawn on an editable form, since nobody enters it and it has no value to show until the form is stored. Empty for
@@ -375,6 +385,13 @@ fun distinctHeadings(headers: List<String>): List<String> {
 }
 
 /**
+ * The branches of [variants] its choice offers: all of them, but for the traits of a trait union in [notOffered] (issue
+ * #2065) other than the one already [chosen]. Pure, and covered under `jsNodeTest`.
+ */
+fun offeredBranches(variants: SchVariants, chosen: String?, notOffered: Set<String>): List<String> =
+    if (variants.discriminator == GE.traitId) variants.values.filter { it !in notOffered || it == chosen } else variants.values
+
+/**
  * How a friendly form names a union's branch [value]: the branch of an entries union -- discriminated on `traitId` --
  * by its trait's name (`branchDisplayName`, issue #1520), which [layouts] supplies the heading for; any other branch by
  * its title, else its value humanized. Pure, and covered under `jsNodeTest`.
@@ -478,6 +495,10 @@ external interface SchemaFormProps : Props {
     var traitDataField: String?
     /** A note to draw beside a list element's header (issue #857); see [FormOpts.elementNote]. */
     var elementNote: ((path: String, element: Map<String, Any?>) -> String?)?
+    /** Whether a list element is drawn read-only (issue #2065); see [FormOpts.elementHeld]. */
+    var elementHeld: ((element: Map<String, Any?>) -> Boolean)?
+    /** The traits a trait union's choice leaves out (issue #2065); see [FormOpts.traitsNotOffered]. Absent means none. */
+    var traitsNotOffered: Set<String>?
 }
 
 /**
@@ -627,6 +648,8 @@ val SchemaForm = FC<SchemaFormProps> { props ->
         derivedRootIsTraitData = props.derivedRootIsTraitData == true,
         traitDataField = props.traitDataField,
         elementNote = props.elementNote ?: { _, _ -> null },
+        elementHeld = props.elementHeld ?: { false },
+        traitsNotOffered = props.traitsNotOffered ?: emptySet(),
         countersOnSave = props.countersOnSave ?: emptySet(),
         design = use(DesignViewContext),
         entryLabel = useShellFacts().entryLabel,
@@ -1026,7 +1049,8 @@ private fun ChildrenBuilder.renderVariant(
     val emitAll = onChange
     // In friendly mode each choice reads by its name ([friendlyBranchLabel]); the value sent stays the wire
     // discriminator, so only the label changes. The catalog shows the value itself, documenting the wire.
-    val schChoices = variants.values.map { value ->
+    val offered = offeredBranches(variants, chosen, opts.traitsNotOffered)
+    val schChoices = offered.map { value ->
         val label = if (opts.friendly) friendlyBranchLabel(variants, value, opts.fieldLayouts) else value
         SchOption(value, label)
     }
@@ -1060,7 +1084,7 @@ private fun ChildrenBuilder.renderVariant(
                 // combobox puts the option's VALUE in the box after a pick (webapp/CLAUDE.md), so a friendly
                 // label would read one way in the list and the bare id in the box. On this free-form control the
                 // id is what a person types for an unknown client's trait anyway, so list and box agree (#667).
-                options = variants.values.map { SchOption(it, it) }
+                options = offered.map { SchOption(it, it) }
                 value = chosen
                 this.describedBy = describedBy
                 onEmit = switchTo

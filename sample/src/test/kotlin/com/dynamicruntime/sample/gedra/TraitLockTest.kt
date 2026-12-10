@@ -22,8 +22,6 @@ import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
-import com.dynamicruntime.kdn.Startup
-import com.dynamicruntime.sample.SampleComponent
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -82,7 +80,7 @@ class TraitLockTest : StringSpec({
     "the owner cannot change the audit by any patch, but may change the rest of their form" {
         val gid = engagedForm()
         refused(owner, patchBody(gid, SC.siteAudit, audit("open"))).let {
-            it shouldContain "Site audit is locked by Audit review and can't be changed now."
+            it shouldContain "Site audit is locked while the form is in the Audit review workflow, so it can't be changed now."
             it shouldNotContain "override"
         }
         // A delete is an edit too.
@@ -100,7 +98,8 @@ class TraitLockTest : StringSpec({
     "nobody the lock holds for may delete the form -- it would remove the audit -- until the lock lifts" {
         val gid = engagedForm()
         owner.expectError(EXC.conflict, formDoc, args = mapOf(GDF.gedraId to gid), method = HttpMethod.DELETE)[
-            "errorMessage"].toOptStr().orEmpty() shouldContain "The form can't be deleted while it's in Audit review, which locks its Site audit."
+            "errorMessage"].toOptStr().orEmpty() shouldContain
+                "The form can't be deleted while it's in the Audit review workflow, which locks its Site audit."
         // Not even someone who may override an edit: a deletion leaves no form to read the override on.
         admin.expectError(EXC.conflict, formDoc, args = mapOf(GDF.gedraId to gid), method = HttpMethod.DELETE)
         owner.postData(engage, mapOf(GDF.gedraId to gid, WFD.workflowId to SW.auditReview, WFS.engaged to false))
@@ -127,7 +126,8 @@ class TraitLockTest : StringSpec({
 
     "someone the lock does not allow to override is refused even when they ask" {
         val gid = engagedForm()
-        refused(owner, patchBody(gid, SC.siteAudit, audit("open"), reason = "Because")) shouldContain "You can't override the lock Audit review holds on Site audit."
+        refused(owner, patchBody(gid, SC.siteAudit, audit("open"), reason = "Because")) shouldContain
+            "You can't override the lock the Audit review workflow holds on Site audit."
     }
 
     "the locks endpoint and the workflow view tell each caller what is locked for them" {
@@ -158,7 +158,8 @@ class TraitLockTest : StringSpec({
         )[GDF.gedraId].toOptStr()!!
         owner.postData(engage, mapOf(GDF.gedraId to gid, WFD.workflowId to SW.siteFollowUp))
         val followUp = mapOf(SC.followUpBy to "A Person", SC.followUpOutcome to "All fine")
-        refused(owner, patchBody(gid, SC.siteFollowUpTrait, followUp)) shouldContain "is locked by Site follow-up"
+        refused(owner, patchBody(gid, SC.siteFollowUpTrait, followUp)) shouldContain
+            "is locked while the form is in the Site follow-up workflow"
         siteLead.postItems(patch, patchBody(gid, SC.siteFollowUpTrait, followUp))
     }
 
@@ -184,7 +185,7 @@ class TraitLockTest : StringSpec({
         owner.postData(engage, mapOf(GDF.gedraId to gid, WFD.workflowId to SW.siteFollowUp))
         owner.expectError(EXC.conflict, formDoc, args = mapOf(GDF.gedraId to gid), method = HttpMethod.DELETE)[
             "errorMessage"].toOptStr().orEmpty() shouldContain
-            "The form can't be deleted while it's in Audit review and Site follow-up, which lock its Site audit and " +
+            "The form can't be deleted while it's in the Audit review and Site follow-up workflows, which lock its Site audit and " +
             "Site follow-up."
     }
 

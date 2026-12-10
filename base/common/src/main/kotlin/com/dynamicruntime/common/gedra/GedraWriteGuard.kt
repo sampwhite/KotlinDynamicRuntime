@@ -32,7 +32,8 @@ class GedraGuardedWrite(
  * holds at the moment of the write, and a refusal (a throw) rolls back with nothing written. Every edit of an existing
  * gedra goes through the patch -- the raw editor, the patch endpoint, the core details workflow's and a workflow's
  * saves -- and its deletion through the delete, so the two cover them all; a create or an import makes a new gedra,
- * which has no state to guard it by.
+ * which has no state to guard it by. (A trait's write rule holds on those too, so `GedraDataService` asks it there itself:
+ * `TraitWriteRules.requireAtCreation`, issue #2065.)
  *
  * On a patch a guard may also return a **state change** to apply with the write -- the trail a permitted override
  * leaves, say. It is applied after the edits and before the post-write hooks, whose recompute preserves it (it is
