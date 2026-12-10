@@ -9,6 +9,7 @@ import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.sql.SqlStmtUtil
 import com.dynamicruntime.common.sql.SqlTopicService
 import com.dynamicruntime.common.sql.SqlTopicUtil
+import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.util.parseDateOrNull
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOfStrings
@@ -238,11 +239,13 @@ object ReportHistoryWriter {
             put(RRUN.groupBy, groupBy.map { it.columnId })
             // The client's copy (issue #1600): a keyword's report label is stored as the History view shows it.
             val copy = copyResolver(clientCxt, client)
-            put(RRUN.columns, bound.columns.map { it.describe(copy) })
+            // And a form type's choices (issue #1949), as the snapshot was taken.
+            val sourced = SchemaService.get(clientCxt).sourcedChoicesFor(clientCxt, client)
+            put(RRUN.columns, bound.columns.map { it.describe(sourced, copy) })
             put(RHIS.rows, rows)
             if (run.groups.size > maxGroups) put(RHIS.truncated, true)
         }
-        val row = linkedMapOf<String, Any?>(
+        val row = linkedMapOf(
             PF.client to client,
             RRUN.reportId to bound.reportId,
             RHT.takenAt to takenAt,

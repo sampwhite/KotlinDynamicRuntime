@@ -142,6 +142,7 @@ fun bindReport(report: ClientReport, scope: ReportScope): Parsed<BoundReport> {
             BoundPath(
                 path.path, path.pkFields, declared, path.multiValued, dayOnly = path.dayOnly && declared == ReportKind.date,
                 choices = if (declared == ReportKind.string) path.choices else emptyList(),
+                choicesSource = path.choicesSource.takeIf { declared == ReportKind.string },
             )
         }
         val combine = column.combine ?: ReportCombine.defaultFor(read.multiValued)
@@ -328,7 +329,10 @@ private fun bindFormPath(path: FormPath, scope: ReportScope): Parsed<BoundPath> 
     }
     return when (val walked = walkReportFields(data, path.fields)) {
         is Parsed.Ok -> Parsed.Ok(
-            BoundPath(path, pk, walked.value.kind, severalEntries || walked.value.multiValued, walked.value.dayOnly, walked.value.choices),
+            BoundPath(
+                path, pk, walked.value.kind, severalEntries || walked.value.multiValued, walked.value.dayOnly, walked.value.choices,
+                walked.value.choicesSource,
+            ),
         )
         is Parsed.Failed -> {
             val first = walked.problems.first()
@@ -400,6 +404,12 @@ class ReportFieldTarget(
     val dayOnly: Boolean = false,
     /** A text target's options, from every place it can end, the first label for a value winning (issue #1438). */
     val choices: List<SchOption> = emptyList(),
+    /**
+     * Where a text target's options are drawn from as well (issue #1949): the one `g-optionsSource` the places it can end
+     * name, where those places list no options of their own -- a form's type, say. Its choices are the client's, asked
+     * for as a run is described ([BoundColumn.describe]) and joined to [choices]. Two sources named give none.
+     */
+    val choicesSource: String? = null,
 )
 
 /**
@@ -443,11 +453,13 @@ fun walkReportFields(type: SchType, fields: List<String>): Parsed<ReportFieldTar
     val kinds = LinkedHashSet<ReportKind>()
     var everyLeafADay = true
     val choices = LinkedHashMap<String, SchOption>()
+    val sources = LinkedHashSet<String>()
     for (candidate in at) {
         val leaf = openArrays(candidate) ?: return nestedTooDeep(walked)
         multi = multi || leaf !== candidate
         if (leaf.format != SFMT.date) everyLeafADay = false
         leaf.options?.forEach { if (it.value !in choices) choices[it.value] = it }
+        leaf.optionsSource?.takeIf { leaf.options == null }?.let { sources.add(it) }
         kinds.add(
             reportKindOf(leaf) ?: return Parsed.failed(
                 ReportBindProblem.notScalar,
@@ -461,6 +473,7 @@ fun walkReportFields(type: SchType, fields: List<String>): Parsed<ReportFieldTar
         ReportFieldTarget(
             kind, multi, dayOnly = kind == ReportKind.date && everyLeafADay,
             choices = if (kind == ReportKind.string) choices.values.toList() else emptyList(),
+            choicesSource = sources.singleOrNull().takeIf { kind == ReportKind.string },
         ),
     )
 }

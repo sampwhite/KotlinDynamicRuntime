@@ -3,12 +3,14 @@ package com.dynamicruntime.kdn
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GPF
 import com.dynamicruntime.common.gedra.GSORT
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
@@ -28,6 +30,7 @@ import com.dynamicruntime.common.user.UserLabelDetail
 import com.dynamicruntime.common.user.UserLabelUseKind
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.kdn.claimsdemo.ClaimsDemo
@@ -55,21 +58,27 @@ class ClaimsDemoTest : StringSpec({
 
     fun entry(traitId: String, vararg data: Pair<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to mapOf(*data))
     val incident = entry(
-        ClaimsDemo.incident, ClaimsDemo.kind to ClaimsDemo.kindProperty, ClaimsDemo.occurredAt to "2026-11-20T18:30:00Z",
+        ClaimsDemo.incident, ClaimsDemo.occurredAt to "2026-11-20T18:30:00Z",
         ClaimsDemo.place to "12 Harbor Road", ClaimsDemo.whatHappened to "A branch came down on the porch roof in the storm.",
     )
     val reporter = entry(
         ClaimsDemo.reporter, ClaimsDemo.reporterName to "Parker", ClaimsDemo.involvement to ClaimsDemo.involvementWitness,
     )
+    /** The claim's kind of incident (issue #1949): its form type. */
+    fun kind(kind: String) = entry(GT.ftype, GT.ftypeField to kind)
+    val damage = entry(
+        ClaimsDemo.damage, ClaimsDemo.damaged to "The porch roof, and a window under it.", ClaimsDemo.secured to true,
+    )
 
-    /** A report filed by the policyholder, the number left to the server; its form's id. */
-    fun file(): String = policyholder.postData(
-        GEP.workflowSave,
-        mapOf(
-            WFD.workflowId to ClaimsDemo.reportWorkflow, GDF.taskId to ClaimsDemo.describeTask, GDF.saveId to ClaimsDemo.fileSave,
-            GDF.entries to listOf(incident, reporter, entry(ClaimsDemo.filing)),
-        ),
-    )[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
+    /** What filing a report of [entries] answers, the number left to the server. */
+    fun fileBody(vararg entries: Map<String, Any?>) = mapOf(
+        WFD.workflowId to ClaimsDemo.reportWorkflow, GDF.taskId to ClaimsDemo.describeTask, GDF.saveId to ClaimsDemo.fileSave,
+        GDF.entries to entries.toList() + listOf(incident, reporter, entry(ClaimsDemo.filing)),
+    )
+
+    /** A report of a damaged property filed by the policyholder; its form's id. */
+    fun file(vararg entries: Map<String, Any?> = arrayOf(kind(ClaimsDemo.kindProperty), damage)): String =
+        policyholder.postData(GEP.workflowSave, fileBody(*entries))[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toOptStr()!!
 
     fun dataOf(gid: String, traitId: String): Map<String, Any?> = policyholder.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries]
         .toJsonListOfMaps().single { it[GE.traitId] == traitId }[GE.data].toJsonMapOrEmpty()
@@ -173,6 +182,72 @@ class ClaimsDemoTest : StringSpec({
             listed(mapOf(GSORT.sort to GSORT.displayColumnPrefix + ClaimsDemo.handlingAdjuster, GSORT.sortDir to dir)).map { it[GDF.gedraId] }
         sorted(GSORT.asc) shouldBe byName
         sorted(GSORT.desc) shouldBe byName.reversed()
+    }
+
+    "a report asks the questions of its kind, and something else asks none" {
+        // Without the kind's questions it is not filed, and says what it lacks.
+        val unfiled = policyholder.postData(GEP.workflowSave, fileBody(kind(ClaimsDemo.kindVehicle)))
+        unfiled[WSF.saved] shouldBe false
+        unfiled[WSF.unmetTraits].toJsonListOfStrings() shouldBe listOf(ClaimsDemo.vehicles)
+        val vehicle = entry(
+            ClaimsDemo.vehicles, ClaimsDemo.yourVehicle to "2019 Subaru Outback, 7ABC123", ClaimsDemo.drivable to false,
+            ClaimsDemo.otherVehicles to 1,
+        )
+        dataOf(file(kind(ClaimsDemo.kindVehicle), vehicle), ClaimsDemo.vehicles)[ClaimsDemo.drivable] shouldBe false
+        // Another kind's questions are not this one's to ask.
+        policyholder.expectError(EXC.badInput, GEP.workflowSave, fileBody(kind(ClaimsDemo.kindVehicle), vehicle, damage))
+        file(kind(ClaimsDemo.kindOther)).let { gid -> dataOf(gid, GT.ftype)[GT.ftypeField] shouldBe ClaimsDemo.kindOther }
+        // An injury asks where they were treated only of one who was.
+        val injured = arrayOf(ClaimsDemo.injured to "Sam, a neighbor", ClaimsDemo.injuryDetails to "A cut hand.")
+        file(kind(ClaimsDemo.kindInjury), entry(ClaimsDemo.injuries, *injured, ClaimsDemo.treated to false))
+        val untold = fileBody(kind(ClaimsDemo.kindInjury), entry(ClaimsDemo.injuries, *injured, ClaimsDemo.treated to true))
+        policyholder.expectError(EXC.badInput, GEP.workflowSave, untold).toString() shouldContain ClaimsDemo.treatedAt
+    }
+
+    "the report's page is sent what each kind asks, and words the kind for a claim" {
+        val view = policyholder.getData(GEP.workflowView, mapOf(WFD.workflowId to ClaimsDemo.reportWorkflow))
+        val task = view[WFD.tasks].toJsonListOfMaps().single()
+        task[WVF.byFtype].toJsonListOfMaps().associate { alt ->
+            alt[FTYPE.ftypeId] to alt[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] }.drop(4)
+        } shouldBe mapOf(
+            null to emptyList(), ClaimsDemo.kindVehicle to listOf(ClaimsDemo.vehicles),
+            ClaimsDemo.kindProperty to listOf(ClaimsDemo.damage), ClaimsDemo.kindInjury to listOf(ClaimsDemo.injuries),
+            ClaimsDemo.kindOther to emptyList(),
+        )
+        // The kind is first, and the client's layout of the platform's type calls it the kind of incident.
+        task[WFD.traits].toJsonListOfMaps().first()[WFD.traitId] shouldBe GT.ftype
+        view[WVF.fieldLayouts].toString() shouldContain "What kind of incident was it?"
+    }
+
+    "a claim's kind may be corrected, with the questions of the kind it becomes" {
+        val gid = file()
+        val revise = mapOf(
+            WFD.workflowId to ClaimsDemo.detailsWorkflow, GDF.taskId to ClaimsDemo.reviseTask, GDF.saveId to ClaimsDemo.saveDetails,
+            GDF.gedraId to gid,
+        )
+        val injuries = entry(
+            ClaimsDemo.injuries, ClaimsDemo.injured to "Parker", ClaimsDemo.injuryDetails to "A sprained wrist.",
+            ClaimsDemo.treated to true, ClaimsDemo.treatedAt to "Harbor Clinic, Seaside",
+        )
+        val result = policyholder.postData(GEP.workflowSave, revise + (GDF.entries to listOf(kind(ClaimsDemo.kindInjury), injuries)))
+        result[WSF.saved] shouldBe true
+        dataOf(gid, GT.ftype)[GT.ftypeField] shouldBe ClaimsDemo.kindInjury
+        hasStatus(gid, FSV.valid) shouldBe true
+    }
+
+    "the Kind column and the claims register name a kind by its label" {
+        file()
+        val listing = manager.client.sendJsonGetRequest(clientPath(GEP.formDocs, client), emptyMap())
+        val kinds = listOf(
+            ClaimsDemo.kindVehicle to "Vehicle", ClaimsDemo.kindProperty to "Property", ClaimsDemo.kindInjury to "Injury",
+            ClaimsDemo.kindOther to "Something else",
+        )
+        ListingColumn.listFrom(listing[EP.summary].toJsonMapOrEmpty()[GDF.columns]).single { it.columnId == ClaimsDemo.kindColumn }
+            .choices.map { it.value to it.label } shouldBe kinds
+        val run = manager.client.sendJsonGetRequest(UADEP.reportRun, mapOf(RRUN.reportId to ClaimsDemo.claimsRegister))
+        val column = run[EP.summary].toJsonMapOrEmpty()[RRUN.columns].toJsonListOfMaps()
+            .single { it[RRUN.columnId] == ClaimsDemo.kindColumn }
+        column[RRUN.choices].toJsonListOfMaps().map { it[RRUN.value] to it[RRUN.label] } shouldBe kinds
     }
 
     "the reporter's name starts as the one on their profile" {

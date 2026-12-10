@@ -30,17 +30,6 @@ The `incident` trait holds what happened:
     "type": "object",
     "title": "Incident",
     "properties": {
-      "kind": {
-        "type": "string",
-        "title": "What kind of incident was it?",
-        "description": "Choose the closest.",
-        "g-options": [
-          { "value": "vehicle", "label": "Vehicle" },
-          { "value": "property", "label": "Property" },
-          { "value": "injury", "label": "Injury" },
-          { "value": "other", "label": "Something else" }
-        ]
-      },
       "occurredAt": {
         "type": "string",
         "format": "date-time",
@@ -66,7 +55,7 @@ The `incident` trait holds what happened:
         }
       }
     },
-    "required": ["kind", "occurredAt", "place", "whatHappened"],
+    "required": ["occurredAt", "place", "whatHappened"],
     "g-layout": {
       "$comment": "Descriptions for the adjuster and the claims manager, who read what the policyholder filled in.",
       "schemaFields": [
@@ -78,8 +67,8 @@ The `incident` trait holds what happened:
 }
 ```
 
-The keys of a trait, and the schema's `g-options`, are explained on the conference demo's [core details
-page](../demo-client/talk-core-details.md#traits). Three things here are worth a word.
+The keys of a trait are explained on the conference demo's [core details
+page](../demo-client/talk-core-details.md#traits). Four things here are worth a word.
 
 **The questions are the titles, and the help is the descriptions.** A form shows a field's `title` as its label and its
 `description` beneath, so a field titled as a question can use its description to say how to answer it.
@@ -154,10 +143,12 @@ Here is the whole `reportIncident` bundle:
             "id": "describe",
             "label": "What happened",
             "traits": [
+              { "traitId": "kdr:ftype", "required": true },
               { "traitId": "incident", "required": true },
               { "traitId": "reporter", "required": true },
               { "traitId": "filing", "required": false }
             ],
+            "ftypeTraits": true,
             "saves": [{ "id": "file", "label": "File the report", "kind": "create" }],
             "functions": [
               {
@@ -176,20 +167,23 @@ Here is the whole `reportIncident` bundle:
 ```
 
 The keys are explained on the conference demo's [Creating a talk](../demo-client/create-talk.md#workflow). What is new
-is the task's function.
+is the claim's kind, and the task's function.
+
+**The kind comes first.** The trait `kdr:ftype` holds the kind of incident, and `ftypeTraits` adds the questions of
+that kind at the end of the report. [Kinds of claim](kinds.md) explains both.
 
 **A name that is filled in already.** The `prefillFromOwner` function offers a value for a field from the account of
 whoever will own the form: here the `name` on their profile, for the `name` field of the `reporter` trait. The form
 marks the field **Suggested**, and the reporter can change it, as they would to report an incident for someone else. An
 account with no name leaves the field empty.
 
-**The number is collected, and not required.** The third trait, `filing`, holds the incident's number, which the server
+**The number is collected, and not required.** The last trait, `filing`, holds the incident's number, which the server
 fills as the report is saved. [Numbering incidents](numbering.md) explains why its `required` is `false`.
 
 ## Correcting a report
 
-The client's **core details workflow** runs on a claim that already exists, and collects the same two traits again,
-after the one that holds the incident's number:
+The client's **core details workflow** runs on a claim that already exists, and collects the same traits again, with the
+one that holds the incident's number first:
 
 <!-- kdr-doc: bundle=incidentDetails -->
 ```json
@@ -208,9 +202,11 @@ after the one that holds the incident's number:
             "label": "What happened",
             "traits": [
               { "traitId": "filing", "required": false },
+              { "traitId": "kdr:ftype", "required": true },
               { "traitId": "incident", "required": true },
               { "traitId": "reporter", "required": true }
             ],
+            "ftypeTraits": true,
             "saves": [{ "id": "saveDetails", "label": "Save", "kind": "edit" }]
           }
         ]
@@ -228,13 +224,14 @@ somebody filled it in ([Settlement](settlement.md#workflow) asks for the fact).
 
 ## What the policyholder sees
 
-The page is titled **Report an incident**, with two sections, **Incident** and **Reported by**, and one button, **File
-the report**. The **Your name** field holds the name from their profile, marked **Suggested**. There is no section for
-the number, since there is none yet to show.
+The page is titled **Report an incident**, with three sections, **Kind of incident**, **Incident**, and **Reported by**,
+and one button, **File the report**. Choosing a kind adds a section of its questions at the end, as [Kinds of
+claim](kinds.md#what-the-policyholder-sees) shows. The **Your name** field holds the name from their profile, marked
+**Suggested**. There is no section for the number, since there is none yet to show.
 
 Pressing **File the report** saves the claim, and the forms list opens, saying that the claim was created and naming it
 by its number, as [Numbering incidents](numbering.md#what-the-policyholder-sees) shows. The claim's status there is
 **Valid**, and its **Workflows** column offers **Start Evidence**. The settlement is an adjuster's to start, so it is
 shown muted, with *Waiting on someone else* under it.
 
-Next: [Numbering incidents](numbering.md).
+Next: [Kinds of claim](kinds.md).

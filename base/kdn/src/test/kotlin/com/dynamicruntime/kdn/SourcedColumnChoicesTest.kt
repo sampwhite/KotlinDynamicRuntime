@@ -22,6 +22,8 @@ import com.dynamicruntime.common.gedra.ListingColumn
 import com.dynamicruntime.common.gedra.UF
 import com.dynamicruntime.common.gedra.formDocsQueryDefName
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.report.RRUN
+import com.dynamicruntime.common.gedra.report.ReportSource
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.startup.SchemaService
@@ -37,7 +39,8 @@ import io.kotest.matchers.shouldBe
  * the client's ftypes (`kdr:ftypes`) -- has them as a column over written choices does (issues #1500, #1508): the
  * summary carries them with their labels, a search matches a label, the column sorts in their order, the query type
  * names the source, and the column editor says the field offers choices. Asked when the listing is read, so a type
- * renamed or added shows after its client reloads. Over the shared instance, with a client of its own.
+ * renamed or added shows after its client reloads. A report's column over it has them too (issue #1949), as its listing
+ * and a run describe it. Over the shared instance, with a client of its own.
  */
 class SourcedColumnChoicesTest : StringSpec({
     val cxt = TestInstances.default("sourcedColumns1970")
@@ -54,6 +57,10 @@ class SourcedColumnChoicesTest : StringSpec({
             types()
             traitUsage(GT.name, "Name", $$"${name}")
             traitUsage(GT.ftype, "Form type", $$"${ftype}", columnId = "ftype")
+            report("byType", "By type") {
+                column("type", "Type", "${ReportSource.form.name}.${GT.ftype}.${GT.ftypeField}")
+                groupBy = listOf("type")
+            }
         }
 
     fun write(config: GedraConfig) {
@@ -114,6 +121,19 @@ class SourcedColumnChoicesTest : StringSpec({
         }
         val trait = admin.getItem(UADEP.clientUsages)[CUS.traits].toJsonListOfMaps().first { it[CCT.traitId] == GT.ftype }
         trait[CUS.fields].toJsonListOfMaps().single()[CUS.hasChoices] shouldBe true
+    }
+
+    "a report's column over the form's type names each type by its label, in its listing and its run" {
+        fun typeChoices(columns: Any?) = columns.toJsonListOfMaps().single { it[RRUN.columnId] == "type" }[RRUN.choices]
+            .toJsonListOfMaps().map { it[RRUN.value] to it[RRUN.label] }
+        val types = listOf("lead" to "Lead", "video" to "Video", "memo" to "Memo")
+        val listed = admin.getItems(UADEP.reports).single { it[RRUN.reportId] == "byType" }
+        typeChoices(listed[RRUN.columns]) shouldBe types
+        val run = admin.client.sendJsonGetRequest(UADEP.reportRun, mapOf(RRUN.reportId to "byType"))
+        typeChoices(run[EP.summary].toJsonMapOrEmpty()[RRUN.columns]) shouldBe types
+        // The rows keep the stored ids, as a downloaded file does; the page shows the labels.
+        admin.getItems(UADEP.reportRun, mapOf(RRUN.reportId to "byType"))
+            .map { it[RRUN.values].toJsonMapOrEmpty()["type"] }.toSet() shouldBe setOf("lead", "video", "memo")
     }
 
     "a type renamed or added shows in the column once its client reloads" {

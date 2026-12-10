@@ -24,11 +24,12 @@ dwell on what is new here:
 1. [The claims demo](README.md), this page: how to try the demo, and the bundles it is made of.
 2. [Client](client.md): the client itself, the roles to join it as, and the columns of its forms list.
 3. [Reporting an incident](reporting.md): the workflow that creates a claim, and the one that corrects its report.
-4. [Numbering incidents](numbering.md): the counter that numbers each incident, and why it does so as the report is
+4. [Kinds of claim](kinds.md): the kinds of incident, and the questions each asks.
+5. [Numbering incidents](numbering.md): the counter that numbers each incident, and why it does so as the report is
    filed.
-5. [Evidence](evidence.md): a workflow that collects files.
-6. [Settlement](settlement.md): the routing, the assessment, and who approves its outcome.
-7. [The claims register](register.md): the report an auditor reads.
+6. [Evidence](evidence.md): a workflow that collects files.
+7. [Settlement](settlement.md): the routing, the assessment, and who approves its outcome.
+8. [The claims register](register.md): the report an auditor reads.
 
 ## Try it
 
@@ -74,7 +75,7 @@ client in one bundle, and each workflow in a bundle of its own:
 
 | Bundle | What it holds | Explained on |
 | --- | --- | --- |
-| `base` | The client, its traits, its counter, and its forms list | [Client](client.md), and the page where each piece is first used |
+| `base` | The client, its traits, its kinds of claim, its counter, and its forms list | [Client](client.md), and the page where each piece is first used |
 | `reportIncident` | The workflow that creates a claim | [Reporting an incident](reporting.md) |
 | `incidentDetails` | The core details workflow, which corrects a report | [Reporting an incident](reporting.md#correcting-a-report) |
 | `evidence` | The workflow that collects files | [Evidence](evidence.md) |
@@ -86,9 +87,9 @@ client in one bundle, and each workflow in a bundle of its own:
 The demo is the spine of a claims process. Most of what a real insurer would add is more configuration of the kinds
 these pages show:
 
-- **More kinds of incident,** each with questions of its own. A workflow that a claim enters only when it is of that
-  kind would ask them, as the conference demo's [workshop logistics](../demo-client/workshop-logistics.md) is for
-  workshops only.
+- **A step for one kind of claim,** such as a police report for a road accident. A workflow can be limited to forms of
+  some types, so a claim enters it only when it is of that kind, as the conference demo's [workshop
+  logistics](../demo-client/workshop-logistics.md) is for workshops only.
 - **A third limit,** for a director, as [Who approves it](settlement.md#who-approves-it) explains.
 - **Two signatures on each claim,** the adjuster's recommendation and then a claims manager's approval. An approval can
   be given in [steps](../demo-client/reference.md#who-may-work-on-a-task), by different people in turn.

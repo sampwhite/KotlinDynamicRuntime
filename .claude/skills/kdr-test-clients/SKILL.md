@@ -180,7 +180,8 @@ later schema rejects" test.
     ("ftypes") are `ftype("lead", "Lead") { trait("ask") }` (issue #1902). In code, a definition is resolved for a form
     before it is judged -- `WfDeclared.forForm(cxt, client, entries)` -- and `def.traitIdsOverFtypes(types)` answers what
     asks without a form; `WfTask.traits` of the definition as written holds only what the task lists. `FTypeTraitsTest`
-    is the example.
+    is the example; the claims demo's kinds of incident (`ClaimsDemo.kt`, issue #1949) are one in a client, the
+    platform's `kdr:ftype` trait worded for its forms by a `type(...)` for `kdr.core.FTypeData` with a `layout`.
   - **A trait shown only once it has a value** (issue #2071): `trait("score", onlyWithValue = true)` in a task's block or
     an `ftype`'s, for what another workflow collects. It is left out of the task while the form has no value for it (`{}`,
     empty text or lists, and fields the server fills in are not one) and read-only after; a save naming it is refused, and

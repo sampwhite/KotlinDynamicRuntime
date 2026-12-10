@@ -80,7 +80,7 @@ The `kdr:usageDef` slot says what columns the forms list has beside its own:
     "display": "${incidentNumber}",
     "substring": true
   },
-  { "traitId": "incident", "columnId": "kind", "label": "Kind", "display": "${kind}", "substring": false },
+  { "traitId": "kdr:ftype", "columnId": "kind", "label": "Kind", "display": "${ftype}", "substring": false },
   { "traitId": "incident", "columnId": "place", "label": "Where", "display": "${place}", "substring": true },
   { "traitId": "handling", "columnId": "adjuster", "label": "Adjuster", "display": "${adjuster}", "substring": false }
 ]
@@ -91,7 +91,7 @@ The `kdr:usageDef` slot says what columns the forms list has beside its own:
 | `traitId` | The trait the column takes its value from. |
 | `label` | The column's heading. |
 | `display` | What the column shows, with the trait's fields in `${` and `}`. |
-| `columnId` | The column's id, which a search for it and a link to it use. Two columns here take their values from one trait, so each says its own. |
+| `columnId` | The column's id, which a search for it and a link to it use. Without one, it is the trait's id. Each column here names its own, after what it shows. |
 | `substring` | Whether a search finds a part of the value. A search for `003` finds `INC-20261124-003`. |
 
 **The number comes first,** so it is what a claim is called wherever the app names it, such as the home page's
@@ -101,6 +101,9 @@ The `kdr:usageDef` slot says what columns the forms list has beside its own:
 rather than the id stored in the field. A search does not look in it, since nobody types an id. The column shows the
 claim's adjuster for as long as the claim has one. Whom a step is waiting on now is said beside the step instead, in
 the **Workflows** column (see [Who assesses it](settlement.md#who-assesses-it)).
+
+**The Kind column shows the claim's kind of incident** by its label, such as **Vehicle**. It takes its value from the
+platform's `kdr:ftype` trait, as [Kinds of claim](kinds.md#the-kind-in-the-forms-list-and-the-register) explains.
 
 One more entry, in the `kdr:listingDef` slot, has the list show each claim's workflows in one column:
 
@@ -215,7 +218,9 @@ any. Only the pages for the platform's own administrators keep "form".
 
 | Slot | What it holds | Explained on |
 | --- | --- | --- |
-| `kdr:traitDef` | Six traits: `incident` and `reporter`, `filing`, `evidence`, `assessment`, and `handling`. | [Reporting an incident](reporting.md#traits), [Numbering incidents](numbering.md#trait), [Evidence](evidence.md#trait), [Settlement](settlement.md#the-assessment-trait) and [its handling trait](settlement.md#the-handling-trait) |
+| `kdr:traitDef` | Nine traits: `incident` and `reporter`, `filing`, `evidence`, `assessment`, `handling`, and the questions of three kinds of incident, `vehicles`, `damage`, and `injuries`. | [Reporting an incident](reporting.md#traits), [Numbering incidents](numbering.md#trait), [Evidence](evidence.md#trait), [Settlement](settlement.md#the-assessment-trait), [its handling trait](settlement.md#the-handling-trait), and [Kinds of claim](kinds.md#each-kinds-questions) |
+| `kdr:ftypeDef` | The kinds of incident: vehicle, property, injury, and something else. | [Kinds of claim](kinds.md#kinds) |
+| `kdr:schemaDef` | The words the forms use for a claim's kind. | [Kinds of claim](kinds.md#the-kinds-words) |
 | `kdr:counterDef` | The counter that numbers each incident, such as `INC-20261124-003`. | [Numbering incidents](numbering.md#counter) |
 | `kdr:cfactDef` | The client's three facts: `settled`, `isAssignedAdjuster`, and `isRegionAdjuster`. | [Settlement](settlement.md#the-facts) |
 
