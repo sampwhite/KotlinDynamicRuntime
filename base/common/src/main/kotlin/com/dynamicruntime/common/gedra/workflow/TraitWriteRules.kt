@@ -167,7 +167,11 @@ object TraitWriteRules {
         val emitted = workflows.flatMap { def -> def.functionUsages + def.tasks.flatMap { it.functionUsages } }
             .mapNotNull { usage -> byFn[usage.fn]?.let { it.event to it.emittedCfacts(usage) } }
         val (person, form) = emitted.partition { (event, _) -> event == WfEventType.viewerCfacts || event == WfEventType.ctaFilter }
-        return person.flatMap { it.second }.toSet() - form.flatMap { it.second }.toSet() - workflows.flatMap { it.approvalCfacts }.toSet()
+        return buildSet {
+            addAll(person.flatMap { it.second })
+            removeAll(form.flatMap { it.second })
+            removeAll(workflows.flatMap { it.approvalCfacts })
+        }
     }
 
     /**

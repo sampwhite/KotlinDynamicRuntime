@@ -32,6 +32,7 @@ class WriteRuleNames(val trait: String, val message: String) {
  * A lock is said to hold **while the form is in the workflow** (issue #2065): "locked by Approval" reads as though
  * approving is what locked it. A trait's write rule has words of its own, beside these.
  */
+@Suppress("ConstPropertyName")
 object TraitLockCopy {
     /**
      * The whole form locked for the caller (issue #1433): kept to its owner (`kdr:ownerOnly`), and the caller an editor
