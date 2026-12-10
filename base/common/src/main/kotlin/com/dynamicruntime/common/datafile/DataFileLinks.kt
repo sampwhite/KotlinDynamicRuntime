@@ -14,6 +14,7 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraGuardAnswer
 import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraService
 import com.dynamicruntime.common.gedra.GedraWriteContext
@@ -443,7 +444,7 @@ object DataFileLinkHook : GedraWriteHook {
  * Theme: #DFILE.
  */
 object DataFileDeleteGuard : GedraWriteGuard {
-    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
+    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         if (!write.deletesGedra || write.row.kind != GedraDataType.dataFile) return null
         val usage = DataFileLinks.usage(cxt, write.row.gedraId.fullId, liveFromSql = true)
         val shown = usage.visibleForms

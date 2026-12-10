@@ -20,6 +20,7 @@ import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.workflow.ApprovalEdits
+import com.dynamicruntime.common.gedra.workflow.ApprovalRemovals
 import com.dynamicruntime.common.gedra.workflow.CTAK
 import com.dynamicruntime.common.gedra.workflow.CTKF
 import com.dynamicruntime.common.gedra.workflow.CTKQ
@@ -1022,7 +1023,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 emptyList()
             }
             // The approvals an edit would reverse (issue #2054), of every workflow the form is in, as the locks are.
-            val editReverses = if (row != null && states != null) ApprovalEdits.describe(c, row.client, states) else emptyList()
+            val editReverses =
+                if (row != null && states != null) ApprovalEdits.describe(c, row.client, states, row.entries) else emptyList()
             if (declared.def.entry == WfEntry.normal && !WorkflowPhases.of(c, registry.client, declared.def).isShown(formFacts?.engaged == true)) {
                 throw KdrException("No workflow '$requested' for this caller.", code = EXC.notFound)
             }
@@ -1038,11 +1040,17 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             // Asked only of a workflow with an approval task, which is all it is read for.
             val mayReverse = row != null && declared.def.entry == WfEntry.normal &&
                 declared.def.tasks.any { it.approval != null } && WorkflowApprovals.mayReverse(c, row.client, declared.def)
+            // What each reversal would remove (issue #2067), for its confirmation.
+            val reversalsDo = if (mayReverse && states != null) {
+                ApprovalRemovals.describeReversals(c, row.client, declared.def, states, row.entries)
+            } else {
+                emptyMap()
+            }
             resolveWorkflowView(
                 c, declared, entriesByTask, ownerAttributes, approvals.current, formFacts, lockedTraits, keptToOwner,
                 formEntries = row?.entries.orEmpty(), rowFacts = RowCfacts.of(c, row?.userId),
                 reversals = approvals.reversals, mayReverse = mayReverse, drawnTypes = drawn, editReverses = editReverses,
-                leftOut = leftOut,
+                reversalsDo = reversalsDo, leftOut = leftOut,
             )
         }
     }
@@ -1405,6 +1413,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 property(WFD.workflowId, "The approval's workflow.", required = true)
                 property(WFD.label, "That workflow's name, resolved.", required = true)
                 property(WVF.approvalName, "The approval's name: its own label, or its task's, resolved.", required = true)
+                property(WVF.removes, "The names of the traits the form holds that go with the approval; absent for none.") {
+                    type = SCT.array
+                    items { type = SCT.string }
+                }
             }
         }
     }
@@ -1428,7 +1440,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             put(WVF.lockedTraits, lockedTraitsOf(c, row, states))
             // The whole form, read-only for this caller (issue #1433), by the computation the write's guard refuses by.
             if (OwnerOnly.keepsOut(c, row, states)) put(WVF.keptToOwner, true)
-            ApprovalEdits.describe(c, row.client, states).takeIf { it.isNotEmpty() }?.let { put(WVF.editReverses, it) }
+            ApprovalEdits.describe(c, row.client, states, row.entries).takeIf { it.isNotEmpty() }?.let { put(WVF.editReverses, it) }
         }
     }
 

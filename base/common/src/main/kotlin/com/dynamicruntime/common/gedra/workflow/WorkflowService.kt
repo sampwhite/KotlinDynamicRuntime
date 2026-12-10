@@ -104,6 +104,11 @@ class WorkflowService : ServiceInitializer {
             cfactNamesOf = { SchemaService.get(cxt).cfactsFor(it).names },
             fragments = fragments,
         )
+        // And the traits an approval takes with it (issue #2067) to those a form can do without.
+        checkApprovalRemovals(
+            cxt, collector.gedraConfigs, found, onlyClient,
+            registryOf = { registries.forClient(it) },
+        )
         return registries
     }
 
@@ -191,6 +196,10 @@ class WorkflowService : ServiceInitializer {
             registryOf = { built.forClient(it) },
             cfactNamesOf = { if (it == client) cfactNames else SchemaService.get(cxt).cfactsFor(it).names },
             fragments = fragments,
+        )
+        checkApprovalRemovals(
+            cxt, scratch.gedraConfigs, found, client,
+            registryOf = { built.forClient(it) },
         )
         return built.forClient(client)
     }

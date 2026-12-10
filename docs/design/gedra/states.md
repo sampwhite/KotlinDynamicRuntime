@@ -196,9 +196,9 @@ any lock, so two acts on one form could each write back a set missing the other'
 
 | Act | Endpoint or seam | What it writes |
 |---|---|---|
-| Engaging a form with a normal workflow, or disengaging it (#794) | `POST /gedra/workflow/engage` (`WorkflowEngagement.setEngaged`) | the `kdr:workflowEngagement` entry: `engaged`, `lastEngagedAt`, `lastEngagedBy`, and an `engaged` or `disengaged` event on its trail. Engaging is refused for a form that fails the workflow's eligibility tests (#783). Disengaging keeps the entry. |
+| Engaging a form with a normal workflow, or disengaging it (#794) | `POST /gedra/workflow/engage` (`WorkflowEngagement.setEngaged`) | the `kdr:workflowEngagement` entry: `engaged`, `lastEngagedAt`, `lastEngagedBy`, and an `engaged` or `disengaged` event on its trail. Engaging is refused for a form that fails the workflow's eligibility tests (#783). Disengaging keeps the entry. Either one ends the approvals given until then, and removes the traits each lists in its `removesTraits` (#2067), recorded on the event as `removedTraits`. |
 | Approving an approval task (#787) | `POST /gedra/workflow/approve` (`WorkflowApprovals.approve`) | a `kdr:workflowApproval` entry, and an `approved` event on the engagement's trail. Refused unless the form is engaged and the task is the workflow's current task; a second approval in one engagement is a 409. |
-| Reversing an approval (#1787) | `POST /gedra/workflow/reverseApproval` (`WorkflowApprovals.reverse`), for an administrator of the form's client | removes the step's `kdr:workflowApproval` entry and those of every later step and approval of the workflow that counts now, and appends an `approvalReversed` event for each, with the `reason` and the approval chosen (`reversedFrom`). Refused unless the form is engaged and the step is approved now (a 409), and while the workflow is not calculated. The form's data is untouched; the recompute puts the call to action back on the step. |
+| Reversing an approval (#1787) | `POST /gedra/workflow/reverseApproval` (`WorkflowApprovals.reverse`), for an administrator of the form's client | removes the step's `kdr:workflowApproval` entry and those of every later step and approval of the workflow that counts now, and appends an `approvalReversed` event for each, with the `reason` and the approval chosen (`reversedFrom`). Refused unless the form is engaged and the step is approved now (a 409), and while the workflow is not calculated. The form's data is left as it is, but for the traits an approval taken away lists in its `removesTraits` (#2067): those are removed in the same transaction, and named on its event as `removedTraits`. An approval elsewhere that shows a removed trait and reverses on an edit (#2054) is reversed too. The recompute puts the call to action back on the step. |
 | Overriding a trait lock (#857) | `TraitLockGuard`, a write guard, on a patch | a `lockOverridden` event on each locking workflow's engagement trail, written in the patch's transaction before the post-write recompute |
 | Replacing a gedra's state outright (#600) | `POST /admin/gedraState`, gated `admin` and `allClients` | the complete set given, through `writeState` |
 
@@ -206,8 +206,14 @@ The engagement entry's `events` list is an append-only trail. Each act records i
 `WorkflowEngagement.withEvent`, which is what the entry was declared open for.
 
 A write guard (`GedraWriteGuard`, registered with `addWriteGuard`) runs under the lock before a patch is applied, sees
-the gedra's state, and may return a change to the state along with its verdict. The patch applies that change with
-`writeState` after the data and before the post-write hooks, whose recompute keeps it because it is asserted.
+the gedra's state, and may answer with a change to the state along with its verdict. The patch applies that change with
+`writeState` after the data and before the post-write hooks, whose recompute keeps it because it is asserted. The answer
+may also name traits for the write to remove: an edit that reverses an approval (#2054) removes those the approval lists
+in its `removesTraits` (#2067), whatever the edit did to them.
+
+An act may remove data with the state it writes: `GedraDataService.changeStateAndData` stores both in the one
+transaction. Only the acts above remove anything, each on one form. A recompute, a change of configuration, or a workflow
+reaching the end of its lifetime does not, so a mistake in a configuration can't remove data across many forms.
 
 ## Reading state
 

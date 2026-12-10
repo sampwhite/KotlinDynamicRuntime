@@ -220,7 +220,11 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   per trait, each approval given now that a saved change to it would reverse, with the later approvals that go with
   it. The workflow form puts a heads-up line under such a trait on a task the caller may save, when no lock keeps it
   from them (`editReversesHere`), and the raw editor one line per approval naming its traits, leaving out a trait locked
-  for the caller (`editReversesLines`); approvals of two workflows are each named with their workflow.
+  for the caller (`editReversesLines`); approvals of two workflows are each named with their workflow. Either ends with
+  the traits those approvals take from the form (#2067, each entry's `removes`): "It also removes Release from the form."
+  The reverse confirmation says the same of its step (`removes`), with any approval of another workflow that goes for
+  showing one of them (`alsoReverses`), in `reversalQuestion`. The page has no control that withdraws a form from a
+  workflow, so no confirmation of one either.
 - **A workflow's listing is its own page** (`page=workflowForms`, issue #792): where a count on the Workflows
   page leads. `FormsPage` draws it in workflow mode -- the workflow as heading, a state switch, `← Workflows` --
   with the workflow and state riding the address as search keys (`formsDrillKeys`) so showing more, sorting and a client

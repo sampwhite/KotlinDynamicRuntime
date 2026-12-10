@@ -94,6 +94,11 @@ fun resolveWorkflowView(
     drawnTypes: DrawnFTypes? = null,
     /** The approvals an edit of each of the form's traits would reverse (issue #2054), as ApprovalEdits.describe gives them. */
     editReverses: List<Map<String, Any?>> = emptyList(),
+    /**
+     * What reversing each approval given now would do beyond it and the later ones (issue #2067), by [approvalKey], as
+     * ApprovalRemovals.describeReversals gives it; empty for a caller who may not reverse.
+     */
+    reversalsDo: Map<String, Map<String, Any?>> = emptyMap(),
     /** The traits a creation view leaves out (issue #2065), [declared] already without them: those a new form may not hold. */
     leftOut: Set<String> = emptySet(),
 ): Map<String, Any?> {
@@ -243,7 +248,11 @@ fun resolveWorkflowView(
                 if (record != null) {
                     put(WFS.approvedAt, record[WFS.approvedAt])
                     approverName(record)?.let { put(WVF.approvedByName, it) }
-                    if (mayReverse) put(WVF.canReverse, true)
+                    if (mayReverse) {
+                        put(WVF.canReverse, true)
+                        // What it takes from the form, and what that reverses elsewhere (issue #2067), for the confirmation.
+                        putAll(reversalsDo[approvalKey(task.id, step.id)].orEmpty())
+                    }
                 } else {
                     reversals[approvalKey(task.id, step.id)]?.let { event ->
                         put(WVF.reversedAt, event[WFS.at])

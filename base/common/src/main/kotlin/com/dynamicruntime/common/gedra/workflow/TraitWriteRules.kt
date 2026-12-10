@@ -14,6 +14,7 @@ import com.dynamicruntime.common.gedra.GID
 import com.dynamicruntime.common.gedra.GedraConfigCollector
 import com.dynamicruntime.common.gedra.GedraConfigIssue
 import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraGuardAnswer
 import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraTrait
 import com.dynamicruntime.common.gedra.GedraWriteGuard
@@ -199,7 +200,7 @@ object TraitWriteRules {
  * which the rule would then refuse.
  */
 object TraitWriteGuard : GedraWriteGuard {
-    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
+    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         if (write.deletesGedra || write.changedTraits.isEmpty()) return null
         val client = write.row.client
         TraitWriteRules.refuse(cxt, client, TraitWriteRules.unmet(cxt, client, write.changedTraits) { write.states })

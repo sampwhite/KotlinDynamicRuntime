@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GedraGuardAnswer
 import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.formTraitName
@@ -84,60 +85,121 @@ object ApprovalEdits {
         type?.properties.orEmpty().filterValues { it.valueType.derived || it.valueType.writers }.keys
 
     /**
+     * State [states] of a form of [client], holding the traits [held], after an edit of [edited] by [by] at [at]: with every
+     * approval that shows one of them and reverses on an edit taken away ([reversed]), and the traits those remove
+     * ([ApprovalRemovals], issue #2067). A trait removed is as changed as one edited, so the approvals that show it go the
+     * same way, until none is left to reverse. [hitFirst] is the approvals the edit itself reverses, for a caller that has
+     * already worked them out of [states].
+     */
+    fun reverseFor(
+        cxt: KdrCxt,
+        client: String,
+        states: List<Map<String, Any?>>,
+        edited: Set<String>,
+        held: Set<String>,
+        at: Instant,
+        by: Long?,
+        hitFirst: List<Standing>? = null,
+    ): ApprovalRemovals.Taken {
+        var now = states
+        val removed = LinkedHashSet<String>()
+        var changed = edited
+        var known = hitFirst
+        while (changed.isNotEmpty()) {
+            val hit = known ?: standing(cxt, client, now).filter { s -> s.shownTraits.any { it in changed } }
+            known = null
+            if (hit.isEmpty()) break
+            val taken = reversed(now, hit, changed, held - removed, at, by)
+            now = taken.states
+            removed += taken.removed
+            changed = taken.removed
+        }
+        return ApprovalRemovals.Taken(now, removed)
+    }
+
+    /**
+     * [taken] with what its removals reverse in turn ([reverseFor]), for an act other than an edit: a reversal, or a
+     * withdrawal.
+     */
+    fun alsoReversed(
+        cxt: KdrCxt,
+        client: String,
+        taken: ApprovalRemovals.Taken,
+        held: Set<String>,
+        at: Instant,
+        by: Long?,
+    ): ApprovalRemovals.Taken {
+        val more = reverseFor(cxt, client, taken.states, taken.removed, held - taken.removed, at, by)
+        return ApprovalRemovals.Taken(more.states, taken.removed + more.removed)
+    }
+
+    /**
      * State [states] with the approvals [standing] names taken away for an edit of [edited], by [by] at [at]: in each
      * workflow, from the earliest of them in the workflow's order on, every approval that counts
      * ([WorkflowApprovals.reversedWith]), each with its event on the trail naming the traits edited that it showed.
      */
-    fun reversed(
+    private fun reversed(
         states: List<Map<String, Any?>>,
         standing: List<Standing>,
         edited: Set<String>,
+        held: Set<String>,
         at: Instant,
         by: Long?,
-    ): List<Map<String, Any?>> = standing.groupBy { it.declared.def.workflowId }.entries.fold(states) { acc, (workflowId, ones) ->
-        val def = ones.first().declared.def
-        val order = WorkflowApprovals.keysInOrder(def)
-        val from = ones.minBy { order.indexOf(it.firstGiven) }.firstGiven
-        val reversed = WorkflowApprovals.reversedWith(def, WorkflowApprovals.of(acc, workflowId), from)
-        if (reversed.isEmpty()) return@fold acc
-        val shown = ones.flatMapTo(LinkedHashSet()) { it.shownTraits }
-        WorkflowApprovals.takeAway(acc, workflowId, reversed, from, at, by, WFS.editedTraits to edited.filter { it in shown })
+    ): ApprovalRemovals.Taken {
+        val none = ApprovalRemovals.Taken(states, emptySet())
+        return standing.groupBy { it.declared.def.workflowId }.entries.fold(none) { acc, (workflowId, ones) ->
+            val def = ones.first().declared.def
+            val order = WorkflowApprovals.keysInOrder(def)
+            val from = ones.minBy { order.indexOf(it.firstGiven) }.firstGiven
+            val reversed = WorkflowApprovals.reversedWith(def, WorkflowApprovals.of(acc.states, workflowId), from)
+            if (reversed.isEmpty()) return@fold acc
+            val shown = ones.flatMapTo(LinkedHashSet()) { it.shownTraits }
+            val why = WFS.editedTraits to edited.filter { it in shown }
+            val taken = WorkflowApprovals.takeAway(acc.states, def, reversed, from, held - acc.removed, at, by, why)
+            ApprovalRemovals.Taken(taken.states, acc.removed + taken.removed)
+        }
     }
 
     /**
-     * What the pages say about [states]'s approvals before a save (issue #2054), as [WVF.editReverses] lists them: one
+     * What the pages say about the approvals of a form before a save (issue #2054), as [WVF.editReverses] lists them: one
      * entry per trait and approval an edit of it would reverse, in [client]'s wording -- the approval that reverses on the
-     * edit, and each later one of its workflow given now, which goes with it ([WorkflowApprovals.reversedWith]). Empty
-     * when an edit reverses nothing.
+     * edit, each later one of its workflow given now, which goes with it ([WorkflowApprovals.reversedWith]), and any a
+     * removal then reverses -- with the names of the traits that approval removes ([WVF.removes], issue #2067). Worked out
+     * by reversing them in the form's [states], holding [entries], so it says what the save does: once for each set of
+     * approvals a trait's edit reverses, since what follows depends on those alone. Empty when an edit reverses nothing.
      *
      * Theme: #TPLPS.
      */
-    fun describe(cxt: KdrCxt, client: String, states: List<Map<String, Any?>>): List<Map<String, Any?>> {
+    fun describe(
+        cxt: KdrCxt,
+        client: String,
+        states: List<Map<String, Any?>>,
+        entries: List<Map<String, Any?>>,
+    ): List<Map<String, Any?>> {
         val standing = standing(cxt, client, states)
         if (standing.isEmpty()) return emptyList()
         val resolve = copyResolver(cxt, client)
-        val described = LinkedHashMap<Triple<String, String, String>, Map<String, Any?>>()
-        for (s in standing) {
-            val def = s.declared.def
-            val taken = WorkflowApprovals.reversedWith(def, WorkflowApprovals.of(states, def.workflowId), s.firstGiven).toSet()
-            // The approvals taken, each once however many of its steps are given, in the workflow's order.
-            val tasks = def.tasks.filter { t -> t.approvalSteps.any { approvalKey(t.id, it.id) in taken } }
-            for (traitId in s.shownTraits.distinct()) {
-                for (task in tasks) {
-                    described.getOrPut(Triple(traitId, def.workflowId, task.id)) {
-                        linkedMapOf(
-                            WFD.traitId to traitId,
-                            WVF.traitName to formTraitName(cxt, client, traitId),
-                            WFD.workflowId to def.workflowId,
-                            WFD.label to workflowLabel(def, resolve),
-                            // By its own label when it is given at once and has one (issue #2017); one in steps has none.
-                            WVF.approvalName to approvalName(task.id, resolve(task.label), task.id, task.approval?.label?.let(resolve)),
-                        )
-                    }
+        val held = ApprovalRemovals.heldIn(entries)
+        val at = cxt.instanceNow()
+        val lostByHit = HashMap<Set<Standing>, List<ApprovalRemovals.Lost>>()
+        return standing.flatMapTo(LinkedHashSet()) { it.shownTraits }.flatMap { traitId ->
+            val hit = standing.filter { traitId in it.shownTraits }
+            val gone = lostByHit.getOrPut(hit.toSet()) {
+                val after = reverseFor(cxt, client, states, setOf(traitId), held, at, by = null, hitFirst = hit).states
+                ApprovalRemovals.lost(cxt, client, states, after, held)
+            }
+            gone.map { lost ->
+                linkedMapOf<String, Any?>(
+                    WFD.traitId to traitId,
+                    WVF.traitName to formTraitName(cxt, client, traitId),
+                    WFD.workflowId to lost.def.workflowId,
+                    WFD.label to workflowLabel(lost.def, resolve),
+                    WVF.approvalName to ApprovalRemovals.nameOf(lost.task, resolve),
+                ).apply {
+                    if (lost.removes.isNotEmpty()) put(WVF.removes, lost.removes.map { formTraitName(cxt, client, it) })
                 }
             }
         }
-        return described.values.toList()
     }
 }
 
@@ -145,12 +207,13 @@ object ApprovalEdits {
  * The guard that reverses approvals on an edit (issue #2054), registered after the trait lock's so an override's event
  * comes first on the trail. It refuses nothing: on a patch that changes, in what a person supplies, a trait an approval
  * given now shows ([ApprovalEdits]), it hands back the reversal to record with the write, as the lock guard hands back
- * an override's trail. The recompute that follows the write puts the call to action back on the reversed approval and
- * takes away the cfacts it gave. A delete reverses nothing: the form is gone. Neither does a recompute of computed
- * values, which only checks the guards; its changes are the server's in any case.
+ * an override's trail, and the traits that go with the approvals (issue #2067). The recompute that follows the write puts
+ * the call to action back on the reversed approval and takes away the cfacts it gave. A delete reverses nothing: the form
+ * is gone. Neither does a recompute of computed values, which only checks the guards; its changes are the server's in any
+ * case.
  */
 object ApprovalEditGuard : GedraWriteGuard {
-    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
+    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         if (write.deletesGedra || write.changedTraits.isEmpty()) return null
         // A step taken or given back (issue #1937): who does a step, not an edit of what was approved.
         if (write.grant?.covers(write.changedTraits) == true) return null
@@ -159,11 +222,14 @@ object ApprovalEditGuard : GedraWriteGuard {
         if (!ApprovalEdits.anyReverses(WorkflowService.get(cxt).forClient(row.client), write.changedTraits)) return null
         val edited = ApprovalEdits.editedTraits(cxt, row, write.entries, write.changedTraits)
         if (edited.isEmpty()) return null
-        val standing = ApprovalEdits.standing(cxt, row.client, write.states).filter { s -> s.shownTraits.any { it in edited } }
-        if (standing.isEmpty()) return null
+        if (ApprovalEdits.standing(cxt, row.client, write.states).none { s -> s.shownTraits.any { it in edited } }) return null
         // Whoever saves, taken now: the state is written later, as the form's owner.
         val at = cxt.instanceNow()
         val by = cxt.userProfile.userId
-        return { states -> ApprovalEdits.reversed(states, standing, edited, at, by) }
+        // What the form would hold after the edit, so a trait the same save writes goes too. Reversed again when the state
+        // is written, over what the guards before this one recorded, which takes away the same approvals.
+        val held = ApprovalRemovals.heldIn(write.entries)
+        fun reverse(states: List<Map<String, Any?>>) = ApprovalEdits.reverseFor(cxt, row.client, states, edited, held, at, by)
+        return GedraGuardAnswer(reverse(write.states).removed) { states -> reverse(states).states }
     }
 }

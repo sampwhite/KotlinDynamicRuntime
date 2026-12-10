@@ -5,6 +5,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GedraStateChange
 import com.dynamicruntime.common.sql.SqlTopicUtil
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.util.toJsonListOfMaps
@@ -55,6 +56,10 @@ object WorkflowEngagement {
      * stored state are one computation and cannot disagree (which facts a workflow's eligibility sees is subtle:
      * its peers' singletons, never its own). Disengaging is never gated: taking a form out of a workflow needs no
      * qualification.
+     *
+     * Either way the approvals given until now no longer count ([WorkflowApprovals.of]), so the traits each lists to go with
+     * it go from the form, in the same transaction ([ApprovalRemovals], issue #2067). One [def] does not describe -- a
+     * workflow deleted, or past its lifetime -- removes nothing.
      */
     fun setEngaged(
         cxt: KdrCxt,
@@ -67,7 +72,7 @@ object WorkflowEngagement {
         val at = cxt.instanceNow()
         val by = cxt.userProfile.userId
         val registry = SchemaService.get(cxt).cfactsFor(row.client)
-        return GedraDataService.get(cxt).changeState(cxt, row) { current ->
+        return GedraDataService.get(cxt).changeStateAndData(cxt, row) { form, current ->
             // A form kept to its owner (issue #1433) is not put into or taken out of a workflow by an editor who may not
             // change it: taking it out of the workflow that keeps it so would be a way around the rule.
             OwnerOnly.requireMayChange(cxt, row, current)
@@ -88,7 +93,12 @@ object WorkflowEngagement {
                     )
                 }
             }
-            withEngagement(current, workflowId, engaged, stampAfter(current, workflowId, at), by)
+            val held = ApprovalRemovals.heldIn(form.entries)
+            val removed = def?.let { ApprovalRemovals.removedBy(it, WorkflowApprovals.of(current, workflowId).keys, emptySet(), held) }
+                .orEmpty().values.flatMapTo(LinkedHashSet()) { it }
+            val next = withEngagement(current, workflowId, engaged, stampAfter(current, workflowId, at), by, removed)
+            val taken = ApprovalEdits.alsoReversed(cxt, form.client, ApprovalRemovals.Taken(next, removed), held, at, by)
+            GedraStateChange(taken.states, taken.removed)
         }
     }
 
@@ -138,7 +148,8 @@ object WorkflowEngagement {
      * its history.
      *
      * [at] and [by] are the moment and the actor; `lastEngagedAt`/`lastEngagedBy` move only on an *engage*, so
-     * "since when, and who put it here" survives a later disengage, while the event is appended either way.
+     * "since when, and who put it here" survives a later disengage, while the event is appended either way. [removed] are
+     * the traits that go from the form with the approvals this ends (issue #2067), recorded on the event.
      */
     fun withEngagement(
         current: List<Map<String, Any?>>,
@@ -146,6 +157,7 @@ object WorkflowEngagement {
         engaged: Boolean,
         at: Instant,
         by: Long,
+        removed: Set<String> = emptySet(),
     ): List<Map<String, Any?>> {
         val existing = current.firstOrNull { isEngagementFor(it, workflowId) }?.get(GE.data).toJsonMapOrEmpty()
         val event = linkedMapOf<String, Any?>(
@@ -153,6 +165,7 @@ object WorkflowEngagement {
             WFS.at to at,
             WFS.by to by,
         )
+        if (removed.isNotEmpty()) event[WFS.removedTraits] = removed.toList()
         val updated = linkedMapOf<String, Any?>(
             WFD.workflowId to workflowId,
             WFS.engaged to engaged,

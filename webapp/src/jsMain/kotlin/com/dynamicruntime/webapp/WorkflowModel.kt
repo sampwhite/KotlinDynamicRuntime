@@ -233,7 +233,9 @@ class WfApprovalView(
  * given at once), whether it is [approved], and once it is, by whom and when -- and whether this caller may reverse it
  * ([canReverse], issue #1787). A step reversed in this engagement and not given again says who reversed it, when, why
  * ([reversedReason]), and, reversed along with an earlier approval, which ([reversedWith]). One an edit reversed (issue
- * #2054) names the traits it changed ([reversedEdited]) in place of a reason, and who saved it as [reversedByName].
+ * #2054) names the traits it changed ([reversedEdited]) in place of a reason, and who saved it as [reversedByName]. One
+ * that may be reversed says what that would take from the form ([removes], issue #2067) and the approvals it would reverse
+ * elsewhere ([alsoReverses], each “name” of its workflow).
  */
 class WfApprovalStepView(
     val id: String,
@@ -247,6 +249,8 @@ class WfApprovalStepView(
     val reversedReason: String? = null,
     val reversedWith: String? = null,
     val reversedEdited: List<String> = emptyList(),
+    val removes: List<String> = emptyList(),
+    val alsoReverses: List<String> = emptyList(),
 )
 
 /**
@@ -583,6 +587,10 @@ fun parseApproval(
                 reversedReason = st[WVF.reversedReason].toOptStr()?.ifBlank { null },
                 reversedWith = st[WVF.reversedWith].toOptStr()?.ifBlank { null },
                 reversedEdited = st[WVF.reversedEdited].toJsonListOfStrings(),
+                removes = st[WVF.removes].toJsonListOfStrings(),
+                alsoReverses = st[WVF.alsoReverses].toJsonListOfMaps().mapNotNull { a ->
+                    a[WVF.approvalName].toOptStr()?.let { "“$it” of ${a[WFD.label].toOptStr() ?: ""}".trimEnd().removeSuffix(" of") }
+                },
             )
         },
         currentStep = a[WVF.currentStep].toOptStr(),
@@ -718,21 +726,20 @@ fun approveConfirmText(approval: WfApprovalView): String {
 
 /**
  * What reversing an approval asks before it is done (issue #1787): that it has to be given again, and which later
- * approvals go with it ([reversalTakesWith]). One with a label is called by it, as its record is. Pure, and covered under
- * `jsNodeTest`.
+ * approvals go with it ([reversalTakesWith]), with any elsewhere that a removal reverses; and the traits it takes from
+ * the form (issue #2067). One with a label is called by it, as its record is. Pure, and covered under `jsNodeTest`.
  */
 fun reversalQuestion(view: WorkflowView, taskId: String, stepId: String): String {
-    val with = reversalTakesWith(view, taskId, stepId)
-    val quoted = with.map { "“$it”" }
-    val also = when (quoted.size) {
-        0 -> ""
-        1 -> " It also reverses ${quoted.single()}."
-        2 -> " It also reverses ${quoted[0]} and ${quoted[1]}."
-        else -> " It also reverses ${quoted.dropLast(1).joinToString(", ")}, and ${quoted.last()}."
-    }
-    val label = view.tasks.firstOrNull { it.id == taskId }?.approval?.steps?.firstOrNull { it.id == stepId }?.label
-    return "Reverse ${label?.let { "“$it”" } ?: "this approval"}? It has to be given again.$also"
+    val step = view.tasks.firstOrNull { it.id == taskId }?.approval?.steps?.firstOrNull { it.id == stepId }
+    val quoted = reversalTakesWith(view, taskId, stepId).map { "“$it”" } + step?.alsoReverses.orEmpty()
+    val also = if (quoted.isEmpty()) "" else " It also reverses ${joinedNames(quoted, "and")}."
+    return "Reverse ${step?.label?.let { "“$it”" } ?: "this approval"}? It has to be given again.$also" +
+        removesLine(step?.removes.orEmpty())
 }
+
+/** " It also removes Release from the form." for the traits [names] (issue #2067), or nothing for none. */
+private fun removesLine(names: List<String>): String =
+    if (names.isEmpty()) "" else " It also removes ${joinedNames(names.distinct(), "and")} from the form."
 
 /** "[what] by <name> on <day>.", as far as known, leaving out a name that is an email (issue #1430). */
 private fun givenLine(what: String, approvedByName: String?, approvedAt: String?): String {
@@ -1190,8 +1197,8 @@ fun parseFormLocks(results: Map<String, Any?>): FormLocks = FormLocks(
 
 /**
  * An approval given now that a saved change to a trait would reverse (issue #2054): the trait ([traitId], and its
- * [traitName] as the pages head it), the approval's name ([approvalName], as the backend gives it), and its workflow
- * ([workflowId], named [workflowLabel]).
+ * [traitName] as the pages head it), the approval's name ([approvalName], as the backend gives it), its workflow
+ * ([workflowId], named [workflowLabel]), and the names of the traits it takes from the form ([removes], issue #2067).
  */
 class EditReverse(
     val traitId: String,
@@ -1199,6 +1206,7 @@ class EditReverse(
     val approvalName: String,
     val workflowId: String = "",
     val workflowLabel: String = "",
+    val removes: List<String> = emptyList(),
 )
 
 /** A view's or the locks endpoint's `editReverses` (issue #2054). Pure, and covered under `jsNodeTest`. */
@@ -1207,35 +1215,36 @@ fun parseEditReverses(raw: Any?): List<EditReverse> = raw.toJsonListOfMaps().map
     val workflowId = r[WFD.workflowId].toOptStr().orEmpty()
     EditReverse(
         traitId, r[WVF.traitName].toOptStr() ?: humanizeFieldName(traitId), r[WVF.approvalName].toOptStr().orEmpty(),
-        workflowId, r[WFD.label].toOptStr()?.ifBlank { null } ?: workflowId,
+        workflowId, r[WFD.label].toOptStr()?.ifBlank { null } ?: workflowId, r[WVF.removes].toJsonListOfStrings(),
     )
 }
 
 /**
  * The line under a trait a saved change to would reverse [reverses] (issue #2054), on a workflow's task: "Saving a
  * change here reverses “Approve the outcome”, which then has to be given again." Each approval is named once, and by
- * its workflow too when they come from more than one ([approvalNames]). Null for none. Pure, and covered under
- * `jsNodeTest`.
+ * its workflow too when they come from more than one ([approvalNames]); then the traits they take from the form (issue
+ * #2067). Null for none. Pure, and covered under `jsNodeTest`.
  */
 fun editReversesHere(reverses: List<EditReverse>): String? {
     val names = approvalNames(reverses).values.distinct().ifEmpty { return null }
     return "Saving a change here reverses ${joinedNames(names, "and")}, which then " +
-        "${if (names.size == 1) "has" else "have"} to be given again."
+        "${if (names.size == 1) "has" else "have"} to be given again." + removesLine(reverses.flatMap { it.removes })
 }
 
 /**
  * The raw editor's lines for [reverses] (issue #2054), one per approval, naming the traits a change to would reverse it:
  * "Saving a change to Assessment or Evidence reverses “Approve the outcome”, which then has to be given again." An
  * approval is told apart by its workflow as well as its name, so two workflows' approvals of one name are two lines,
- * each naming its workflow. The traits in [locked] -- locked for this caller, who cannot save them -- are left out, and
- * an approval left with none has no line. Pure, and covered under `jsNodeTest`.
+ * each naming its workflow, and each ends with the traits it takes from the form (issue #2067). The traits in [locked] --
+ * locked for this caller, who cannot save them -- are left out, and an approval left with none has no line. Pure, and
+ * covered under `jsNodeTest`.
  */
 fun editReversesLines(reverses: List<EditReverse>, locked: Set<String> = emptySet()): List<String> {
     val open = reverses.filter { it.traitId !in locked }
     val names = approvalNames(open)
     return open.groupBy { it.workflowId to it.approvalName }.map { (key, ones) ->
         "Saving a change to ${joinedNames(ones.map { it.traitName }.distinct(), "or")} reverses ${names.getValue(key)}, " +
-            "which then has to be given again."
+            "which then has to be given again." + removesLine(ones.flatMap { it.removes })
     }
 }
 

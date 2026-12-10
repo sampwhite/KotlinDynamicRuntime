@@ -26,7 +26,7 @@ import com.dynamicruntime.common.user.AdminRules
  * administrator deletes any it reaches, and the system's own work is no editor's.
  */
 object EditorDeleteGuard : GedraWriteGuard {
-    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)? {
+    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         if (!write.deletesGedra || !AdminRules.editsClient(cxt)) return null
         if (write.row.userId == cxt.userProfile.userId) return null
         val registry = WorkflowService.get(cxt).forClient(write.row.client)

@@ -3,13 +3,16 @@ package com.dynamicruntime.common.gedra.workflow
 import com.dynamicruntime.common.cfact.CFactParser
 import com.dynamicruntime.common.cfact.analyzeCFactOrAlways
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.counter.counterFieldsOf
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.declaredFtypes
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.FTypeDef
 import com.dynamicruntime.common.gedra.FTypeService
 import com.dynamicruntime.common.gedra.GCEL
+import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GID
+import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigCollector
@@ -416,6 +419,43 @@ fun buildWorkflowRegistries(
                             scope, w,
                             "has an approval task '${task.id}' showing the trait '$it', which " +
                                 (scope?.let { c -> "client '$c' does not support" } ?: "no global config declares") + ".",
+                        ),
+                        issues,
+                    )
+                    return false
+                }
+                // So must those that go with it when it is taken away (issue #2067): a name that is no trait removes nothing,
+                // and the data it was meant for would stay.
+                approval.removesTraits.firstOrNull { it !in usable }?.let {
+                    reportConfigProblem(
+                        cxt,
+                        problem(
+                            scope, w,
+                            "has an approval task '${task.id}' removing the trait '$it' (${WFD.removesTraits}), which " +
+                                (scope?.let { c -> "client '$c' does not support" } ?: "no global config declares") + ".",
+                        ),
+                        issues,
+                    )
+                    return false
+                }
+                // A form's type, and a trait whose field a counter fills, stay with the form once saved (issue #2067): their
+                // removal is refused, and with it every act that would take the approval away, so the workflow is dropped
+                // rather than kept to fail at each reversal with a message about the trait.
+                for (traitId in approval.removesTraits) {
+                    val counted = if (traitId == GT.ftype) null else schemaStore?.let { storeOf ->
+                        traitsById[traitId]?.let { storeOf(scope).types[it.typeName]?.properties?.get(GE.data)?.valueType }
+                            ?.let(::counterFieldsOf)?.keys?.firstOrNull()
+                    }
+                    val why = when {
+                        traitId == GT.ftype -> "a form's type is not removed that way"
+                        counted != null -> "a counter fills its field '$counted', and an id given to a form stays with it"
+                        else -> continue
+                    }
+                    reportConfigProblem(
+                        cxt,
+                        problem(
+                            scope, w,
+                            "has an approval task '${task.id}' removing the trait '$traitId' (${WFD.removesTraits}), but $why.",
                         ),
                         issues,
                     )

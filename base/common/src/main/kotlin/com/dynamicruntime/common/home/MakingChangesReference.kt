@@ -166,6 +166,9 @@ val changeGroups: List<ChangeGroup> = listOf(
             them out its own way in a `${WFD.types}` of its own. Naming none, it shows the nearest task before it that
             collects traits, or the tasks its `${WFD.showTasks}` names, never both lists. With `${WFD.reverseOnEdit}` set to
             `true`, a saved change to what it shows reverses the approval, so changed answers are approved again.
+            Data that means something only while the approval stands, such as a release, is named in its
+            `${WFD.removesTraits}`: those traits are removed from the form when the approval is reversed, by an
+            administrator or by such an edit, or when the form is taken out of the workflow.
             An approval that is something else to the client, such as committing a decision, says so in its own
             `${WFD.label}`, `${WFD.waiting}`, `${WFD.confirm}`, `${WFD.confirmNote}`, `${WFD.unsaved}`, and
             `${WFD.failed}`, beside its `${WFD.prompt}` and `${WFD.button}`.

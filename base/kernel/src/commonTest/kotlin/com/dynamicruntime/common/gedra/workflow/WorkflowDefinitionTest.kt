@@ -594,6 +594,28 @@ class WfApprovalShowsTest {
     }
 
     @Test
+    fun anApprovalMayRemoveTraitsWhenItIsTakenAway() {
+        fun removing(traits: List<String>) = parseWfDef(
+            cxt,
+            WfDefBuilder("review", WfEntry.normal).apply {
+                task("once", "Approve") { approval("ok", "Approve.", "Approve", removesTraits = traits) }
+                task("steps", "Sign") {
+                    val step = WfApprovalStep("sign", "Sign-off", "Sign.", "Sign", null, null, null)
+                    approvalSteps("signed", listOf(step), removesTraits = traits)
+                }
+            }.build(),
+        )
+        val def = removing(listOf("release", "notes"))
+        for (d in listOf(def, parseWfDef(cxt, def.toJsonMap()))) {
+            assertEquals(listOf("release", "notes"), d.task("once")!!.approval!!.removesTraits)
+            assertEquals(listOf("release", "notes"), d.task("steps")!!.approval!!.removesTraits)
+        }
+        // Left out, nothing is written, and a trait named twice is a mistake.
+        assertFalse(WFD.removesTraits in removing(emptyList()).toJsonMap().toString())
+        assertFailsWith<KdrException> { removing(listOf("release", "release")) }
+    }
+
+    @Test
     fun anApprovalNamesTraitsOrTasksNotBothAndEachTraitOnce() {
         assertFailsWith<KdrException> { def(showTasks = listOf("record"), showTraits = listOf("review")) }
         assertFailsWith<KdrException> { def(showTraits = listOf("review", "review")) }

@@ -35,13 +35,23 @@ class GedraGuardedWrite(
  * which has no state to guard it by. (A trait's write rule holds on those too, so `GedraDataService` asks it there itself:
  * `TraitWriteRules.requireAtCreation`, issue #2065.)
  *
- * On a patch a guard may also return a **state change** to apply with the write -- the trail a permitted override
- * leaves, say. It is applied after the edits and before the post-write hooks, whose recompute preserves it (it is
- * asserted state). Null for none; a delete ignores it.
+ * On a patch a guard may also answer with what to do with the write ([GedraGuardAnswer]): a **state change** -- the trail
+ * a permitted override leaves, say -- and traits to remove with it (issue #2067). Null for neither; a delete ignores it.
  *
  * Registered through `SchemaCollector.addWriteGuard`, the counterpart of `addWriteHook` on the other side of the
  * write; the data layer never names the workflow code that registers one.
  */
 fun interface GedraWriteGuard {
-    fun check(cxt: KdrCxt, write: GedraGuardedWrite): ((List<Map<String, Any?>>) -> List<Map<String, Any?>>)?
+    fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer?
 }
+
+/**
+ * What a [GedraWriteGuard] that lets a patch through has done with it, in the patch's own transaction. [stateChange] is
+ * applied after the edits and before the post-write hooks, whose recompute preserves it (it is asserted state).
+ * [removesTraits] (issue #2067) are traits whose entries the write leaves out, whatever its edits did to them -- what a
+ * reversed approval takes with it. The server removes them, so no guard is asked whether the writer may.
+ */
+class GedraGuardAnswer(
+    val removesTraits: Set<String> = emptySet(),
+    val stateChange: (List<Map<String, Any?>>) -> List<Map<String, Any?>>,
+)
