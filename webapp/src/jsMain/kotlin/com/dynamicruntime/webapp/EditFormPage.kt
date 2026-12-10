@@ -344,15 +344,12 @@ val EditFormPage = FC<Props> {
                     }
                 }
                 val ruled = shownLocks.filter { it.writeMessage != null }.mapTo(HashSet()) { it.traitId }
-                // The approvals a saved change would reverse (issue #2054), each with the traits it stands on: those this
-                // caller can save, so not a trait a lock keeps from them, and none on a form kept to its owner.
-                if (!keptToOwner) {
-                    val unsaveable = locks.filterNot { it.canOverride }.mapTo(HashSet()) { it.traitId }
-                    for (line in editReversesLines(editReverses, unsaveable)) {
-                        p {
-                            className = ClassName("heads-up")
-                            +line
-                        }
+                // The approvals a saved change would reverse (issue #2054), each with the traits it stands on: the server lists
+                // only those this caller may write now (issue #2073), and none on a form kept to its owner.
+                for (line in editReversesLines(editReverses)) {
+                    p {
+                        className = ClassName("heads-up")
+                        +line
                     }
                 }
 

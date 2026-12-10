@@ -256,17 +256,27 @@ class ApprovalRemovalTest : StringSpec({
         reversals(published, publish) shouldBe listOf("p" to null)
     }
 
+    /** What [user] is told a save would reverse, as the locks answer or [workflowId]'s view lists it: trait, approval, removes. */
+    fun editReverses(user: TestUser, gid: String, workflowId: String? = null): List<List<Any?>> {
+        val answer = if (workflowId == null) {
+            user.getData(GEP.formDocLocks, mapOf(GDF.gedraId to gid))
+        } else {
+            user.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId))
+        }
+        return answer[WVF.editReverses].toJsonListOfMaps().map { listOf(it[WFD.traitId], it[WVF.approvalName], it[WVF.removes]) }
+    }
+
+    val notesReverse = listOf(
+        listOf("notes", "Notes approval", listOf("Release")),
+        listOf("notes", "Sign it off", listOf("Extra")),
+        listOf("notes", "Publish it", null),
+    )
+
     "an edit that reverses an approval removes its traits in its own write, whoever saves, whatever the lock says" {
         val gid = form()
-        // Said beforehand, where the notes are edited.
-        val reverses = owner.getData(GEP.formDocLocks, mapOf(GDF.gedraId to gid))[WVF.editReverses].toJsonListOfMaps()
-        reverses.map { listOf(it[WFD.traitId], it[WVF.approvalName], it[WVF.removes]) } shouldBe listOf(
-            listOf("notes", "Notes approval", listOf("Release")),
-            listOf("notes", "Sign it off", listOf("Extra")),
-            listOf("notes", "Publish it", null),
-            // The publishing shows the release, so a change to it reverses that alone.
-            listOf("release", "Publish it", null),
-        )
+        // Said beforehand, where the notes are edited. The publishing shows the release too, so a change to it reverses
+        // that alone, for an administrator, who may write it.
+        editReverses(admin, gid) shouldBe notesReverse + listOf(listOf("release", "Publish it", null))
         // The owner may not write the release, which is locked to an administrator's task; the edit removes it all the same.
         owner.postData(GEP.patch, patch(gid, "notes" to "Corrected."))
         traitsOf(gid) shouldBe setOf("notes")
@@ -280,6 +290,16 @@ class ApprovalRemovalTest : StringSpec({
             .single()[GPF.outcomes].toJsonListOfMaps().associate { it[GE.traitId] to it[GPF.applied] }
         outcomes shouldBe mapOf("notes" to true, "release" to true)
         traitsOf(both) shouldBe setOf("notes")
+    }
+
+    "what an edit would reverse is listed only for the traits the caller may write now" {
+        // Issue #2073: the release is locked to an administrator's task, so the owner, whose patch of it the lock refuses,
+        // is told nothing about it, on the locks answer or a workflow's view; an administrator, who may write it, is.
+        val gid = form()
+        for (workflowId in listOf(null, review, publish)) {
+            editReverses(owner, gid, workflowId) shouldBe notesReverse
+            editReverses(admin, gid, workflowId) shouldBe notesReverse + listOf(listOf("release", "Publish it", null))
+        }
     }
 
     "withdrawing the form removes the traits of each approval that was given" {

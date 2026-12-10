@@ -79,11 +79,6 @@ class TraitLockViewTest {
         )
         assertNull(editReversesHere(emptyList()))
         assertEquals(emptyList(), parseFormLocks(emptyMap()).editReverses)
-        // A trait locked for the caller is left out of the raw editor's lines, and an approval left with none has no line.
-        assertEquals(
-            listOf("Saving a change to Incident reverses “Approve the outcome”, which then has to be given again."),
-            editReversesLines(locks.editReverses, locked = setOf("assessment", "acmeSiteAudit")),
-        )
     }
 
     @Test

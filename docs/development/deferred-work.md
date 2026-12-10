@@ -589,6 +589,17 @@ trait appears there, read-only, once a workflow has collected it (issue #2071).
   workflow that collects it, with nothing to configure. Left out because **View raw** already shows them, a client can
   list the ones it wants seen (above), and nobody has asked for all of them beside the core details.
 
+## When a client wants a trait hidden until it has a value, then editable
+
+A task's trait entry with `onlyWithValue: true` (issue #2071) leaves the trait off the task until the form has a value
+for it, then shows it **read-only**. That is the case it was built for: a trait another workflow collects first, which
+core details should show once it has been, without anyone filling it in there ahead of time. An author who wants the
+trait edited in core details has the ordinary entry, shown and editable from the start.
+
+- **An option to make it editable once shown** *(#2071, deferred here 2026-12-10).* Hidden until another workflow gives it
+  a value, then corrected in core details like any other trait. Left out because nobody has asked for it, and the
+  read-only form keeps the rule simple: a value that appears in core details is the one the other workflow gave.
+
 ## When a client wants a gated trait from the traits editor
 
 A **gated trait** opens with a yes/no question -- "Do you do X?" -- that the data requires, and its other fields are
