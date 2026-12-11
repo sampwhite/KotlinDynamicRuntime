@@ -67,7 +67,7 @@ import com.dynamicruntime.common.gedra.withSearchProperties
 import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WfFunctionCreation
-import com.dynamicruntime.common.gedra.workflow.viewerLabels
+import com.dynamicruntime.common.gedra.workflow.requestLabels
 import com.dynamicruntime.common.home.HDOC
 import com.dynamicruntime.common.http.request.ContextRoot
 import com.dynamicruntime.common.http.request.ROLE
@@ -771,7 +771,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         val issues = mutableListOf<GedraConfigIssue>()
         val labelFacts = LabelFacts(
             suggested = { client -> suggestedLabelsOf(collected, client) },
-            holds = { label -> CFactSource { label in viewerLabels(it) } },
+            holds = { label -> CFactSource { label in requestLabels(it) } },
         )
         return buildCFactRegistries(collected.cfacts, collected.cfactSources, perClient, labelFacts) { client, def, message ->
             val degradedTo = "Dropping that declaration of '${def.name}'."

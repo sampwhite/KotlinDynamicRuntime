@@ -107,3 +107,19 @@ internal fun viewerLabels(cxt: KdrCxt): Set<String> {
     }
     return UserService.getOrNull(cxt)?.queryByUserId(cxt, profile.userId)?.labels?.toSet() ?: emptySet()
 }
+
+/**
+ * [viewerLabels], read once per request for each user it acts as (issue #2076): what a client's cfacts given by a user
+ * label test, each time the request's facts are worked out. A label changed later in the request is not seen, as
+ * `WorkflowAudience`'s are not.
+ */
+internal fun requestLabels(cxt: KdrCxt): Set<String> {
+    val userId = cxt.userProfile.userId
+    val memo = cxt.locals[requestLabelsKey] as? RequestLabels
+    if (memo != null && memo.userId == userId) return memo.labels
+    return viewerLabels(cxt).also { cxt.locals[requestLabelsKey] = RequestLabels(userId, it) }
+}
+
+private class RequestLabels(val userId: Long, val labels: Set<String>)
+
+private const val requestLabelsKey = "requestLabels"

@@ -22,6 +22,7 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.gedraConfigToEntries
+import com.dynamicruntime.common.gedra.reassembleGedraConfig
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WVF
@@ -66,7 +67,11 @@ class LabelFactsTest : StringSpec({
         cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
         trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
         trait("FindingEntry", "finding", setOf(GedraDataType.formDoc), "What the audit found.") { property("text", "The finding.") }
-        ftype("lead", "Lead") { trait("ask") }
+        trait("SignatureEntry", "signature", setOf(GedraDataType.formDoc), "Who signed off.") { property("text", "The sign-off.") }
+        ftype("lead", "Lead") {
+            trait("ask")
+            trait("signature")
+        }
         ftype("audit", "Audit", setWhen = "isAuditor") { trait("finding") }
         workflow("make", WfEntry.creation) {
             task("start", "Start") {
@@ -81,6 +86,14 @@ class LabelFactsTest : StringSpec({
                 saveWhen(CFACTS.hasAdminLevel)
             }
             lock("ask", writableVia = "rev", overrideWhen = "isReviewer")
+        }
+        workflow("sign", WfEntry.normal) {
+            task("signOff", "Sign off the ask") {
+                trait("signature")
+                save("sign", "Sign", WfSaveKind.edit)
+                saveWhen("isReviewer")
+            }
+            lock("signature", writableVia = "signOff")
         }
     }
 
@@ -151,6 +164,19 @@ class LabelFactsTest : StringSpec({
         plain.expectError(EXC.conflict, GEP.patch, overrideAsk(plainOnes, "A longer demo?"))
     }
 
+    "a task's saveWhen tests a label" {
+        fun signOff(owner: TestUser): Map<String, Any?> {
+            val gid = owner.make(typed("lead"), entry("ask", "A demo?"))
+            owner.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "sign"))
+            return mapOf(
+                WFD.workflowId to "sign", GDF.taskId to "signOff", GDF.saveId to "sign", GDF.gedraId to gid,
+                GDF.entries to listOf(entry("signature", "Signed off.")),
+            )
+        }
+        reviewer.postData(GEP.workflowSave, signOff(reviewer))
+        plain.expectError(EXC.notAuthorized, GEP.workflowSave, signOff(plain))
+    }
+
     "a label the client does not suggest is refused, and so is a write rule naming a label fact" {
         fun refused(id: String, build: GedraConfigBuilder.() -> Unit): String {
             write(cxt, id, build)
@@ -176,5 +202,9 @@ class LabelFactsTest : StringSpec({
             CCT.name to "isAuditor", CCT.group to "People", CCT.description to "True when the caller holds the auditor label.",
             CCT.toFrontend to false, CCT.userLabel to "auditor",
         )
+        // A blank one, as an editor clearing the field sends it, is read back as none rather than failing the bundle.
+        val blank = entries.first() + (CCT.userLabel to "")
+        val back = reassembleGedraConfig(cxt, "x", clientNamespace(client), client, mapOf(CCT.cfactDef to listOf(blank)))
+        back.cfacts.single().userLabel shouldBe null
     }
 })

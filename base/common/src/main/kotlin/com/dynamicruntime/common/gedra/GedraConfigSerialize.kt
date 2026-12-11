@@ -284,7 +284,8 @@ fun reassembleGedraConfig(
             e[CCT.group].toOptStr().orEmpty(),
             e[CCT.description].toOptStr().orEmpty(),
             e[CCT.toFrontend] as? Boolean ?: false,
-            e[CCT.userLabel].toOptStr(),
+            // A blank one is none, as an editor clearing the field sends it, rather than a bundle that cannot load.
+            e[CCT.userLabel].toOptStr()?.takeIf { it.isNotBlank() },
         )
     }
     // Forgiving, as a report is: a ref that is no good costs only itself, and it is the load that says so.
