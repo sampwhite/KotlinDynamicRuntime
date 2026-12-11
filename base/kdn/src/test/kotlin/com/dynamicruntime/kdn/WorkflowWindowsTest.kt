@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.EP
@@ -84,8 +85,8 @@ class WorkflowWindowsTest : StringSpec({
                 userLabels = listOf("reviewer"),
             ),
         )
-        cfact("inspApproved", "Inspection", "The inspection was approved.")
-        cfact("inspDone", "Inspection", "The visit's notes say it is done.")
+        cfact("inspApproved", "Inspection", "The inspection was approved.", scope = CScope.engagement)
+        cfact("inspDone", "Inspection", "The visit's notes say it is done.", scope = CScope.engagement)
         trait("VisitEntry", "visit", setOf(GedraDataType.formDoc), "A site visit.") {
             property("notes", "What was seen.") { type = SCT.string }
         }
@@ -98,7 +99,7 @@ class WorkflowWindowsTest : StringSpec({
                 valuePath = "notes"
                 map("done", "inspDone")
             })
-            singleton(WSC.finished, "inspDone")
+            formFact(WSC.finished, "inspDone")
             task("record", "Record the visit") { trait("visit"); save("saveVisit", "Save", WfSaveKind.edit) }
             task("approve", "Approve") {
                 approval("inspApproved", "Read it.", "Approve")
@@ -207,11 +208,11 @@ class WorkflowWindowsTest : StringSpec({
         view(otherForm)[WVF.phase] shouldBe WfPhase.engageable.name
         // The visit is already recorded, so the call to action is the approval, which carries `review` (issue #1596):
         // the form waits on a review from the moment it engages.
-        entry(engage(engagedForm)[GDF.states].toJsonListOfMaps()).shouldNotBeNull()[WFS.singletonCfacts] shouldBe
+        entry(engage(engagedForm)[GDF.states].toJsonListOfMaps()).shouldNotBeNull()[WFS.formFacts] shouldBe
             listOf(WSC.needsReview)
         user.postData(GEP.workflowSave, saveBody(engagedForm))
         val states = recompute(engagedForm)
-        entry(states).shouldNotBeNull()[WFS.singletonCfacts] shouldBe listOf(WSC.finished, WSC.needsReview)
+        entry(states).shouldNotBeNull()[WFS.formFacts] shouldBe listOf(WSC.finished, WSC.needsReview)
         formFacts(states) shouldContain WSC.finished
         // Live: the popover names the current task and what it asks.
         behindFinished(engagedForm).single()[WFS.ctaTask] shouldBe "approve"
@@ -231,7 +232,7 @@ class WorkflowWindowsTest : StringSpec({
     "past relevancy an engaged form's state is frozen and read-only, and an unengaged one's is gone" {
         moveTo(60)
         val before = entry(recompute(engagedForm)).shouldNotBeNull()
-        before[WFS.singletonCfacts] shouldBe listOf(WSC.finished, WSC.needsReview)
+        before[WFS.formFacts] shouldBe listOf(WSC.finished, WSC.needsReview)
         moveTo(90)
         // The notes no longer say "done": a recalculation would drop Finished, and the frozen entry must not.
         patchNotes(engagedForm, "reopened")

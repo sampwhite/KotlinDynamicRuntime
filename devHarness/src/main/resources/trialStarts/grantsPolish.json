@@ -162,7 +162,7 @@
                   "test": "kdr:coreDetailsComplete"
                 }
               ],
-              "singletons": [
+              "formFacts": [
                 {
                   "cfact": "kdr:finished",
                   "when": "applicationApproved"
@@ -201,7 +201,8 @@
             "name": "applicationApproved",
             "group": "review",
             "description": "A reviewer approved the application.",
-            "toFrontend": true
+            "toFrontend": true,
+            "scope": "engagement"
           }
         ]
       }

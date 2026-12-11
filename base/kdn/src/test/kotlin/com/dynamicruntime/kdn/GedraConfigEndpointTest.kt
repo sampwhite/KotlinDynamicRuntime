@@ -61,7 +61,7 @@ class GedraConfigEndpointTest : StringSpec({
     // recoverable from a stored qualified type name).
     fun slots(name: String, readyDesc: String): Map<String, Any?> = mapOf(
         CCT.cfactDef to listOf(
-            mapOf(CCT.name to ready(name), CCT.group to "grp", CCT.description to readyDesc, CCT.toFrontend to false),
+            mapOf(CCT.name to ready(name), CCT.group to "grp", CCT.description to readyDesc, CCT.toFrontend to false, CCT.scope to "form"),
         ),
         CCT.schemaDef to listOf(
             mapOf(CCT.typeName to "$namespace.Shared", CCT.schema to mapOf(SCH.type to SCT.kObject)),
@@ -319,7 +319,7 @@ class GedraConfigEndpointTest : StringSpec({
         val read = u.getItem(CFEP.bundle, mapOf(CFEP.name to name))[CFEP.slots].toJsonMapOrEmpty()
         read[CCT.schemaDef].toJsonListOfMaps().single()[CCT.schema] shouldBe schema
 
-        val onCfact = mapOf(CCT.name to ready(name), CCT.group to "grp", CCT.description to "d", SCH.dComment to "no")
+        val onCfact = mapOf(CCT.name to ready(name), CCT.group to "grp", CCT.description to "d", SCH.dComment to "no", CCT.scope to "form")
         val refused = u.expectError(
             EXC.badInput,
             CFEP.bundleWrite,
@@ -337,7 +337,8 @@ class GedraConfigEndpointTest : StringSpec({
             mapOf(
                 CFEP.name to "typo",
                 CFEP.namespaceField to namespace,
-                CFEP.slots to mapOf("cfactDefs" to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d"))),
+                CFEP.slots to mapOf("cfactDefs" to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d",
+                    CCT.scope to "form"))),
             ),
         )
     }
@@ -368,7 +369,7 @@ class GedraConfigEndpointTest : StringSpec({
                 CFEP.name to "hijack",
                 CFEP.namespaceField to clientNamespace(CL.public),
                 CFEP.slots to mapOf(
-                    CCT.cfactDef to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d")),
+                    CCT.cfactDef to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d", CCT.scope to "form")),
                 ),
             ),
         )

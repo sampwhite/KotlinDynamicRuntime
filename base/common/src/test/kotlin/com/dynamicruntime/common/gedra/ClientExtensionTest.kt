@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.FragmentSource
 import com.dynamicruntime.common.content.mergeFragmentLayers
 import com.dynamicruntime.common.content.overlayPrecedence
@@ -42,8 +43,8 @@ class ClientExtensionTest : StringSpec({
         stateTrait("TplStateEntry", "tplState", setOf(GedraDataType.formDoc), StateTraitClass.derived, "State.") {
             property("s", "S.")
         }
-        cfact("flagA", "tpl", "A.")
-        cfact("flagB", "tpl", "B.")
+        cfact("flagA", "tpl", "A.", scope = CScope.form)
+        cfact("flagB", "tpl", "B.", scope = CScope.form)
         workflow("audit", WfEntry.normal) { task("t", "T") { trait("note"); save("s", "Save", WfSaveKind.edit) } }
         workflow("review", WfEntry.normal) { task("t", "T") { trait("note"); save("s", "Save", WfSaveKind.edit) } }
         workflow("tplCreate", WfEntry.creation) { task("t", "T") { trait("note"); save("s", "Create") } }
@@ -75,7 +76,7 @@ class ClientExtensionTest : StringSpec({
             defineClient(def(kid, tpl))
             type("client.tpl.Shared") { type = SCT.kObject; property("code", "The client's code.") }
             trait("KidScoreEntry", "score", setOf(GedraDataType.formDoc), "The client's score.") { property("stars", "Stars.") }
-            cfact("flagB", "kid", "The client's B.")
+            cfact("flagB", "kid", "The client's B.", scope = CScope.form)
             workflow("review", WfEntry.normal) { task("t", "T") { trait("note"); save("s", "Save", WfSaveKind.edit) } }
             traitUsage("score", "Score", "stars")
         }

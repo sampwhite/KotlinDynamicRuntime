@@ -675,6 +675,7 @@ private fun codeOverlaysTests() = stringSpec {
                                 GE.data to mapOf(
                                     CCT.name to "tplFlag", CCT.group to "tpl", CCT.description to "Changed.",
                                     CCT.overrides to CCT.overridesCodeOverlayValue,
+                                    CCT.scope to "form",
                                 ),
                             ),
                         ),

@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.workflow.WfEntry
@@ -50,7 +51,7 @@ class ConfigSlotGuardsTest : StringSpec({
         report("byNote", "Notes") { column("text", "Text", "form.acmeNote.text") }
         fragmentOverlay("help") { namespace("copy") { key("title", "Help") } }
         uiBlockOverlay("menu") { set("title", "Menu") }
-        cfact("acmeReady", "acme", "When acme is set up")
+        cfact("acmeReady", "acme", "When acme is set up", scope = CScope.form)
         fileRef("logo", "ab".repeat(32), "The logo.")
         listing(ListingDef(WorkflowLayout.combined))
         counter("receipt", "R")

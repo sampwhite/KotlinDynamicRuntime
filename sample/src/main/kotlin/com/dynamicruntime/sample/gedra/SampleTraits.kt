@@ -1,6 +1,7 @@
 package com.dynamicruntime.sample.gedra
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.datafile.summarizeTable
 import com.dynamicruntime.common.filekind.FKIND
@@ -676,7 +677,8 @@ fun sampleTraits(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, ST.sampleTraits, S
     // Nothing computes it as a request source; a form's stored state is what makes it present, which is the
     // whole point of the bridge. The real producers of a form's `cfacts` are the state derivers -- the survey's
     // (issue #657) and the per-workflow one (issue #784).
-    cfact(ST.sampleFormReady, "sampleState", "The sample form has recorded that it is ready -- a demo form-state cfact.")
+    cfact(ST.sampleFormReady, "sampleState", "The sample form has recorded that it is ready -- a demo form-state cfact.",
+        scope = CScope.form)
 }
 
 /**

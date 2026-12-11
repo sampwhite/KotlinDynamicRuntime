@@ -22,7 +22,7 @@ import io.kotest.matchers.string.shouldContain
  */
 class CFactRegistryTest : StringSpec({
 
-    fun def(name: String, group: String = "Test") = CFactDef(name, group, "True when $name.")
+    fun def(name: String, group: String = "Test") = CFactDef(name, group, "True when $name.", scope = CScope.form)
 
     fun cxtFor(roles: Set<String> = emptySet(), loggedIn: Boolean = false): KdrCxt {
         val cxt = KdrCxt("cfact", KdrInstanceConfig("cfactTest", ENV.unit, ENV.liveSource))
@@ -92,8 +92,8 @@ class CFactRegistryTest : StringSpec({
             global = emptyMap(),
             sources = emptyMap(),
             perClient = mapOf(
-                "acme" to listOf(CFactDef("underAudit", "Site audits", "True while acme has an audit open.")),
-                "globex" to listOf(CFactDef("underAudit", "Compliance", "True while globex is under review.")),
+                "acme" to listOf(CFactDef("underAudit", "Site audits", "True while acme has an audit open.", scope = CScope.form)),
+                "globex" to listOf(CFactDef("underAudit", "Compliance", "True while globex is under review.", scope = CScope.form)),
             ),
         )
         registries.forClient("acme").defs.getValue("underAudit").group shouldBe "Site audits"
@@ -144,7 +144,8 @@ class CFactRegistryTest : StringSpec({
         holds = { label -> CFactSource { label in it.userProfile.roles } },
     )
 
-    fun labelled(name: String, label: String) = CFactDef(name, "People", "True when the caller holds $label.", userLabel = label)
+    fun labelled(name: String, label: String) = CFactDef(name, "People", "True when the caller holds $label.", userLabel = label,
+        scope = CScope.caller)
 
     "a client's cfact given by a label it suggests is present while the caller holds the label" {
         val registry = buildCFactRegistries(
@@ -190,6 +191,26 @@ class CFactRegistryTest : StringSpec({
         e.fullMessage() shouldContain "declared globally with the user label 'reviewer'"
         shouldThrow<KdrException> { labelled("isReviewer", " reviewer") }.fullMessage() shouldContain "is not a label"
         shouldThrow<KdrException> { labelled("isReviewer", "") }.fullMessage() shouldContain "is not a label"
+    }
+
+    // Issue #2088: a fact's scope says what it is about, and a label, or the request, is about the caller alone.
+    "a fact a label or the request gives is about the caller, and only such a fact is" {
+        shouldThrow<KdrException> {
+            CFactDef("isReviewer", "People", "A reviewer.", userLabel = "reviewer", scope = CScope.task)
+        }.fullMessage() shouldContain "A label is held by the caller, so a fact it gives is about the caller (scope 'caller')"
+        fun global(name: String, scope: CScope) = mapOf(name to CFactDef(name, "g", "A fact.", scope = scope))
+        val source = mapOf("kdr:fromRequest" to CFactSource { true })
+        // Computed from the request, about the caller: fine either way round.
+        buildCFactRegistries(global = global("kdr:fromRequest", CScope.caller), sources = source, perClient = emptyMap())
+        buildCFactRegistries(global = global("kdr:aboutForm", CScope.form), sources = emptyMap(), perClient = emptyMap())
+        shouldThrow<KdrException> {
+            buildCFactRegistries(global = global("kdr:fromRequest", CScope.form), sources = source, perClient = emptyMap())
+        }.fullMessage() shouldContain "is declared about a form (scope 'form') and is computed from the request"
+        shouldThrow<KdrException> {
+            buildCFactRegistries(global = global("kdr:aboutCaller", CScope.caller), sources = emptyMap(), perClient = emptyMap())
+        }.fullMessage() shouldContain "is declared about the caller (scope 'caller') and is not computed from the request"
+        CScope.of("engagement") shouldBe CScope.engagement
+        CScope.of("everyone") shouldBe null
     }
 
     // --- assembling --------------------------------------------------------------------------------------

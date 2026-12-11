@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.startup
 
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
@@ -99,7 +100,7 @@ class ComponentOwnershipTest : StringSpec({
     // A component's cfact is a global name (issue #952): rooted, under the component's own root -- or under another
     // owner's when the declaration says so, as provisional code meant for core does.
     "a component's cfact is rooted under its owner root, or the root it names" {
-        fun fact(name: String) = CFactDef(name, "abc", "A fact.")
+        fun fact(name: String) = CFactDef(name, "abc", "A fact.", scope = CScope.form)
         contribute(abc) { addCFact(fact("abc:ready")) }.cfacts.keys shouldBe setOf("abc:ready")
         refusal { addCFact(fact("ready")) } shouldContain "'ready' is not a rooted cfact name"
         refusal { addCFact(fact("kdr:ready")) } shouldContain "contributesTo = \"kdr\""
@@ -108,7 +109,7 @@ class ComponentOwnershipTest : StringSpec({
         refusal { addCFact(fact("kdr:ready"), contributesTo = "xyz") } shouldContain "says it contributes to the root 'xyz'"
         refusal { addCFact(fact("client:ready"), contributesTo = OWNR.clientRoot) } shouldContain "reserved 'client' root"
         // A global config's cfacts take its namespace's root instead, as its trait ids do -- judged with the config.
-        val config = gedraConfig(devCxt, "abcFacts", "abc.facts") { cfact("ready", "abc", "Bare.") }
+        val config = gedraConfig(devCxt, "abcFacts", "abc.facts") { cfact("ready", "abc", "Bare.", scope = CScope.form) }
         refusal { addGedraConfig(devCxt, config) } shouldContain "'ready' is not a rooted cfact name"
     }
 

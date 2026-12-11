@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.ContentResources
 import com.dynamicruntime.common.content.HashedFileServing
 import com.dynamicruntime.common.context.CL
@@ -571,7 +572,8 @@ private fun clientFileRefsTests() = stringSpec {
         refs.forget(client, hash)
 
         // An unrelated draft write goes through: the missing file is the draft's already. A whole write, and a patch.
-        svc.writeConfig(writer, gedraConfig(cxt, "words", clientNamespace(client), client) { cfact("unrelated", "carry", "Unrelated.") }, trial = true)
+        svc.writeConfig(writer, gedraConfig(cxt, "words", clientNamespace(client), client) { cfact("unrelated", "carry", "Unrelated.",
+            scope = CScope.form) }, trial = true)
         svc.patchConfigs(writer, trial = true) { edit(GedraId.of(GedraConfigType.configDoc, client, "words")) { it } }.single()
         // So does one of the same configuration that leaves the ref naming what it named: rewording it.
         svc.writeConfig(writer, gedraConfig(cxt, "art", clientNamespace(client), client) { fileRef("pic", hash, "Reworded.") }, trial = true)
@@ -684,7 +686,8 @@ private fun clientFileRefsTests() = stringSpec {
             svc.writeConfig(bound, gedraConfig(cxt, CPY.copyConfigName, clientNamespace(client), client) {}, mustBeNew = true)
         }.code shouldBe EXC.conflict
 
-        svc.patchConfigs(bound) { edit(made.configId) { it + (CCT.cfactDef to listOf(mapOf(CCT.name to "firstEdit", CCT.group to "first", CCT.description to "Another editor's."))) } }.single()
+        svc.patchConfigs(bound) { edit(made.configId) { it + (CCT.cfactDef to listOf(mapOf(CCT.name to "firstEdit", CCT.group to "first",
+            CCT.description to "Another editor's.", CCT.scope to "form"))) } }.single()
         uploaded(admin, "one", image(png))
         uploaded(admin, "two", image(otherPng))
         storedRefs(client).map { it[CCT.refId] } shouldContainExactly listOf("one", "two")
@@ -788,7 +791,8 @@ private fun clientFileRefsTests() = stringSpec {
         val client = "refcarry"
         val writer = cxt.mkSubContext("carry", client).also { it.userId = 11533L }
         val classId = GedraId.of(GedraConfigType.configDoc, client, "main")
-        val main = svc.writeConfig(writer, gedraConfig(cxt, "main", clientNamespace(client), client) { cfact("carryOne", "carry", "One.") })
+        val main = svc.writeConfig(writer, gedraConfig(cxt, "main", clientNamespace(client), client) { cfact("carryOne", "carry", "One.",
+            scope = CScope.form) })
         val future = "kdr:futureSlotDef"
         val planted = listOf(
             mapOf(GE.traitId to future, GE.data to mapOf("id" to "a")),
@@ -817,12 +821,14 @@ private fun clientFileRefsTests() = stringSpec {
         // An edit of another slot, as a copy or menu editor makes one -- trialed, as theirs are: a slot this node
         // does not read is nothing the write did, so it is not what the trial judges the write by.
         val patched = svc.patchConfigs(writer, trial = true) { edit(classId) { current ->
-            current + (CCT.cfactDef to listOf(mapOf(CCT.name to "carryTwo", CCT.group to "carry", CCT.description to "Two.")))
+            current + (CCT.cfactDef to listOf(mapOf(CCT.name to "carryTwo", CCT.group to "carry", CCT.description to "Two.",
+                CCT.scope to "form")))
         } }.single()
         patched.entriesBySlot().getValue(CCT.cfactDef).single()[CCT.name] shouldBe "carryTwo"
         futureOf(patched.entries) shouldBe both
         // An authoritative write of the whole configuration, which says nothing of the slot.
-        val rewritten = svc.writeConfig(writer, gedraConfig(cxt, "main", clientNamespace(client), client) { cfact("carryThree", "carry", "Three.") })
+        val rewritten = svc.writeConfig(writer, gedraConfig(cxt, "main", clientNamespace(client), client) { cfact("carryThree", "carry",
+            "Three.", scope = CScope.form) })
         futureOf(rewritten.entries) shouldBe both
         // And the copy a revert makes of a published revision.
         svc.publish(writer, listOf(classId))

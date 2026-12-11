@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
@@ -78,7 +79,7 @@ class TraitWriteRuleTest : StringSpec({
     )
 
     fun GedraConfigBuilder.titleAndRelease(writeWhen: String?, writeMessage: String? = null) {
-        cfact("approved", "Approval", "The piece was approved.")
+        cfact("approved", "Approval", "The piece was approved.", scope = CScope.engagement)
         trait("TitleEntry", "title", setOf(GedraDataType.formDoc), "The title.") { property("text", "The title.") }
         trait(
             "ReleaseEntry", "rel", setOf(GedraDataType.formDoc), "The release.",
@@ -269,7 +270,7 @@ class TraitWriteRuleTest : StringSpec({
         refusedReload(ruled("wrowner", "~${RCF.isOwner}")) shouldContain "about the caller or a task"
         refusedReload(ruled("wrtask", "approved,${WFC.reviewer}")) shouldContain "about the caller or a task"
         val viewer = ruled("wrviewer", "~isReviewer") {
-            cfact("isReviewer", "Approval", "The caller reviews.")
+            cfact("isReviewer", "Approval", "The caller reviews.", scope = CScope.caller)
             workflow("other", WfEntry.normal) {
                 task("look", "Look") {
                     trait("title")
@@ -406,7 +407,7 @@ class TraitWriteRuleTest : StringSpec({
         fun load(script: String) {
             val config = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
                 defineClient(clientDef(id))
-                cfact("approved", "Approval", "The piece was approved.")
+                cfact("approved", "Approval", "The piece was approved.", scope = CScope.engagement)
                 for ((type, traitId, rule) in listOf(Triple("TitleEntry", "title", null), Triple("ReleaseEntry", "rel", "approved"))) {
                     trait(type, traitId, setOf(GedraDataType.formDoc), "A trait with a computed field.", writeWhen = rule) {
                         property("text", "What a person writes.")
@@ -523,7 +524,7 @@ private class SharedWriteRuleComponent : ComponentDefinition {
     override fun isLoaded(cxt: KdrCxt): Boolean = true
     override fun gedraConfigs(cxt: KdrCxt): List<GedraConfig> = listOf(
         gedraConfig(cxt, "sharedwriterule", "srcwr.shared") {
-            cfact("srcwr:cleared", "Clearance", "The form is cleared.")
+            cfact("srcwr:cleared", "Clearance", "The form is cleared.", scope = CScope.form)
             trait("CertEntry", "srcwr:cert", setOf(GedraDataType.formDoc), "A certificate.", writeWhen = "srcwr:cleared") {
                 property("text", "The certificate.")
             }

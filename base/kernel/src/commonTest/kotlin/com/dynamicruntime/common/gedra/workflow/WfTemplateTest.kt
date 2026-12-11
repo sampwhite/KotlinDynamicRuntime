@@ -28,7 +28,7 @@ class WfTemplateTest {
                 save("saveRecord", "Save", WfSaveKind.edit)
             }
             task("approve", "Approve it") { approval("approved", "Approve this?", "Approve") }
-            singleton(WSC.finished, "approved")
+            formFact(WSC.finished, "approved")
         }.build(),
     )
 
@@ -55,7 +55,7 @@ class WfTemplateTest {
         assertEquals(listOf("siteVisit"), made.tasks[0].traits.map { it.traitId })
         assertEquals("Save", made.tasks[0].saves.single().label)
         assertEquals("approved", made.tasks[1].approval?.cfact)
-        assertEquals(listOf(WSC.finished), made.singletons.map { it.cfact })
+        assertEquals(listOf(WSC.finished), made.formFacts.map { it.cfact })
     }
 
     @Test
@@ -76,7 +76,7 @@ class WfTemplateTest {
     fun anOverlayMayNotChangeWhatTheTemplateFixes() {
         fun refusal(o: Map<String, Any?>) = assertFailsWith<KdrException> { expand(o) }.message.orEmpty()
         assertTrue(refusal(overlay + (WFD.entry to WfEntry.coreDetails.name)).contains("'entry' is the template's"))
-        assertTrue(refusal(overlay + (WFD.singletons to emptyList<Any?>())).contains("'singletons' is the template's"))
+        assertTrue(refusal(overlay + (WFD.formFacts to emptyList<Any?>())).contains("'formFacts' is the template's"))
         val saveKind = mapOf(WFD.id to "record", WFD.saves to listOf(mapOf(WFD.id to "saveRecord", WFD.kind to "create")))
         assertTrue(refusal(overlay + (WFD.tasks to listOf(saveKind))).contains("save 'saveRecord''s 'kind'"))
         val approval = mapOf(WFD.id to "approve", WFD.approval to mapOf(WFD.cfact to "other"))
@@ -108,7 +108,7 @@ class WfTemplateTest {
         assertEquals(layout, kept[WFD.types])
         // The template's own parts are not restated: the approval task and the singleton are left to it.
         assertEquals(1, (kept[WFD.tasks] as List<*>).size)
-        assertTrue(WFD.singletons !in kept)
+        assertTrue(WFD.formFacts !in kept)
         // And it makes the edited workflow again.
         assertEquals(edited.toJsonMap(), expand(kept).toJsonMap())
         // Nothing changed is the bare reference.
@@ -122,7 +122,7 @@ class WfTemplateTest {
         val json = made.toJsonMap()
         val oneTask = json + (WFD.tasks to (json[WFD.tasks] as List<*>).take(1))
         // Dropping the approval task leaves a valid workflow, which is not one made from this template.
-        val error = assertFailsWith<KdrException> { workflowTemplateOverlay(template, parseWfDef(cxt, oneTask - WFD.singletons)) }
+        val error = assertFailsWith<KdrException> { workflowTemplateOverlay(template, parseWfDef(cxt, oneTask - WFD.formFacts)) }
         assertTrue(error.message.orEmpty().contains("'approve' is gone"))
     }
 }

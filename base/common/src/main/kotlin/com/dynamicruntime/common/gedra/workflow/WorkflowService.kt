@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra.workflow
 
+import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.content.FragmentAudience
 import com.dynamicruntime.common.content.FragmentSource
 import com.dynamicruntime.common.content.MarkdownFragmentService
@@ -110,6 +111,12 @@ class WorkflowService : ServiceInitializer {
             registryOf = { registries.forClient(it) },
             cfactNamesOf = { SchemaService.get(cxt).cfactsFor(it).names },
         )
+        // And each cfact to its cscope (issue #2088): what gives it, and where a test names it.
+        checkCScopes(
+            cxt, collector.gedraConfigs, collector.workflowFunctions, found, onlyClient,
+            registryOf = { registries.forClient(it) },
+            cfactsOf = { SchemaService.get(cxt).cfactsFor(it).defs },
+        )
         // And the traits an approval takes with it (issue #2067) to those a form can do without.
         checkApprovalRemovals(
             cxt, collector.gedraConfigs, found, onlyClient,
@@ -152,12 +159,14 @@ class WorkflowService : ServiceInitializer {
         client: String,
         def: ClientDef?,
         fragmentSources: List<FragmentSource>,
-        cfactNames: Set<String>,
+        /** The cfacts [client] would declare, the platform's with them (issue #2088): their names, and their cscopes. */
+        cfacts: Map<String, CFactDef>,
         droppedTypes: Set<String>,
         /** The candidate schema store for [client] (issue #984), what its workflows' type alterations are judged by. */
         schemaStore: KdrSchemaStore? = null,
     ): WorkflowRegistry {
         val found = mutableListOf<GedraConfigIssue>()
+        val cfactNames = cfacts.keys
         val clients: Map<String, ClientDef> =
             if (def != null && def.isEnabledIn(cxt.instanceConfig.env)) mapOf(client to def) else emptyMap()
         val fragments = WfFragmentLookup { c, fileId, namespace, key ->
@@ -207,6 +216,11 @@ class WorkflowService : ServiceInitializer {
             cxt, scratch.gedraConfigs, scratch.workflowFunctions, found, client,
             registryOf = { built.forClient(it) },
             cfactNamesOf = { if (it == client) cfactNames else SchemaService.get(cxt).cfactsFor(it).names },
+        )
+        checkCScopes(
+            cxt, scratch.gedraConfigs, scratch.workflowFunctions, found, client,
+            registryOf = { built.forClient(it) },
+            cfactsOf = { if (it == client) cfacts else SchemaService.get(cxt).cfactsFor(it).defs },
         )
         checkApprovalRemovals(
             cxt, scratch.gedraConfigs, found, client,

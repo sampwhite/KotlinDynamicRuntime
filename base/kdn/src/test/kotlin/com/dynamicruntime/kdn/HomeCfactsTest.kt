@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.cfact.CallerCfacts
 import com.dynamicruntime.common.cfact.pageCfactNames
 import com.dynamicruntime.common.content.UIC
@@ -66,8 +67,8 @@ class HomeCfactsTest : StringSpec({
                     enabledEnvironments = setOf(ENV.unit, ENV.local),
                 ),
             )
-            cfact("sentFact", "Page", "A fact the frontend is sent.", toFrontend = true)
-            cfact("keptFact", "Page", "A fact the frontend is not sent.", toFrontend = false)
+            cfact("sentFact", "Page", "A fact the frontend is sent.", toFrontend = true, scope = CScope.form)
+            cfact("keptFact", "Page", "A fact the frontend is not sent.", toFrontend = false, scope = CScope.form)
         }
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("homeCfacts", client), config)
         GedraConfigReload.reloadClient(cxt, client)

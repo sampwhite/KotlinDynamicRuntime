@@ -17,6 +17,9 @@ import com.dynamicruntime.common.startup.SchemaService
  * A cfact declared but not yet computed (a client declares a name ahead of the workflow that will set it) has
  * no source, so it is never present; it is shown as absent, which is the honest reading of "declared, nothing
  * produces it yet".
+ *
+ * Each says what it is about, its cscope ([CFactDef.scope], issue #2088). Only a fact about the caller can be present for a
+ * request; one about a task, an engagement, or a form is judged where that is, so the page says so rather than "absent".
  */
 fun renderCFactReference(cxt: KdrCxt): String {
     val registry = SchemaService.get(cxt).cfactsFor(cxt.client)
@@ -28,10 +31,11 @@ fun renderCFactReference(cxt: KdrCxt): String {
     val sb = StringBuilder()
     sb.append("# Client facts\n\n")
     sb.append(
-        "Every cfact this client knows -- a named present-or-absent fact a display condition may test -- with " +
-            "**whether it is present for you right now**. This is the same set the navigation menu is resolved " +
-            "against, so it says why an item is or is not offered. A cfact a client declared but nothing " +
-            "produces yet is always absent.\n\n",
+        "Every cfact this client knows -- a named present-or-absent fact a display condition may test -- with what " +
+            "it is about, and, for a fact about the caller, **whether it is present for you right now**. This is the " +
+            "same set the navigation menu is resolved against, so it says why an item is or is not offered. A cfact a " +
+            "client declared but nothing produces yet is always absent. A fact about a task, an engagement, or a form is " +
+            "judged where that is, never for the page as a whole.\n\n",
     )
     for (group in byGroup.keys.sorted()) {
         sb.append("## ").append(group).append("\n\n")
@@ -42,11 +46,14 @@ fun renderCFactReference(cxt: KdrCxt): String {
     return sb.toString()
 }
 
-/** One cfact's block: its name, whether it is present here, and the description prose. */
+/** One cfact's block: its name, whether it is present here when it can be, what it is about, and the description prose. */
 private fun appendCFact(sb: StringBuilder, def: CFactDef, isPresent: Boolean) {
     sb.append("### `").append(def.name).append("`\n\n")
-    sb.append("**For you now:** ")
-        .append(if (isPresent) "present ✓" else "absent")
-        .append("\n\n")
+    if (def.scope == CScope.caller) {
+        sb.append("**For you now:** ")
+            .append(if (isPresent) "present ✓" else "absent")
+            .append("\n\n")
+    }
+    sb.append("**About:** ").append(def.scope.words).append(" (`").append(def.scope.name).append("`)\n\n")
     sb.append(def.description.kdocRefsAsCode()).append("\n\n")
 }

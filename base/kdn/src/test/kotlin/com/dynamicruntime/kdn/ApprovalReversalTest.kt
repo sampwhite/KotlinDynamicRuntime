@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
@@ -61,9 +62,9 @@ class ApprovalReversalTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
             ),
         )
-        cfact("aApproved", "Review", "The first approval was given.")
-        cfact("bLooked", "Review", "The second approval's first look was given.")
-        cfact("bApproved", "Review", "The second approval was given.")
+        cfact("aApproved", "Review", "The first approval was given.", scope = CScope.engagement)
+        cfact("bLooked", "Review", "The second approval's first look was given.", scope = CScope.engagement)
+        cfact("bApproved", "Review", "The second approval was given.", scope = CScope.engagement)
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "Notes.") { property("text", "The notes.") }
         trait("MoreEntry", "more", setOf(GedraDataType.formDoc), "More notes.") { property("text", "The notes.") }
         workflow(workflowId, WfEntry.normal) {
@@ -83,7 +84,7 @@ class ApprovalReversalTest : StringSpec({
                 )
                 function(userHasLabel { label = "reviewer" })
             }
-            singleton(WSC.finished, "bApproved")
+            formFact(WSC.finished, "bApproved")
         }
     }
     svc.writeConfig(cxt.mkSubContext("setup", client).also { it.userId = 17871L }, config)

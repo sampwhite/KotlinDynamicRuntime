@@ -20,7 +20,7 @@ class FactsReferenceTest : StringSpec({
         for (def in defs) {
             def.description.isNotBlank() shouldBe true
             Regex("#[0-9]").containsMatchIn(def.description) shouldBe false
-            page shouldContain "| `${def.name}` | ${def.description} | ${if (def.toFrontend) "Yes" else "No"} |"
+            page shouldContain "| `${def.name}` | ${def.description} | `${def.scope.name}` | ${if (def.toFrontend) "Yes" else "No"} |"
         }
         // Each group is a section, and the operators are shown as a person writes them.
         page shouldContain "### ${CFGRP.caller}"

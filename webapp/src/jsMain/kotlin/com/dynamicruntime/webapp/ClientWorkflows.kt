@@ -259,7 +259,7 @@ fun workflowFixedParts(def: WfDef): List<String> = buildList {
         if (task.saves.isEmpty()) add("${task.label}: has no save of its own.")
     }
     if (def.eligibility.isNotEmpty()) add("A form may take it only while ${def.eligibility.size} rule(s) hold.")
-    if (def.singletons.isNotEmpty()) add("While a form is engaged, it marks the form ${def.singletons.joinToString(", ") { it.cfact }}.")
+    if (def.formFacts.isNotEmpty()) add("While a form is engaged, it marks the form ${def.formFacts.joinToString(", ") { it.cfact }}.")
     if (def.locks.isNotEmpty()) add("While a form is engaged, some of its answers are locked.")
 }
 

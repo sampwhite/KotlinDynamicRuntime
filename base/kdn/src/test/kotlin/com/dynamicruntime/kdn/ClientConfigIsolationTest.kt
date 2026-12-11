@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
@@ -127,9 +128,10 @@ private fun clientConfigIsolationTests() = stringSpec {
                     audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
                 ),
             )
-            cfact("iso873Own", "iso", "The client's own.")
+            cfact("iso873Own", "iso", "The client's own.", scope = CScope.form)
         })
-        val rogue = svc.writeConfig(writer, isoConfig(first, client, "rogue") { cfact("iso873Rogue", "iso", "Rogue.") })
+        val rogue = svc.writeConfig(writer, isoConfig(first, client, "rogue") { cfact("iso873Rogue", "iso", "Rogue.",
+            scope = CScope.form) })
 
         val sqlCxt = SqlTopicService.mkSqlCxt(first, gedraConfigTopic)
         val table = first.getGlobalSchema().tables.getValue(GCT.gedraConfig)

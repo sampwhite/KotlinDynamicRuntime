@@ -145,7 +145,8 @@ class SandboxEditsTest : StringSpec({
         val write = mapOf(
             CFEP.name to "extra", CFEP.namespaceField to clientNamespace(parent),
             CFEP.slots to mapOf(
-                CCT.cfactDef to listOf(mapOf(CCT.name to fact, CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false)),
+                CCT.cfactDef to listOf(mapOf(CCT.name to fact, CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false,
+                    CCT.scope to "form")),
             ),
         )
         fun latest(name: String) = svc.readLatest(cxt.mkSubContext("check", parent), GedraId.of(GedraConfigType.configDoc, parent, name))
@@ -217,7 +218,8 @@ class SandboxEditsTest : StringSpec({
             mapOf(
                 CFEP.name to "extra", CFEP.namespaceField to clientNamespace(parent),
                 CFEP.slots to mapOf(
-                    CCT.cfactDef to listOf(mapOf(CCT.name to fact, CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false)),
+                    CCT.cfactDef to listOf(mapOf(CCT.name to fact, CCT.group to "grp", CCT.description to "Ready.",
+                        CCT.toFrontend to false, CCT.scope to "form")),
                 ),
             ),
         )
@@ -357,7 +359,8 @@ class SandboxEditsTest : StringSpec({
                 CFEP.name to name, CFEP.namespaceField to clientNamespace(parent), CFEP.reloadField to reload,
                 CFEP.slots to mapOf(
                     CCT.cfactDef to listOf(
-                        mapOf(CCT.name to "${name}Ready", CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false),
+                        mapOf(CCT.name to "${name}Ready", CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false,
+                            CCT.scope to "form"),
                     ),
                 ),
             )

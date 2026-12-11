@@ -1,6 +1,7 @@
 package com.dynamicruntime.assistant
 
 import com.dynamicruntime.common.assistant.ATOOL
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.ContentResources
 import com.dynamicruntime.common.content.MarkdownDocService
 import com.dynamicruntime.common.context.KdrCxt
@@ -171,7 +172,8 @@ object AssistantPrompt {
             |- An approval task collects no traits and offers no saves. It is a button, pressed by whoever its
             |  'approveWhen' admits, by default a reviewer who does not own the form ('kdr:reviewer,~kdr:isOwner').
             |  'kdr:reviewer' comes from the task's 'userHasLabel' function, naming a label the client lists in its
-            |  'userLabels', and the fact the approval asserts is declared in '${CCT.cfactDef}'. Save a new label with
+            |  'userLabels', and the fact the approval asserts is declared in '${CCT.cfactDef}', with the
+            |  '${CCT.scope}' '${CScope.engagement.name}', since an approval is given in its workflow. Save a new label with
             |  ${ATOOL.setClientDefinition} before you dry run the workflow: a dry run judges it against the client as
             |  saved, so a label only dry-run is not there yet.
             |- An approval given in steps, by one person after another, lists them in its 'steps', each with an id of its

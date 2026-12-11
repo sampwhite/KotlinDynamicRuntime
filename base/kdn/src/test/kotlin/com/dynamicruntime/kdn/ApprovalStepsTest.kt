@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
@@ -79,8 +80,8 @@ class ApprovalStepsTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
             ),
         )
-        cfact("signedOff", "Review", "Both people approved the form.")
-        cfact("reviewed", "Review", "The reviewer approved the form.")
+        cfact("signedOff", "Review", "Both people approved the form.", scope = CScope.engagement)
+        cfact("reviewed", "Review", "The reviewer approved the form.", scope = CScope.engagement)
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "Notes.") { property("text", "The notes.") }
     }
 
@@ -104,7 +105,7 @@ class ApprovalStepsTest : StringSpec({
                     otherwise { defaultRendering() }
                 }
             }
-            singleton(WSC.finished, "signedOff")
+            formFact(WSC.finished, "signedOff")
         }
     }
     svc.writeConfig(cxt.mkSubContext("setup", client).also { it.userId = 17021L }, config)
@@ -204,7 +205,7 @@ class ApprovalStepsTest : StringSpec({
                 facts shouldContain "reviewed"
                 facts shouldNotContain "signedOff"
             }
-            it[WFS.singletonCfacts].toJsonListOfStrings() shouldNotContain WSC.finished
+            it[WFS.formFacts].toJsonListOfStrings() shouldNotContain WSC.finished
         }
         waitingOn(reviewer, gid) shouldBe emptyList()
         // The given step's cfact reaches the listing's task facts as the page's: the display's branch on it is chosen.
@@ -231,7 +232,7 @@ class ApprovalStepsTest : StringSpec({
             it[WFS.tasksDone] shouldBe true
             it[WFS.ctaStep] shouldBe null
             it[WFS.cfacts].toJsonListOfStrings() shouldContain "signedOff"
-            it[WFS.singletonCfacts].toJsonListOfStrings() shouldContain WSC.finished
+            it[WFS.formFacts].toJsonListOfStrings() shouldContain WSC.finished
         }
         // Read as the administrator, who is sent addresses: the owner, a member, is not (issue #1937).
         task(admin, gid)[WVF.approval].toJsonMapOrEmpty().let {
@@ -299,7 +300,7 @@ class ApprovalStepsTest : StringSpec({
         val id = "waiting2017"
         val filtered = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
             stepsClient(id)
-            cfact("isDecider", "Review", "The viewer is the one who decides.")
+            cfact("isDecider", "Review", "The viewer is the one who decides.", scope = CScope.task)
             trait("DeciderEntry", "decider", setOf(GedraDataType.formDoc), "Who decides.") { property("who", "Who decides.") { user() } }
             for ((wf, text) in listOf(workflowId to "Awaiting the decision", "blank" to " ")) {
                 workflow(wf, WfEntry.normal) {
@@ -317,7 +318,7 @@ class ApprovalStepsTest : StringSpec({
                         )
                     }
                 }
-                cfact("${wf}Given", "Review", "It was committed.")
+                cfact("${wf}Given", "Review", "It was committed.", scope = CScope.engagement)
             }
         }
         svc.writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 17021L }, filtered)

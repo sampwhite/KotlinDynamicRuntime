@@ -250,7 +250,7 @@ state can outlive a cfact. Those names join the request's facts when an expressi
 
 **Workflows.** A normal workflow is mostly built on state:
 
-- **Eligibility** (#783) is judged against the form's cfacts and the singletons its other workflows contribute, and the
+- **Eligibility** (#783) is judged against the form's cfacts and the facts its other workflows give it, and the
   verdict, with each failing test's id, is stored on the workflow's `kdr:workflowState` entry.
 - **Engagement** gates the workflow's own work: saving and approving its tasks (#856, #787), its trait locks (#857),
   and, once the engagement window has closed, whether the workflow is shown for the form at all (#790). It does not
@@ -258,12 +258,19 @@ state can outlive a cfact. Those names join the request's facts when an expressi
 - **Task status.** An engaged workflow's entry carries its call-to-action task, the earliest not both complete and
   valid, with its status, or `tasksDone` when there is none (#785).
 - **Locks.** A `WfLock` is active while the form is engaged with its workflow, the workflow is within its lifetime, and
-  the lock's `when` expression matches the form's cfacts together with the workflow's stored cfacts and singletons
+  the lock's `when` expression matches the form's cfacts together with the workflow's stored cfacts and form facts
   (`TraitLocks.heldFor`). Nothing about a lock is stored, so lifting one writes nothing.
+- **A task's rules** (#2088). A task's `saveWhen`, an approval's `approveWhen`, and a `display` see the facts the form's
+  state holds, the form's `kdr:cfacts` and the workflow's stored cfacts, beside the caller's and the task's
+  (`storedTaskFacts`), so a step can wait on what another workflow gave the form. Each cfact's declared **cscope** (the
+  subject it is about: `caller`, `task`, `engagement`, or `form`) says what may give it and which rules may name it,
+  checked as configuration loads (`checkCScopes`). One cscope for each further kind of Gedra record is expected when
+  such records have cfacts of their own: user data, and a container workflow's record. `engagement` is not called
+  `workflow` so that a container's record never shares its name.
 - **A trait's write rule** (#2065) is the other thing that keeps a trait as it is; see
   [A lock and a write rule](#a-lock-and-a-write-rule).
 - **Kept to its owner** (#1433). The framework singleton `kdr:ownerOnly`, emitted like `kdr:finished` through a normal
-  workflow's singleton rule (`kdr:needsReview` is the `review` search keyword's, #1596), lands in the form's
+  workflow's form-fact rule (`kdr:needsReview` is the `review` search keyword's, #1596), lands in the form's
   `kdr:cfacts`. While it is there, an **editor** (see
   [`client-definition.md`](../client-definition.md#users-clients-and-personas)) may change the form only as its owner
   (`kdr:isOwner`, the person rule of the second-person check, #1595) or as a reviewer of an engaged workflow's current

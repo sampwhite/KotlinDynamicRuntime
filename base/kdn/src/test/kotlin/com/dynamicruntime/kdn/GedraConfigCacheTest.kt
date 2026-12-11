@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.GC
 import com.dynamicruntime.common.gedra.GedraConfigCache
@@ -37,7 +38,7 @@ class GedraConfigCacheTest : StringSpec({
 
     fun write(desc: String) = service().writeConfig(
         asClient(),
-        gedraConfig(cxt, name, clientNamespace(client), client) { cfact("ready", "grp", desc) },
+        gedraConfig(cxt, name, clientNamespace(client), client) { cfact("ready", "grp", desc, scope = CScope.form) },
     )
 
     fun revisions() = run {
@@ -109,7 +110,8 @@ class GedraConfigCacheTest : StringSpec({
         cxt.instanceConfig.clock.freeze()
         try {
             for (n in listOf("tieZulu", "tieAlpha")) {
-                svc.writeConfig(asClient(), gedraConfig(cxt, n, clientNamespace(client), client) { cfact("t", "grp", n) })
+                svc.writeConfig(asClient(), gedraConfig(cxt, n, clientNamespace(client), client) { cfact("t", "grp", n,
+                    scope = CScope.form) })
             }
             val viaCache = svc.listConfigs(asClient()).map { it.gedraId.fullId }
             val held = svc.configCache

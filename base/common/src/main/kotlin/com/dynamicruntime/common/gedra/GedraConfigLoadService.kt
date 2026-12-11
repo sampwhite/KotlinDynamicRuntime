@@ -666,7 +666,7 @@ class GedraConfigLoadService : ServiceInitializer {
         }
         config.droppedSingletons.mapTo(this) { (workflowId, cfacts) ->
             config.issue(
-                "Stored config '${config.gedraId}' holds the workflow '$workflowId', whose singleton rules emit $cfacts, which a " +
+                "Stored config '${config.gedraId}' holds the workflow '$workflowId', whose form-fact rules give $cfacts, which a " +
                     "search keyword sets now (issue #1596): a workflow whose call to action carries it has it on the form.",
                 "Leaving the rules out; the workflow loads without them, and the next write of the config removes them. " +
                     "Give the task that waits on a review the keyword instead (an approval task carries '${CTAK.review}' " +

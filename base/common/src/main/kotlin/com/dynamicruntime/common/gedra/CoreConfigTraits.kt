@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxtBase
 import com.dynamicruntime.common.counter.CTR
 import com.dynamicruntime.common.fileref.FREF
@@ -200,6 +201,14 @@ fun coreConfigTraits(cxt: KdrCxtBase): GedraConfig = gedraConfig(cxt, CCT.config
             CCT.userLabel,
             "The user label that gives the cfact: present while the caller holds it. A label the client suggests.",
         )
+        property(
+            CCT.scope,
+            "What the cfact is about, which decides what may give it and which tests can see it: the caller, a task as it " +
+                "is shown, a form's engagement in one workflow, or a form.",
+            required = true,
+        ) {
+            CScope.entries.forEach { option(it.name) }
+        }
         overridesCodeProperty()
     }
     // What a file *is* --

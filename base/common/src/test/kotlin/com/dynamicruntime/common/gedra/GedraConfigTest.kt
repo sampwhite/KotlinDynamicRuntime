@@ -302,6 +302,6 @@ class GedraConfigTest : StringSpec({
         // Declaration only: name/group/description/toFrontend, and nothing that could author a production -- save the
         // user label that gives it (issue #2076), a rule the platform computes, naming a label and nothing more.
         slotData("CFactDefEntry").properties.keys.toList() shouldContainExactly
-            listOf(CCT.name, CCT.group, CCT.description, CCT.toFrontend, CCT.userLabel, CCT.overrides)
+            listOf(CCT.name, CCT.group, CCT.description, CCT.toFrontend, CCT.userLabel, CCT.scope, CCT.overrides)
     }
 })

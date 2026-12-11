@@ -264,7 +264,7 @@ object GedraConfigTrial {
         val uiBlocks = previous.flatMap { it.uiBlocks } to taken.flatMap { it.uiBlocks }
         UiBlockService.get(tcxt).trialClient(tcxt, client, uiBlocks.first, uiBlocks.second, schema.cfactNames, fragments)
         val workflows = WorkflowService.get(tcxt)
-            .trialClient(tcxt, scratch, client, def, fragments, schema.cfactNames, schema.droppedTypes, schema.store)
+            .trialClient(tcxt, scratch, client, def, fragments, schema.cfacts, schema.droppedTypes, schema.store)
         // Reports last, as a reload orders them (issue #980): a report's workflow paths bind to the workflows kept.
         ReportService.get(tcxt).trialClient(tcxt, scratch, client, def, schema.types, schema.droppedTypes, workflows)
         // And its file refs (issue #1153): a ref naming bytes that are not in the store is refused as a write.

@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.datafile.DFILE
@@ -269,8 +270,8 @@ class SiteFormsFixtureComponent : ComponentDefinition {
                     userLabels = listOf("organizer"),
                 ),
             )
-            cfact("accepted", "Review", "The talk was accepted.")
-            cfact("isOrganizer", "People", "True when the caller holds the organizer label.", userLabel = "organizer")
+            cfact("accepted", "Review", "The talk was accepted.", scope = CScope.engagement)
+            cfact("isOrganizer", "People", "True when the caller holds the organizer label.", userLabel = "organizer", scope = CScope.caller)
             trait("TalkEntry", talk, setOf(GedraDataType.formDoc), "A talk.") {
                 property("title", "Its title.")
                 property("public", "Whether the site may show it.") { type = SCT.boolean }

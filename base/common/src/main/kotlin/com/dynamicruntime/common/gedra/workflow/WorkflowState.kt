@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra.workflow
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.GCFG
 import com.dynamicruntime.common.gedra.GE
@@ -97,7 +98,7 @@ fun workflowStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, WFS.stateBu
             type = SCT.array
             items { type = SCT.string }
         }
-        property(WFS.singletonCfacts, "The framework singleton cfacts this workflow contributes to the form; empty unless engaged.") {
+        property(WFS.formFacts, "The facts this workflow gives the form, the platform's or the client's own; empty unless engaged.") {
             type = SCT.array
             items { type = SCT.string }
         }
@@ -213,6 +214,7 @@ fun addWorkflowSingletonCFacts(collector: SchemaCollector) {
                 keyword.workflowCfact, WFGRP.workflow,
                 "True, about a workflow, while its call to action carries the `${keyword.name}` search keyword -- in the " +
                     "workflow's own facts, for its display branches. The form's status for it is `${keyword.statusCfact}`.",
+                scope = CScope.engagement,
             ),
         )
     }
@@ -222,22 +224,25 @@ fun addWorkflowSingletonCFacts(collector: SchemaCollector) {
             "True, about a form, when a workflow it is engaged with is waiting on a review: its call to action carries " +
                 "the `review` search keyword, which an approval task carries without saying so.",
             toFrontend = true,
+            scope = CScope.form,
         ),
     )
     collector.addCFact(
         CFactDef(
             WSC.finished, WSC.group,
             "True, about a form, when a workflow it is engaged with has finished -- contributed by that " +
-                "workflow's singleton rule.",
+                "workflow's form-fact rule.",
             toFrontend = true,
+            scope = CScope.form,
         ),
     )
     collector.addCFact(
         CFactDef(
             WSC.ownerOnly, WSC.group,
             "True, about a form, when it is kept to its owner: an editor may change it only as its owner or as a " +
-                "reviewer of an engaged workflow's current task -- contributed by a workflow's singleton rule.",
+                "reviewer of an engaged workflow's current task -- contributed by a workflow's form-fact rule.",
             toFrontend = true,
+            scope = CScope.form,
         ),
     )
 }
@@ -266,16 +271,16 @@ fun addWorkflowSingletonCFacts(collector: SchemaCollector) {
  *     configured cfact of each approval task a reviewer has approved (issue #787), plus its CTA keyword's
  *     ([CtaKeyword.workflowCfact], `kdr:ctaReview`, issue #1596) -- [WFS.cfacts], per workflow and so kept on its
  *     entry, not in the form's set. The CTA is worked out first, for that.
- *  2. **The singleton cfacts it contributes** ([WFS.singletonCfacts]): each of its [WfDef.singletons] rules
+ *  2. **The facts it gives the form** ([WFS.formFacts]): each of its [WfDef.formFacts] rules
  *     whose condition matches its *current* cfacts -- the form's (from the derivers before this one) plus its
  *     own -- and the status its CTA's search keyword sets ([CtaKeyword.statusCfact]: `review` sets Needs Review,
  *     issue #1596). Only an **engaged** workflow contributes; the union is emitted as a [GT.cfacts] contribution,
  *     which the recompute merges into the form's one set beside the core details workflow's.
  *  3. **Its eligibility** (issue #783): [WFS.eligible] and the ids of the tests the form fails, against the
- *     form's cfacts **plus the singletons of every *other* engaged workflow** -- so one workflow can gate on
+ *     form's cfacts **plus the facts every *other* engaged workflow gives the form** -- so one workflow can gate on
  *     another (a form already `finished` somewhere else, say). Never its own: a workflow's own `finished` must
  *     not make it ineligible for itself once engaged, which would read as "ineligible" where "finished" is
- *     meant (issue #784 review). No cycle either way: a singleton never reads eligibility.
+ *     meant (issue #784 review). No cycle either way: a form-fact rule never reads eligibility.
  *
  * An **engaged** workflow's entry also carries its **CTA** (issue #785): [WFS.ctaTask], the earliest task not
  * both complete and valid, with its [WFS.ctaStatus] -- or [WFS.tasksDone] when there is none -- and, for an approval
@@ -290,17 +295,17 @@ fun addWorkflowSingletonCFacts(collector: SchemaCollector) {
  * ### Form types (issue #1905)
  *
  * A workflow bound to form types ([WfDef.ftypes]) is emitted only for a form of one of them, judged on the form's stored
- * type. For any other form it is as a workflow outside its lifetime: no entry and no singletons, its engagement and
+ * type. For any other form it is as a workflow outside its lifetime: no entry and no form facts, its engagement and
  * approvals kept, and back as it was if the form's type comes back to one of its own.
  *
  * ### Time windows (issue #790)
  *
  * Each workflow's [WfPhase] is taken once, on the instance clock (see [WorkflowPhases]). Outside its **lifetime** a workflow is not emitted at
- * all, engaged or not: it is as good as not configured, and it contributes no singletons -- though the form's
+ * all, engaged or not: it is as good as not configured, and it gives the form no facts -- though the form's
  * engagement and approvals, being asserted, are kept for when it returns. A workflow **deleted** from the
  * configuration is the same (issue #1354): deleting one is how it passes its lifetime without an end date. Past its **relevancy** nothing is
  * calculated: a form not engaged with it loses its entry (the design's implicit delete), and an engaged form's
- * entry is **frozen** -- carried forward from [GedraStateContext.currentState] exactly as last calculated, singletons
+ * entry is **frozen** -- carried forward from [GedraStateContext.currentState] exactly as last calculated, form facts
  * and all, so the form still reads Finished or Needs Review while the workflow lives. That carry-forward is the
  * one deliberate exception to a deriver never reading its own last answer: the design says nothing is calculated
  * there, so the last calculation is the answer. The workflow's endpoints refuse saves and approvals while frozen,
@@ -365,24 +370,24 @@ object WorkflowStateDeriver : GedraStateDeriver {
                 keywordOf(id)?.let { add(it.workflowCfact) }
             }
         }
-        // The singletons an engaged workflow contributes: what its rules emit over its current cfacts, and the status its
+        // The facts an engaged workflow gives the form: what its rules give over its current cfacts, and the status its
         // CTA keyword sets (`review` sets Needs Review) -- the one way a form comes to need review. A frozen workflow
         // still contributes what it last did: the form reads Finished after the review closes.
-        val singletons = declared.mapValues { (id, w) ->
+        val given = declared.mapValues { (id, w) ->
             if (id in engaged) {
-                WorkflowSingletons.emitted(registry, w.def, formFacts + own.getValue(id)) + listOfNotNull(keywordOf(id)?.statusCfact)
+                WorkflowFormFactRules.emitted(registry, w.def, formFacts + own.getValue(id)) + listOfNotNull(keywordOf(id)?.statusCfact)
             } else {
                 emptyList()
             }
         } + frozen.mapValues { (_, entry) ->
-            entry[WFS.singletonCfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() }
+            entry[WFS.formFacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() }
         }
         // What the engaged workflows contribute to the form's set, in declaration order, once each.
-        val contributed = LinkedHashSet<String>().apply { singletons.values.forEach { addAll(it) } }
+        val contributed = LinkedHashSet<String>().apply { given.values.forEach { addAll(it) } }
         // Eligibility sees the earlier derivers' facts and what the *other* engaged workflows contribute -- a
         // workflow is gated by its peers, never by itself.
         fun eligibilityFacts(workflowId: String): Set<String> =
-            formFacts + singletons.filterKeys { it != workflowId }.values.flatten()
+            formFacts + given.filterKeys { it != workflowId }.values.flatten()
 
         val out = ids.map { workflowId ->
             // Frozen: its last calculated entry, carried forward as it stood.
@@ -391,7 +396,7 @@ object WorkflowStateDeriver : GedraStateDeriver {
             declared[workflowId]?.let { it ->
                 data[WFS.computedAgainstRef] = it.ref.text
                 data[WFS.cfacts] = own.getValue(workflowId).sorted()
-                data[WFS.singletonCfacts] = singletons.getValue(workflowId)
+                data[WFS.formFacts] = given.getValue(workflowId)
                 if (workflowId in engaged) {
                     val cta = ctas[workflowId]
                     data[WFS.tasksDone] = cta == null

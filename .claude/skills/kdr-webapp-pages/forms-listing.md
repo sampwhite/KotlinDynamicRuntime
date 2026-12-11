@@ -298,7 +298,9 @@ into its two kinds, since "settled" is not a word for anyone to read.
 - **A muted link always says why.** The backend gives each row `waitingReasons` (with `withStates`): for each step
   waiting on someone else, whom (`WfWaitsOn`: `filter`, `approval`, `owner`, or `others`) and, when the CTA filter is
   what keeps the caller out, its label resolved in the row's client ("Waiting on a regional reviewer"), and the
-  assignee when the step is assigned to someone else (below), whom the link names. A workflow
+  assignee when the step is assigned to someone else (below), whom the link names. A save its rule keeps from the caller
+  says why when the step's display gives them a disabled note in its place (issue #2088, `SingletonWorkflows.displayNote`):
+  an assessment waiting for an inspection reads as the note, not "Waiting on someone else". A workflow
   frozen outside its relevancy window has none; the summary's entry for it carries `opensAt` or `closedAt`, and the
   link says "Opens in 3d" or "Closed 2026-10-30", the moment as the table writes one. A step the row gives no reason
   for (a call to action not computed yet) says "Waiting". `waitingReasonOf` picks the words.

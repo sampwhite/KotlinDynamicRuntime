@@ -88,7 +88,7 @@ val codeWorkflowTaskMergeSpec: MergeSpec = MergeSpec(
 /**
  * How an overlay of a code workflow merges over it (issue #1657). Its tasks are targeted by id, each a resource of its own
  * ([codeWorkflowTaskMergeSpec]), and keep the code's order: an overlay can neither add one nor take one away. Its
- * eligibility tests, singleton rules, and locks are keyed lists whose order means nothing, so an overlay may add to them.
+ * eligibility tests, form-fact rules, and locks are keyed lists whose order means nothing, so an overlay may add to them.
  * Its type alterations merge as a schema type's alteration does. Its id and kind are the code's ([MergeRule.Fixed]),
  * since what it stands over is told by them. Anything else replaces, so an overlay that mentions a list with no keys (a
  * task's functions) restates it ([restatedCodeLists]).
@@ -105,7 +105,7 @@ val codeWorkflowMergeSpec: MergeSpec = MergeSpec(
             elementSpec = { _, _ -> codeWorkflowTaskMergeSpec },
         ),
         WFD.eligibility to MergeRule.Keyed(WFD.id, KeyedElement.merge, OnNew.append),
-        WFD.singletons to MergeRule.Keyed(WFD.cfact, KeyedElement.merge, OnNew.append),
+        WFD.formFacts to MergeRule.Keyed(WFD.cfact, KeyedElement.merge, OnNew.append),
         WFD.locks to MergeRule.Keyed(WFD.traitId, KeyedElement.merge, OnNew.append),
         WFD.types to MergeRule.Resources { _, _ -> schemaTypeMergeSpec },
         WFD.typeBasis to MergeRule.Resources { _, _ -> MergeSpec(emptyMap()) },

@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ENV
@@ -285,8 +286,8 @@ private fun storedSchemaRepairTests() = stringSpec {
     "a client cfact redeclaring a global one is dropped, and the client stands" {
         val client = "rep841cf"
         val result = storeAndReload(cxt, client) {
-            cfact(CDF.coreDetailsComplete, "rep841", "A redeclaration.")
-            cfact("rep841Own", "rep841", "The client's own.")
+            cfact(CDF.coreDetailsComplete, "rep841", "A redeclaration.", scope = CScope.form)
+            cfact("rep841Own", "rep841", "The client's own.", scope = CScope.form)
         }
         val issue = result.issues.single()
         issue.elementKind shouldBe GCEL.cfact
@@ -332,8 +333,8 @@ private fun storedSchemaRepairTests() = stringSpec {
         // boot-time repair is under test.
         val first = Startup.mkTestBootCxt("storedRepairCf1", "storedSchemaRepairCf1", db + warn)
         storeAndReload(first, client) {
-            cfact(CDF.coreDetailsComplete, "rep821", "A redeclaration.")
-            cfact("rep821Own", "rep821", "The client's own.")
+            cfact(CDF.coreDetailsComplete, "rep821", "A redeclaration.", scope = CScope.form)
+            cfact("rep821Own", "rep821", "The client's own.", scope = CScope.form)
         }.issues.size shouldBe 1
 
         // Its own instance (issue #1075): the restart over the same database, whose boot-time repair is under test.

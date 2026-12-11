@@ -7,6 +7,7 @@ import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.workflow.CFU
 import com.dynamicruntime.common.gedra.workflow.CFV
+import com.dynamicruntime.common.gedra.workflow.CFactPlace
 import com.dynamicruntime.common.gedra.workflow.RCF
 import com.dynamicruntime.common.gedra.workflow.UIF
 import com.dynamicruntime.common.gedra.workflow.ULH
@@ -82,9 +83,23 @@ that a test may name it. Something then has to set it:
 | `$${CCT.description}` | What makes the fact true. |
 | `$${CCT.toFrontend}` | Whether the fact is sent to the browser with the page. Off unless set. |
 | `$${CCT.userLabel}` | The user label that gives the fact, as above. Absent for a fact something else sets. |
+| `$${CCT.scope}` | What the fact is about, below. Required. |
 
 See [Workshop logistics](../demo-client/workshop-logistics.md#a-computed-fact) for a fact the core details workflow
 computes, and [Committee review](../demo-client/committee-review.md) for one an approval gives.
+
+## What a fact is about
+
+Every fact declares its **scope**: what it is about. The scope decides what may give the fact, and which tests may name
+it, and both are checked when the configuration is: a fact given by something of another scope, or a test naming a
+fact its place never sees, is refused, since the test could never be judged on it.
+
+$${scopesTable()}
+
+A step's rules see every scope, so a step can wait on what another workflow established. A workflow cannot see another
+workflow's own facts, so it says what the form should know with a `$${WFD.formFacts}` rule: when its `$${WFD.kWhen}`
+holds, the workflow gives the form the rule's fact, which is then about the form. See [Vehicle
+inspection](../claims-demo/inspection.md#workflow) for a workflow that tells another one the form is ready for it.
 
 ## Where you write a test
 
@@ -93,7 +108,7 @@ What a test can see depends on where it is written.
 $${placesTable()}
 
 `$${RCF.isOwner}` is about one person and one form, so a test where the form is judged whoever looks -- an eligibility
-test, a singleton rule, a lock, a lock's override, or a trait's `$${CCT.writeWhen}` -- may not name it, and is refused when
+test, a form-fact rule, a lock, a lock's override, or a trait's `$${CCT.writeWhen}` -- may not name it, and is refused when
 its configuration is checked.
 
 A trait's `$${CCT.writeWhen}` and a workflow's lock both keep a trait as it is, for different reasons. A lock belongs to a
@@ -154,6 +169,37 @@ knows, its own included, with whether each is present for them now.
 $${factSections()}
 """
 
+/**
+ * The cscopes a cfact may declare (issue #2088): what each is about, what gives one, and which places see it -- the last
+ * from [CFactPlace], what the load checks.
+ */
+private fun scopesTable(): String {
+    val gives = mapOf(
+        CScope.caller to "The request, and a client's `${CCT.userLabel}`.",
+        CScope.task to "A task's functions, about the person looking: `${ULH.fn}`, `${CFU.fn}`, `${UIF.fn}`, and the facts " +
+            "the platform works out as a task is shown.",
+        CScope.engagement to "A normal workflow's `${ComputeFacts.fn}` function, an approval, and the workflow's search keyword.",
+        CScope.form to "The core details workflow's `${ComputeFacts.fn}` function, and a workflow's `${WFD.formFacts}` rule.",
+    )
+    // The places the load checks, and for the caller's facts the ones that see the request's alone, held to it by checks
+    // of their own.
+    val alsoSeenBy = mapOf(
+        CScope.caller to listOf(
+            "a menu entry's `${UIB.cfactExpression}`", "a field's `${SCH.visibleWhen}`", "a page widget's condition",
+            "a task's CTA filter",
+        ),
+        CScope.task to listOf("a task's CTA filter, for the facts its own functions give"),
+        CScope.engagement to listOf("a trait's `${CCT.writeWhen}`"),
+        CScope.form to listOf("a trait's `${CCT.writeWhen}`"),
+    )
+    val rows = CScope.entries.map { scope ->
+        val seenBy = (CFactPlace.entries.filter { scope in it.sees }.map { it.words } + alsoSeenBy.getValue(scope)).joinToString("; ")
+        "| `${scope.name}` | ${scope.words.replaceFirstChar { it.uppercase() }} | ${gives.getValue(scope)} | " +
+            "${seenBy.replaceFirstChar { it.uppercase() }}. |"
+    }
+    return (listOf("| Scope | About | Given by | Tests that see it |", "|---|---|---|---|") + rows).joinToString("\n")
+}
+
 /** Each place a test is written: what it decides there, and which facts it sees. */
 private fun placesTable(): String {
     val same = "The same as `${WFD.saveWhen}`."
@@ -198,7 +244,7 @@ private fun placesTable(): String {
             "The form's alone, never the caller's, so the answer can be kept with the form.",
         ),
         Triple(
-            "A `${WFD.kWhen}` in a workflow's `${WFD.singletons}`", "Whether the workflow gives the form the rule's fact.",
+            "A `${WFD.kWhen}` in a workflow's `${WFD.formFacts}`", "Whether the workflow gives the form the rule's fact.",
             formAndWorkflow,
         ),
         Triple("A `${WFD.kWhen}` in a workflow's `${WFD.locks}`", "Whether the lock holds.", formAndWorkflow),
@@ -231,8 +277,9 @@ private fun factSections(): String {
     val defs = SchemaCollector().also { addCommonCFacts(it) }.cfacts.values
     return defs.groupBy { it.group }.entries.joinToString("\n\n") { (group, inGroup) ->
         val rows = inGroup.map { def ->
-            "| `${def.name}` | ${def.description.replace("|", "\\|")} | ${if (def.toFrontend) "Yes" else "No"} |"
+            "| `${def.name}` | ${def.description.replace("|", "\\|")} | `${def.scope.name}` | ${if (def.toFrontend) "Yes" else "No"} |"
         }
-        (listOf("### $group", "", "| Fact | What makes it true | Reaches the page |", "|---|---|---|") + rows).joinToString("\n")
+        val header = listOf("### $group", "", "| Fact | What makes it true | Scope | Reaches the page |", "|---|---|---|---|")
+        (header + rows).joinToString("\n")
     }
 }

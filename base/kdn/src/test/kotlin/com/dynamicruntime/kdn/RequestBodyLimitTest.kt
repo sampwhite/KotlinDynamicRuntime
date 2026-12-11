@@ -62,7 +62,8 @@ class RequestBodyLimitTest : StringSpec({
     fun cfacts(count: Int, width: Int, letter: String = "x") = mapOf(
         CFEP.name to "facts", CFEP.namespaceField to clientNamespace(client),
         CFEP.slots to mapOf(
-            CCT.cfactDef to (1..count).map { mapOf(CCT.name to "fact$it", CCT.group to "flags", CCT.description to letter.repeat(width)) },
+            CCT.cfactDef to (1..count).map { mapOf(CCT.name to "fact$it", CCT.group to "flags", CCT.description to letter.repeat(width),
+                CCT.scope to "form") },
         ),
     )
 

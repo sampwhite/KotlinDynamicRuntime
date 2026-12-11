@@ -243,6 +243,10 @@ class WorkflowColumnViewTest {
         )
         assertEquals("Waiting on the owner", waitingReasonOf(open, reason("intake", WfWaitsOn.owner), words, now))
         assertEquals("Waiting on someone else", waitingReasonOf(open, reason("intake", WfWaitsOn.others), words, now))
+        // A save whose display gives the viewer a note in its place says why with it (issue #2088).
+        val note = "Assessed once the vehicle is inspected."
+        assertEquals(note, waitingReasonOf(open, reason("intake", WfWaitsOn.others, note), words, now))
+        assertEquals(note, waitingReasonOf(open, reason("intake", WfWaitsOn.owner, note), words, now))
         // A filter with no label of its own still says someone else's turn.
         assertEquals("Waiting on someone else", waitingReasonOf(open, reason("intake", WfWaitsOn.filter), words, now))
         // A call to action not computed yet just waits.

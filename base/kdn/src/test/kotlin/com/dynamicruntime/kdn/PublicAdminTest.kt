@@ -113,7 +113,7 @@ class PublicAdminTest : StringSpec({
                 CFEP.name to "hijack",
                 CFEP.namespaceField to clientNamespace(CL.public),
                 CFEP.slots to mapOf(
-                    CCT.cfactDef to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d")),
+                    CCT.cfactDef to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d", CCT.scope to "form")),
                 ),
             ),
         )

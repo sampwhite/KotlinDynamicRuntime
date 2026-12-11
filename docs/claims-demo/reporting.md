@@ -209,6 +209,15 @@ one that holds the incident's number first:
             "ftypeTraits": true,
             "saves": [{ "id": "saveDetails", "label": "Save", "kind": "edit" }]
           }
+        ],
+        "functions": [
+          {
+            "fn": "computeCFactsFromData",
+            "trait": "kdr:ftype",
+            "op": "isInList",
+            "valuePath": "ftype",
+            "valueMapping": [{ "value": "vehicle", "cfact": "isVehicle" }]
+          }
         ]
       }
     }
@@ -221,6 +230,12 @@ what makes a claim **complete**: a claim has the fact `kdr:coreDetailsComplete` 
 has an entry. A claim made by the report form always does, so it is complete from the start, and the forms list shows
 it as **Valid**. A program could create a claim without the report, and such a claim could not be assessed until
 somebody filled it in ([Settlement](settlement.md#workflow) asks for the fact).
+
+**It works out whether the claim is about a vehicle.** Its `computeCFactsFromData` function, which works as the
+conference demo's [computed fact](../demo-client/workshop-logistics.md#a-computed-fact) does, reads the claim's kind
+after every save, and gives the claim the fact `isVehicle` when the kind is **Vehicle**. A fact the core details
+workflow works out is about the claim itself, so any workflow's tests may ask for it: the settlement's assessment
+[waits for an inspection](settlement.md#a-vehicle-claim-waits-for-its-inspection) on a vehicle claim alone.
 
 ## What the policyholder sees
 

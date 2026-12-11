@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -60,9 +61,9 @@ class SeparationOfDutiesTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("adjuster"),
             ),
         )
-        cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
-        cfact("isAssessor", "Claims", "The viewer saved the claim's assessment.")
-        cfact("settled", "Claims", "The claim's outcome is approved.")
+        cfact("isAdjuster", "Claims", "The viewer adjusts claims.", scope = CScope.task)
+        cfact("isAssessor", "Claims", "The viewer saved the claim's assessment.", scope = CScope.task)
+        cfact("settled", "Claims", "The claim's outcome is approved.", scope = CScope.engagement)
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "The claim.") { property("text", "What happened.") }
         trait("AssessmentEntry", "assessment", setOf(GedraDataType.formDoc), "The adjuster's assessment.") {
             property("amount", "What the claim is worth.", required = true) { type = SCT.integer }
@@ -83,7 +84,7 @@ class SeparationOfDutiesTest : StringSpec({
                 function(userHasLabel { label = "adjuster"; cfact = "isAdjuster" })
                 function(userInField { trait = "assessment"; valuePath = "assessedBy"; fact = "isAssessor" })
             }
-            singleton(WSC.finished, "settled")
+            formFact(WSC.finished, "settled")
             lock("assessment", writableVia = "assess", overrideWhen = CFACTS.hasAdminLevel)
         }
     }
@@ -203,8 +204,8 @@ class SeparationOfDutiesTest : StringSpec({
                     enabledEnvironments = setOf(ENV.unit, ENV.local),
                 ),
             )
-            cfact("isAssessor", "Claims", "The viewer saved the claim's assessment.")
-            cfact("settled", "Claims", "The claim's outcome is approved.")
+            cfact("isAssessor", "Claims", "The viewer saved the claim's assessment.", scope = CScope.task)
+            cfact("settled", "Claims", "The claim's outcome is approved.", scope = CScope.engagement)
             trait("AssessmentEntry", "assessment", setOf(GedraDataType.formDoc), "The assessment.") {
                 property("amount", "What the claim is worth.") { type = SCT.integer }
                 property("assessedBy", "Everyone who saved the assessment.") { writers() }

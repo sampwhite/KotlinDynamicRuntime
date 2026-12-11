@@ -340,7 +340,8 @@ private fun demoSwitchesTests() = stringSpec {
                 CFEP.edits to listOf(
                     mapOf(
                         CFEP.slot to CCT.cfactDef, GED.action to GedraEditAction.addOrReplace.name,
-                        GE.data to mapOf(CCT.name to "visitorTried", CCT.group to "visitor", CCT.description to "A visitor tried."),
+                        GE.data to mapOf(CCT.name to "visitorTried", CCT.group to "visitor", CCT.description to "A visitor tried.",
+                            CCT.scope to "form"),
                     ),
                 ),
             ),

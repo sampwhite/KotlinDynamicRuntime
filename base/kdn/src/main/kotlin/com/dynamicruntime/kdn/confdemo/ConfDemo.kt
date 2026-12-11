@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn.confdemo
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.DOCORDER
 import com.dynamicruntime.common.content.MarkdownDocDef
 import com.dynamicruntime.common.context.ENV
@@ -315,15 +316,20 @@ fun confDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ConfDemo.client, 
                 ),
             ),
         )
-        cfact(ConfDemo.isWorkshop, ConfDemo.cfactGroup, "The talk's track is the workshop track; computed by the core details " +
-            "workflow from the session.")
+        cfact(
+            ConfDemo.isWorkshop, ConfDemo.cfactGroup,
+            "The talk's track is the workshop track; computed by the core details workflow from the session.",
+            scope = CScope.form,
+        )
         cfact(
             ConfDemo.talkAccepted, ConfDemo.cfactGroup,
             "True once the committee has accepted the talk and an organizer has confirmed it.",
+            scope = CScope.engagement,
         )
         cfact(
             ConfDemo.talkRecommended, ConfDemo.cfactGroup,
             "True once the committee has accepted the talk, whether or not an organizer has confirmed it yet.",
+            scope = CScope.engagement,
         )
 
         // The workflow pages are off in the shipped menu; a client with normal workflows turns them on (issue #792).
@@ -667,7 +673,7 @@ fun confDemoReview(cxt: KdrCxtBase = LiteCxt(), client: String = ConfDemo.client
                     otherwise { text("The committee accepts the talk, then an organizer confirms it for the program.") }
                 }
             }
-            singleton(WSC.finished, ConfDemo.talkAccepted)
+            formFact(WSC.finished, ConfDemo.talkAccepted)
             // A save rule alone could be bypassed through the raw editor, so the platform insists on a lock to go with
             // it: while the talk is in the review, only the review's savers may change the review, by any path.
             lock(ConfDemo.review, writableVia = ConfDemo.recordReviewTask, overrideWhen = CFACTS.hasAdminLevel)

@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.clientPath
@@ -191,11 +192,11 @@ private fun workflowKeywordCountsTests() = stringSpec {
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer", "northwest", "south", "legal"),
             ),
         )
-        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.")
-        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.")
-        cfact("reviewerLegal", "Review", "The viewer is a legal reviewer.")
-        cfact("regionApproved", "Review", "A regional reviewer approved the site.")
-        cfact("legalApproved", "Review", "A legal reviewer approved the site.")
+        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.", scope = CScope.task)
+        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.", scope = CScope.task)
+        cfact("reviewerLegal", "Review", "The viewer is a legal reviewer.", scope = CScope.task)
+        cfact("regionApproved", "Review", "A regional reviewer approved the site.", scope = CScope.engagement)
+        cfact("legalApproved", "Review", "A legal reviewer approved the site.", scope = CScope.engagement)
         trait("SiteEntry", "site", setOf(GedraDataType.formDoc), "The site visited.") { property("region", "Its region.") }
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "What was seen.") { property("text", "The notes.") }
         workflow("intake", WfEntry.normal) {

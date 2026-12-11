@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.ENV
@@ -135,7 +136,8 @@ private fun clientExtensionTests() = stringSpec {
     "a client's cfact may be given by a label only its template suggests" {
         // Issue #2076: the client suggests no labels of its own, so `vip` is the template's alone.
         val client = "tpllabel2076"
-        store(client) { cfact("isVip", "People", "True when the caller holds the vip label.", userLabel = "vip") }
+        store(client) { cfact("isVip", "People", "True when the caller holds the vip label.", userLabel = "vip",
+            scope = CScope.caller) }
         GedraConfigReload.reloadClient(cxt, client)
         SchemaService.get(cxt).cfactsFor(client).requestNames shouldContain "isVip"
     }
@@ -443,7 +445,7 @@ class ExtensionTemplateComponent : ComponentDefinition {
             trait("TplScoreEntry", "tplScore", setOf(GedraDataType.formDoc), "A score.") {
                 property("score", "A score.") { type = SCT.integer }
             }
-            cfact("tplFlag", "tpl", "A template flag.")
+            cfact("tplFlag", "tpl", "A template flag.", scope = CScope.form)
             workflow("tplFlow", WfEntry.normal) { task("a", "A") { trait("tplNote"); save("s", "Save", WfSaveKind.edit) } }
             // Wide enough to change nothing any case here sees (issue #1386).
             workflowParams("tplFlow") { lifetime(start = "2000-01-01T00:00:00Z", end = "2999-01-01T00:00:00Z") }

@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.UserProfile
@@ -60,8 +61,8 @@ class OwnerFactTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
             ),
         )
-        cfact("confirmed", "Review", "The owner confirmed the details.")
-        cfact("reviewed", "Review", "A reviewer approved the form.")
+        cfact("confirmed", "Review", "The owner confirmed the details.", scope = CScope.engagement)
+        cfact("reviewed", "Review", "A reviewer approved the form.", scope = CScope.engagement)
         trait("SiteEntry", "site", setOf(GedraDataType.formDoc), "The site.") { property("turn", "Whose turn it is.") }
         trait("ResponseEntry", "response", setOf(GedraDataType.formDoc), "The owner's response.") { property("text", "The text.") }
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "Notes.") { property("text", "The notes.") }
@@ -214,7 +215,7 @@ class OwnerFactTest : StringSpec({
         } shouldContain why
         refused("isownersing1595") {
             workflow("w", WfEntry.normal) {
-                singleton(WSC.ownerOnly, RCF.isOwner)
+                formFact(WSC.ownerOnly, RCF.isOwner)
                 task("t", "T") { trait("notes"); save("s", "Save", WfSaveKind.edit) }
             }
         } shouldContain why

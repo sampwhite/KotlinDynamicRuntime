@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra.workflow
 
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.GCFG
 import com.dynamicruntime.common.gedra.GE
@@ -69,6 +70,7 @@ fun addCoreDetailsCFacts(collector: SchemaCollector) {
             "True, about a form, when every trait its client's core details workflow requires has an entry present -- asserted " +
                 "by the form's stored core details state. Presence, not content.",
             toFrontend = true,
+            scope = CScope.form,
         ),
     )
     collector.addCFact(
@@ -78,6 +80,7 @@ fun addCoreDetailsCFacts(collector: SchemaCollector) {
                 "values) and meets the core details form's own requirements (a field its layout requires, a choice it " +
                 "offers) -- asserted by the form's stored core details state.",
             toFrontend = true,
+            scope = CScope.form,
         ),
     )
 }

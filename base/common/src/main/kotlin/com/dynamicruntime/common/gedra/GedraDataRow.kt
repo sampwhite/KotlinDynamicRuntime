@@ -302,7 +302,8 @@ class GedraDataRow(
                             property(WCOL.waitsOn, "Whom its current task waits on.", required = true) { options(WfWaitsOn.entries) }
                             property(
                                 WFS.ctaFilterLabel,
-                                "Who passes the call to action's filter, which you do not, or whom the approval waits on, when it says.",
+                                "Who passes the call to action's filter, which you do not, whom the approval waits on, when it " +
+                                    "says, or the note the step's display shows you in its place.",
                             )
                             property(
                                 WFS.ctaAssignee,

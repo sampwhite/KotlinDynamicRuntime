@@ -158,6 +158,9 @@ object CCT {
     /** On a cfact declaration (issue #2076): the user label that gives the cfact; see `CFactDef.userLabel`. */
     const val userLabel = "userLabel"
 
+    /** On a cfact declaration (issue #2088): what the cfact is about, one of `CScope`; see `CFactDef.scope`. */
+    const val scope = "scope"
+
     const val refId = "refId"
     const val source = "source"
     const val hash = "hash"

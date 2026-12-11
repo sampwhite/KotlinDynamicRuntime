@@ -53,7 +53,8 @@ class CodeClientSandboxTest : StringSpec({
                 CFEP.edits to listOf(
                     mapOf(
                         CFEP.slot to CCT.cfactDef, GED.action to GedraEditAction.addOrReplace.name,
-                        GE.data to mapOf(CCT.name to name, CCT.group to "sbx", CCT.description to "A cfact.", CCT.toFrontend to false),
+                        GE.data to mapOf(CCT.name to name, CCT.group to "sbx", CCT.description to "A cfact.", CCT.toFrontend to false,
+                            CCT.scope to "form"),
                     ),
                 ),
             ),

@@ -71,6 +71,7 @@ import com.dynamicruntime.common.gedra.workflow.noWorkflowView
 import com.dynamicruntime.common.gedra.workflow.resolveWorkflowView
 import com.dynamicruntime.common.gedra.workflow.saveWorkflow
 import com.dynamicruntime.common.gedra.workflow.stepTakeEndpoints
+import com.dynamicruntime.common.gedra.workflow.storedTaskFacts
 import com.dynamicruntime.common.gedra.workflow.taskEntriesOf
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
@@ -1078,6 +1079,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 formEntries = row?.entries.orEmpty(), rowFacts = RowCfacts.of(c, row?.userId),
                 reversals = approvals.reversals, mayReverse = mayReverse, drawnTypes = drawn, editReverses = editReverses,
                 reversalsDo = reversalsDo, leftOut = leftOut, hidden = hidden,
+                storedFacts = states?.let { storedTaskFacts(it, declared.def.workflowId) }.orEmpty(),
             )
         }
     }
@@ -1280,7 +1282,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val states = WorkflowApprovals.approve(c, row, declared, task, stepId) { current ->
             val judge = WorkflowTaskJudge(
                 c, row.client, declared, entriesByTaskOf(declared, row), WorkflowApprovals.of(current, workflowId),
-                requestFacts, rowFacts, row.entries,
+                requestFacts, rowFacts, row.entries, storedTaskFacts(current, workflowId),
             )
             if (!judge.mayApprove(task)) {
                 throw KdrException(approveRefusal(c, judge, task, row), code = EXC.notAuthorized)
@@ -1905,6 +1907,7 @@ private fun normalTaskSaveCheck(c: KdrCxt, declared: WfDeclared, taskId: String)
             val judge = WorkflowTaskJudge(
                 c, row.client, declared, entriesByTaskOf(declared, row), WorkflowApprovals.of(states, workflowId),
                 SchemaService.get(c).cfactsFor(row.client).assemble(c), RowCfacts.of(c, row.userId), row.entries,
+                storedTaskFacts(states, workflowId),
             )
             if (!judge.maySave(task)) {
                 // When the CTA's filter is what refuses (issue #1595), say who the task waits on.

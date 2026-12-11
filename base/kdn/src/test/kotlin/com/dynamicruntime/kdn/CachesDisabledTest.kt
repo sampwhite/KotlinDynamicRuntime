@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.exception.KdrException
@@ -104,7 +105,8 @@ class CachesDisabledTest : StringSpec({
         FileRefService.get(cxt).forget(client, hash)
 
         // An unrelated draft write goes through, a whole write and a patch: the missing file is the draft's already.
-        svc.writeConfig(writer, gedraConfig(cxt, "words", clientNamespace(client), client) { cfact("unrelated", "carry", "Unrelated.") }, trial = true)
+        svc.writeConfig(writer, gedraConfig(cxt, "words", clientNamespace(client), client) { cfact("unrelated", "carry", "Unrelated.",
+            scope = CScope.form) }, trial = true)
         svc.patchConfigs(writer, trial = true) { edit(GedraId.of(GedraConfigType.configDoc, client, "words")) { it } }.single()
         // A patch bringing a missing file of its own is refused: the set as it was is the patched config before.
         shouldThrow<KdrException> {

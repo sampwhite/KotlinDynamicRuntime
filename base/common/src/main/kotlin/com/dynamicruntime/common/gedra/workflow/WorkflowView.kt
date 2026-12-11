@@ -106,6 +106,11 @@ fun resolveWorkflowView(
      * tasks are judged on the whole form all the same. Theme: #RDRUL.
      */
     hidden: Set<String> = emptySet(),
+    /**
+     * The facts the form's stored state holds for [declared]'s tasks (issue #2088), as [storedTaskFacts] reads them: the
+     * form's, and the workflow's own. Empty for a creation view, which has no form.
+     */
+    storedFacts: Set<String> = emptySet(),
 ): Map<String, Any?> {
     val client: String = cxt.client
     @Suppress("VariableInitializerIsRedundant2")
@@ -138,7 +143,7 @@ fun resolveWorkflowView(
     val requestFacts = cfacts.assemble(cxt)
     // Each task's status and facts for this caller and this form (issues #700, #785, #786, #856, #1595) -- the one
     // computation the save and approve endpoints judge by too, so the page's buttons and the endpoints' refusals agree.
-    val judge = WorkflowTaskJudge(cxt, client, declared, entriesByTask, approvals, requestFacts, rowFacts, formEntries)
+    val judge = WorkflowTaskJudge(cxt, client, declared, entriesByTask, approvals, requestFacts, rowFacts, formEntries, storedFacts)
 
     fun label(text: String): String = fragments.backendPass(cxt, text)
 
@@ -551,6 +556,10 @@ class WorkflowFormFacts(val engaged: Boolean, val eligible: Boolean, val reasons
  *  3. **Each permission asks that fact**: [maySave] for a task that offers a save, [mayApprove] for an approval, and
  *     [waitingOn] for the reason a page gives. The filter only narrows the task's own rule, never widens it.
  *
+ * Every task also sees the facts the form's state holds (issue #2088): the form's own and the workflow's, so a step can wait
+ * on a fact another workflow gave the form -- an assessment on an inspection. They are read as stored, as eligibility reads
+ * them, so a page, an endpoint, and Waiting on you ([WaitingSteps]) judge a task on the same ones.
+ *
  * `requestFacts` are the request's alone, the same for every form; `rowFacts` the caller's relation to **this** form
  * ([RowCfacts]); [callerFacts] both, which every rule here is judged over. Kept apart so a set built once for a page
  * can never carry one row's `kdr:isOwner` to the next.
@@ -569,6 +578,12 @@ class WorkflowTaskJudge(
     rowFacts: Set<String>,
     /** All of the form's entries: what the CTA's filter rule is worked out from. Empty for a creation view. */
     formEntries: List<Map<String, Any?>>,
+    /**
+     * The facts the form's stored state holds for this workflow's tasks (issue #2088), as [storedTaskFacts] reads them: the
+     * form's -- what the core details workflow concluded, and what the form's workflows give it -- and the workflow's own.
+     * On every task, so a step can wait on what another workflow established. Empty for a creation view.
+     */
+    private val storedFacts: Set<String>,
     /** The caller's viewer facts -- one shared by a caller judging many forms, so each is worked out once. */
     private val viewer: ViewerCfacts = ViewerCfacts(cxt, client),
 ) {
@@ -623,8 +638,8 @@ class WorkflowTaskJudge(
     private val approvalFacts: Set<String> by lazy { WorkflowApprovals.cfacts(declared.def, approvals) }
 
     /**
-     * [task]'s own facts, the caller's viewer facts for it, the workflow's CTA keyword fact and approval cfacts, and
-     * [WFC.passesCtaFilter] when the caller passes its CTA filter rule.
+     * [task]'s own facts, the caller's viewer facts for it, the workflow's CTA keyword fact and approval cfacts, the form's
+     * and the workflow's stored facts (issue #2088), and [WFC.passesCtaFilter] when the caller passes its CTA filter rule.
      */
     fun taskFacts(task: WfTask): Set<String> {
         val own = WfTaskFacts.of(
@@ -636,6 +651,9 @@ class WorkflowTaskJudge(
             addAll(viewer.forTask(task))
             addAll(keywordFacts)
             addAll(approvalFacts)
+            // The stored facts, less the workflow's approvals: those are [approvalFacts]', from the approvals as given now,
+            // so one reversed since the state was last worked out never counts.
+            storedFacts.filterNotTo(this) { it in declared.def.approvalCfacts }
             // On the CTA, the facts it holds for the caller in particular (issue #1937): one who assessed the claim.
             if (task.id == ctaTaskId) cta?.let { addAll(it.namedFactsFor(cxt.userProfile.userId)) }
             if (passesFilter(task)) add(WFC.passesCtaFilter)
@@ -681,3 +699,20 @@ fun taskEntriesOf(declared: WfDeclared, entries: List<Map<String, Any?>>): Map<S
         val traitIds = task.traits.map { it.traitId }.toSet()
         task.id to entries.filter { it[GE.traitId].toOptStr() in traitIds }
     }
+
+/**
+ * The facts a form's stored [states] hold for the tasks of workflow [workflowId] (issue #2088): the form's ([GT.cfacts] --
+ * what its core details workflow concluded, and what its workflows give it) and the workflow's own ([WFS.cfacts] -- what
+ * its functions concluded, and its approvals). What every rule of a task sees beside the caller's and the task's facts.
+ */
+fun storedTaskFacts(states: List<Map<String, Any?>>, workflowId: String): Set<String> =
+    storedTaskFacts(WorkflowEligibility.formFacts(states), previousEntry(states, workflowId))
+
+/**
+ * [storedTaskFacts] for a surface that has the form's facts already ([formFacts]) and the workflow's stored [state]
+ * entry: a listing works the form's out once for all of its workflows.
+ */
+fun storedTaskFacts(formFacts: Set<String>, state: Map<String, Any?>): Set<String> = buildSet {
+    addAll(formFacts)
+    state[WFS.cfacts].toJsonListOrEmpty().mapNotNullTo(this) { it.toOptStr() }
+}

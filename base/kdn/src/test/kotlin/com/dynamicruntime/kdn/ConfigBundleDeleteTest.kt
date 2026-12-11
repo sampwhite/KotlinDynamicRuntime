@@ -58,7 +58,7 @@ class ConfigBundleDeleteTest : StringSpec({
         return TestUser.create(cxt, "chief@$client.test", level = ROLE.admin, userClient = client)
     }
 
-    val ready = mapOf(CCT.name to "ready", CCT.group to "flags", CCT.description to "Ready.")
+    val ready = mapOf(CCT.name to "ready", CCT.group to "flags", CCT.description to "Ready.", CCT.scope to "form")
 
     fun TestUser.writeExtra(client: String) = postData(
         CFEP.bundleWrite,

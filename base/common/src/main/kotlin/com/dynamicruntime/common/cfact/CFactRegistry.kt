@@ -174,6 +174,15 @@ fun buildCFactRegistries(
     val problems = mutableListOf<String>()
     // A label is a client's (issue #2076): a component, or a global config, cannot know which labels any client has.
     for (def in globalDefs.values) {
+        // What the request computes is about the caller, and only that is (issue #2088): any other fact is given about a
+        // task, an engagement, or a form by the code that works it out, which a source cannot do.
+        if ((def.name in globalSources) != (def.scope == CScope.caller)) {
+            problems.add(
+                "The cfact '${def.name}' is declared about ${def.scope.words} (scope '${def.scope.name}') and is " +
+                    (if (def.name in globalSources) "" else "not ") + "computed from the request. A fact the request computes " +
+                    "is about ${CScope.caller.words}, and only such a fact is.",
+            )
+        }
         if (def.userLabel != null) {
             problems.add(
                 "The cfact '${def.name}' is declared globally with the user label '${def.userLabel}'. Only a client's own " +

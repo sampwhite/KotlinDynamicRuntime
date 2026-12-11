@@ -118,7 +118,8 @@ class ClientCreateEndpointTest : StringSpec({
             ACEP.bundleWrite,
             mapOf(
                 CFEP.client to waiting, CFEP.name to "other", CFEP.namespaceField to clientNamespace(waiting),
-                CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "ready", CCT.group to "g", CCT.description to "Ready."))),
+                CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "ready", CCT.group to "g", CCT.description to "Ready.",
+                    CCT.scope to "form"))),
             ),
         )[CFEP.version] shouldBe 1
         ClientService.get(cxt).known(waiting) shouldBe null
@@ -138,7 +139,8 @@ class ClientCreateEndpointTest : StringSpec({
             ACEP.bundleWrite,
             mapOf(
                 CFEP.client to waiting, CFEP.name to "other", CFEP.namespaceField to clientNamespace(waiting),
-                CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "ready", CCT.group to "g", CCT.description to "Ready."))),
+                CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "ready", CCT.group to "g", CCT.description to "Ready.",
+                    CCT.scope to "form"))),
             ),
         )
         refusal(EXC.conflict, body("WaitCase1106")) shouldContain "'$waiting' has stored configuration"

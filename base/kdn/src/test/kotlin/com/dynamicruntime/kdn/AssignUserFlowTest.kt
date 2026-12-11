@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.endpoint.clientPath
@@ -58,9 +59,9 @@ class AssignUserFlowTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("adjuster") + regions.map { "region-$it" },
             ),
         )
-        cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
-        cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.")
-        cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.")
+        cfact("isAdjuster", "Claims", "The viewer adjusts claims.", scope = CScope.task)
+        cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.", scope = CScope.task)
+        cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.", scope = CScope.task)
         trait("HandlingEntry", "handling", setOf(GedraDataType.formDoc), "Where a claim is handled, and by whom.") {
             property("region", "The region that handles it.", required = true) { for (r in regions) option(r) }
             property("adjuster", "Who adjusts it.") { user("adjuster", $$"region-${region}") }

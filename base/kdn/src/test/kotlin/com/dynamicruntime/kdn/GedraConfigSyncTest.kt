@@ -213,7 +213,8 @@ private fun configWriteReloadSyncTests() = stringSpec {
                 CFEP.name to "synced",
                 CFEP.namespaceField to clientNamespace(client),
                 CFEP.slots to mapOf(
-                    CCT.cfactDef to listOf(mapOf(CCT.name to cfact, CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false)),
+                    CCT.cfactDef to listOf(mapOf(CCT.name to cfact, CCT.group to "grp", CCT.description to "Ready.",
+                        CCT.toFrontend to false, CCT.scope to "form")),
                 ),
                 CFEP.reloadField to true,
             ),

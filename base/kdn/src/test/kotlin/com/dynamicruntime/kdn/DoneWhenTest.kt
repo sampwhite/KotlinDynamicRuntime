@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -65,7 +66,7 @@ class DoneWhenTest : StringSpec({
                     enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("assessor"),
                 ),
             )
-            cfact("settled", "Claims", "The outcome is approved.")
+            cfact("settled", "Claims", "The outcome is approved.", scope = CScope.engagement)
             trait("AssessmentEntry", "assessment", setOf(GedraDataType.formDoc), "The assessment.") {
                 property("amount", "What the claim is worth.", required = true) { type = SCT.integer }
                 property("finished", "Whether the assessment is finished.") { type = SCT.boolean }

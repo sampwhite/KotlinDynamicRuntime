@@ -758,13 +758,13 @@ private fun workflowStateFoundationTests() = stringSpec {
         // but contributes nothing, so the form's set is the core details workflow's alone.
         val before = statesOf(user.postData(recompute, mapOf(GDF.gedraId to gid)))
         auditState(before)[WFS.cfacts].toJsonListOrEmpty().map { it.toOptStr() } shouldContainExactly listOf(SC.underAudit)
-        auditState(before)[WFS.singletonCfacts].toJsonListOrEmpty().shouldBeEmpty()
+        auditState(before)[WFS.formFacts].toJsonListOrEmpty().shouldBeEmpty()
         formFacts(before) shouldContainExactly listOf(CDF.coreDetailsComplete, CDF.coreDetailsValid)
 
         // Engaged: its rule emits `needsReview`, attributed on its entry and merged into the one form set -- after
         // the core details workflow's facts, which the merge keeps rather than one producer clobbering the other.
         val engaged = statesOf(user.postData(engage, mapOf(GDF.gedraId to gid, GDF.workflowId to SW.auditReview)))
-        auditState(engaged)[WFS.singletonCfacts].toJsonListOrEmpty().map { it.toOptStr() } shouldContainExactly
+        auditState(engaged)[WFS.formFacts].toJsonListOrEmpty().map { it.toOptStr() } shouldContainExactly
             listOf(WSC.needsReview)
         formFacts(engaged) shouldContainExactly listOf(CDF.coreDetailsComplete, CDF.coreDetailsValid, WSC.needsReview)
 
@@ -805,7 +805,7 @@ private fun workflowStateFoundationTests() = stringSpec {
         auditState(states)[WFS.cfacts].toJsonListOrEmpty().map { it.toOptStr() } shouldContainExactly listOf(CTAK.reviewCfact)
         auditState(states)[WFS.ctaKeyword] shouldBe CTAK.review
         // And the form needs review because of it, whatever the data says.
-        auditState(states)[WFS.singletonCfacts].toJsonListOrEmpty().map { it.toOptStr() } shouldContainExactly
+        auditState(states)[WFS.formFacts].toJsonListOrEmpty().map { it.toOptStr() } shouldContainExactly
             listOf(WSC.needsReview)
         entriesOf(states, GT.cfacts).single()[GT.facts].toJsonListOrEmpty().map { it.toOptStr() } shouldContain
             WSC.needsReview

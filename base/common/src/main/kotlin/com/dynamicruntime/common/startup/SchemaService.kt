@@ -716,7 +716,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         // The candidate store -- the client's variant, or global's when it varies nothing -- for the checks that run
         // after this one and judge against the schema the write would produce (a workflow's type alterations #984,
         // a report's bindings #980).
-        return SchemaTrial(registry.names, dropped[client].orEmpty(), variant ?: global)
+        return SchemaTrial(registry.defs, dropped[client].orEmpty(), variant ?: global)
     }
 
     /**
@@ -2629,11 +2629,14 @@ object CX {
 }
 
 /**
- * What [SchemaService.trialClient] found that the rest of a trial reads (issue #843): the client's cfact names, the
+ * What [SchemaService.trialClient] found that the rest of a trial reads (issue #843): the client's cfacts, the
  * types its variant dropped, and the [store] it would run with -- its variant's, or the global one when it has none --
  * against which a trial judges its workflows' type alterations (issue #984) and binds its reports (issue #980).
  */
-class SchemaTrial(val cfactNames: Set<String>, val droppedTypes: Set<String>, val store: KdrSchemaStore) {
+class SchemaTrial(val cfacts: Map<String, CFactDef>, val droppedTypes: Set<String>, val store: KdrSchemaStore) {
+    /** The names of the client's [cfacts], the platform's with them: what its expressions may write. */
+    val cfactNames: Set<String> get() = cfacts.keys
+
     /** The [store]'s parsed types. */
     val types: Map<String, SchType> get() = store.types
 }

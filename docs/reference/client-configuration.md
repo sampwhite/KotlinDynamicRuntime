@@ -297,6 +297,7 @@ Keyed by `name`.
 | `description` | string | yes | What the cfact means. |
 | `toFrontend` | boolean |  | Whether the cfact is delivered to the frontend. |
 | `userLabel` | string |  | The user label that gives the cfact: present while the caller holds it. A label the client suggests. |
+| `scope` | one of `caller`, `task`, `engagement`, `form` | yes | What the cfact is about, which decides what may give it and which tests can see it: the caller, a task as it is shown, a form's engagement in one workflow, or a form. |
 | `overrides` | one of `code` |  | Set to `code` when this entry stands over the client's code's entry of the same key -- its template's, or its own code's -- which it replaces whole. Without it, an entry matching a code entry is refused. |
 
 ### kdr:fileRefDef
@@ -408,7 +409,7 @@ Each is a type the server declares, named as the endpoint catalog names it. A fi
 | `tasks` | array of [WfTask](#wftask) | yes | The tasks, in presentation order. |
 | `functions` | array of object |  | Workflow-global function usages (e.g. cfactCalc); each a { fn, ... } block validated by its own kind. |
 | `eligibility` | array of [WfEligibility](#wfeligibility) |  | A normal workflow's eligibility tests, in the order their reasons are listed. Every one is evaluated; an empty list of failures means eligible. |
-| `singletons` | array of [WfSingleton](#wfsingleton) |  | A normal workflow's singleton-cfact rules: the framework cfacts it contributes to the form while engaged. |
+| `formFacts` | array of [WfFormFact](#wfformfact) |  | A normal workflow's form-fact rules: the facts it gives the form while the form is engaged. |
 | `locks` | array of [WfLock](#wflock) |  | A normal workflow's trait locks: what the form's data may not change while it is engaged, and who is exempt or may override. |
 | `types` | object |  | The workflow's alterations of types, by qualified type name: each the shape a client's alteration takes, for this workflow's pages only. For now each holds a field layout (g-layout) and nothing else. |
 | `typeBasis` | object |  | For each altered layout entry, the inherited entry it replaced when it was made, by type name and then field -- what a page compares to say the shared copy has changed since. |
@@ -518,14 +519,14 @@ Each is a type the server declares, named as the endpoint catalog names it. A fi
 | `test` | string | yes | The cfact expression a form's cfacts must match for this test to pass. |
 | `explanation` | string | yes | Why the form is not eligible when the test fails -- a template, evaluated in two passes. |
 
-### WfSingleton
+### WfFormFact
 
-`kdr.wfdef.WfSingleton`: One singleton-cfact rule of a normal workflow: a framework singleton cfact, and when it is emitted.
+`kdr.wfdef.WfFormFact`: One form-fact rule of a normal workflow: a fact it gives the form, and when.
 
 | Field | Type | Required | What it is |
 |---|---|---|---|
-| `cfact` | string | yes | The framework singleton cfact emitted (needsReview, finished, ownerOnly). |
-| `when` | string | yes | The cfact expression over the workflow's current cfacts that emits it. |
+| `cfact` | string | yes | The fact given to the form: the platform's finished or ownerOnly, or one the client declares about a form. |
+| `when` | string | yes | The cfact expression over the workflow's current cfacts that gives it. |
 
 ### WfLock
 

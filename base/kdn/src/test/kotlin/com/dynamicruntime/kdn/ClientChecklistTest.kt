@@ -156,7 +156,8 @@ private fun unpublishedDraftsTests() = stringSpec {
         CFEP.namespaceField to clientNamespace(client),
         CFEP.slots to mapOf(
             CCT.cfactDef to listOf(
-                mapOf(CCT.name to "${name}Ready", CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false),
+                mapOf(CCT.name to "${name}Ready", CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false,
+                    CCT.scope to "form"),
             ),
         ),
     )

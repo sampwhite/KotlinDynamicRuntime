@@ -27,19 +27,22 @@ The client declares three facts of its own in the `kdr:cfactDef` slot of its `ba
     "name": "isWorkshop",
     "group": "confDemo",
     "description": "The talk's track is the workshop track; computed by the core details workflow from the session.",
-    "toFrontend": false
+    "toFrontend": false,
+    "scope": "form"
   },
   {
     "name": "talkAccepted",
     "group": "confDemo",
     "description": "True once the committee has accepted the talk and an organizer has confirmed it.",
-    "toFrontend": false
+    "toFrontend": false,
+    "scope": "engagement"
   },
   {
     "name": "talkRecommended",
     "group": "confDemo",
     "description": "True once the committee has accepted the talk, whether or not an organizer has confirmed it yet.",
-    "toFrontend": false
+    "toFrontend": false,
+    "scope": "engagement"
   }
 ]
 ```
@@ -49,7 +52,8 @@ The client declares three facts of its own in the `kdr:cfactDef` slot of its `ba
 | `name` | The fact's name, as a test or a workflow refers to it. |
 | `group` | A heading the facts are listed under, for people. |
 | `description` | What the fact means. |
-| `toFrontend` | Whether the fact is sent to the browser. Neither of these is. |
+| `toFrontend` | Whether the fact is sent to the browser. None of these is. |
+| `scope` | What the fact is about, which decides where a test may ask for it. `isWorkshop` is about the talk (`form`), so any test may ask for it. The other two are given by the committee review's approvals, so each is about the talk's engagement in that one workflow (`engagement`), and only that workflow's own tests see them. The [facts reference](../reference/facts.md) lists the four scopes and where each is seen. |
 
 A declaration says only that the fact exists. Something has to set it. For `isWorkshop` that is the [core details
 workflow](talk-core-details.md), not this workflow: a talk's eligibility is judged before it enters a workflow, so the

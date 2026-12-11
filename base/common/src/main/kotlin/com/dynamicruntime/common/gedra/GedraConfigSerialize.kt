@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxtBase
 import com.dynamicruntime.common.counter.CTR
 import com.dynamicruntime.common.exception.ACT
@@ -193,7 +194,7 @@ private fun withoutStoredWindows(definition: Map<String, Any?>, keepAsStored: Bo
 }
 
 /**
- * [definition] without the singleton-cfact rules it was stored with for a status a search keyword sets (issue #1596),
+ * [definition] without the form-fact rules it was stored with for a status a search keyword sets (issue #1596),
  * when it is kept as stored, as [withoutStoredWindows] takes out windows; the cfacts taken out go to [dropped]. A
  * workflow said Needs Review with such a rule until the `review` keyword became the one way to. Like windows, the rule
  * is gone for good: a write carrying the definition unchanged stores it without the rule. The keyword stands in for it
@@ -206,10 +207,10 @@ private fun withoutKeywordStatusSingletons(
     dropped: (cfacts: List<String>) -> Unit,
 ): Map<String, Any?> {
     if (!keepAsStored) return definition
-    val (stale, kept) = definition[WFD.singletons].toJsonListOfMaps().partition { it[WFD.cfact].toOptStr() in CTAK.statusCfacts }
+    val (stale, kept) = definition[WFD.formFacts].toJsonListOfMaps().partition { it[WFD.cfact].toOptStr() in CTAK.statusCfacts }
     if (stale.isEmpty()) return definition
     dropped(stale.mapNotNull { it[WFD.cfact].toOptStr() })
-    return if (kept.isEmpty()) definition - WFD.singletons else definition + (WFD.singletons to kept)
+    return if (kept.isEmpty()) definition - WFD.formFacts else definition + (WFD.formFacts to kept)
 }
 
 /**
@@ -286,6 +287,12 @@ fun reassembleGedraConfig(
             e[CCT.toFrontend] as? Boolean ?: false,
             // A blank one is none, as an editor clearing the field sends it, rather than a bundle that cannot load.
             e[CCT.userLabel].toOptStr()?.takeIf { it.isNotBlank() },
+            scope = e[CCT.scope].toOptStr().let { name ->
+                CScope.of(name) ?: throw KdrException.mkConv(
+                    "The cfact '${e[CCT.name].toOptStr().orEmpty()}' has the scope '${name.orEmpty()}'; a cfact's " +
+                        "'${CCT.scope}' is one of ${CScope.entries.map { it.name }}.",
+                )
+            },
         )
     }
     // Forgiving, as a report is: a ref that is no good costs only itself, and it is the load that says so.
@@ -347,7 +354,10 @@ private fun cfactToEntry(cfact: CFactDef): Map<String, Any?> = linkedMapOf<Strin
     CCT.group to cfact.group,
     CCT.description to cfact.description,
     CCT.toFrontend to cfact.toFrontend,
-).apply { cfact.userLabel?.let { put(CCT.userLabel, it) } }
+).apply {
+    cfact.userLabel?.let { put(CCT.userLabel, it) }
+    put(CCT.scope, cfact.scope.name)
+}
 
 /** Re-declares one stored trait (issue #613), feeding its stored `dataSchema` straight into the builder. */
 private fun GedraConfigBuilder.reassembleTrait(entry: Map<String, Any?>) {

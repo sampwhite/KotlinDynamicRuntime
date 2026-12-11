@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.simulation
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxtBase
 import com.dynamicruntime.common.context.LiteCxt
@@ -151,7 +152,8 @@ fun designDemoConfig(cxt: KdrCxtBase = LiteCxt(), client: String = DesignDemo.cl
                 ),
             ),
         )
-        cfact(DesignDemo.planApproved, "designDemo", "True, in the logistics workflow, once a reviewer has approved the plan.")
+        cfact(DesignDemo.planApproved, "designDemo", "True, in the logistics workflow, once a reviewer has approved the plan.",
+            scope = CScope.engagement)
 
         // Its home page's own words (issue #1692): what the demo is and how to start taking its form apart, in place of
         // the deployment's, which say what the site is.
@@ -286,6 +288,6 @@ fun designDemoConfig(cxt: KdrCxtBase = LiteCxt(), client: String = DesignDemo.cl
                     otherwise { text("A reviewer approves the plan.") }
                 }
             }
-            singleton(WSC.finished, DesignDemo.planApproved)
+            formFact(WSC.finished, DesignDemo.planApproved)
         }
     }

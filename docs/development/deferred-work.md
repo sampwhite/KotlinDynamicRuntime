@@ -797,7 +797,7 @@ changes have to keep meeting.
     definition's meta-schema, so one engine (#985's) serves workflows, traits, reports, and client definitions.
 
   Nothing stored has to change to add it: the workflow's lists already carry stable keys (tasks, saves, eligibility
-  tests, trait references, locks, and singletons). The design discussion is in Sam's private design notes.
+  tests, trait references, locks, and form-fact rules). The design discussion is in Sam's private design notes.
 
 ## When a public template wants a part of its workflows its clients cannot change
 
