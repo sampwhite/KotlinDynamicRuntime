@@ -119,7 +119,7 @@ object TraitWriteRules {
      * The facts a rule sees in a form's stored [states]: the form's own, and the workflows' own of those it is engaged with.
      * A workflow's singleton facts are among the form's already.
      */
-    private fun factsOf(states: List<Map<String, Any?>>): Set<String> = buildSet {
+    internal fun factsOf(states: List<Map<String, Any?>>): Set<String> = buildSet {
         addAll(WorkflowEligibility.formFacts(states))
         for (workflowId in engagedWorkflowIds(states)) {
             addAll(previousEntry(states, workflowId)[WFS.cfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
@@ -157,7 +157,7 @@ object TraitWriteRules {
     }
 
     /** The facts about a task as it is shown, worked out for whoever looks and never stored. */
-    private val taskFacts = setOf(WFC.taskComplete, WFC.taskAvailable, WFC.isCta, WFC.reviewer, WFC.passesCtaFilter)
+    internal val taskFacts = setOf(WFC.taskComplete, WFC.taskAvailable, WFC.isCta, WFC.reviewer, WFC.passesCtaFilter)
 
     /**
      * The client's own facts that [workflows] give only to a person -- what a `viewerCfacts` or a `ctaFilter` function says
@@ -244,10 +244,8 @@ fun checkTraitWriteRules(
         if (visible.none { it.writeWhen != null || it.writeMessage != null }) continue
         val names = cfactNamesOf(client)
         val registry = registryOf(client)
-        // The client's own facts about the caller too: those a user label gives (issue #2076), read from its declarations
-        // so a trial judges the configuration it is trying.
-        val labelFacts = configs.configs.filter { it.gedraId.client == client }.flatMap { it.cfacts }
-            .filter { it.userLabel != null }.map { it.name }
+        // The client's own facts about the caller too (issue #2076).
+        val labelFacts = labelFactNames(configs, client)
         val unseen = buildSet {
             addAll(requestNames)
             addAll(labelFacts)
@@ -306,22 +304,8 @@ fun checkTraitWriteRules(
         }
         // The rules that can be judged; one that cannot is reported already.
         val judged = visible.filter { it.writeWhen != null && TraitWriteRules.problemOf(it.writeWhen, names, unseen) == null }
-        // What requires each, and so where it is made optional: the workflow itself, or else each form type that does.
-        fun reportRequired(workflow: WfDeclared, trait: GedraTrait, problem: String, degradedTo: String) {
-            fun requiredOf(type: FTypeDef?) = workflow.def.forFtype(type).tasks.any { trait.traitId in it.requiredTraitIds }
-            if (requiredOf(null)) {
-                report(workflow, "requires the trait '${trait.traitId}', $problem Make the trait optional there.", degradedTo)
-                return
-            }
-            for (bundle in configs.configs.filter { it.gedraId.client == client && it.checkMode(cxt) != BootCheckMode.off }) {
-                for (type in bundle.ftypes.filter { requiredOf(it) }) {
-                    val message = "Form type '${type.ftypeId}' of client '$client' (config '${bundle.name}') requires the trait " +
-                        "'${trait.traitId}', which workflow '${workflow.ref}' collects for it, $problem Make the trait optional in " +
-                        "the form type."
-                    reportConfigProblem(cxt, bundle.issue(message, degradedTo, GCEL.ftype, type.ftypeId), issues)
-                }
-            }
-        }
+        fun reportRequired(workflow: WfDeclared, trait: GedraTrait, problem: String, degradedTo: String) =
+            reportRequiredTrait(cxt, configs, client, issues, workflow, trait, problem, degradedTo)
         registry.creation?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off }?.let { creation ->
             for (trait in judged.filterNot { TraitWriteRules.holds(it.writeWhen, names, unseen, emptySet()) }) {
                 reportRequired(
@@ -347,3 +331,40 @@ fun checkTraitWriteRules(
         }
     }
 }
+
+/**
+ * Reports that [workflow] of [client] requires [trait] though [problem] says it should not (issues #2065, #2077), where it
+ * is made optional: the workflow itself, or else each of the client's form types that requires it there.
+ */
+internal fun reportRequiredTrait(
+    cxt: KdrCxt,
+    configs: GedraConfigCollector,
+    client: String,
+    issues: MutableList<GedraConfigIssue>,
+    workflow: WfDeclared,
+    trait: GedraTrait,
+    problem: String,
+    degradedTo: String,
+) {
+    fun requiredOf(type: FTypeDef?) = workflow.def.forFtype(type).tasks.any { trait.traitId in it.requiredTraitIds }
+    if (requiredOf(null)) {
+        val message = "Workflow '${workflow.ref}' requires the trait '${trait.traitId}', $problem Make the trait optional there."
+        reportConfigProblem(cxt, workflow.bundle.issue(message, degradedTo, GCEL.workflow, workflow.def.workflowId), issues)
+        return
+    }
+    for (bundle in configs.configs.filter { it.gedraId.client == client && it.checkMode(cxt) != BootCheckMode.off }) {
+        for (type in bundle.ftypes.filter { requiredOf(it) }) {
+            val message = "Form type '${type.ftypeId}' of client '$client' (config '${bundle.name}') requires the trait " +
+                "'${trait.traitId}', which workflow '${workflow.ref}' collects for it, $problem Make the trait optional in " +
+                "the form type."
+            reportConfigProblem(cxt, bundle.issue(message, degradedTo, GCEL.ftype, type.ftypeId), issues)
+        }
+    }
+}
+
+/**
+ * The client's own facts about the caller that [configs] declares for [client]: those a user label gives (issue #2076), read
+ * from its declarations so a trial judges the configuration it is trying.
+ */
+internal fun labelFactNames(configs: GedraConfigCollector, client: String): List<String> =
+    configs.configs.filter { it.gedraId.client == client }.flatMap { it.cfacts }.filter { it.userLabel != null }.map { it.name }

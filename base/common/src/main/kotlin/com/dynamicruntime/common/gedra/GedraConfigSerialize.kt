@@ -360,7 +360,10 @@ private fun GedraConfigBuilder.reassembleTrait(entry: Map<String, Any?>) {
     // As written, blank included: a rule that says nothing is the check's to report, not to be read as no rule.
     val writeWhen = entry[CCT.writeWhen].toOptStr()
     val writeMessage = entry[CCT.writeMessage].toOptStr()
-    trait(typeName, traitId, appliesTo, description, writeWhen = writeWhen, writeMessage = writeMessage) { data.putAll(dataSchema) }
+    val readWhen = entry[CCT.readWhen].toOptStr()
+    trait(typeName, traitId, appliesTo, description, writeWhen = writeWhen, writeMessage = writeMessage, readWhen = readWhen) {
+        data.putAll(dataSchema)
+    }
 }
 
 /** A stored fragment `content` (`namespace -> key -> value`) coerced back to the shape a `FragmentSource` holds. */

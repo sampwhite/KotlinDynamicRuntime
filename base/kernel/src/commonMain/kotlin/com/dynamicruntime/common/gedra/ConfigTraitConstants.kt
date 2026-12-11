@@ -125,6 +125,9 @@ object CCT {
 
     /** On a trait with a [writeWhen]: what a person is told when it does not hold. */
     const val writeMessage = "writeMessage"
+
+    /** On a trait (issue #2077): who may be given an entry of it, as a cfact expression; see `GedraTrait.readWhen`. */
+    const val readWhen = "readWhen"
     const val description = "description"
 
     const val label = "label"

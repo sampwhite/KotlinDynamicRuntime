@@ -295,6 +295,15 @@ held, and neither is one being created. The write rule says it, and it is why th
 Nor can a rule say "only by a reviewer": a task that restricts who may save it still needs a lock on its traits, with a write
 rule or without one. Use both for "only once approved, and then only by a publisher".
 
+<!-- Theme: #RDRUL -->
+A trait's **read rule** (`GedraTrait.readWhen`, #2077) answers a third question: who is given the trait at all. It is judged
+against what a write rule sees and the caller's own facts too (the request's, a user label's, and `kdr:isOwner`), and a
+client's administrators always pass. A caller it leaves out gets the form without the trait's entry, and may not write the
+trait, since someone who may not read a value has no business changing it. It covers a whole trait, so a reviewer's private
+notes are a trait of their own. What the server reads for itself stays whole, so a task's status and a guard still judge
+the whole form; and a fact worked out from a hidden trait is the form's, which can give its value away, so keeping it
+from those the trait is hidden from is the configuration's to do.
+
 **The rule tests a name, and the relationship behind the name is worked out elsewhere.** Whether a form is approved may
 depend on data in several places. Whatever works that out (an approval, a `cfactCalc` function) gives the form or its
 workflow a fact, stored with the state, and the rule names the fact. JSON Schema could not say it: the value is valid either
