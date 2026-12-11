@@ -30,6 +30,10 @@ that a test may name it. Something then has to set it:
 - **A `computeCFactsFromData` function** reads one field and gives the fact when the field's value is one it maps. In the
   core details workflow, the fact is the form's; in a normal workflow, it is the workflow's.
 - **An approval task** names, in its `approval`, the fact a reviewer's approval gives.
+- **A user label.** A declaration with a `userLabel` gives the fact to a caller who holds that label, for as
+  long as they hold it. It is a fact about the caller, as the request's are, so it can be tested wherever those can: a
+  form type's `setWhen`, a lock's override, a task's `saveWhen`. A trait's `writeWhen` may not
+  name it, since that rule is about the form whoever writes. The label has to be one the client suggests.
 
 | Key | What it means |
 |---|---|
@@ -37,6 +41,7 @@ that a test may name it. Something then has to set it:
 | `group` | A heading the fact is listed under, for people. |
 | `description` | What makes the fact true. |
 | `toFrontend` | Whether the fact is sent to the browser with the page. Off unless set. |
+| `userLabel` | The user label that gives the fact, as above. Absent for a fact something else sets. |
 
 See [Workshop logistics](../demo-client/workshop-logistics.md#a-computed-fact) for a fact the core details workflow
 computes, and [Committee review](../demo-client/committee-review.md) for one an approval gives.

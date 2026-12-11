@@ -87,8 +87,24 @@ class CFactDef(
      * on the frontend, hiding the field from the very callers meant to see it.
      */
     val toFrontend: Boolean = false,
+    /**
+     * The user label that gives this cfact (issue #2076): present for a request while the user acting holds the label,
+     * absent otherwise and for a caller backed by no user. Only a client's own cfact may name one, and only a label the
+     * client suggests, since labels are the client's; null for a cfact something else sets.
+     *
+     * It is a fact about the caller, so every rule over the request's facts may name it -- a form type's `setWhen`, a
+     * lock's `overrideWhen` -- where before only a task's `userHasLabel` function could test a label, and only on its
+     * task.
+     */
+    val userLabel: String? = null,
 ) {
     init {
+        if (userLabel != null && (userLabel.isBlank() || userLabel != userLabel.trim())) {
+            throw KdrException.mkConv(
+                "The cfact '$name' is given by the user label '$userLabel', which is not a label: a label is written " +
+                    "once, trimmed, and is not blank.",
+            )
+        }
         if (!isCFactName(name)) {
             throw KdrException.mkConv(
                 "'$name' cannot be a cfact name. A name is one or more letters, digits, '_' or '.', which is " +

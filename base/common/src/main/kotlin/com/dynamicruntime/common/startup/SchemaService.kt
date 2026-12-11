@@ -4,6 +4,8 @@ import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.cfact.CFactRegistries
 import com.dynamicruntime.common.cfact.CFactRegistry
+import com.dynamicruntime.common.cfact.CFactSource
+import com.dynamicruntime.common.cfact.LabelFacts
 import com.dynamicruntime.common.cfact.buildCFactRegistries
 import com.dynamicruntime.common.cfact.referencedNames
 import com.dynamicruntime.common.content.CMK
@@ -65,6 +67,7 @@ import com.dynamicruntime.common.gedra.withSearchProperties
 import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WfFunctionCreation
+import com.dynamicruntime.common.gedra.workflow.requestLabels
 import com.dynamicruntime.common.home.HDOC
 import com.dynamicruntime.common.http.request.ContextRoot
 import com.dynamicruntime.common.http.request.ROLE
@@ -744,6 +747,18 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     }
 
     /**
+     * The user labels [client] suggests (issue #2076), from the definition its configuration declares, with those of the
+     * client it is built on (`ClientExtension.mergeDef`): read from [collected] rather than the client service, which a
+     * reload brings up to date only after the schema. Null when no configuration defines the client.
+     */
+    private fun suggestedLabelsOf(collected: SchemaCollector, client: String): Set<String>? {
+        val defs = collected.gedraConfigs.configs.mapNotNull { it.client }
+        val def = defs.firstOrNull { it.clientId == client } ?: return null
+        val template = def.extendsFromClientId?.let { base -> defs.firstOrNull { it.clientId == base } }
+        return (template?.userLabels.orEmpty() + def.userLabels).toSet()
+    }
+
+    /**
      * The cfact registries for [perClient], a problem with a client's declaration dropping **that declaration**
      * (issue #841) and reported under the declaring config's check mode -- refused for source config outside
      * production, forgiven for stored config outside unit tests -- rather than refusing the boot outright.
@@ -754,7 +769,11 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         perClient: Map<String, List<CFactDef>>,
     ): CFactRegistries {
         val issues = mutableListOf<GedraConfigIssue>()
-        return buildCFactRegistries(collected.cfacts, collected.cfactSources, perClient) { client, def, message ->
+        val labelFacts = LabelFacts(
+            suggested = { client -> suggestedLabelsOf(collected, client) },
+            holds = { label -> CFactSource { label in requestLabels(it) } },
+        )
+        return buildCFactRegistries(collected.cfacts, collected.cfactSources, perClient, labelFacts) { client, def, message ->
             val degradedTo = "Dropping that declaration of '${def.name}'."
             val holder = collected.gedraConfigs.configs.lastOrNull { it.gedraId.client == client && def in it.cfacts }
             reportConfigProblem(

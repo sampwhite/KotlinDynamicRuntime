@@ -132,6 +132,14 @@ private fun clientExtensionTests() = stringSpec {
         def.includedTraits shouldContain "tplNote"
     }
 
+    "a client's cfact may be given by a label only its template suggests" {
+        // Issue #2076: the client suggests no labels of its own, so `vip` is the template's alone.
+        val client = "tpllabel2076"
+        store(client) { cfact("isVip", "People", "True when the caller holds the vip label.", userLabel = "vip") }
+        GedraConfigReload.reloadClient(cxt, client)
+        SchemaService.get(cxt).cfactsFor(client).requestNames shouldContain "isVip"
+    }
+
     "nothing reaches a client that does not extend the template" {
         traitIds(CL.hub) shouldNotContain "tplNote"
         SchemaService.get(cxt).storeFor(CL.hub).types shouldNotContainKey "client.tplbase.Shared"

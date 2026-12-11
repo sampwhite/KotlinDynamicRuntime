@@ -136,6 +136,62 @@ class CFactRegistryTest : StringSpec({
         e.fullMessage() shouldContain "3 problem(s)"
     }
 
+    // --- given by a user label (issue #2076) ------------------------------------------------------------
+
+    /** Labels a test caller holds stand in for a user's: the role names, so [cxtFor] can give them. */
+    val labelFacts = LabelFacts(
+        suggested = { client -> if (client == "acme") setOf("reviewer") else null },
+        holds = { label -> CFactSource { label in it.userProfile.roles } },
+    )
+
+    fun labelled(name: String, label: String) = CFactDef(name, "People", "True when the caller holds $label.", userLabel = label)
+
+    "a client's cfact given by a label it suggests is present while the caller holds the label" {
+        val registry = buildCFactRegistries(
+            global = emptyMap(), sources = emptyMap(),
+            perClient = mapOf("acme" to listOf(labelled("isReviewer", "reviewer"), def("underAudit"))),
+            labelFacts = labelFacts,
+        ).forClient("acme")
+        // A fact about the caller, as a source-computed one is; a plain declaration is not.
+        registry.requestNames shouldBe setOf("isReviewer")
+        registry.assemble(cxtFor(roles = setOf("reviewer"))) shouldBe setOf("isReviewer")
+        registry.assemble(cxtFor(roles = setOf("auditor"))) shouldBe emptySet()
+    }
+
+    "a label the client does not suggest drops the declaration" {
+        val problems = mutableListOf<String>()
+        val registry = buildCFactRegistries(
+            global = emptyMap(), sources = emptyMap(),
+            perClient = mapOf("acme" to listOf(labelled("isJudge", "judge"), def("underAudit"))),
+            labelFacts = labelFacts,
+        ) { _, _, message -> problems.add(message) }.forClient("acme")
+        problems.single() shouldContain "which it does not suggest"
+        registry.names shouldBe setOf("underAudit")
+    }
+
+    "a label fact's name is held to the same rules as any of the client's" {
+        val e = shouldThrow<KdrException> {
+            buildCFactRegistries(
+                global = emptyMap(), sources = emptyMap(),
+                perClient = mapOf("acme" to listOf(def("isReviewer"), labelled("isReviewer", "reviewer"))),
+                labelFacts = labelFacts,
+            )
+        }
+        e.fullMessage() shouldContain "declares the cfact 'isReviewer' twice"
+    }
+
+    "only a client's cfact may be given by a label, and the label must be one" {
+        // A component cannot know which labels any client has.
+        val e = shouldThrow<KdrException> {
+            buildCFactRegistries(
+                global = mapOf("kdr:isReviewer" to labelled("kdr:isReviewer", "reviewer")), sources = emptyMap(), perClient = emptyMap(),
+            )
+        }
+        e.fullMessage() shouldContain "declared globally with the user label 'reviewer'"
+        shouldThrow<KdrException> { labelled("isReviewer", " reviewer") }.fullMessage() shouldContain "is not a label"
+        shouldThrow<KdrException> { labelled("isReviewer", "") }.fullMessage() shouldContain "is not a label"
+    }
+
     // --- assembling --------------------------------------------------------------------------------------
 
     val registry = CFactRegistry(
@@ -146,7 +202,7 @@ class CFactRegistryTest : StringSpec({
         ),
         // `underAudit` deliberately has none: a declared name nothing produces is the ordinary shape of a
         // client's declaration, and it has to be legal to write before anything can produce it.
-        sources = mapOf<String, CFactSource>(
+        sources = mapOf(
             "loggedIn" to CFactSource { it.userProfile.isLoggedIn },
             "isAdmin" to CFactSource { it.userProfile.roles.contains(ROLE.admin) },
         ),

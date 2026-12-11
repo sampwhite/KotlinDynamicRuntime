@@ -126,6 +126,16 @@ class CFactRegistries(
 }
 
 /**
+ * What a client's cfacts given by a user label need (issue #2076, `CFactDef.userLabel`): the labels each client
+ * suggests -- null for a client with no definition to ask, whose labels are then not checked -- and what decides, for
+ * one label, whether the caller holds it.
+ */
+class LabelFacts(
+    val suggested: (client: String) -> Set<String>?,
+    val holds: (label: String) -> CFactSource,
+)
+
+/**
  * Builds the global registry and each client's from what was collected, refusing the boot when a client's
  * declarations collide (issue #455).
  *
@@ -147,6 +157,11 @@ fun buildCFactRegistries(
     sources: Map<String, CFactSource>,
     perClient: Map<String, List<CFactDef>>,
     /**
+     * What gives a client's cfact its user label (issue #2076). Null gives none a source, so a cfact declared with a
+     * label is never present -- for a test of the registry alone.
+     */
+    labelFacts: LabelFacts? = null,
+    /**
      * Handed each problem instead of collecting it (issue #841): the offending declaration is then **left out** of
      * the client's registry -- the smallest drop -- and the caller decides, under the declaring config's check
      * mode, whether that refuses or is forgiven. Null collects them all and refuses, as before.
@@ -157,9 +172,20 @@ fun buildCFactRegistries(
     val globalSources = sources.toMap()
     val globalRegistry = CFactRegistry(globalDefs, globalSources)
     val problems = mutableListOf<String>()
+    // A label is a client's (issue #2076): a component, or a global config, cannot know which labels any client has.
+    for (def in globalDefs.values) {
+        if (def.userLabel != null) {
+            problems.add(
+                "The cfact '${def.name}' is declared globally with the user label '${def.userLabel}'. Only a client's own " +
+                    "cfact may be given by a label, since labels are the client's.",
+            )
+        }
+    }
     val byClient = LinkedHashMap<String, CFactRegistry>()
     for ((client, declared) in perClient) {
         val own = LinkedHashMap<String, CFactDef>()
+        val ownSources = LinkedHashMap<String, CFactSource>()
+        val suggested by lazy { labelFacts?.suggested?.invoke(client) }
         for (def in declared) {
             // A client's own name is bare (issues #921, #952): a rooted one is another owner's, which is how a
             // redeclaration of a global cfact is written now that every global one is rooted. Dropped here, the
@@ -189,12 +215,21 @@ fun buildCFactRegistries(
                 if (onProblem != null) onProblem(client, def, message) else problems.add(message)
                 continue
             }
+            val label = def.userLabel
+            if (label != null && suggested?.let { label !in it } == true) {
+                val message = "Client '$client' declares the cfact '${def.name}' given by the user label '$label', which it " +
+                    "does not suggest (userLabels). Suggest the label, or name one it does."
+                if (onProblem != null) onProblem(client, def, message) else problems.add(message)
+                continue
+            }
             own[def.name] = def
+            if (label != null && labelFacts != null) ownSources[def.name] = labelFacts.holds(label)
         }
         if (own.isNotEmpty()) {
             // The client's own names on top of the global ones: what makes every shared expression still
-            // parse here, which is the whole content of "a client may only add".
-            byClient[client] = CFactRegistry(globalDefs + own, globalSources)
+            // parse here, which is the whole content of "a client may only add". Its label facts are computed from
+            // the request too, so they join the sources (issue #2076).
+            byClient[client] = CFactRegistry(globalDefs + own, globalSources + ownSources)
         }
     }
     if (problems.isNotEmpty()) {

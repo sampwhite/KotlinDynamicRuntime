@@ -284,6 +284,8 @@ fun reassembleGedraConfig(
             e[CCT.group].toOptStr().orEmpty(),
             e[CCT.description].toOptStr().orEmpty(),
             e[CCT.toFrontend] as? Boolean ?: false,
+            // A blank one is none, as an editor clearing the field sends it, rather than a bundle that cannot load.
+            e[CCT.userLabel].toOptStr()?.takeIf { it.isNotBlank() },
         )
     }
     // Forgiving, as a report is: a ref that is no good costs only itself, and it is the load that says so.
@@ -340,12 +342,12 @@ internal fun traitToEntry(config: GedraConfig, trait: GedraTrait): Map<String, A
 // The full usage rule, `display` included -- the shared projection (issue #702).
 private fun usageToEntry(usage: ClientTraitUsage): Map<String, Any?> = usage.toRuleMap()
 
-private fun cfactToEntry(cfact: CFactDef): Map<String, Any?> = linkedMapOf(
+private fun cfactToEntry(cfact: CFactDef): Map<String, Any?> = linkedMapOf<String, Any?>(
     CCT.name to cfact.name,
     CCT.group to cfact.group,
     CCT.description to cfact.description,
     CCT.toFrontend to cfact.toFrontend,
-)
+).apply { cfact.userLabel?.let { put(CCT.userLabel, it) } }
 
 /** Re-declares one stored trait (issue #613), feeding its stored `dataSchema` straight into the builder. */
 private fun GedraConfigBuilder.reassembleTrait(entry: Map<String, Any?>) {

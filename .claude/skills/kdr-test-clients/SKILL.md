@@ -145,10 +145,10 @@ later schema rejects" test.
       test that forces `ACFG.isTestInstance = false` cannot write one, and reads never echo one (the bundle and
       trait reads redact at `GedraConfigRow`). `TestFeaturesBoundaryTest` covers all three faces.
     - **`userLabels = listOf(...)`** — the user labels this client *suggests* (#786). A label a workflow's
-      `userHasLabel { label = "…" }` names literally is checked against this list when the config loads, so a
-      test that puts that function in its client's workflow must list the label here too — otherwise the
-      function is dropped with "does not suggest (userLabels)", which a unit test sees as a refused
-      `reloadClient`. Each entry is written once, trimmed: the `ClientDef` constructor refuses a blank, padded
+      `userHasLabel { label = "…" }` names literally, or a cfact's `userLabel` (#2076), is checked against this list
+      when the config loads, so a test that puts that function in its client's workflow must list the label here
+      too — otherwise the function is dropped with "does not suggest (userLabels)", which a unit test sees as a
+      refused `reloadClient`. Each entry is written once, trimmed: the `ClientDef` constructor refuses a blank, padded
       or repeated one. A *global* workflow's labels are not checked (there is no single client list).
       `UserLabelsTest` (kdn) is the reference.
     - **`customerId`** — the customer that owns the client (#1107), optional; a scenario client needs none.
@@ -294,7 +294,10 @@ later schema rejects" test.
     an overlay, only what differs from the template, and is stored as such. Templates are the global workflows (core
     ships `WFT.createForm`, `WFT.coreDetails`, `WFT.collect`); no client runs a global workflow unless it makes one of
     its own from it. `RootedWorkflowTest` (kdn) is the reference.
-  - **`cfact(name, group, description, toFrontend)`** — the cfacts the client may name in expressions.
+  - **`cfact(name, group, description, toFrontend, userLabel)`** — the cfacts the client may name in expressions. With
+    a `userLabel` (issue #2076) the fact is present while the caller holds that label, a fact about the caller that a
+    form type's `setWhen` or a lock's `overrideWhen` can test; the client must suggest the label, and a trait's
+    `writeWhen` may not name the fact. `LabelFactsTest` (kdn) is the reference.
   - **Not `stateTrait(...)`.** State is global, declared by components (issue #873): a client's config declaring
     one is refused at write, and a client-owned config in code declaring one refuses the boot outside production.
   - A `schemaDef` slot exists for plain schema types too; most schema rides in via a trait's data shape. **Not one

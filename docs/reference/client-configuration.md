@@ -295,6 +295,7 @@ Keyed by `name`.
 | `group` | string | yes | The cfact's group. |
 | `description` | string | yes | What the cfact means. |
 | `toFrontend` | boolean |  | Whether the cfact is delivered to the frontend. |
+| `userLabel` | string |  | The user label that gives the cfact: present while the caller holds it. A label the client suggests. |
 | `overrides` | one of `code` |  | Set to `code` when this entry stands over the client's code's entry of the same key -- its template's, or its own code's -- which it replaces whole. Without it, an entry matching a code entry is refused. |
 
 ### kdr:fileRefDef

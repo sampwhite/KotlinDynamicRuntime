@@ -1,0 +1,210 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.CCT
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GED
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.GedraConfigBuilder
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.gedraConfigToEntries
+import com.dynamicruntime.common.gedra.reassembleGedraConfig
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFS
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.startup.SchemaService
+import com.dynamicruntime.common.user.ADF
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UADEP
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toOptStr
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+
+/**
+ * Cfacts given by a user label (issue #2076): a client's own cfact that names a label it suggests is present while the
+ * caller holds the label, so a rule over the request's facts -- a form type's `setWhen`, a lock's `overrideWhen` -- can
+ * test a label. Over the shared instance, a client per scenario.
+ */
+class LabelFactsTest : StringSpec({
+    val cxt = TestInstances.default("labelFacts2076")
+    val client = "labelfacts2076"
+
+    fun clientDef(id: String) = ClientDef(
+        clientId = id, name = id, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+        enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("auditor", "reviewer"),
+    )
+
+    /**
+     * An audit's findings, which only an auditor may file as one, and a review that locks a lead's question to an
+     * administrator's task, which a reviewer may override.
+     */
+    fun GedraConfigBuilder.audits() {
+        defineClient(clientDef(client))
+        cfact("isAuditor", "People", "True when the caller holds the auditor label.", userLabel = "auditor")
+        cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
+        trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
+        trait("FindingEntry", "finding", setOf(GedraDataType.formDoc), "What the audit found.") { property("text", "The finding.") }
+        trait("SignatureEntry", "signature", setOf(GedraDataType.formDoc), "Who signed off.") { property("text", "The sign-off.") }
+        ftype("lead", "Lead") {
+            trait("ask")
+            trait("signature")
+        }
+        ftype("audit", "Audit", setWhen = "isAuditor") { trait("finding") }
+        workflow("make", WfEntry.creation) {
+            task("start", "Start") {
+                trait(GT.ftype)
+                save("create", "Create", WfSaveKind.create)
+            }
+        }
+        workflow("review", WfEntry.normal) {
+            task("rev", "Review the ask") {
+                trait("ask")
+                save("save", "Save", WfSaveKind.edit)
+                saveWhen(CFACTS.hasAdminLevel)
+            }
+            lock("ask", writableVia = "rev", overrideWhen = "isReviewer")
+        }
+        workflow("sign", WfEntry.normal) {
+            task("signOff", "Sign off the ask") {
+                trait("signature")
+                save("sign", "Sign", WfSaveKind.edit)
+                saveWhen("isReviewer")
+            }
+            lock("signature", writableVia = "signOff")
+        }
+    }
+
+    fun write(on: KdrCxt, id: String, build: GedraConfigBuilder.() -> Unit) = GedraConfigService.get(on).writeConfig(
+        on.mkSubContext("setup", id).also { it.userId = 20761L },
+        gedraConfig(on, "${id}cfg", clientNamespace(id), id, build = build),
+    )
+
+    write(cxt, client) { audits() }
+    GedraConfigReload.reloadClient(cxt, client)
+
+    val admin = TestUser.create(cxt, "admin@$client.test", level = ROLE.admin, userClient = client)
+    val plain = TestUser.create(cxt, "plain@$client.test", userClient = client)
+    val auditor = TestUser.create(cxt, "auditor@$client.test", userClient = client)
+    val reviewer = TestUser.create(cxt, "reviewer@$client.test", userClient = client)
+    admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to auditor.userId, ADF.labels to listOf("auditor")))
+    admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to reviewer.userId, ADF.labels to listOf("reviewer")))
+
+    fun typed(type: String) = mapOf(GE.traitId to GT.ftype, GE.data to mapOf(GT.ftypeField to type))
+    fun entry(traitId: String, text: String) = mapOf(GE.traitId to traitId, GE.data to mapOf("text" to text))
+    fun body(vararg entries: Map<String, Any?>) = mapOf(GDF.entries to entries.toList())
+
+    fun TestUser.make(vararg entries: Map<String, Any?>): String =
+        postItem(GEP.formDocCreate, body(*entries))[GDF.gedraId].toOptStr()!!
+
+    fun overrideAsk(gid: String, text: String) = mapOf(
+        GPF.targets to mapOf(
+            GedraDataType.formDoc.name to listOf(
+                mapOf(
+                    GDF.gedraId to gid,
+                    GPF.edits to listOf(
+                        mapOf(GED.action to GedraEditAction.addOrReplace.name) + entry("ask", text),
+                    ),
+                ),
+            ),
+        ),
+        GPF.overrideReason to "The ask was reworded.",
+    )
+
+    "a label fact is the client's, and a fact about the request" {
+        SchemaService.get(cxt).cfactsFor(client).requestNames shouldContain "isAuditor"
+        SchemaService.get(cxt).cfactsFor(null).names shouldNotContain "isAuditor"
+    }
+
+    "a form type's setWhen tests a label" {
+        auditor.make(typed("audit"), entry("finding", "A gap."))
+        plain.expectError(EXC.notAuthorized, GEP.formDocCreate, body(typed("audit"), entry("finding", "A gap.")))
+        // The ordinary type is anyone's.
+        plain.make(typed("lead"), entry("ask", "A demo?"))
+    }
+
+    "a lock's overrideWhen tests a label" {
+        fun lockedForm(owner: TestUser): String {
+            val gid = owner.make(typed("lead"), entry("ask", "A demo?"))
+            owner.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "review", WFS.engaged to true))
+            return gid
+        }
+        fun mayOverride(user: TestUser, gid: String): Boolean? =
+            user.getData(GEP.formDocLocks, mapOf(GDF.gedraId to gid))[WVF.lockedTraits].toJsonListOfMaps()
+                .single { it[WFD.traitId] == "ask" }[WVF.canOverride] as? Boolean
+
+        val theirs = lockedForm(reviewer)
+        mayOverride(reviewer, theirs) shouldBe true
+        reviewer.postData(GEP.patch, overrideAsk(theirs, "A longer demo?"))
+
+        val plainOnes = lockedForm(plain)
+        mayOverride(plain, plainOnes) shouldBe false
+        plain.expectError(EXC.conflict, GEP.patch, overrideAsk(plainOnes, "A longer demo?"))
+    }
+
+    "a task's saveWhen tests a label" {
+        fun signOff(owner: TestUser): Map<String, Any?> {
+            val gid = owner.make(typed("lead"), entry("ask", "A demo?"))
+            owner.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "sign"))
+            return mapOf(
+                WFD.workflowId to "sign", GDF.taskId to "signOff", GDF.saveId to "sign", GDF.gedraId to gid,
+                GDF.entries to listOf(entry("signature", "Signed off.")),
+            )
+        }
+        reviewer.postData(GEP.workflowSave, signOff(reviewer))
+        plain.expectError(EXC.notAuthorized, GEP.workflowSave, signOff(plain))
+    }
+
+    "a label the client does not suggest is refused, and so is a write rule naming a label fact" {
+        fun refused(id: String, build: GedraConfigBuilder.() -> Unit): String {
+            write(cxt, id, build)
+            return shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty()
+        }
+        refused("labelfacts2076b") {
+            defineClient(clientDef("labelfacts2076b"))
+            cfact("isJudge", "People", "True when the caller holds the judge label.", userLabel = "judge")
+        } shouldContain "does not suggest"
+        // A write rule is about the form whoever writes, so a fact about the caller is not one it may name.
+        refused("labelfacts2076c") {
+            defineClient(clientDef("labelfacts2076c"))
+            cfact("isAuditor", "People", "True when the caller holds the auditor label.", userLabel = "auditor")
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", writeWhen = "isAuditor") {
+                property("text", "The note.")
+            }
+        } shouldContain "about the caller"
+    }
+
+    "a label fact's declaration round-trips through its stored slot" {
+        val entries = gedraConfigToEntries(gedraConfig(cxt, "x", clientNamespace(client), client) { audits() })[CCT.cfactDef].orEmpty()
+        entries.first() shouldBe mapOf(
+            CCT.name to "isAuditor", CCT.group to "People", CCT.description to "True when the caller holds the auditor label.",
+            CCT.toFrontend to false, CCT.userLabel to "auditor",
+        )
+        // A blank one, as an editor clearing the field sends it, is read back as none rather than failing the bundle.
+        val blank = entries.first() + (CCT.userLabel to "")
+        val back = reassembleGedraConfig(cxt, "x", clientNamespace(client), client, mapOf(CCT.cfactDef to listOf(blank)))
+        back.cfacts.single().userLabel shouldBe null
+    }
+})
