@@ -301,8 +301,10 @@ against what a write rule sees and the caller's own facts too (the request's, a 
 client's administrators always pass. A caller it leaves out gets the form without the trait's entry, and may not write the
 trait, since someone who may not read a value has no business changing it. It covers a whole trait, so a reviewer's private
 notes are a trait of their own. The forms list shows each row as the single read would (#2078), so a hidden trait's column
-is empty and its value finds nothing in a search, a sort, or a field's suggestions, and a file is read through a form only
-when a trait the caller may read there links it. What the server reads for itself stays whole, so a task's status and a
+is empty and its value finds nothing in a search, a sort, or a field's suggestions, nor does a step assigned from its user
+field say whom to them. A site's forms (`SiteForms`) are read the same way. A file is read through a form only when a trait
+the caller may read there links it, and one that only hidden traits link is kept from an editor, whose scope is every file
+of the client, though not from the person who uploaded it. What the server reads for itself stays whole, so a task's status and a
 guard still judge the whole form; and a fact worked out from a hidden trait is the form's, which can give its value away,
 so keeping it from those the trait is hidden from is the configuration's to do.
 

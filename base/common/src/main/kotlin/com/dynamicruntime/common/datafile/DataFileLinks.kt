@@ -238,9 +238,10 @@ object DataFileLinks {
     }
 
     /**
-     * Which live forms link a file: the [links] from those the caller may read, and how many more there are, [hidden].
+     * Which live forms link a file: the [links] from those the caller may read, and how many more there are, [hidden]. The
+     * forms the caller may read, by id, are [forms].
      */
-    class FileUsage(val links: List<Map<String, Any?>>, val hidden: Int) {
+    class FileUsage(val links: List<Map<String, Any?>>, val hidden: Int, val forms: Map<String, GedraDataRow> = emptyMap()) {
         val visibleForms: List<String> get() = links.mapNotNull { it[GDL.holderId].toOptStr() }.distinct()
     }
 
@@ -264,8 +265,8 @@ object DataFileLinks {
         } else {
             formsIn(cxt, holders, ReadScope.unrestricted).keys
         }
-        val visible = formsIn(cxt, holders.filter { it in live }, ReadScopeRules.forCaller(cxt)).keys
-        return FileUsage(links.filter { it[GDL.holderId].toOptStr() in visible }, live.count { it !in visible })
+        val visible = formsIn(cxt, holders.filter { it in live }, ReadScopeRules.forCaller(cxt))
+        return FileUsage(links.filter { it[GDL.holderId].toOptStr() in visible }, live.count { it !in visible }, visible)
     }
 
     /**
@@ -324,16 +325,50 @@ object DataFileLinks {
     /**
      * Of [links], those whose form is live and one the caller's read scope admits, and whose trait the caller may read on
      * it (issue #2078): a file linked only by a trait a form's read rule hides from them is not theirs to read through it.
-     * Each with its form, read from the cache.
+     * Each with its form, read from the cache, or taken from [read] when the caller's forms are already in hand.
      */
-    private fun readableLinks(cxt: KdrCxt, links: List<Map<String, Any?>>): List<Pair<Map<String, Any?>, GedraDataRow>> {
+    private fun readableLinks(
+        cxt: KdrCxt,
+        links: List<Map<String, Any?>>,
+        read: Map<String, GedraDataRow>? = null,
+    ): List<Pair<Map<String, Any?>, GedraDataRow>> {
         if (links.isEmpty()) return emptyList()
         val scope = ReadScopeRules.forCaller(cxt)
-        val forms = formsIn(cxt, links.mapNotNull { it[GDL.holderId].toOptStr() }.distinct(), scope)
+        val forms = read ?: formsIn(cxt, links.mapNotNull { it[GDL.holderId].toOptStr() }.distinct(), scope)
         val reader = TraitReadRules.Reader(cxt, scope)
+        reader.prepare(forms.values)
         return links.mapNotNull { link ->
             forms[link[GDL.holderId].toOptStr()]?.takeIf { link[GDL.traitId].toOptStr() !in reader.hidden(it) }?.let { link to it }
         }
+    }
+
+    /**
+     * Whether [file], which the caller's own read scope admits, is still kept from them (issue #2078): the live forms
+     * linking it that they may read all do so only in traits a read rule hides from them there. Not for the file's
+     * uploader, nor an administrator of its client, nor a file no form they may read links -- which is what their scope
+     * alone says, as before. So an editor, who reads every file of the client, is not given one only a hidden trait links.
+     */
+    fun hiddenByLinks(cxt: KdrCxt, file: GedraDataRow): Boolean {
+        if (file.userId == cxt.userProfile.userId || !TraitReadRules.holdsCaller(cxt, file.client)) return false
+        val links = queryLinks(cxt, mapOf(GDL.fileId to file.gedraId.fullId), ::byFileStmt)
+        if (links.isEmpty()) return false
+        val forms = formsIn(cxt, links.mapNotNull { it[GDL.holderId].toOptStr() }.distinct(), ReadScopeRules.forCaller(cxt))
+        if (forms.isEmpty()) return false
+        return readableLinks(cxt, links.filter { it[GDL.holderId].toOptStr() in forms }, forms).isEmpty()
+    }
+
+    /**
+     * The ids of [client]'s data files that [hiddenByLinks] keeps from the caller, uploaded by someone else: what a listing
+     * of files leaves out. One query of the client's links, and none at all when no read rule holds the caller there.
+     */
+    fun hiddenFilesOf(cxt: KdrCxt, client: String): Set<String> {
+        if (!TraitReadRules.holdsCaller(cxt, client)) return emptySet()
+        val links = queryLinks(cxt, mapOf(PF.client to client), ::byClientStmt)
+        if (links.isEmpty()) return emptySet()
+        val forms = formsIn(cxt, links.mapNotNull { it[GDL.holderId].toOptStr() }.distinct(), ReadScopeRules.forCaller(cxt))
+        val seen = links.filter { it[GDL.holderId].toOptStr() in forms }
+        val open = readableLinks(cxt, seen, forms).mapNotNullTo(HashSet()) { it.first[GDL.fileId].toOptStr() }
+        return seen.mapNotNullTo(HashSet()) { it[GDL.fileId].toOptStr() } - open
     }
 
     /**
@@ -359,7 +394,7 @@ object DataFileLinks {
         val usage = usage(cxt, file.gedraId.fullId, liveFromSql = false)
         // Only a link in a trait the caller may read on its form (issue #2078); a form all of whose links are in traits
         // hidden from them is counted with those they may not read.
-        val readable = readableLinks(cxt, usage.links)
+        val readable = readableLinks(cxt, usage.links, usage.forms)
         val forms = readable.associate { (link, form) -> link[GDL.holderId].toOptStr() to form }
         val data = GedraDataService.get(cxt)
         return linkedMapOf(
@@ -428,8 +463,8 @@ object DataFileLinks {
     )
 
     private fun byClientStmt(sqlCxt: SqlCxt, table: KdrTable) = SqlStmtUtil.prepareSql(
-        sqlCxt, "qGedraFileLinksByClient", table.columns,
-        "select c:${GDL.fileId}, c:${GDL.holderId} from t:${GDT.gedraFileLinks} where c:${PF.client} = :${PF.client}",
+        sqlCxt, "qGedraFileLinksByClientTraits", table.columns,
+        "select c:${GDL.fileId}, c:${GDL.holderId}, c:${GDL.traitId} from t:${GDT.gedraFileLinks} where c:${PF.client} = :${PF.client}",
     )
 
     private fun deleteStmt(sqlCxt: SqlCxt, table: KdrTable) = SqlStmtUtil.prepareSql(

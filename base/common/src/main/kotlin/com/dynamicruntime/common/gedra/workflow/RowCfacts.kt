@@ -40,12 +40,17 @@ object RowCfacts {
         if (ownerUserId == profile.userId) {
             return true
         }
-        val isTest = cxt.instanceConfig.isTestInstance
-        if (isTest || profile.identityId == null) {
+        if (!asksIdentity(cxt)) {
             return false
         }
-        return WorkflowApprovals.isOwnForm(ownerUserId, ownerIdentity(), profile.userId, profile.identityId, isTest)
+        return WorkflowApprovals.isOwnForm(ownerUserId, ownerIdentity(), profile.userId, profile.identityId, false)
     }
+
+    /**
+     * Whether [isOwner] would ask the identity of a form's owner whom the caller is not: in production, for a caller with
+     * an identity of their own. A pass judging many forms reads the identities in one batch only when it would.
+     */
+    fun asksIdentity(cxt: KdrCxt): Boolean = !cxt.instanceConfig.isTestInstance && cxt.userProfile.identityId != null
 
     /** The identity of the user [userId], by one user lookup: what [of] and [isOwner] read when given no other way. */
     private fun identityOf(cxt: KdrCxt, userId: Long): String? = UserService.getOrNull(cxt)?.queryByUserId(cxt, userId)?.identityId

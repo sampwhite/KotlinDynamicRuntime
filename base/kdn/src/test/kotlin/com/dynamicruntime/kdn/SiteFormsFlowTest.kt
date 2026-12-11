@@ -71,6 +71,7 @@ class SiteFormsFlowTest : StringSpec({
     /** A form of [ftype] with a talk, and a backstage note when [notes] names a file; accepted in review when [accepted]. */
     fun form(
         ftype: String, title: String, public: Boolean, at: String, slides: String?, notes: String? = null, accepted: Boolean = true,
+        sheet: String? = null,
     ): String {
         val talk = buildMap {
             put("title", title)
@@ -82,6 +83,7 @@ class SiteFormsFlowTest : StringSpec({
             mapOf(GE.traitId to GT.ftype, GE.data to mapOf(GT.ftypeField to ftype)),
             mapOf(GE.traitId to SiteFormsFixtureComponent.talk, GE.data to talk),
             notes?.let { mapOf(GE.traitId to SiteFormsFixtureComponent.backstage, GE.data to mapOf("notes" to it)) },
+            sheet?.let { mapOf(GE.traitId to SiteFormsFixtureComponent.rating, GE.data to mapOf("stars" to 4, "sheet" to it)) },
         )
         val gid = admin.postItem(GEP.formDocCreate, mapOf(GDF.entries to entries))[GDF.gedraId].toOptStr().shouldNotBeNull()
         admin.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to SiteFormsFixtureComponent.review))
@@ -102,8 +104,9 @@ class SiteFormsFlowTest : StringSpec({
     val slides2 = upload("two.png", png(3))
     val hiddenSlides = upload("hidden.png", png(4))
     val memoSlides = upload("memo.png", png(5))
+    val sheet = upload("sheet.png", png(6))
 
-    val later = form("talk", "Later", public = true, at = "2027-03-02T10:00:00Z", slides = slides1, notes = notes1)
+    val later = form("talk", "Later", public = true, at = "2027-03-02T10:00:00Z", slides = slides1, notes = notes1, sheet = sheet)
     val earlier = form("talk", "Earlier", public = true, at = "2027-03-01T10:00:00Z", slides = slides2)
     form("talk", "Private", public = false, at = "2027-03-03T10:00:00Z", slides = hiddenSlides)
     form("talk", "Pending", public = true, at = "2027-03-04T10:00:00Z", slides = null, accepted = false)
@@ -189,6 +192,28 @@ class SiteFormsFlowTest : StringSpec({
         serve(notes1, backstage) shouldBe EXC.notFound
     }
 
+    "a trait a read rule hides from the caller is in no form, and a file it alone names is not served (issue #2078)" {
+        val asPrincipal = cxt.mkSubContext("siteForms", client).also { ServicePrincipals.bind(it, SiteFormsFixtureComponent.principal) }
+        val talk = SiteFormsFixtureComponent.talk
+        val rating = SiteFormsFixtureComponent.rating
+        val talks = SiteForms.ofTypes(asPrincipal, setOf("talk"), setOf(talk, rating))
+        talks.single { it.id == later }.traits.keys shouldBe setOf(talk)
+        // Served through neither the trait that hides it, nor a filter reading that trait.
+        fun serve(traits: Set<String>, filterTraits: Set<String> = emptySet()) = try {
+            SiteForms.file(asPrincipal, sheet, setOf("talk"), traits, { true }, filterTraits).saveAsFilename
+        } catch (e: KdrException) {
+            e.code
+        }
+        serve(setOf(rating)) shouldBe EXC.notFound
+        serve(setOf(talk), setOf(rating)) shouldBe EXC.notFound
+        // The client's administrator is given it, and the file.
+        val profile = UserService.get(cxt).queryByUserId(cxt, admin.userId).shouldNotBeNull().toUserProfile()
+        val asAdmin = cxt.mkSubContext("siteForms", client).also { it.bindToUserProfile(profile) }
+        val theirs = SiteForms.ofTypes(asAdmin, setOf("talk"), setOf(talk, rating)).single { it.id == later }
+        theirs.data(rating)["stars"] shouldBe 4L
+        SiteForms.file(asAdmin, sheet, setOf("talk"), setOf(rating), { true }).saveAsFilename shouldBe "sheet.png"
+    }
+
     "a caller who may read every client reads only the one it acts in" {
         val deploymentAdmin = TestUser.create(
             cxt, "deploy@$client.test", level = ROLE.admin, capabilities = listOf(ROLE.allClients), userClient = client,
@@ -241,9 +266,11 @@ class SiteFormsFixtureComponent : ComponentDefinition {
                 ClientDef(
                     clientId = client, name = client, usageType = ClientUsageType.dev,
                     audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
+                    userLabels = listOf("organizer"),
                 ),
             )
             cfact("accepted", "Review", "The talk was accepted.")
+            cfact("isOrganizer", "People", "True when the caller holds the organizer label.", userLabel = "organizer")
             trait("TalkEntry", talk, setOf(GedraDataType.formDoc), "A talk.") {
                 property("title", "Its title.")
                 property("public", "Whether the site may show it.") { type = SCT.boolean }
@@ -252,6 +279,11 @@ class SiteFormsFixtureComponent : ComponentDefinition {
             }
             trait("BackstageEntry", backstage, setOf(GedraDataType.formDoc), "What only the organizers see.") {
                 property("notes", "The organizers' notes.") { dataFile(FKIND.png) }
+            }
+            // Read only by an organizer (issue #2078): a site's principal holds no label, so is never given it.
+            trait("RatingEntry", rating, setOf(GedraDataType.formDoc), "The organizers' rating.", readWhen = "isOrganizer") {
+                property("stars", "How many stars.") { type = SCT.integer }
+                property("sheet", "The rating sheet.") { dataFile(FKIND.png) }
             }
             trait("YearlyEntry", yearly, setOf(GedraDataType.formDoc), "One record a year.") {
                 primaryKey("year")
@@ -302,6 +334,7 @@ class SiteFormsFixtureComponent : ComponentDefinition {
         const val talk = "${client}Talk"
         const val backstage = "${client}Backstage"
         const val yearly = "${client}Yearly"
+        const val rating = "${client}Rating"
         const val otherClient = "site2034b"
         const val otherTalk = "${otherClient}Talk"
         const val review = "review"
