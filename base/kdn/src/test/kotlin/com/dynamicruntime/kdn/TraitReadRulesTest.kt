@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
@@ -12,6 +13,8 @@ import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GIF
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GPF
 import com.dynamicruntime.common.gedra.GedraConfigBuilder
 import com.dynamicruntime.common.gedra.GedraConfigReload
@@ -64,9 +67,11 @@ class TraitReadRulesTest : StringSpec({
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "The reviewer's notes.", readWhen = "isReviewer") {
             property("text", "The notes.")
         }
+        // A reviewer making a lead may start the notes; nobody else is asked for them.
         workflow("make", WfEntry.creation) {
             task("start", "Start") {
-                trait("ask")
+                trait("ask", required = false)
+                trait("notes")
                 save("create", "Create", WfSaveKind.create)
             }
         }
@@ -119,9 +124,13 @@ class TraitReadRulesTest : StringSpec({
     fun TestUser.traitsOf(gid: String): List<String?> =
         getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().map { it[GE.traitId].toOptStr() }
 
+    fun TestUser.review(gid: String): Map<String, Any?> = getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to "review"))
+
     fun TestUser.reviewTask(gid: String, taskId: String = "rev"): Map<String, Any?> =
-        getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to "review"))[WFD.tasks]
-            .toJsonListOfMaps().single { it[WFD.id] == taskId }
+        review(gid)[WFD.tasks].toJsonListOfMaps().single { it[WFD.id] == taskId }
+
+    fun TestUser.startTask(): Map<String, Any?> =
+        getData(GEP.workflowView, mapOf(WFD.workflowId to "make"))[WFD.tasks].toJsonListOfMaps().single()
 
     /** The traits the sign-off's approval shows [this] caller, and those it gives entries for. */
     fun TestUser.signOffShows(gid: String): Pair<List<Any?>, List<Any?>> {
@@ -164,6 +173,26 @@ class TraitReadRulesTest : StringSpec({
         // Nor does an approval show them.
         reviewer.signOffShows(gid) shouldBe (listOf("ask", "notes") to listOf("ask", "notes"))
         owner.signOffShows(gid) shouldBe (listOf("ask") to listOf("ask"))
+        // Nor a lock: the owner is not told the review locks a trait they are not shown.
+        fun TestUser.locked() = review(gid)[WVF.lockedTraits].toJsonListOfMaps().map { it[WFD.traitId] }
+        admin.locked() shouldContain "notes"
+        owner.locked() shouldNotContain "notes"
+    }
+
+    "a creation view asks its maker for no trait they may not read, and judges the task without it, as the save does" {
+        val theirs = reviewer.startTask()
+        theirs[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldContain "notes"
+        theirs[WVF.status].toJsonMapOrEmpty()[CDF.complete] shouldBe false
+        val owners = owner.startTask()
+        owners[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldNotContain "notes"
+        owners[WVF.status].toJsonMapOrEmpty()[CDF.complete] shouldBe true
+        owner.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to "make", GDF.taskId to "start", GDF.saveId to "create",
+                GDF.entries to listOf(entry("ask", "A call?")),
+            ),
+        )
     }
 
     "a caller it hides a trait from may not write it, on an edit or a create" {
@@ -175,6 +204,15 @@ class TraitReadRulesTest : StringSpec({
         val made = mapOf(GDF.entries to listOf(entry("ask", "A demo?"), entry("notes", "My own notes.")))
         owner.expectError(EXC.notAuthorized, GEP.formDocCreate, made)
         reviewer.postItem(GEP.formDocCreate, made)[GDF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldContain "notes"
+        // An administrator passes, importing a form for the owner with the notes on it.
+        val imported = admin.postData(
+            GEP.formDocImport, mapOf(EI.user to owner.userId.toString(), GIF.data to mapOf(EP.items to listOf(made))),
+        )[GIF.imported].toJsonListOfMaps()
+        imported.size shouldBe 1
+        // As does the server, writing for itself.
+        val server = cxt.mkSubContext("server", client)
+        GedraDataService.get(cxt).createGedra(server, GedraDataType.formDoc, made[GDF.entries].toJsonListOfMaps())
+            .entries.map { it[GE.traitId] } shouldContain "notes"
     }
 
     "a rule that cannot be judged, and one creation cannot meet for the form's owner, are refused" {
@@ -216,6 +254,21 @@ class TraitReadRulesTest : StringSpec({
                     function(userHasLabel { label = "reviewer" })
                 }
             }
-        } shouldContain "until another workflow, or core details being complete, gives the form a fact"
+        } shouldContain "hides it from some of the forms' owners"
+        // Nor one hidden from an owner without a label: core details are judged on the whole form, so they would never be
+        // complete for that owner.
+        refused("readwhen2077e") {
+            defineClient(clientDef("readwhen2077e"))
+            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "isReviewer") {
+                property("text", "The note.")
+            }
+            workflow("core", WfEntry.coreDetails) {
+                task("details", "Details") {
+                    trait("note")
+                    save("save", "Save", WfSaveKind.edit)
+                }
+            }
+        } shouldContain "hides it from some of the forms' owners"
     }
 })

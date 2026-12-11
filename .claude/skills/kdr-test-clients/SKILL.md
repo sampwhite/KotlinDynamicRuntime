@@ -172,9 +172,11 @@ later schema rejects" test.
     **`readWhen = "<cfact expression>"`** (issue #2077) is the trait's read rule: a caller is given its entry only while
     it holds on the form's facts, those of the workflows it is in, and the caller's own (request facts, a label fact,
     `kdr:isOwner`); the client's administrators always are. The single read, a create's and a save's answer, and the
-    workflow view (a task's traits, an approval's shown traits) leave it out, while a task's status is still judged on
-    the whole form. A caller it hides from gets a 403 writing it, on a patch, a save, or a create. Neither a creation nor
-    a core details workflow may require a trait the form's owner could not read. Test with an editor
+    workflow view (a task's traits, an approval's shown traits, its locks) leave it out, while a task's status is still
+    judged on the whole form. A caller it hides from gets a 403 writing it, on a patch, a save, or a create, unless the
+    server sanctions the write (a grant). A creation view and its save leave out a trait its maker may not read, and a
+    creation may not require one no maker could read. Core details may not require one that any owner might not read (a
+    label they lack, a fact the form gains later), since they are judged on the whole form. Test with an editor
     (`capabilities = listOf(ROLE.editor)`), who reads every form, to see a form whose trait is hidden from them. The
     forms list and files do not apply it yet (issue #2078). `TraitReadRulesTest` (kdn) is the reference.
   - **`workflow(workflowId, entry: WfEntry) { <WfDefBuilder> }`** — a workflow definition (or `workflowFromMap`

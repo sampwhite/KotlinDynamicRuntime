@@ -89,6 +89,8 @@ object ApprovalRemovals {
         def: WfDef,
         states: List<Map<String, Any?>>,
         entries: List<Map<String, Any?>>,
+        /** Traits the caller may not read (issue #2077): a reversal removing one does not name it to them. */
+        hidden: Set<String> = emptySet(),
     ): Map<String, Map<String, Any?>> {
         // Cheap first: nothing is removed, and so nothing more is reversed, where no approval of the workflow lists a trait.
         val held = heldIn(entries)
@@ -102,8 +104,9 @@ object ApprovalRemovals {
             val others = lost(cxt, client, states, taken.states, held).filterNot { l ->
                 l.def.workflowId == def.workflowId && l.task.approvalSteps.any { approvalKey(l.task.id, it.id) in with }
             }
+            val removed = taken.removed.filterNot { it in hidden }
             buildMap {
-                if (taken.removed.isNotEmpty()) put(WVF.removes, taken.removed.map { formTraitName(cxt, client, it) })
+                if (removed.isNotEmpty()) put(WVF.removes, removed.map { formTraitName(cxt, client, it) })
                 if (others.isNotEmpty()) {
                     put(
                         WVF.alsoReverses,

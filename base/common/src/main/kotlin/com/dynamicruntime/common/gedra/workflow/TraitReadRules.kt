@@ -118,13 +118,29 @@ object TraitReadRules {
      * Whether [rule] can hold for the owner of a form: with `kdr:isOwner`, and some choice of the facts in [open] it names.
      * A rule naming more of them than anyone writes is taken to, rather than tried every way.
      */
-    internal fun canHoldForOwner(rule: String, names: Set<String>, unseen: Set<String>, open: Set<String>): Boolean {
-        val free = CFactParser.analyze(rule, names).names.filter { it in open && it !in RCF.all }
-        if (free.size > 10) return true
-        return (0 until (1 shl free.size)).any { bits ->
-            val chosen = free.filterIndexedTo(HashSet()) { i, _ -> bits and (1 shl i) != 0 }
-            holds(rule, names, unseen, chosen + RCF.isOwner)
+    internal fun canHoldForOwner(rule: String, names: Set<String>, unseen: Set<String>, open: Set<String>): Boolean =
+        canHoldForOwners(rule, names, unseen, open, emptySet())
+
+    /**
+     * Whether [rule] can hold for **every** owner of a form: with `kdr:isOwner`, for some choice of the form's facts in
+     * [formOpen] it names, whatever choice of the caller's facts in [callerOpen] it names. A rule naming more of them than
+     * anyone writes is taken to, rather than tried every way.
+     */
+    internal fun canHoldForOwners(
+        rule: String,
+        names: Set<String>,
+        unseen: Set<String>,
+        formOpen: Set<String>,
+        callerOpen: Set<String>,
+    ): Boolean {
+        val named = CFactParser.analyze(rule, names).names.filter { it !in RCF.all }
+        val caller = named.filter { it in callerOpen }
+        val form = named.filter { it in formOpen && it !in callerOpen }
+        if (caller.size + form.size > 10) return true
+        fun <T> subsets(of: List<T>) = (0 until (1 shl of.size)).asSequence().map { bits ->
+            of.filterIndexedTo(HashSet()) { i, _ -> bits and (1 shl i) != 0 }
         }
+        return subsets(form).any { f -> subsets(caller).all { p -> holds(rule, names, unseen, f + p + RCF.isOwner) } }
     }
 
     /**
@@ -149,6 +165,8 @@ object TraitReadRules {
 object TraitReadGuard : GedraWriteGuard {
     override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         if (write.deletesGedra || write.changedTraits.isEmpty() || TraitReadRules.isServer(cxt)) return null
+        // A write the server sanctions for one field (issue #1937), such as taking a step from a pool, is the server's.
+        if (write.grant?.covers(write.changedTraits) == true) return null
         val client = write.row.client
         val hidden = TraitReadRules.hidden(cxt, client, write.row.userId) { write.states }
         TraitReadRules.refuse(cxt, client, write.changedTraits.filterTo(LinkedHashSet()) { it in hidden })
@@ -163,8 +181,10 @@ object TraitReadGuard : GedraWriteGuard {
  * - **A rule that cannot be judged** ([TraitReadRules.problemOf]). The trait is kept; with a broken rule, only the client's
  *   administrators read it.
  * - **A trait other things than forms may carry**: only a form has facts for a rule to be judged by.
- * - **A trait creation or core details requires that the form's owner may not read**, whoever they are: they could not
- *   complete the task. At creation the form has no facts; during core details, only those its own workflow gives.
+ * - **A trait creation requires that no owner of a new form may read**: a new form has no facts, and a maker who may not
+ *   read a trait is not asked for it, so one nobody may read is required of nobody.
+ * - **A trait core details requires that some owner may not read**, by the request's or a label's facts or by a fact the
+ *   form gains only later: that owner could not complete the task, which is judged on the whole form.
  *
  * Run after the workflows are built, since a rule may not name a fact only their functions give a person.
  *
@@ -233,11 +253,12 @@ fun checkTraitReadRules(
             val later = TraitWriteRules.factsAfterCoreDetails(workflows, creations)
             for (trait in judged) {
                 val rule = trait.readWhen ?: continue
-                if (TraitReadRules.canHoldForOwner(rule, names, unseen, names - later)) continue
+                if (TraitReadRules.canHoldForOwners(rule, names, unseen, names - later - callerNames, callerNames)) continue
                 reportRequiredTrait(
                     cxt, configs, client, issues, core, trait,
-                    "but the trait's ${CCT.readWhen} ('$rule') hides it from the form's owner, whoever they are, until another " +
-                        "workflow, or core details being complete, gives the form a fact.",
+                    "but the trait's ${CCT.readWhen} ('$rule') hides it from some of the forms' owners, by who they are or " +
+                        "until another workflow, or core details being complete, gives the form a fact. Core details are " +
+                        "judged on the whole form, so such an owner could never complete them.",
                     degradedTo,
                 )
             }
