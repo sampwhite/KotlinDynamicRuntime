@@ -178,7 +178,9 @@ later schema rejects" test.
     creation may not require one no maker could read. Core details may not require one that any owner might not read (a
     label they lack, a fact the form gains later), since they are judged on the whole form. Test with an editor
     (`capabilities = listOf(ROLE.editor)`), who reads every form, to see a form whose trait is hidden from them. The
-    forms list and files do not apply it yet (issue #2078). `TraitReadRulesTest` (kdn) is the reference.
+    forms list (its columns, search, sort, and `GEP.formDocValues` suggestions) shows rows without what is hidden, and
+    a file read through a form must be linked by a trait the caller may read there (issue #2078). `TraitReadRulesTest`
+    (kdn) is the reference.
   - **`workflow(workflowId, entry: WfEntry) { <WfDefBuilder> }`** — a workflow definition (or `workflowFromMap`
     for the JSON form). See the compile-time `createForm` workflow in `sample/.../SampleClients.kt` for the
     shape, and the workflow pages of `docs/demo-client/` (from `create-talk.md`) for what each key does -- they are held

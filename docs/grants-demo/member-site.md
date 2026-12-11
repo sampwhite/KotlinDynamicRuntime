@@ -100,8 +100,15 @@ The site shows the decision only once it is committed. Its pages ask for each ap
 (`withApprovals: true`, which the [embed
 guide](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/embed-guide.md#the-calls)
 describes), and show the decision when the review's `commit` step is among them. Until then, its last step, **Decided**,
-is still ahead. The decision is in the application's data from the moment the reviewer saves it, so it is the page that
-waits, not the data: a page of your own that shows a decision should wait for its commit the same way.
+is still ahead.
+
+<!-- Theme: #RDRUL -->
+The score itself, with the decision and the notes, is not sent to the applicant until the decision is committed. Its
+trait has a read rule, `"readWhen": "isReviewer|decided"`, which lets in a person holding the reviewer label
+(`isReviewer` is a fact the bundle gives anyone with that label) and anyone at all once the commit gives the application
+the fact `decided`. Until then, the applicant's application has no score: not on the site, not in the forms list, and not
+in what a search finds. A reviewer is sent the score from the moment it is saved, so a page of your own that shows a
+decision should still wait for its commit, as the site's pages do.
 
 ## A visitor who is not signed in
 

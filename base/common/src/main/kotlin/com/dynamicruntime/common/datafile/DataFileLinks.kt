@@ -23,6 +23,7 @@ import com.dynamicruntime.common.gedra.GedraWriteHook
 import com.dynamicruntime.common.gedra.LogGedra
 import com.dynamicruntime.common.gedra.gedraDataTopic
 import com.dynamicruntime.common.gedra.traitDataTypeIn
+import com.dynamicruntime.common.gedra.workflow.TraitReadRules
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.fieldLabelOf
 import com.dynamicruntime.common.schema.fileSizeLimit
@@ -58,7 +59,7 @@ import kotlin.time.Instant
  * **Only a live form counts.** A form soft-deleted keeps its links, since it may be brought back, but holds no file in
  * use, opens no file to a reader, and is not said to use one.
  *
- * Themes: #DFILE, #DTABL.
+ * Themes: #DFILE, #DTABL, #RDRUL.
  */
 @Suppress("ConstPropertyName")
 object DataFileLinks {
@@ -310,45 +311,60 @@ object DataFileLinks {
 
     /**
      * The data file [fileId] when the caller may read it through a live form that links it, one their read scope
-     * admits; null otherwise. What [DataFileService.viewable] falls back to after the caller's own scope: one query of
-     * the links, and the forms from the cache, which holds only live ones.
+     * admits, in a trait its read rule lets them read there (issue #2078); null otherwise. What
+     * [DataFileService.viewable] falls back to after the caller's own scope: one query of the links, and the forms from
+     * the cache, which holds only live ones.
      */
     fun readableThroughLink(cxt: KdrCxt, fileId: String): GedraDataRow? {
         if (fileIdOf(cxt, fileId) == null) return null
         val file = GedraDataService.get(cxt).queryGedra(cxt, fileId, GedraDataType.dataFile, ReadScope.unrestricted) ?: return null
-        val holders = queryLinks(cxt, mapOf(GDL.fileId to fileId), ::byFileStmt).mapNotNull { it[GDL.holderId].toOptStr() }.distinct()
-        return if (holders.isNotEmpty() && formsIn(cxt, holders, ReadScopeRules.forCaller(cxt)).isNotEmpty()) file else null
+        return if (readableLinks(cxt, queryLinks(cxt, mapOf(GDL.fileId to fileId), ::byFileStmt)).isNotEmpty()) file else null
     }
 
     /**
-     * The data file [fileId] when live forms the caller may read name it in one of [traitIds], and [admits] accepts
+     * Of [links], those whose form is live and one the caller's read scope admits, and whose trait the caller may read on
+     * it (issue #2078): a file linked only by a trait a form's read rule hides from them is not theirs to read through it.
+     * Each with its form, read from the cache.
+     */
+    private fun readableLinks(cxt: KdrCxt, links: List<Map<String, Any?>>): List<Pair<Map<String, Any?>, GedraDataRow>> {
+        if (links.isEmpty()) return emptyList()
+        val scope = ReadScopeRules.forCaller(cxt)
+        val forms = formsIn(cxt, links.mapNotNull { it[GDL.holderId].toOptStr() }.distinct(), scope)
+        val reader = TraitReadRules.Reader(cxt, scope)
+        return links.mapNotNull { link ->
+            forms[link[GDL.holderId].toOptStr()]?.takeIf { link[GDL.traitId].toOptStr() !in reader.hidden(it) }?.let { link to it }
+        }
+    }
+
+    /**
+     * The data file [fileId] when live forms the caller may read name it in one of [traitIds], one each form's read rules
+     * let them read (issue #2078), and [admits] accepts
      * those forms; null otherwise, for a file that is not there and one no such form names alike (issue #2034). What
      * `SiteForms.file` asks: the check `/files/usedBy` makes, narrowed to the traits and the forms an endpoint chose. One
      * query of the file's links, and only the forms that link it, from the cache, which holds only live ones.
      */
     fun fileNamedBy(cxt: KdrCxt, fileId: String, traitIds: Set<String>, admits: (List<GedraDataRow>) -> Boolean): GedraDataRow? {
         val id = fileIdOf(cxt, fileId) ?: return null
-        val holders = queryLinks(cxt, mapOf(GDL.fileId to id), ::byFileStmt)
-            .filter { it[GDL.traitId].toOptStr() in traitIds }
-            .mapNotNull { it[GDL.holderId].toOptStr() }
-            .distinct()
-        if (holders.isEmpty()) return null
-        val forms = formsIn(cxt, holders, ReadScopeRules.forCaller(cxt)).values.toList()
+        val links = queryLinks(cxt, mapOf(GDL.fileId to id), ::byFileStmt).filter { it[GDL.traitId].toOptStr() in traitIds }
+        val forms = readableLinks(cxt, links).map { it.second }.distinctBy { it.gedraId.fullId }
         if (forms.isEmpty() || !admits(forms)) return null
         return GedraDataService.get(cxt).queryGedra(cxt, id, GedraDataType.dataFile, ReadScope.unrestricted)
     }
 
     /**
-     * Which live forms use [file] ([DFILE.usedByType]): each field of a form the caller may read that names it, and how
-     * many forms they may not read use it too.
+     * Which live forms use [file] ([DFILE.usedByType]): each field of a form the caller may read that names it, in a trait
+     * they may read there (issue #2078), and how many forms they may not read use it too.
      */
     fun usedBy(cxt: KdrCxt, file: GedraDataRow): Map<String, Any?> {
         val usage = usage(cxt, file.gedraId.fullId, liveFromSql = false)
-        val forms = formsIn(cxt, usage.visibleForms, ReadScopeRules.forCaller(cxt))
+        // Only a link in a trait the caller may read on its form (issue #2078); a form all of whose links are in traits
+        // hidden from them is counted with those they may not read.
+        val readable = readableLinks(cxt, usage.links)
+        val forms = readable.associate { (link, form) -> link[GDL.holderId].toOptStr() to form }
         val data = GedraDataService.get(cxt)
         return linkedMapOf(
             DFILE.fileId to file.gedraId.fullId,
-            DFILE.usedBy to usage.links.map { link ->
+            DFILE.usedBy to readable.map { (link, _) ->
                 val holder = forms[link[GDL.holderId].toOptStr()]
                 val traitId = link[GDL.traitId].toOptStr().orEmpty()
                 val fieldPath = link[GDL.fieldPath].toOptStr().orEmpty()
@@ -367,7 +383,7 @@ object DataFileLinks {
                     DFILE.formCreatedAt to holder?.createdAt?.formatDate(),
                 ).filterValues { it != null }
             },
-            DFILE.hiddenForms to usage.hidden,
+            DFILE.hiddenForms to usage.hidden + usage.visibleForms.count { it !in forms },
         )
     }
 
