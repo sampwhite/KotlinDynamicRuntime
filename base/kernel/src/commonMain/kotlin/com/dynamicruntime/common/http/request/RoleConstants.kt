@@ -75,10 +75,10 @@ object ROLE {
  * in another ruled section boots clean and silently moves the surface. Building every spelling from one constant
  * is what makes that impossible (issue #466).
  *
- * Only the gated sections are here -- the ones named in more than one place. The anonymous and plain-user
- * sections (`health`, `gedra`, ...) appear once, in `RequestService`, and their endpoint paths are ordinary
- * literals, so a constant would buy them nothing. The names match their values, as the code guide asks of a
- * key constant.
+ * Only the gated sections are here -- the ones named in more than one place -- and [svcp], an anonymous section whose
+ * rule the service principals' boot check names too. The other anonymous and plain-user sections (`health`, `gedra`,
+ * ...) appear once, in `RequestService`, and their endpoint paths are ordinary literals, so a constant would buy them
+ * nothing. The names match their values, as the code guide asks of a key constant.
  *
  * Theme: #SECGT.
  */
@@ -111,6 +111,14 @@ object SECT {
      * editor reads users, as an administrator does under [clientAdmin].
      */
     const val clientDirectory = "clientDirectory"
+
+    /**
+     * What a public website reads (issue #2080): an anonymous section whose every endpoint acts as a service principal
+     * (`actsAs`), so it answers anyone, signed in or not, the same, and a handler there never answers as whoever called.
+     * The boot refuses an endpoint in it that does not. Its name is short for "service principal", the rule it is held
+     * to, and is unlike any other word in the code, so a search finds only it.
+     */
+    const val svcp = "svcp"
 }
 
 /**

@@ -32,6 +32,7 @@ import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.user.ServicePrincipalDef
+import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.jsonMap
@@ -170,6 +171,24 @@ class SiteFormsFlowTest : StringSpec({
         }
     }
 
+    "a file is served to a filter that reads another trait, and never for a file named only there (issue #2080)" {
+        val asPrincipal = cxt.mkSubContext("siteForms", client).also { ServicePrincipals.bind(it, SiteFormsFixtureComponent.principal) }
+        val talk = setOf(SiteFormsFixtureComponent.talk)
+        val backstage = setOf(SiteFormsFixtureComponent.backstage)
+        // Shown when the organizers left notes: only the later talk has them.
+        fun hasNotes(form: SiteForm) = form.data(SiteFormsFixtureComponent.backstage)["notes"] != null
+        fun serve(fileId: String, filterTraits: Set<String>) = try {
+            SiteForms.file(asPrincipal, fileId, setOf("talk"), talk, ::hasNotes, filterTraits).saveAsFilename
+        } catch (e: KdrException) {
+            e.code
+        }
+        serve(slides1, backstage) shouldBe "one.png"
+        // Without them, the filter sees no notes, as before; the earlier talk has none; and notes1 is named only in backstage.
+        serve(slides1, emptySet()) shouldBe EXC.notFound
+        serve(slides2, backstage) shouldBe EXC.notFound
+        serve(notes1, backstage) shouldBe EXC.notFound
+    }
+
     "a caller who may read every client reads only the one it acts in" {
         val deploymentAdmin = TestUser.create(
             cxt, "deploy@$client.test", level = ROLE.admin, capabilities = listOf(ROLE.allClients), userClient = client,
@@ -192,14 +211,14 @@ class SiteFormsFlowTest : StringSpec({
         refusal(setOf("talk"), setOf("${client}Talks")) shouldContain "have no trait '${client}Talks'"
         refusal(setOf("talk"), setOf(SiteFormsFixtureComponent.yearly)) shouldContain "has a primary key"
         // The file helper refuses the same, before it reads anything.
-        val fileRefusal = shouldThrow<KdrException> { SiteForms.file(asClient, slides1, setOf("open"), talk) { true } }
+        val fileRefusal = shouldThrow<KdrException> { SiteForms.file(asClient, slides1, setOf("open"), talk, shown = { true }) }
         fileRefusal.message.orEmpty() shouldContain "does not say who may set it"
     }
 })
 
 /**
  * A fixture component (issue #2034): a client defined in code whose talks and memos share a trait, a second client with
- * a `talk` type of its own, a service principal of the first, and two endpoints in the `fixture` section acting as it --
+ * a `talk` type of its own, a service principal of the first, and two endpoints in the `svcp` section acting as it --
  * the accepted, public talks in order, and a file one of them names in its talk.
  */
 class SiteFormsFixtureComponent : ComponentDefinition {
@@ -288,7 +307,8 @@ class SiteFormsFixtureComponent : ComponentDefinition {
         const val review = "review"
         const val accept = "accept"
         const val principal = "svc-site"
-        const val talks = "/fixture/site/talks"
-        const val file = "/fixture/site/file"
+        // In the svcp section (issue #2080), where every endpoint acts as a principal.
+        const val talks = "/svcp/fixture/talks"
+        const val file = "/svcp/fixture/file"
     }
 }

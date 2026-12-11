@@ -358,7 +358,7 @@ override fun servicePrincipals(cxt: KdrCxt): List<ServicePrincipalDef> =
     listOf(ServicePrincipalDef("svc-videos", "acme", "Reads acme's released videos for anyone."))
 
 // In the same component's schema module:
-listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video", actsAs = "svc-videos") { c, _ ->
+listEndpoint("/svcp/acme/videos", "acme's released videos.", outputRef = "Video", actsAs = "svc-videos") { c, _ ->
     // c acts as svc-videos, which reads acme as an editor does: this filter is all that narrows what anyone sees.
     releasedVideos(c)
 }
@@ -378,6 +378,9 @@ listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video"
   method other than GET, on an endpoint copied per client (every one in the `gedra` section, and a client-shaped one),
   or in a section the principal cannot pass (an editor of its client). Only `listEndpoint` and `fileDownloadEndpoint`
   take it.
+- **Put it in the `svcp` section** (issue #2080, short for "service principal"): what a public website reads, open to
+  anyone, where every endpoint must act as a principal (the boot refuses one that does not). A component cannot declare
+  a section of its own: the boot refuses a section with no access rules.
 - **The boot makes its user**: at `<name>@principal.invalid`, which no mail reaches, an editor of its client. An
   administrator may disable it, and its endpoints then refuse (403) until it is enabled again.
 - **Behind the env gate it is still refused** unless its path is on the gate's allow list (`EGATE.allowList`), which
@@ -393,12 +396,12 @@ those forms name. The two parts every one of them needs are written once, in `Si
 // The filter both endpoints share: an accepted talk marked public.
 fun isShown(form: SiteForm): Boolean = form.isApproved("review", "accept") && form.data("acmeTalk")["public"] == true
 
-listEndpoint("/demo/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
+listEndpoint("/svcp/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
     SiteForms.ofTypes(c, setOf("talk"), setOf("acmeTalk")).filter(::isShown)
         .sortedBy { it.data("acmeTalk")["at"].toString() }.map { it.toMap() }
 }
 fileDownloadEndpoint(
-    "/demo/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
+    "/svcp/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
     inputFields = { field("fileId", "The file.", required = true) },
 ) { c, request -> SiteForms.file(c, request["fileId"].toOptStr().orEmpty(), setOf("talk"), setOf("acmeTalk"), ::isShown) }
 ```
@@ -425,6 +428,9 @@ fileDownloadEndpoint(
   player asks for a video a range at a time. It sends ranges, the file's type, its `ETag`, and `private, no-cache`, as
   `/files/content` does. **Anything else is a 404**, worded as for a file that does not exist, so a file's existence
   leaks nothing.
+- **The forms `shown` judges hold only `traits`**, unless it names more in `filterTraits` (issue #2080): a filter that
+  reads whether a video is released, when its file is in a clip trait, passes `filterTraits = setOf("release")`, or it
+  sees no release and every file is a 404. A file named only in one of `filterTraits` is still not served.
 
 ## Signatures
 

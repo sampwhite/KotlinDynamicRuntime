@@ -411,12 +411,12 @@ class EndpointSkillExamplesTest : StringSpec({
         fun releasedVideos(c: KdrCxt): List<Map<String, Any?>> = listOf(mapOf("id" to c.userProfile.client))
         val module = schemaModule(cxt, "acme") {
             type("Video") { type = SCT.kObject; property("id", "The video's form.") }
-            listEndpoint("/demo/acme/videos", "acme's released videos.", outputRef = "Video", actsAs = "svc-videos") { c, _ ->
+            listEndpoint("/svcp/acme/videos", "acme's released videos.", outputRef = "Video", actsAs = "svc-videos") { c, _ ->
                 // c acts as svc-videos, which reads acme as an editor does: this filter is all that narrows what anyone sees.
                 releasedVideos(c)
             }
         }
-        endpoint(module, "/demo/acme/videos").actsAs shouldBe principals.single().name
+        endpoint(module, "/svcp/acme/videos").actsAs shouldBe principals.single().name
         principals.single().client shouldBe "acme"
         ServicePrincipals.checkDeclared(principals.map { DeclaredPrincipal(it, "acmeComponent") })
     }
@@ -425,18 +425,18 @@ class EndpointSkillExamplesTest : StringSpec({
     "an endpoint's site forms and their files are declared with SiteForms' output type and acting as the principal" {
         fun isShown(form: SiteForm): Boolean = form.isApproved("review", "accept") && form.data("acmeTalk")["public"] == true
         val module = schemaModule(cxt, "acme") {
-            listEndpoint("/demo/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
+            listEndpoint("/svcp/acme/talks", "acme's accepted talks.", outputRef = SiteForms.formType, actsAs = "svc-talks") { c, _ ->
                 SiteForms.ofTypes(c, setOf("talk"), setOf("acmeTalk")).filter(::isShown)
                     .sortedBy { it.data("acmeTalk")["at"].toString() }.map { it.toMap() }
             }
             fileDownloadEndpoint(
-                "/demo/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
+                "/svcp/acme/talkFile", "A file one of acme's accepted talks names.", actsAs = "svc-talks",
                 inputFields = { field("fileId", "The file.", required = true) },
             ) { c, request -> SiteForms.file(c, request["fileId"].toOptStr().orEmpty(), setOf("talk"), setOf("acmeTalk"), ::isShown) }
         }
-        endpoint(module, "/demo/acme/talks").outputSchema.toString() shouldContain SiteForms.formType
-        endpoint(module, "/demo/acme/talkFile").kind shouldBe EndpointKind.file
-        listOf("/demo/acme/talks", "/demo/acme/talkFile").forEach { endpoint(module, it).actsAs shouldBe "svc-talks" }
+        endpoint(module, "/svcp/acme/talks").outputSchema.toString() shouldContain SiteForms.formType
+        endpoint(module, "/svcp/acme/talkFile").kind shouldBe EndpointKind.file
+        listOf("/svcp/acme/talks", "/svcp/acme/talkFile").forEach { endpoint(module, it).actsAs shouldBe "svc-talks" }
     }
 
     // Transcribed from the skill's options-provider example.

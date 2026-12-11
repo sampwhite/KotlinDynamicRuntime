@@ -1937,3 +1937,15 @@ no search looks in it, since its value is an id nobody types (`ColumnSearchShape
 - **A search by person** *(#1937, deferred here 2026-12-04).* A parameter taking a user id, with a filter that picks the
   person by name from the users the field may name (the candidates endpoint the field's picker asks), and a chip naming
   them. Trigger: a client who wants "Ash's claims" as a filter rather than a sort.
+
+## When a public list is large or polled often
+<!-- Theme: #SVCPR -->
+
+A `svcp` list a public website reads (issue #2080), such as its released videos, is an ordinary list endpoint: it is
+answered in full on every request, with no `ETag`, since only file content (`ContentData` with a hash) gets one and a
+304. For a short list built from cached forms that costs little.
+
+- **An `ETag` on JSON responses** *(#2080, deferred here 2026-12-11).* Every JSON envelope already holds a
+  `contentHash` of its payload, so a response could send it as a strong `ETag` and answer a matching `If-None-Match`
+  with a 304, as `sendContentResponse` does for files. Trigger: a public list long enough, or polled often enough, that
+  sending it whole each time shows up in a node's load or a page's speed.

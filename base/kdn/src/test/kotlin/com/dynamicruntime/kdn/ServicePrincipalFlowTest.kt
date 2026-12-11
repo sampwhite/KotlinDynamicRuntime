@@ -156,9 +156,9 @@ class ServicePrincipalFlowTest : StringSpec({
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", stored), clientConfig(cxt, stored))
         refusal(listOf(DeclaredPrincipal(ServicePrincipalDef("svc-y", stored, "Stored."), "test"))) shouldContain
             "is not one defined in code"
-        // Endpoints: a principal nobody declared, a method that writes, one copied per client, and a section the principal
-        // cannot pass.
-        fun endpoint(path: String, method: HttpMethod = HttpMethod.GET, actsAs: String = ServicePrincipalFixtureComponent.principal) =
+        // Endpoints: a principal nobody declared, a method that writes, one copied per client, a section the principal
+        // cannot pass, and one in the svcp section acting as nobody (issue #2080).
+        fun endpoint(path: String, method: HttpMethod = HttpMethod.GET, actsAs: String? = ServicePrincipalFixtureComponent.principal) =
             KdrEndpoint(
                 path, method, EndpointKind.list, "svcpcheck", "A check.", null, null, true, emptyMap(), false,
                 { _, _ -> emptyList<Any>() }, actsAs = actsAs,
@@ -167,7 +167,11 @@ class ServicePrincipalFlowTest : StringSpec({
         refusal(fixture, listOf(endpoint("/fixture/svcp/b", HttpMethod.POST))) shouldContain "is not a GET"
         refusal(fixture, listOf(endpoint("/gedra/svcp/e"))) shouldContain "gets a copy per client"
         refusal(fixture, listOf(endpoint("/admin/svcp/c"))) shouldContain "whose rules a principal does not meet"
-        ServicePrincipals.checkBoot(cxt, fixture, listOf(endpoint("/fixture/svcp/d"), endpoint("/demo/svcp/f")))
+        refusal(fixture, listOf(endpoint("/svcp/svcp/g", actsAs = null))) shouldContain
+            "'GET /svcp/svcp/g' is in the 'svcp' section, what a public website reads, and acts as no principal"
+        ServicePrincipals.checkBoot(
+            cxt, fixture, listOf(endpoint("/fixture/svcp/d"), endpoint("/demo/svcp/f"), endpoint("/svcp/svcp/h")),
+        )
     }
 })
 

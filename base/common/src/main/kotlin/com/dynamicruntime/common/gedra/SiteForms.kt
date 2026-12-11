@@ -55,8 +55,11 @@ class SiteForm(val row: GedraDataRow, val traits: Map<String, Map<String, Any?>>
  * val slides = SiteForms.file(c, fileId, setOf("talk"), setOf("talk"), ::isShown)
  * ```
  *
+ * A filter that reads a trait other than the one a file is named in names it to [file] as well, in `filterTraits`.
+ *
  * Theme: #SVCPR.
  */
+@Suppress("ConstPropertyName")
 object SiteForms {
     /** The schema module holding [formType]. */
     const val namespace = "kdr.siteForm"
@@ -91,12 +94,18 @@ object SiteForms {
      * told to nobody the forms do not show it to.
      *
      * Only the forms that link the file are read and judged, not every form of the types: a player asks for a video a
-     * range at a time, each a request of its own. [shown] is the endpoint's filter, the one its listing applies.
+     * range at a time, each a request of its own. [shown] is the endpoint's filter, the one its listing applies. The forms
+     * it judges hold the data of [traits] and of [filterTraits], the traits it reads beside those (issue #2080): whether
+     * a video is released, when its file is in a clip. A file named only in one of [filterTraits] is still not served.
      */
-    fun file(cxt: KdrCxt, fileId: String, ftypes: Set<String>, traits: Set<String>, shown: (SiteForm) -> Boolean): StreamedContent {
-        requireNamed(cxt, ftypes, traits)
+    fun file(
+        cxt: KdrCxt, fileId: String, ftypes: Set<String>, traits: Set<String>, shown: (SiteForm) -> Boolean,
+        filterTraits: Set<String> = emptySet(),
+    ): StreamedContent {
+        val read = traits + filterTraits
+        requireNamed(cxt, ftypes, read)
         val row = DataFileLinks.fileNamedBy(cxt, fileId, traits) { holders ->
-            siteForms(cxt, holders.filter { isOfTypes(cxt, it, ftypes) }, traits, clientScope(cxt)).any(shown)
+            siteForms(cxt, holders.filter { isOfTypes(cxt, it, ftypes) }, read, clientScope(cxt)).any(shown)
         }?.takeIf { it.client == cxt.client } ?: throw KdrException("There is no such file.", code = EXC.notFound)
         return DataFileService.contentOf(cxt, row)
     }
