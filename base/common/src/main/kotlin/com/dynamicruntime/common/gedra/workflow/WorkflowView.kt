@@ -101,6 +101,11 @@ fun resolveWorkflowView(
     reversalsDo: Map<String, Map<String, Any?>> = emptyMap(),
     /** The traits a creation view leaves out (issue #2065), [declared] already without them: those a new form may not hold. */
     leftOut: Set<String> = emptySet(),
+    /**
+     * The traits the caller may not read (issue #2077), by `TraitReadRules`: drawn in no task and shown by no approval. The
+     * tasks are judged on the whole form all the same. Theme: #RDRUL.
+     */
+    hidden: Set<String> = emptySet(),
 ): Map<String, Any?> {
     val client: String = cxt.client
     @Suppress("VariableInitializerIsRedundant2")
@@ -223,7 +228,7 @@ fun resolveWorkflowView(
         if (approval.reverseOnEdit) out[WFD.reverseOnEdit] = true
         // The traits it names in place of tasks (issue #1875), with the form's entries for them -- whichever workflow
         // collected them -- since no task of this workflow holds those entries for the page to read.
-        approval.showTraits?.let { ids ->
+        approval.showTraits?.filterNot { it in hidden }?.let { ids ->
             out[WVF.shownTraits] = ids.map { traitView(WfTraitRef(it, required = false)) }
             out[WVF.entries] = formEntries.filter { it[GE.traitId].toOptStr() in ids }
         }
@@ -279,7 +284,7 @@ fun resolveWorkflowView(
     fun taskView(task: WfTask): Map<String, Any?> {
         // As this form shows it (issue #2071): a trait shown only once it has a value is left out while it has none, so the
         // page neither draws nor seeds it. What judges the task below goes by the task itself.
-        val drawn = task.shownFor(formEntries, ::filledByServer)
+        val drawn = task.withoutTraits(hidden).shownFor(formEntries, ::filledByServer)
         val drawnIds = drawn.traits.map { it.traitId }.toSet()
         val entries = entriesByTask[task.id].orEmpty().filter { it[GE.traitId].toOptStr() in drawnIds }
         // Draw the traits in the page's order, each already a ref+flag; the task layout named the order, and any
@@ -337,7 +342,7 @@ fun resolveWorkflowView(
         var presented = runPrefillData(cxt, drawn, ownerAttributes, entries)
         // Where the ftype may still be chosen here (issue #1904): what the task draws for each, and the stored entries or
         // defaults of the traits only another ftype brings, so the page draws a switch with no request and seeds what it draws.
-        ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes, leftOut, ::filledByServer)?.let { alternatives ->
+        ftypeAlternatives(cxt, declared, task, formEntries, drawnTypes, leftOut + hidden, ::filledByServer)?.let { alternatives ->
             raw[WVF.byFtype] = alternatives.map { alt ->
                 val byId = alt.task.traits.associateBy { it.traitId }
                 linkedMapOf<String, Any?>().apply {

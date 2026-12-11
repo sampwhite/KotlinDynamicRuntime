@@ -34,6 +34,7 @@ import com.dynamicruntime.common.gedra.workflow.RowCfacts
 import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.gedra.workflow.SingletonWorkflows
 import com.dynamicruntime.common.gedra.workflow.TraitLocks
+import com.dynamicruntime.common.gedra.workflow.TraitReadRules
 import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.gedra.workflow.WCOL
@@ -184,9 +185,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // On-behalf create (issue #727): when `user` names someone else, an admin creates the form for them,
         // owned in their scope, the caller left as the actor; absent or self, this is `c` unchanged.
         val ownerCxt = createForUserCxt(c, request)
-        GedraDataService.get(ownerCxt)
+        val row = GedraDataService.get(ownerCxt)
             .createGedra(ownerCxt, formDoc, entries, request.getOptBool(GDF.allowAdditionalTraits) == true)
-            .toJsonMap()
+        // What the caller may read of it (issue #2077): a trait filled in on creation may be one they may not.
+        TraitReadRules.shown(c, row).toJsonMap()
     }
 
     itemEndpoint(
@@ -206,7 +208,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // Absent, disabled, the wrong kind and out of scope all arrive here as null, and all leave as 404 --
         // see `GedraDataService.queryGedra` for why the last of those must not be distinguishable.
             ?: throw KdrException("No form document '$fullId'.", code = EXC.notFound)
-        withDisplayValues(c, row)
+        // Without the traits the caller may not read (issue #2077), before anything is worked out from it.
+        withDisplayValues(c, TraitReadRules.shown(c, row))
     }
 
     // What a delete answers with. Not the document: a caller who has just deleted something does not want it
@@ -1012,6 +1015,12 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             // already engaged with it (issue #790). Refused as an unknown one is, since that is what it is meant to be.
             // The form's state, read once: where it stands with a normal workflow, and its locked traits (issue #857).
             val states = row?.let { GedraDataService.get(c).readState(c, it.gedraId, ReadScopeRules.forCaller(c)) }
+            // The traits the caller may not read on the form (issue #2077), or on one they are making: drawn in no task and
+            // shown by no approval. What judges the tasks still has the whole form.
+            val hidden = when (row) {
+                null -> TraitReadRules.hiddenAtCreation(c, c.client)
+                else -> TraitReadRules.hidden(c, row.client, row.userId) { states.orEmpty() }
+            }
             val formFacts = if (declared.def.entry == WfEntry.normal && states != null) {
                 WorkflowFormFacts.of(c, declared.def, states)
             } else {
@@ -1050,7 +1059,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 c, declared, entriesByTask, ownerAttributes, approvals.current, formFacts, lockedTraits, keptToOwner,
                 formEntries = row?.entries.orEmpty(), rowFacts = RowCfacts.of(c, row?.userId),
                 reversals = approvals.reversals, mayReverse = mayReverse, drawnTypes = drawn, editReverses = editReverses,
-                reversalsDo = reversalsDo, leftOut = leftOut,
+                reversalsDo = reversalsDo, leftOut = leftOut, hidden = hidden,
             )
         }
     }

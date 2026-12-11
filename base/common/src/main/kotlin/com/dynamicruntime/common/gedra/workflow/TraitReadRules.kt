@@ -1,0 +1,246 @@
+package com.dynamicruntime.common.gedra.workflow
+
+import com.dynamicruntime.common.cfact.CFactParser
+import com.dynamicruntime.common.cfact.analyzeCFactOrAlways
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.CCT
+import com.dynamicruntime.common.gedra.GCEL
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GID
+import com.dynamicruntime.common.gedra.GedraConfigCollector
+import com.dynamicruntime.common.gedra.GedraConfigIssue
+import com.dynamicruntime.common.gedra.GedraDataRow
+import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraGuardAnswer
+import com.dynamicruntime.common.gedra.GedraGuardedWrite
+import com.dynamicruntime.common.gedra.GedraTrait
+import com.dynamicruntime.common.gedra.GedraWriteGuard
+import com.dynamicruntime.common.gedra.checkMode
+import com.dynamicruntime.common.gedra.issue
+import com.dynamicruntime.common.gedra.reportConfigProblem
+import com.dynamicruntime.common.startup.BootCheckMode
+import com.dynamicruntime.common.startup.SchemaCollector
+import com.dynamicruntime.common.startup.SchemaService
+import com.dynamicruntime.common.user.AdminRules
+import com.dynamicruntime.common.user.ReadScopeRules
+import com.dynamicruntime.common.util.joinAsPhrase
+import com.dynamicruntime.common.util.toOptStr
+
+/**
+ * The traits' **read rules** (issue #2077): a trait with a [GedraTrait.readWhen] is given only to a caller the rule lets
+ * in -- a reviewer's private notes, or a value tied to an approval before it is approved.
+ *
+ * **What a rule is judged against:** what a write rule sees ([TraitWriteRules]) -- the form's facts and those of the
+ * workflows it is engaged with, as stored -- and the caller's own: the request's facts, the client's label facts, and
+ * `kdr:isOwner`. A client's administrators always pass. A new form has no facts, and its maker is its owner.
+ *
+ * **Where it is held:** one step, [shown], before a form leaves the server -- the single read, a create's answer, a
+ * workflow save's answer -- and the workflow view, which draws no task trait and shows no approval's trait it hides. What
+ * the server reads for itself stays whole, so a task's status, an approval, and a guard judge the whole form. A caller it
+ * does not let in may not write the trait either: [TraitReadGuard] on an edit, [requireAtCreation] on a create and an
+ * import. A write the server makes for itself (the system user's) is not a person's, and is not held to it.
+ *
+ * **Not covered here:** the forms list and a form's files, which come with issue #2078. Nor a fact worked out from a
+ * hidden trait, which another rule may show: avoiding that is the configuration's author's.
+ *
+ * A rule that cannot be judged -- one that does not parse, or names a fact about a task -- hides the trait from everyone
+ * but the client's administrators until it is fixed ([checkTraitReadRules] reports it).
+ *
+ * Theme: #RDRUL.
+ */
+object TraitReadRules {
+    /** [client]'s traits with a read rule; most clients have none, which every check below answers first. */
+    private fun ruled(cxt: KdrCxt, client: String): List<GedraTrait> =
+        SchemaService.get(cxt).gedraTraitsFor(client).filter { it.readWhen != null }
+
+    /**
+     * The ids of [client]'s traits the caller may not read on a form owned by [ownerUserId] whose stored state [states]
+     * gives; null [ownerUserId] for a new form, which the caller would own. [states] is asked for only when some trait has
+     * a rule and the caller does not administer [client].
+     */
+    fun hidden(cxt: KdrCxt, client: String, ownerUserId: Long?, states: () -> List<Map<String, Any?>>): Set<String> {
+        val ruled = ruled(cxt, client)
+        if (ruled.isEmpty() || AdminRules.oversees(cxt, client)) return emptySet()
+        val registry = SchemaService.get(cxt).cfactsFor(client)
+        val facts = buildSet {
+            addAll(TraitWriteRules.factsOf(states()))
+            addAll(registry.assemble(cxt))
+            addAll(RowCfacts.of(cxt, ownerUserId))
+        }
+        val unseen = unseenAt(cxt, client)
+        return ruled.filterNot { holds(it.readWhen, registry.names, unseen, facts) }.mapTo(HashSet()) { it.traitId }
+    }
+
+    /** [row] as the caller may be given it: without the entries of a trait they may not read. [row] itself when none. */
+    fun shown(cxt: KdrCxt, row: GedraDataRow): GedraDataRow {
+        val hidden = hidden(cxt, row.client, row.userId) {
+            GedraDataService.get(cxt).readState(cxt, row.gedraId, ReadScopeRules.forCaller(cxt))
+        }
+        if (hidden.isEmpty()) return row
+        return row.withEntries(row.entries.filterNot { it[GE.traitId].toOptStr() in hidden })
+    }
+
+    /** The ids of [client]'s traits the caller may not read on a form they are making: what a creation view leaves out. */
+    fun hiddenAtCreation(cxt: KdrCxt, client: String): Set<String> = hidden(cxt, client, null) { emptyList() }
+
+    /** Refuses [entries] as those of a new form of [client] when the caller making it may not read one of their traits. */
+    fun requireAtCreation(cxt: KdrCxt, client: String, entries: List<Map<String, Any?>>) {
+        if (entries.isEmpty() || isServer(cxt)) return
+        val traitIds = entries.mapNotNull { it[GE.traitId].toOptStr() }.toSet()
+        refuse(cxt, client, hiddenAtCreation(cxt, client).filterTo(LinkedHashSet()) { it in traitIds })
+    }
+
+    /** Throws for a write to [hidden], traits of [client] the caller may not read; nothing for none. */
+    fun refuse(cxt: KdrCxt, client: String, hidden: Set<String>) {
+        if (hidden.isEmpty()) return
+        val names = hidden.sorted().map { TraitLocks.traitName(cxt, client, it) }
+        val them = if (names.size == 1) "it isn't" else "they aren't"
+        throw KdrException("You can't change ${joinAsPhrase(names)}, since $them shown to you.", code = EXC.notAuthorized)
+    }
+
+    /** Whether [cxt] is the server acting for itself (the system user), which no read rule holds back. */
+    internal fun isServer(cxt: KdrCxt): Boolean = cxt.userProfile.authId == null
+
+    /** The facts a read rule of [client] may not name at run time: those its workflows' functions give a person on a task. */
+    private fun unseenAt(cxt: KdrCxt, client: String): Set<String> {
+        val workflows = WorkflowService.getOrNull(cxt)?.forClient(client)?.workflows?.values.orEmpty().map { it.def }
+        return TraitWriteRules.personFacts(workflows, SchemaCollector.get(cxt)?.workflowFunctions.orEmpty())
+    }
+
+    /** Whether [rule] holds on [facts]: never, when it has a [problemOf]. */
+    internal fun holds(rule: String?, names: Set<String>, unseen: Set<String>, facts: Set<String>): Boolean =
+        problemOf(rule, names, unseen) == null && analyzeCFactOrAlways(rule, names, evaluateWith = facts).value == true
+
+    /**
+     * Whether [rule] can hold for the owner of a form: with `kdr:isOwner`, and some choice of the facts in [open] it names.
+     * A rule naming more of them than anyone writes is taken to, rather than tried every way.
+     */
+    internal fun canHoldForOwner(rule: String, names: Set<String>, unseen: Set<String>, open: Set<String>): Boolean {
+        val free = CFactParser.analyze(rule, names).names.filter { it in open && it !in RCF.all }
+        if (free.size > 10) return true
+        return (0 until (1 shl free.size)).any { bits ->
+            val chosen = free.filterIndexedTo(HashSet()) { i, _ -> bits and (1 shl i) != 0 }
+            holds(rule, names, unseen, chosen + RCF.isOwner)
+        }
+    }
+
+    /**
+     * What is wrong with [rule], as the rest of a sentence about it, or null: it does not parse against the client's fact
+     * [names], or it names a fact about a task -- one worked out as a task is shown, or one a task's function gives the
+     * person looking ([unseen]). No read of a form is a task's, so such a name would read as absent.
+     */
+    internal fun problemOf(rule: String?, names: Set<String>, unseen: Set<String>): String? {
+        if (rule == null) return null
+        analyzeCFactOrAlways(rule, names).problems.firstOrNull()?.let { return "does not parse: ${it.message}" }
+        val named = CFactParser.analyze(rule, emptySet()).names.filter { it in unseen || it in TraitWriteRules.taskFacts }
+        if (named.isEmpty()) return null
+        return "names ${named.sorted()}, which is about a task or what a task's function says of the person looking. A read " +
+            "rule sees the facts of the form, of the workflows it is in, and the caller's own."
+    }
+}
+
+/**
+ * Refuses an edit of a trait the caller may not read (issue #2077), under the form's lock, on every edit path; see
+ * [TraitReadRules]. First of the trait guards, so a hidden trait is not answered with what its lock or write rule says.
+ */
+object TraitReadGuard : GedraWriteGuard {
+    override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
+        if (write.deletesGedra || write.changedTraits.isEmpty() || TraitReadRules.isServer(cxt)) return null
+        val client = write.row.client
+        val hidden = TraitReadRules.hidden(cxt, client, write.row.userId) { write.states }
+        TraitReadRules.refuse(cxt, client, write.changedTraits.filterTo(LinkedHashSet()) { it in hidden })
+        return null
+    }
+}
+
+/**
+ * Checks the read rules of the traits [configs] declares (issue #2077), and the creation and core details workflows they
+ * bear on:
+ *
+ * - **A rule that cannot be judged** ([TraitReadRules.problemOf]). The trait is kept; with a broken rule, only the client's
+ *   administrators read it.
+ * - **A trait other things than forms may carry**: only a form has facts for a rule to be judged by.
+ * - **A trait creation or core details requires that the form's owner may not read**, whoever they are: they could not
+ *   complete the task. At creation the form has no facts; during core details, only those its own workflow gives.
+ *
+ * Run after the workflows are built, since a rule may not name a fact only their functions give a person.
+ *
+ * Theme: #RDRUL.
+ */
+fun checkTraitReadRules(
+    cxt: KdrCxt,
+    configs: GedraConfigCollector,
+    creations: Collection<WfFunctionCreation>,
+    issues: MutableList<GedraConfigIssue>,
+    /** Check only this client's declarations, as a reload and a trial do; null checks them all. */
+    onlyClient: String?,
+    /** The workflows a client has, as just built. */
+    registryOf: (client: String) -> WorkflowRegistry,
+    cfactNamesOf: (client: String) -> Set<String>,
+) {
+    val requestNames = SchemaService.get(cxt).cfactsFor(GID.globalClient).requestNames
+    val owners = configs.configs.map { it.gedraId.client }.distinct().filter { onlyClient == null || it == onlyClient }
+    for (client in owners) {
+        val visible = configs.traitsFor(client)
+        if (visible.none { it.readWhen != null }) continue
+        val names = cfactNamesOf(client)
+        val registry = registryOf(client)
+        val workflows = registry.workflows.values.map { it.def }
+        val unseen = TraitWriteRules.personFacts(workflows, creations)
+        for (bundle in configs.configs.filter { it.gedraId.client == client && it.checkMode(cxt) != BootCheckMode.off }) {
+            // Only the declarations in force: one another stands over is nobody's rule.
+            for (trait in bundle.traits.values.filter { t -> t.readWhen != null && visible.any { it === t } }) {
+                val named = "Trait '${trait.traitId}' (config '${bundle.name}')"
+                fun report(problem: String, degradedTo: String) =
+                    reportConfigProblem(cxt, bundle.issue("$named $problem", degradedTo, GCEL.trait, trait.traitId), issues)
+                TraitReadRules.problemOf(trait.readWhen, names, unseen)?.let {
+                    report(
+                        "has a ${CCT.readWhen} that $it",
+                        "Keeping the trait; only the client's administrators may read it until the rule is fixed.",
+                    )
+                }
+                if (trait.appliesTo.any { it != GedraDataType.formDoc }) {
+                    report(
+                        "has a ${CCT.readWhen}, and applies to ${trait.appliesTo.map { it.name }.sorted()}. A read rule is judged " +
+                            "by a form's facts, so its trait may apply only to '${GedraDataType.formDoc.name}'.",
+                        "Keeping the trait; on anything but a form, its rule is judged on no facts.",
+                    )
+                }
+            }
+        }
+        // The rules that can be judged; one that cannot is reported already.
+        val judged = visible.filter { it.readWhen != null && TraitReadRules.problemOf(it.readWhen, names, unseen) == null }
+        if (judged.isEmpty()) continue
+        // What a person may be, whoever they are: the request's facts, and the client's label facts.
+        val callerNames = requestNames + labelFactNames(configs, client)
+        val degradedTo = "Keeping the trait required; an owner it is hidden from cannot complete the task."
+        registry.creation?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off }?.let { creation ->
+            for (trait in judged) {
+                val rule = trait.readWhen ?: continue
+                if (TraitReadRules.canHoldForOwner(rule, names, unseen, callerNames)) continue
+                reportRequiredTrait(
+                    cxt, configs, client, issues, creation, trait,
+                    "but the trait's ${CCT.readWhen} ('$rule') hides it from the owner of a new form, whoever they are: a new " +
+                        "form has no facts.",
+                    degradedTo,
+                )
+            }
+        }
+        registry.coreDetails?.takeIf { it.bundle.checkMode(cxt) != BootCheckMode.off }?.let { core ->
+            val later = TraitWriteRules.factsAfterCoreDetails(workflows, creations)
+            for (trait in judged) {
+                val rule = trait.readWhen ?: continue
+                if (TraitReadRules.canHoldForOwner(rule, names, unseen, names - later)) continue
+                reportRequiredTrait(
+                    cxt, configs, client, issues, core, trait,
+                    "but the trait's ${CCT.readWhen} ('$rule') hides it from the form's owner, whoever they are, until another " +
+                        "workflow, or core details being complete, gives the form a fact.",
+                    degradedTo,
+                )
+            }
+        }
+    }
+}

@@ -102,6 +102,13 @@ A `$${CCT.writeWhen}` belongs to the trait: it says what has to be true of the f
 holds on a form no workflow has started on. Use a lock for "nobody changes this while it is being reviewed", and a
 `$${CCT.writeWhen}` for "this is set only once the form is approved".
 
+A trait's `$${CCT.readWhen}` says who is given the trait at all: a reviewer's private notes, say, with
+`$${CCT.readWhen}` naming a fact a user label gives. A caller it leaves out gets the form without the trait, and may not
+write it. It covers the whole trait, so a private note is a trait of its own. It hides the entry, not what is worked out
+from it: a fact a function concludes from a hidden trait is the form's, and another rule, a list column, or a report can
+still show it, which gives the value away. Keeping such a fact from those who may not read the trait is the
+configuration's to do. The list of forms and a form's files do not yet leave out what a read rule hides.
+
 ## How a test is written
 
 A test is not an [expression](expressions.md). It has no `${` and `}`, and no values to compare: it names facts, and
@@ -201,6 +208,13 @@ private fun placesTable(): String {
                 "or an import. Nobody may override it.",
             "The form's, and those of every workflow it is in, as they stood before the write, so one save can't both " +
                 "satisfy the rule and rely on it. A new form has none. Never the caller's, nor a task's.",
+        ),
+        Triple(
+            "A trait's `${CCT.readWhen}`",
+            "Whether the caller is given the trait's entry when they read the form, and so may write it. A client's " +
+                "administrators always are.",
+            "The form's, and those of every workflow it is in, and the caller's: the request's, a user label's, and " +
+                "`${RCF.isOwner}`. A new form has none of its own, and its maker owns it. Never a task's.",
         ),
         Triple(
             "A form type's `${FTYPE.setWhen}`", "Who may set a form to the type.", "The request's, for whoever is writing.",

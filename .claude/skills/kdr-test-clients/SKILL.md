@@ -125,7 +125,7 @@ ever there to survive the rebuild). Prefer this to the persistent-H2 two-build p
 later schema rejects" test.
 
 ## The building blocks
-<!-- Themes: #RELSY, #SBXAU -->
+<!-- Themes: #RDRUL, #RELSY, #SBXAU -->
 
 - **`gedraConfig(cxt, name, namespace, client) { … }`** (`base/kernel/.../gedra/GedraConfig.kt`) builds one
   config **bundle** for one client. A client's **namespace** is `clientNamespace(client)` -- `client.<clientId>`,
@@ -169,6 +169,14 @@ later schema rejects" test.
     nor a form type they collect it by (`trait("rel", required = false)`; a trait is required unless it says otherwise). It
     may not name a fact about the caller or a task. Use it for "only once approved", and a workflow's `lock` for
     "not while this is under review". `TraitWriteRuleTest` (kdn) is the reference.
+    **`readWhen = "<cfact expression>"`** (issue #2077) is the trait's read rule: a caller is given its entry only while
+    it holds on the form's facts, those of the workflows it is in, and the caller's own (request facts, a label fact,
+    `kdr:isOwner`); the client's administrators always are. The single read, a create's and a save's answer, and the
+    workflow view (a task's traits, an approval's shown traits) leave it out, while a task's status is still judged on
+    the whole form. A caller it hides from gets a 403 writing it, on a patch, a save, or a create. Neither a creation nor
+    a core details workflow may require a trait the form's owner could not read. Test with an editor
+    (`capabilities = listOf(ROLE.editor)`), who reads every form, to see a form whose trait is hidden from them. The
+    forms list and files do not apply it yet (issue #2078). `TraitReadRulesTest` (kdn) is the reference.
   - **`workflow(workflowId, entry: WfEntry) { <WfDefBuilder> }`** — a workflow definition (or `workflowFromMap`
     for the JSON form). See the compile-time `createForm` workflow in `sample/.../SampleClients.kt` for the
     shape, and the workflow pages of `docs/demo-client/` (from `create-talk.md`) for what each key does -- they are held
@@ -296,8 +304,8 @@ later schema rejects" test.
     its own from it. `RootedWorkflowTest` (kdn) is the reference.
   - **`cfact(name, group, description, toFrontend, userLabel)`** — the cfacts the client may name in expressions. With
     a `userLabel` (issue #2076) the fact is present while the caller holds that label, a fact about the caller that a
-    form type's `setWhen` or a lock's `overrideWhen` can test; the client must suggest the label, and a trait's
-    `writeWhen` may not name the fact. `LabelFactsTest` (kdn) is the reference.
+    form type's `setWhen`, a lock's `overrideWhen`, or a trait's `readWhen` can test; the client must suggest the label,
+    and a trait's `writeWhen` may not name the fact. `LabelFactsTest` (kdn) is the reference.
   - **Not `stateTrait(...)`.** State is global, declared by components (issue #873): a client's config declaring
     one is refused at write, and a client-owned config in code declaring one refuses the boot outside production.
   - A `schemaDef` slot exists for plain schema types too; most schema rides in via a trait's data shape. **Not one

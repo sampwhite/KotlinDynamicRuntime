@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.gedra.workflow.RCF
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchTypeBuilder
 
@@ -24,7 +25,7 @@ import com.dynamicruntime.common.schema.SchTypeBuilder
 
 /**
  * A trait's metadata as a wire map (issue #702): its id, the generated entry type, the gedra kinds it applies
- * to, and its write rule (issue #2065). Its key is no part of it (issue #1521): that is its data type's `g-primaryKey`,
+ * to, and its write and read rules (issues #2065, #2077). Its key is no part of it (issue #1521): that is its data type's `g-primaryKey`,
  * read where the type is. The serializer layers its `description`/`dataSchema`/`stateClass` on top of this; the endpoint uses it as-is.
  */
 fun GedraTrait.toMetadataMap(): Map<String, Any?> = buildMap {
@@ -33,6 +34,7 @@ fun GedraTrait.toMetadataMap(): Map<String, Any?> = buildMap {
     put(CCT.appliesTo, appliesTo.map { it.name })
     writeWhen?.let { put(CCT.writeWhen, it) }
     writeMessage?.let { put(CCT.writeMessage, it) }
+    readWhen?.let { put(CCT.readWhen, it) }
 }
 
 /** The schema of [toMetadataMap] -- called inside a `type(...) { }` block by both surfaces that emit a trait. */
@@ -49,7 +51,7 @@ fun SchTypeBuilder.traitMetadataFields() {
     writeRuleFields()
 }
 
-/** A trait's write rule (issue #2065), as a stored declaration and the trait's metadata both give it. */
+/** A trait's write rule (issue #2065) and read rule (issue #2077), as a stored declaration and the trait's metadata give them. */
 fun SchTypeBuilder.writeRuleFields() {
     // Parse-checked, against the client's facts, by the write's trial.
     property(
@@ -59,6 +61,13 @@ fun SchTypeBuilder.writeRuleFields() {
             "facts. Absent, the trait may be written at any time.",
     )
     property(CCT.writeMessage, "What a person is told when `${CCT.writeWhen}` does not hold. Absent, a sentence naming the trait.")
+    // Parse-checked the same way (issue #2077).
+    property(
+        CCT.readWhen,
+        "Who may be given an entry of the trait: a cfact expression over the facts of the form and of the workflows it is in, " +
+            "and the caller's own, such as a label fact or `${RCF.isOwner}`. A client's administrators always may. A caller it " +
+            "does not let in gets no entry of the trait and may not write one. Absent, anyone who sees the form may read it.",
+    )
 }
 
 /**
