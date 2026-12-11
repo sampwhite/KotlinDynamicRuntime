@@ -2244,6 +2244,7 @@ class GedraDataService : ServiceInitializer {
         rowFilter: ((GedraDataRow) -> Boolean)?,
         sort: GedraSort?,
         stateFilter: GedraStateFilter?,
+        shownAs: ((GedraDataRow) -> GedraDataRow)?,
     ): GedraListPage? {
         val cache = dataCache ?: return null
         val client = scope.client ?: return null
@@ -2258,14 +2259,14 @@ class GedraDataService : ServiceInitializer {
         // how many rows the scope admitted, not how many the page returned.
         if (rowFilter == null && sort == null && stateFilter == null) {
             explainScope(cxt, scope, "cache:${GDX.clientKind}", matched.size)
-            val page = matched.asSequence().drop(offset).take(limit).map { GedraDataRow.extract(gedraService, it) }.toList()
+            val page = matched.asSequence().drop(offset).take(limit).map { extractShown(it, shownAs) }.toList()
             return GedraListPage(page, matched.size)
         }
         // A search or a chosen sort runs in memory over the client+kind index before paging (issues #538, #666):
         // every scope-matched row is extracted so its display value can be tested and ordered, `numAvailable` is
         // the count that survived, and the page and its total are both over that set. A sort re-orders the
         // matched-and-filtered rows in place of the default; the same shape filters/orders the SQL path's rows.
-        val extracted = applyStateFilter(cxt, matched, scope, stateFilter).asSequence().map { GedraDataRow.extract(gedraService, it) }
+        val extracted = applyStateFilter(cxt, matched, scope, stateFilter).asSequence().map { extractShown(it, shownAs) }
         val filtered = (rowFilter?.let { extracted.filter(it) } ?: extracted).toList()
         val ordered = sort?.let { orderBySort(filtered, it) } ?: filtered
         explainScope(cxt, scope, "cache:${GDX.clientKind}", ordered.size)
@@ -2284,6 +2285,10 @@ class GedraDataService : ServiceInitializer {
      * A client-scoped listing is served from [dataCache] first ([cachedListGedras]); the SQL below is the
      * fall-back for that and the whole answer for a scope the cache cannot key on.
      *
+     * [shownAs], when given, is how the caller is shown each row (issue #2078, a trait's read rule): applied as each row
+     * is extracted, before [rowFilter] or [sort] reads it, so a search or a sort can no more find a form by a value
+     * the caller is not shown than the page can show it. Theme: #RDRUL.
+     *
      * The prepared statement is named for the kind **and** the scope's shape, because both change the SQL.
      * Statements are cached by name, so two shapes sharing one name would serve whichever query ran first --
      * and the failure would be a listing quietly scoped to somebody else's width.
@@ -2297,11 +2302,12 @@ class GedraDataService : ServiceInitializer {
         rowFilter: ((GedraDataRow) -> Boolean)? = null,
         sort: GedraSort? = null,
         stateFilter: GedraStateFilter? = null,
+        shownAs: ((GedraDataRow) -> GedraDataRow)? = null,
     ): GedraListPage {
         // `_debug=dataFromSql` bypasses the cache for diagnosis, the same tag `queryGedra` honors; the SQL below
         // is then taken for every scope, not only the no-client shapes the cache cannot key on.
         if (!cxt.hasDebugDiagnostic(GDBG.dataFromSql)) {
-            cachedListGedras(cxt, kind, scope, limit, offset, rowFilter, sort, stateFilter)?.let { return it }
+            cachedListGedras(cxt, kind, scope, limit, offset, rowFilter, sort, stateFilter, shownAs)?.let { return it }
             dataCache?.guardFallback(cxt)
         }
         val sqlCxt = SqlTopicService.mkSqlCxt(cxt, gedraDataTopic)
@@ -2334,20 +2340,24 @@ class GedraDataService : ServiceInitializer {
             val page = rows.asSequence()
                 .drop(offset)
                 .take(limit)
-                .map { GedraDataRow.extract(gedraService, it) }
+                .map { extractShown(it, shownAs) }
                 .toList()
             return GedraListPage(page, rows.size)
         }
         // The SQL fallback filters and sorts after its query (issues #538, #666): a display value is not a
         // column, so neither a `where` nor an `order by` can reach it. Every scoped row is extracted, filtered,
         // ordered, then paged -- the stated in-memory ceiling, the same shape the cache path applies.
-        val extracted = applyStateFilter(cxt, rows, scope, stateFilter).asSequence().map { GedraDataRow.extract(gedraService, it) }
+        val extracted = applyStateFilter(cxt, rows, scope, stateFilter).asSequence().map { extractShown(it, shownAs) }
         val filtered = (rowFilter?.let { extracted.filter(it) } ?: extracted).toList()
         val ordered = sort?.let { orderBySort(filtered, it) } ?: filtered
         explainScope(cxt, scope, stmt.name, ordered.size)
         val page = ordered.asSequence().drop(offset).take(limit).toList()
         return GedraListPage(page, ordered.size)
     }
+
+    /** The stored [raw] row extracted, then as [shownAs] shows it to the caller, when given. */
+    private fun extractShown(raw: Map<String, Any?>, shownAs: ((GedraDataRow) -> GedraDataRow)?): GedraDataRow =
+        GedraDataRow.extract(gedraService, raw).let { shownAs?.invoke(it) ?: it }
 
     /**
      * Narrows the **stored** [rows] to those whose state entries satisfy [stateFilter] (issue #695, the

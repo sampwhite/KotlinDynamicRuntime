@@ -542,7 +542,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 statusFilter, workflowDrillFilter(c, request, waiting), needsMeFilter(needsMe, waiting), keywordFilter(request, waiting),
             ),
         )
-        val page = svc.listGedras(c, formDoc, scope, limit, offset, filter, sort, stateFilter)
+        // Each row as the caller may be shown it (issue #2078): without a trait whose read rule keeps them out, before the
+        // search, the sort, or the page reads it, so its columns are empty for them and its value finds nothing. Theme: #RDRUL.
+        val reader = TraitReadRules.Reader(c, scope)
+        val page = svc.listGedras(c, formDoc, scope, limit, offset, filter, sort, stateFilter, shownAs = reader::shown)
         // Attach each form's state (issue #600) only when asked. One batch read over the page's ids -- cache-
         // first off the resident states cache, the misses (a form with no state, or a cache-absent node) sharing
         // one session -- read with the same `scope` that admitted the rows, so the state a caller sees is
@@ -711,7 +714,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // distinct non-blank ones. The cap bounds the work: a suggestion list is a convenience, not a report,
         // so scanning the most-recent [fieldValueScanCap] documents is enough to surface the common values.
         val scope = ReadScopeRules.forCaller(c)
-        val rows = GedraDataService.get(c).listGedras(c, formDoc, scope, fieldValueScanCap).rows
+        // Each as the caller may be shown it (issue #2078), so no value is offered from a trait whose read rule keeps
+        // them out on the form it comes from. Theme: #RDRUL.
+        val reader = TraitReadRules.Reader(c, scope)
+        val rows = GedraDataService.get(c).listGedras(c, formDoc, scope, fieldValueScanCap, shownAs = reader::shown).rows
         val distinct = LinkedHashMap<String, String>()
         for (row in rows) {
             val value = computeDisplayValues(c, row, listOf(textColumn), c.client)
