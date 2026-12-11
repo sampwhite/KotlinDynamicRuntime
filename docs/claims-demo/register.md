@@ -1,4 +1,4 @@
-[← Settlement](settlement.md) · [Contents](README.md#the-pages)
+[← Vehicle inspection](inspection.md) · [Contents](README.md#the-pages)
 
 # The claims register
 

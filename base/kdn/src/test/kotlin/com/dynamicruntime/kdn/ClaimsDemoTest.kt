@@ -101,8 +101,8 @@ class ClaimsDemoTest : StringSpec({
             entry(ClaimsDemo.handling, ClaimsDemo.region to region, ClaimsDemo.handlingAdjuster to named?.userId?.toString()),
         ),
     )
-    fun engage(user: TestUser, gid: String) =
-        user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to ClaimsDemo.settlementWorkflow))
+    fun engage(user: TestUser, gid: String, workflowId: String = ClaimsDemo.settlementWorkflow) =
+        user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId))
 
     /** A claim routed to the Northwest, and its adjuster's to assess; its form's id. */
     fun routed(): String = file().also { gid ->
@@ -123,8 +123,8 @@ class ClaimsDemoTest : StringSpec({
             .toJsonListOfMaps().single { it[WFD.id] == ClaimsDemo.approveTask }
     fun hasStatus(gid: String, status: String): Boolean =
         policyholder.getItems(GEP.formDocs, mapOf(GDF.formStatus to status)).any { it[GDF.gedraId] == gid }
-    fun patchBody(gid: String, data: Map<String, Any?>, reason: String? = null) = buildMap {
-        val edit = mapOf(GED.action to GedraEditAction.addOrReplace.name, GE.traitId to ClaimsDemo.assessment, GE.data to data)
+    fun patchBody(gid: String, data: Map<String, Any?>, reason: String? = null, traitId: String = ClaimsDemo.assessment) = buildMap {
+        val edit = mapOf(GED.action to GedraEditAction.addOrReplace.name, GE.traitId to traitId, GE.data to data)
         put(GPF.targets, mapOf(GedraDataType.formDoc.name to listOf(mapOf(GDF.gedraId to gid, GPF.edits to listOf(edit)))))
         reason?.let { put(GPF.overrideReason, it) }
     }
@@ -248,6 +248,73 @@ class ClaimsDemoTest : StringSpec({
         val column = run[EP.summary].toJsonMapOrEmpty()[RRUN.columns].toJsonListOfMaps()
             .single { it[RRUN.columnId] == ClaimsDemo.kindColumn }
         column[RRUN.choices].toJsonListOfMaps().map { it[RRUN.value] to it[RRUN.label] } shouldBe kinds
+    }
+
+    /** A road accident reported by the policyholder (issue #2084); its form's id. */
+    val vehicles = entry(
+        ClaimsDemo.vehicles, ClaimsDemo.yourVehicle to "2019 Subaru Outback, 7ABC123", ClaimsDemo.drivable to true,
+        ClaimsDemo.otherVehicles to 1,
+    )
+    fun vehicleClaim(): String = file(kind(ClaimsDemo.kindVehicle), vehicles)
+    val inspected = arrayOf(
+        ClaimsDemo.inspectedOn to "2026-12-01", ClaimsDemo.findings to "The rear bumper and the trunk lid are crushed.",
+        ClaimsDemo.verdict to ClaimsDemo.verdictRepair, ClaimsDemo.repairEstimate to 2400,
+    )
+    fun inspectionBody(gid: String, vararg data: Pair<String, Any?>) = mapOf(
+        WFD.workflowId to ClaimsDemo.inspectionWorkflow, GDF.taskId to ClaimsDemo.inspectTask, GDF.saveId to ClaimsDemo.saveInspection,
+        GDF.gedraId to gid, GDF.entries to listOf(entry(ClaimsDemo.inspection, *data)),
+    )
+    fun inspectionOf(user: TestUser, gid: String) = mapOf(GDF.gedraId to gid, GDF.workflowId to ClaimsDemo.inspectionWorkflow)
+        .let { user.getData(GEP.workflowView, it) }
+    fun noInspection(user: TestUser, gid: String) = user.expectError(
+        EXC.notFound, GEP.workflowView, args = mapOf(GDF.gedraId to gid, GDF.workflowId to ClaimsDemo.inspectionWorkflow),
+    ).toString() shouldContain "is not for a form of this type"
+    fun reviseBody(gid: String, vararg entries: Map<String, Any?>) = mapOf(
+        WFD.workflowId to ClaimsDemo.detailsWorkflow, GDF.taskId to ClaimsDemo.reviseTask, GDF.saveId to ClaimsDemo.saveDetails,
+        GDF.gedraId to gid, GDF.entries to entries.toList(),
+    )
+
+    "a vehicle claim has an inspection, which any adjuster records, and a claim of another kind has none" {
+        val gid = vehicleClaim()
+        inspectionOf(adjuster, gid)[WVF.found] shouldBe true
+        noInspection(adjuster, file())
+        noInspection(adjuster, file(kind(ClaimsDemo.kindOther)))
+        // An adjuster of either region records it, and nobody else.
+        engage(southwest, gid, ClaimsDemo.inspectionWorkflow)
+        for (user in listOf(policyholder, manager)) user.expectError(EXC.notAuthorized, GEP.workflowSave, inspectionBody(gid, *inspected))
+        southwest.postData(GEP.workflowSave, inspectionBody(gid, *inspected))[WSF.saved] shouldBe true
+        dataOf(gid, ClaimsDemo.inspection)[ClaimsDemo.repairEstimate] shouldBe 2400L
+        // A total loss is not repaired, so it has no estimate.
+        val totalLoss = inspected.toMap() + (ClaimsDemo.verdict to ClaimsDemo.verdictTotalLoss)
+        southwest.expectError(EXC.badInput, GEP.workflowSave, inspectionBody(gid, *totalLoss.toList().toTypedArray()))
+        southwest.postData(GEP.workflowSave, inspectionBody(gid, *(totalLoss - ClaimsDemo.repairEstimate).toList().toTypedArray()))
+        dataOf(gid, ClaimsDemo.inspection)[ClaimsDemo.verdict] shouldBe ClaimsDemo.verdictTotalLoss
+        // Nor may it be left unsaid.
+        val unsaid = (totalLoss - ClaimsDemo.verdict).toList().toTypedArray()
+        southwest.expectError(EXC.badInput, GEP.workflowSave, inspectionBody(gid, *unsaid))
+        // What was found changes only through the task.
+        val changed = mapOf(*inspected, ClaimsDemo.findings to "Nothing is wrong with it.")
+        policyholder.expectError(EXC.conflict, GEP.patch, patchBody(gid, changed, traitId = ClaimsDemo.inspection))
+    }
+
+    "a vehicle claim corrected to another kind loses its inspection and its lock, and has both back when corrected again" {
+        val gid = vehicleClaim()
+        engage(adjuster, gid, ClaimsDemo.inspectionWorkflow)
+        adjuster.postData(GEP.workflowSave, inspectionBody(gid, *inspected))
+        val injuries = entry(
+            ClaimsDemo.injuries, ClaimsDemo.injured to "Parker", ClaimsDemo.injuryDetails to "A sore neck.", ClaimsDemo.treated to false,
+        )
+        policyholder.postData(GEP.workflowSave, reviseBody(gid, kind(ClaimsDemo.kindInjury), injuries))[WSF.saved] shouldBe true
+        noInspection(adjuster, gid)
+        // Kept, and no longer locked: a workflow the claim does not have holds nothing.
+        dataOf(gid, ClaimsDemo.inspection)[ClaimsDemo.repairEstimate] shouldBe 2400L
+        val changed = mapOf(*inspected, ClaimsDemo.repairEstimate to 2500)
+        policyholder.postData(GEP.patch, patchBody(gid, changed, traitId = ClaimsDemo.inspection))
+        policyholder.postData(GEP.workflowSave, reviseBody(gid, kind(ClaimsDemo.kindVehicle), vehicles))[WSF.saved] shouldBe true
+        // Back in the workflow, with what the policyholder wrote meanwhile, which the page says.
+        inspectionOf(adjuster, gid)[WVF.engaged] shouldBe true
+        dataOf(gid, ClaimsDemo.inspection)[ClaimsDemo.repairEstimate] shouldBe 2500L
+        policyholder.expectError(EXC.conflict, GEP.patch, patchBody(gid, mapOf(*inspected), traitId = ClaimsDemo.inspection))
     }
 
     "the reporter's name starts as the one on their profile" {
