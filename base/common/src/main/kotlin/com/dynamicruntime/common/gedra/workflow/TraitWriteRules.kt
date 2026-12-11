@@ -248,7 +248,11 @@ fun checkTraitWriteRules(
         // so a trial judges the configuration it is trying.
         val labelFacts = configs.configs.filter { it.gedraId.client == client }.flatMap { it.cfacts }
             .filter { it.userLabel != null }.map { it.name }
-        val unseen = requestNames + labelFacts + TraitWriteRules.personFacts(registry.workflows.values.map { it.def }, creations)
+        val unseen = buildSet {
+            addAll(requestNames)
+            addAll(labelFacts)
+            addAll(TraitWriteRules.personFacts(registry.workflows.values.map { it.def }, creations))
+        }
         for (bundle in configs.configs.filter { it.gedraId.client == client && it.checkMode(cxt) != BootCheckMode.off }) {
             // Only the declarations in force: one another stands over is nobody's rule.
             for (trait in bundle.traits.values.filter { t -> visible.any { it === t } }) {

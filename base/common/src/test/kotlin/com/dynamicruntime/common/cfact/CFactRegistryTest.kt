@@ -202,7 +202,7 @@ class CFactRegistryTest : StringSpec({
         ),
         // `underAudit` deliberately has none: a declared name nothing produces is the ordinary shape of a
         // client's declaration, and it has to be legal to write before anything can produce it.
-        sources = mapOf<String, CFactSource>(
+        sources = mapOf(
             "loggedIn" to CFactSource { it.userProfile.isLoggedIn },
             "isAdmin" to CFactSource { it.userProfile.roles.contains(ROLE.admin) },
         ),
