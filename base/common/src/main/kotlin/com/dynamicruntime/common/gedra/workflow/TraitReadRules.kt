@@ -126,6 +126,7 @@ object TraitReadRules {
      * [formOpen] it names, whatever choice of the caller's facts in [callerOpen] it names. A rule naming more of them than
      * anyone writes is taken to, rather than tried every way.
      */
+    @Suppress("CollectionConcatenationToBuildCollection")
     internal fun canHoldForOwners(
         rule: String,
         names: Set<String>,
@@ -190,6 +191,7 @@ object TraitReadGuard : GedraWriteGuard {
  *
  * Theme: #RDRUL.
  */
+@Suppress("CollectionConcatenationToBuildCollection")
 fun checkTraitReadRules(
     cxt: KdrCxt,
     configs: GedraConfigCollector,
