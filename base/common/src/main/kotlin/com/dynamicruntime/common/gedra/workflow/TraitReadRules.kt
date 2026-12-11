@@ -27,6 +27,7 @@ import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.ReadScopeRules
+import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.joinAsPhrase
 import com.dynamicruntime.common.util.toOptStr
 
@@ -45,12 +46,12 @@ import com.dynamicruntime.common.util.toOptStr
  * import. A write the server makes for itself (the system user's) is not a person's, and is not held to it.
  *
  * **Over many forms** (issue #2078), a [Reader] judges each: the forms list shows its rows as [shown] would, before its
- * search, its sort, or its field-value suggestions read them, and a file read through a form must be linked there by a
- * trait the caller may read.
+ * search, its sort, or its field-value suggestions read them, and names no step's assignee a hidden trait chose; a site's
+ * forms (`SiteForms`) are read the same way; and a file read through a form must be linked there by a trait the caller
+ * may read, unless they uploaded it or administer its client (`DataFileLinks.hiddenByLinks`).
  *
  * **Not covered here:** a fact worked out from a hidden trait, which another rule may show: avoiding that is the
- * configuration's author's. Nor what an endpoint's own code chooses to read (`SiteForms`), nor a report, which only a
- * client's administrators read.
+ * configuration's author's. Nor a report, which only a client's administrators read.
  *
  * A rule that cannot be judged -- one that does not parse, or names a fact about a task -- hides the trait from everyone
  * but the client's administrators until it is fixed ([checkTraitReadRules] reports it).
@@ -99,38 +100,73 @@ object TraitReadRules {
         val unseen: Set<String>,
         val callerFacts: Set<String>,
     ) {
-        /** The ids of the [ruled] traits the caller may not read on a form owned by [ownerUserId] with [states]. */
-        fun hidden(cxt: KdrCxt, ownerUserId: Long?, states: List<Map<String, Any?>>): Set<String> {
+        /**
+         * The ids of the [ruled] traits the caller may not read on a form owned by [ownerUserId] with [states]. The owner's
+         * identity, when `kdr:isOwner` needs it, is [ownerIdentity]'s, or read for itself when that is null.
+         */
+        fun hidden(cxt: KdrCxt, ownerUserId: Long?, states: List<Map<String, Any?>>, ownerIdentity: (() -> String?)? = null): Set<String> {
             val facts = buildSet {
                 addAll(TraitWriteRules.factsOf(states))
                 addAll(callerFacts)
-                addAll(RowCfacts.of(cxt, ownerUserId))
+                addAll(if (ownerIdentity == null) RowCfacts.of(cxt, ownerUserId) else RowCfacts.of(cxt, ownerUserId, ownerIdentity))
             }
             return ruled.filterNot { holds(it.readWhen, names, unseen, facts) }.mapTo(HashSet()) { it.traitId }
         }
     }
 
+    /** Whether some trait of [client] has a read rule the caller is held to: false for most clients, and for its administrators. */
+    fun holdsCaller(cxt: KdrCxt, client: String): Boolean = ruled(cxt, client).isNotEmpty() && !AdminRules.oversees(cxt, client)
+
     /**
      * The read rules judged over many forms for one caller (issue #2078): a listing, with its search, sort, and
-     * suggestions, and the forms a file is read through. Each client's rules are worked out once ([judgeFor]), and a
-     * form's state is read, off the states cache, only when its client has a rule the caller is held to. [scope] is the
-     * caller's read scope, which admitted the forms judged.
+     * suggestions, and the forms a file is read through. Each client's rules are worked out once ([judgeFor]). A form's
+     * state, and its owner's identity, are read only when its client has a rule the caller is held to, and [shownAll]
+     * reads them for a whole set of forms in one batch each. [scope] is the caller's read scope, which admitted the forms.
      */
     class Reader(private val cxt: KdrCxt, private val scope: ReadScope = ReadScopeRules.forCaller(cxt)) {
         private val judges = HashMap<String, Judge?>()
         private val hiddenByForm = HashMap<String, Set<String>>()
+        private val states = HashMap<String, List<Map<String, Any?>>>()
+        private val identities = HashMap<Long, String?>()
+
+        private fun judgeOf(client: String): Judge? = judges.getOrPut(client) { judgeFor(cxt, client) }
+
+        /**
+         * Reads, in one batch each, what judging [rows] needs: the state of each form whose client has a rule the caller is
+         * held to, and the identities of their owners when `kdr:isOwner` would ask (off a test instance, for forms the
+         * caller does not own). Nothing for most listings, whose clients have no read rule.
+         */
+        fun prepare(rows: Collection<GedraDataRow>) {
+            val judged = rows.filter { judgeOf(it.client) != null && it.gedraId.fullId !in hiddenByForm && it.gedraId.fullId !in states }
+            if (judged.isEmpty()) return
+            states.putAll(GedraDataService.get(cxt).readStates(cxt, judged.map { it.gedraId }, scope))
+            if (!RowCfacts.asksIdentity(cxt)) return
+            val owners = judged.map { it.userId }.filter { it != cxt.userProfile.userId && it !in identities }.toSet()
+            if (owners.isEmpty()) return
+            val found = UserService.getOrNull(cxt)?.queryUsersByIds(cxt, owners, ReadScope.unrestricted).orEmpty()
+            for (owner in owners) identities[owner] = found[owner]?.identityId
+        }
 
         /** The ids of the traits the caller may not read on [row]. */
         fun hidden(row: GedraDataRow): Set<String> {
-            val judge = judges.getOrPut(row.client) { judgeFor(cxt, row.client) } ?: return emptySet()
+            val judge = judgeOf(row.client) ?: return emptySet()
             return hiddenByForm.getOrPut(row.gedraId.fullId) {
                 val id = row.gedraId
-                judge.hidden(cxt, row.userId, GedraDataService.get(cxt).readStates(cxt, listOf(id), scope)[id.fullId].orEmpty())
+                val formStates = states.remove(id.fullId)
+                    ?: GedraDataService.get(cxt).readStates(cxt, listOf(id), scope)[id.fullId].orEmpty()
+                val known = row.userId in identities
+                judge.hidden(cxt, row.userId, formStates, if (known) ({ identities[row.userId] }) else null)
             }
         }
 
         /** [row] as the caller may be given it, as [TraitReadRules.shown] gives it. */
         fun shown(row: GedraDataRow): GedraDataRow = without(row, hidden(row))
+
+        /** [rows] as the caller may be given them, read for them in one batch ([prepare]). */
+        fun shownAll(rows: List<GedraDataRow>): List<GedraDataRow> {
+            prepare(rows)
+            return rows.map(::shown)
+        }
     }
 
     /** The ids of [client]'s traits the caller may not read on a form they are making: what a creation view leaves out. */

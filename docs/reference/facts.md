@@ -83,7 +83,9 @@ write it. It covers the whole trait, so a private note is a trait of its own. It
 from it: a fact a function concludes from a hidden trait is the form's, and another rule, a list column, or a report can
 still show it, which gives the value away. Keeping such a fact from those who may not read the trait is the
 configuration's to do. The list of forms leaves the trait out too: its column is empty for such a caller, and a search,
-a sort, or a field's suggestions find nothing by its value. A file the trait links is not read through the form either.
+a sort, or a field's suggestions find nothing by its value, and a step assigned to the user it names does not say who.
+A file only the trait links is not read through the form either, nor directly by anyone but its uploader and the
+client's administrators.
 
 ## How a test is written
 

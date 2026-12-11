@@ -179,7 +179,9 @@ later schema rejects" test.
     label they lack, a fact the form gains later), since they are judged on the whole form. Test with an editor
     (`capabilities = listOf(ROLE.editor)`), who reads every form, to see a form whose trait is hidden from them. The
     forms list (its columns, search, sort, and `GEP.formDocValues` suggestions) shows rows without what is hidden, and
-    a file read through a form must be linked by a trait the caller may read there (issue #2078). `TraitReadRulesTest`
+    names no step's assignee a hidden trait chose; `SiteForms` gives a site's forms without it; and a file read through
+    a form must be linked by a trait the caller may read there, which also holds an editor reading the client's files,
+    though not the file's uploader (issue #2078). `TraitReadRulesTest`
     (kdn) is the reference.
   - **`workflow(workflowId, entry: WfEntry) { <WfDefBuilder> }`** — a workflow definition (or `workflowFromMap`
     for the JSON form). See the compile-time `createForm` workflow in `sample/.../SampleClients.kt` for the

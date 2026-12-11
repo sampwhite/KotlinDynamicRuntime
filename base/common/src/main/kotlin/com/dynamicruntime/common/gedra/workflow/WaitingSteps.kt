@@ -192,9 +192,17 @@ class WaitingSteps(
      * in, so it waits on whoever that task's approval or save names. In the state's order; the steps [of] answers are not
      * among them.
      *
-     * Theme: #TPLPS.
+     * A step whose workflow is in [assignedHidden] ([assignedThroughHidden]) names no assignee: the person it waits on
+     * came from a trait the caller may not read (issue #2078).
+     *
+     * Themes: #TPLPS, #RDRUL.
      */
-    fun reasons(gedraId: GedraId, ownerUserId: Long?, states: List<Map<String, Any?>>): List<Map<String, Any?>> {
+    fun reasons(
+        gedraId: GedraId,
+        ownerUserId: Long?,
+        states: List<Map<String, Any?>>,
+        assignedHidden: Set<String> = emptySet(),
+    ): List<Map<String, Any?>> {
         val theirs = of(gedraId, ownerUserId, states).mapNotNullTo(HashSet()) { it[WFD.workflowId].toOptStr() }
         val form = factsOf(gedraId, ownerUserId, states)
         return form.datas.mapNotNull { data ->
@@ -220,11 +228,27 @@ class WaitingSteps(
             }
             val label = template?.let(form.rules.resolve)
                 ?.takeIf { it.isNotBlank() && !SingletonWorkflows.needsFormData(it) }
-            val assignee = if (current != null && keptByFilter) qualifiedAssignee(data) else null
+            val assignee = if (current != null && keptByFilter && workflowId !in assignedHidden) qualifiedAssignee(data) else null
             linkedMapOf<String, Any?>(WFD.workflowId to workflowId, WCOL.waitsOn to waitsOn.name).apply {
                 label?.let { put(WFS.ctaFilterLabel, it) }
                 assignee?.let { put(WFS.ctaAssignee, it.toString()) }
             }
+        }
+    }
+
+    /**
+     * The workflows of form [gedraId] whose current step was assigned by a function reading one of [hidden], traits the
+     * caller may not read on it (issue #2078): the user it names is that trait's value, which a listing does not tell
+     * them. Empty when nothing is hidden, which is most forms.
+     *
+     * Theme: #RDRUL.
+     */
+    fun assignedThroughHidden(gedraId: GedraId, ownerUserId: Long?, states: List<Map<String, Any?>>, hidden: Set<String>): Set<String> {
+        if (hidden.isEmpty()) return emptySet()
+        val form = factsOf(gedraId, ownerUserId, states)
+        return form.datas.mapNotNullTo(HashSet()) { data ->
+            val task = currentTask(form.rules, data) ?: return@mapNotNullTo null
+            data[WFD.workflowId].toOptStr()?.takeIf { task.ctaFilterFns().any { fn -> fn.readTraits.any { it in hidden } } }
         }
     }
 
@@ -370,6 +394,24 @@ class WaitingSteps(
         fun ownerIdentities(cxt: KdrCxt, userIds: Collection<Long>): Map<Long, String?> =
             UserService.getOrNull(cxt)?.queryUsersByIds(cxt, userIds, ReadScope.unrestricted)?.mapValues { it.value.identityId }
                 ?: emptyMap()
+    }
+}
+
+/**
+ * [states] without the user a step in one of [workflows] is assigned to (issue #2078): [WaitingSteps.assignedThroughHidden]'s
+ * workflows, whose assignee came from a trait the caller may not read. [states] itself when there are none.
+ *
+ * Theme: #RDRUL.
+ */
+fun withoutAssignees(states: List<Map<String, Any?>>, workflows: Set<String>): List<Map<String, Any?>> {
+    if (workflows.isEmpty()) return states
+    return states.map { entry ->
+        val data = entry[GE.data].toJsonMapOrEmpty()
+        if (entry[GE.traitId].toOptStr() != WFS.workflowState || data[WFD.workflowId].toOptStr() !in workflows) {
+            entry
+        } else {
+            entry + (GE.data to data - setOf(WFS.ctaAssignee, WFS.ctaAssigneeFact, WFS.ctaAssigneeLabels))
+        }
     }
 }
 

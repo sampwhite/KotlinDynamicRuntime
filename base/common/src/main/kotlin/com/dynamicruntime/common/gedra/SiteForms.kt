@@ -8,6 +8,7 @@ import com.dynamicruntime.common.endpoint.SchModule
 import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.workflow.TraitReadRules
 import com.dynamicruntime.common.http.request.StreamedContent
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.user.ReadScopeRules
@@ -153,12 +154,18 @@ object SiteForms {
     private fun isOfTypes(cxt: KdrCxt, row: GedraDataRow, ftypes: Set<String>): Boolean =
         row.client == cxt.client && row.kind == GedraDataType.formDoc && ftypeOf(row.entries) in ftypes
 
-    /** [rows] as site forms: the data of [traits] they hold, and their approvals, from their state read in [scope]. */
+    /**
+     * [rows] as site forms: the data of [traits] they hold that the caller may read (a trait's read rule), and their
+     * approvals, from their state read in [scope].
+     */
     private fun siteForms(cxt: KdrCxt, rows: List<GedraDataRow>, traits: Set<String>, scope: ReadScope): List<SiteForm> {
         if (rows.isEmpty()) return emptyList()
         val states = GedraDataService.get(cxt).readShownStates(cxt, rows, scope)
+        // As the caller may be given each form (issue #2078): without a trait its read rule hides from them, as a file the
+        // trait links is not served to them either ([file]). Theme: #RDRUL.
+        val reader = TraitReadRules.Reader(cxt, scope)
         return rows.map { row ->
-            val shown = row.entries.mapNotNull { entry ->
+            val shown = reader.shown(row).entries.mapNotNull { entry ->
                 entry[GE.traitId].toOptStr()?.takeIf { it in traits }?.let { it to entry[GE.data].toJsonMapOrEmpty() }
             }.toMap()
             SiteForm(row, shown, formApprovals(states[row.gedraId.fullId].orEmpty()))
