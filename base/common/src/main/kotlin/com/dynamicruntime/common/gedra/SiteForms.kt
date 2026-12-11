@@ -59,6 +59,7 @@ class SiteForm(val row: GedraDataRow, val traits: Map<String, Map<String, Any?>>
  *
  * Theme: #SVCPR.
  */
+@Suppress("ConstPropertyName")
 object SiteForms {
     /** The schema module holding [formType]. */
     const val namespace = "kdr.siteForm"
