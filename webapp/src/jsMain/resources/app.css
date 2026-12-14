@@ -1879,6 +1879,19 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
 .public-demo h3 { margin: 0 0 4px; }
 .public-demo ul { margin: 6px 0 10px; padding-left: 20px; }
 .public-demo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* A component's list on a page (issue #2093): a row per entry -- its picture, what it is, and when -- under the
+   headings the list is grouped by. */
+.page-widget-feed { margin: 18px 0; }
+.page-feed-group h3 { margin: 14px 0 4px; font-size: 15px; }
+.page-feed { list-style: none; margin: 0; padding: 0; }
+.page-feed li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }
+.page-feed li:first-child { border-top: 0; }
+.page-feed-image { width: 48px; height: 72px; object-fit: cover; border-radius: 4px; flex: none; background: var(--surface-page); }
+.page-feed-body { flex: 1; min-width: 0; }
+.page-feed-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; overflow-wrap: anywhere; }
+.page-feed-subtitle { margin: 2px 0 0; color: var(--text-dim); font-size: 13px; }
+.page-feed-badge { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; color: var(--text-dim); font-size: 12px; }
+.page-feed-date { flex: none; color: var(--text-dim); font-size: 13px; }
 /* The home cards (issue #1636): under the copy, a panel each for what this caller can do next -- its words, a row of
    links, and its one button. Side by side where the page is wide enough, so a few short cards do not make a long page. */
 .home-cards {

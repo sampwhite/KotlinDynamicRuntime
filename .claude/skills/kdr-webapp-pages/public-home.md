@@ -254,6 +254,24 @@ read from `home.md` as the reference is generated (`pageWidgetsReference`).
 - **Only the home cards reach the page.** `cardsBlock` draws the block the shell config resolves (`HCARD.block`); a
   page naming another draws nothing there until the second page (#1796) needs one resolved.
 
+### A component's list: the `feed` widget (issue #2093)
+
+A `feed` fence draws a list a component supplies, which is how one puts a list on a page with no frontend code. The
+component registers a `PageFeedSource` (`SchemaCollector.addFeedSource`), named under its owner root; the fence names it
+(`source`), and one endpoint, `/gedra/pageFeed`, answers every feed. The sample's is acme's planned visits, on
+`/wa/page/siteVisits` (`plannedVisitsFeed`).
+
+- **The source decides what its caller sees.** Any signed-in caller may ask for any feed by name, whether or not a page
+  of theirs names it, so a feed that is one client's answers everybody else with an empty list. Nobody signed out is
+  drawn one.
+- **Entries have one shape** (`FeedEntry`), drawn alike for every feed (`PageFeed.kt`): a picture, a title, labels, a
+  line, and a date, under the headings they are grouped by (`feedGroups`). A `date` that is a day is shown as it is, and
+  a moment as a table shows one (`RelativeTime`).
+- **Addresses are `https`, or a path in the app** (`isFeedUrl`), since a feed often passes on what another service says.
+  The server leaves out an entry that is not sound and logs it, rather than failing the list.
+- **An empty feed draws nothing**, its copy included, unless the fence gives `emptyText`: the kind draws its own copy, so
+  a heading never stands over nothing. A feed that cannot be read says so in its own place.
+
 ### Pages of a client's own (issue #1796)
 
 Home is one page document among any number: every key of the `home` file's `page` namespace is a page, drawn at

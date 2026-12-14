@@ -68,6 +68,7 @@ class PageDocumentTest {
         copyKeyExists = { namespace, key -> namespace == "home" && key in setOf("intro", "note") },
         knownCfacts = setOf("kdr:hasAdminLevel", "kdr:loggedIn"),
         pageCfacts = setOf("kdr:hasAdminLevel"),
+        feedSources = setOf("sample:visits"),
     )
 
     private fun problems(doc: String) = pageDocumentProblems(doc, scope)
@@ -110,6 +111,18 @@ class PageDocumentTest {
         assertEquals(emptyList(), problems(fence($$"""{"id": "x", "copy": "home.intro", "$comment": "Words alone."}""")))
         val source = splitPageDocument(fence($$"""{"id": "x", "widget": "hero", "$comment": "A note."}""")).single() as PageFenceSource
         assertEquals(emptyMap(), readPageFence(source).getOrThrow().params)
+    }
+
+    @Test
+    fun aFeedFenceNamesAFeedAComponentSupplies() {
+        // Issue #2093.
+        assertEquals(emptyList(), problems(fence("""{"id": "x", "widget": "feed", "source": "sample:visits", "limit": 5}""")))
+        assertTrue(problem("""{"id": "x", "widget": "feed"}""").contains("parameters it refuses"))
+        assertTrue(problem("""{"id": "x", "widget": "feed", "source": "sample:visits", "limit": 0}""").contains("parameters it refuses"))
+        assertTrue(problem("""{"id": "x", "widget": "feed", "source": "sample:visits", "limit": 101}""").contains("parameters it refuses"))
+        val unknown = problem("""{"id": "x", "widget": "feed", "source": "other:list"}""")
+        assertTrue(unknown.contains("the feed 'other:list', which no component here supplies"), unknown)
+        assertTrue(unknown.contains("'sample:visits'"), unknown)
     }
 
     @Test

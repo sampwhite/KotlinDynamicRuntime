@@ -97,6 +97,7 @@ the caller, so a page a client copies from Home keeps the demos and the rest, wh
 | [`pageTitle`](#pagetitle) | The page's title, drawn as its one top-level heading: its fence's copy, or its text. Nothing when both are blank. | `app`, `site`, `mail` |
 | [`jumpLinks`](#jumplinks) | A row of links to what the page draws further down: led by its fence's copy, links written in Markdown (a list, or a row on one line), then a link to each drawn fence that has a jumpLabel, and to each card that asks for one. A link to a fence or a card not drawn for the caller is left out, and with no link left, so is the row. | `app`, `site` |
 | [`cardsBlock`](#cardsblock) | A UiBlock of cards, resolved for the caller as the home cards are: every card the block gives them, or those named. | `app` |
+| [`feed`](#feed) | A list a component supplies, for a caller who is signed in: each entry's title, with its picture, date, and labels where it has them, under the headings the entries are grouped by. Nothing, its copy included, when the list is empty and the fence gives no text for that. | `app` |
 | [`joinableDemos`](#joinabledemos) | The demo clients a visitor signed in to the public client may join, each with its roles, Open as, and Join. Nothing where joining is not offered. | `app` |
 | [`createOwnClient`](#createownclient) | The card that creates a person's own client, or opens the one they made. Only for a caller signed in to the public client. | `app` |
 | [`testAccess`](#testaccess) | Becoming another user, for a caller with test access on a test instance. Nothing for anyone else. | `app` |
@@ -135,6 +136,18 @@ A UiBlock of cards, resolved for the caller as the home cards are: every card th
 | `block` | string | Yes | The UiBlock whose cards are drawn. |
 | `ids` | array | No | Only these cards, in this order: how a page places a card apart from the rest. |
 | `except` | array | No | Every card but these: the cards placed elsewhere on the page. |
+
+### feed
+
+A list a component supplies, for a caller who is signed in: each entry's title, with its picture, date, and labels where it has them, under the headings the entries are grouped by. Nothing, its copy included, when the list is empty and the fence gives no text for that.
+
+It draws its fence's `copy` itself, as described above, rather than before it.
+
+| Parameter | Type | Required | What it means |
+|---|---|---|---|
+| `source` | string | Yes | The feed to draw, by the name its component registered it under. |
+| `limit` | integer | No | The most entries to draw: 20 unless given, and never more than 100. |
+| `emptyText` | string | No | What to say when the list is empty. |
 
 ### joinableDemos
 

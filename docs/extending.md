@@ -106,6 +106,7 @@ trait or workflow names a function, and a component registers the function with 
 | **Cfact** | A named fact about the caller or the client, which expressions in definitions test. | `addCFact` |
 | **Job** | Scheduled work, divided by client and then into tasks. | `addJob` |
 | **File bucket** | A named place in the file store. | `addFileBucket` |
+| **Page feed** | Supplies a list that a page draws with a `feed` widget, as each signed-in caller sees it. | `addFeedSource` |
 
 Each hook's contract is in its KDoc. A guide to writing a component, covering these hooks and how a component is
 shipped as a deployment's own module, has not been written yet.
@@ -150,7 +151,9 @@ checked, and what a failure does* in [`design/gedra/config-and-data.md`](design/
 Some parts of the runtime are deliberately closed, and a variation there needs a change to the core:
 
 - **The webapp's pages and widgets.** Pages are chosen in the webapp's own code. A component contributes the data a
-  page shows, such as copy, menu items, endpoints, and definitions, but not a new page.
+  page shows, such as copy, menu items, endpoints, and definitions, but not a page drawn by frontend code of its own.
+  It can put a list on a page without any: see **Page feed** above, and the `feed` widget in
+  [`reference/page-widgets.md`](reference/page-widgets.md#feed).
 - **Frontend actions.** Server-driven UI invokes frontend behavior only by naming an entry in a fixed registry, kept in
   shared kernel code so that a reference is checked at boot. See [`design/ui-block.md`](design/ui-block.md).
 - **File store providers.** Memory, a directory, and S3 are the choices. There is no interface for another.

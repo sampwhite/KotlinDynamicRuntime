@@ -1,0 +1,47 @@
+package com.dynamicruntime.webapp
+
+import com.dynamicruntime.common.page.FEED
+import com.dynamicruntime.common.page.FeedEntry
+import com.dynamicruntime.common.page.PGW
+import com.dynamicruntime.common.page.PageFenceSource
+import com.dynamicruntime.common.page.readPageFence
+import com.dynamicruntime.common.page.splitPageDocument
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** A page feed as the app lays it out (issue #2093). */
+class PageFeedTest {
+    private fun entry(id: String, group: String? = null) = FeedEntry(id, id, group = group)
+
+    @Test
+    fun entriesAreDrawnUnderTheirGroupsInTheFeedsOrder() {
+        val entries = listOf(entry("a", "Soon"), entry("b", "Later"), entry("c", "Soon"), entry("d"))
+        assertEquals(
+            listOf("Soon" to listOf("a", "c"), "Later" to listOf("b"), null to listOf("d")),
+            feedGroups(entries, 10).map { (group, members) -> group to members.map { it.id } },
+        )
+        // The limit is of entries, whatever groups they fall in.
+        assertEquals(listOf("Soon" to listOf("a"), "Later" to listOf("b")), feedGroups(entries, 2).map { (g, m) -> g to m.map { it.id } })
+        assertEquals(emptyList(), feedGroups(emptyList(), 10))
+    }
+
+    @Test
+    fun aFenceWithNoLimitDrawsTheDefault() {
+        fun limitOf(json: String): Int {
+            val source = splitPageDocument("```${PGW.infoString}\n$json\n```").single() as PageFenceSource
+            return feedLimitOf(readPageFence(source).getOrThrow())
+        }
+        assertEquals(FEED.defaultLimit, limitOf("""{"id": "x", "widget": "feed", "source": "a:b"}"""))
+        assertEquals(3, limitOf("""{"id": "x", "widget": "feed", "source": "a:b", "limit": 3}"""))
+        // Copy that skipped the checks is still held to the range.
+        assertEquals(FEED.maxLimit, limitOf("""{"id": "x", "widget": "feed", "source": "a:b", "limit": 5000}"""))
+    }
+
+    @Test
+    fun aDayIsShownAsItIsAndAMomentInTheClientsZone() {
+        assertTrue(isFeedDay("2026-12-19"))
+        assertFalse(isFeedDay("2026-12-19T17:00:00Z"))
+    }
+}

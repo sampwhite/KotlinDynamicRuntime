@@ -33,7 +33,7 @@ fun sharedCopyPageProblems(cxt: KdrCxt, sources: List<FragmentSource>): List<Str
         val scope = PageCheckScope(
             PageWidgets.core,
             copyKeyExists = { namespace, key -> file[namespace]?.containsKey(key) == true },
-            knownCfacts = registry.names, pageCfacts = pageCfacts,
+            knownCfacts = registry.names, pageCfacts = pageCfacts, feedSources = SchemaService.get(cxt).feedSources.keys,
         )
         for ((namespace, keys) in content) {
             for ((key, value) in keys) {
@@ -84,7 +84,7 @@ class ClientCopyPageCheck(private val cxt: KdrCxt, private val client: String, c
             copyKeyExists = { namespace, key ->
                 file[namespace]?.containsKey(key) == true || judged.any { it[namespace]?.containsKey(key) == true }
             },
-            knownCfacts = facts.first, pageCfacts = facts.second,
+            knownCfacts = facts.first, pageCfacts = facts.second, feedSources = SchemaService.get(cxt).feedSources.keys,
         )
     }
 }

@@ -90,6 +90,9 @@ object SF {
      */
     const val siteVisitsPage = "siteVisits"
 
+    /** The feed on [siteVisitsPage] (issue #2093): acme's planned site visits ([plannedVisitsFeed]). */
+    const val plannedVisits = "sample:plannedVisits"
+
     /** The file [siteVisitFlow] is read from. */
     const val siteVisitFlowFile = "site-visit-flow.svg"
 
@@ -436,6 +439,9 @@ private fun acmeClient(cxt: KdrCxt): GedraConfig =
                         "![How a site visit flows: request, visit, report](img:${SF.siteVisitFlow})\n\n" +
                         "The **Audit review** and **Site follow-up** workflows carry each visit through; open **Workflows** " +
                         "from the menu to see where each one stands.\n" +
+                        // A list the sample component supplies (issue #2093), drawn for whoever is signed in to acme.
+                        "```kdr-ui\n{\"id\": \"planned\", \"widget\": \"feed\", \"source\": \"${SF.plannedVisits}\", " +
+                        "\"emptyText\": \"No visits are planned.\"}\n```\n" +
                         "```kdr-ui\n{\"id\": \"yourClient\", \"widget\": \"cardsBlock\", \"block\": \"${HCARD.block}\", " +
                         "\"ids\": [\"${HCARD.administer}\"]}\n```",
                 )

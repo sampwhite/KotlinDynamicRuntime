@@ -13,6 +13,7 @@ import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.content.backendFragmentFiles
 import com.dynamicruntime.common.content.componentImage
 import com.dynamicruntime.common.content.fragmentFiles
+import com.dynamicruntime.common.content.pageFeedSchema
 import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.DebugTagDef
 import com.dynamicruntime.common.context.KdrCxt
@@ -359,6 +360,8 @@ class CommonComponent : ComponentDefinition {
         collector.addModule(siteFormSchema(cxt))
         // Gedra data (issue #310): the form-document endpoints and the two tables under them.
         collector.addModule(gedraSchema(cxt), appOnly)
+        // The lists components put on pages (issue #2093), answered by one endpoint.
+        collector.addModule(pageFeedSchema(cxt), appOnly)
         // The global admin state surface (issue #600): read/replace a gedra's state, on `/admin/…`. Registered
         // once (state is global, so it is not client-scoped and not per-client-copied like the gedra section).
         collector.addModule(gedraStateAdminSchema(cxt), appOnly)
