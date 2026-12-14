@@ -4,6 +4,7 @@ import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.cfact.CFactParser
 import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GCEL
 import com.dynamicruntime.common.gedra.GedraConfigCollector
@@ -20,9 +21,8 @@ import com.dynamicruntime.common.uiblock.collectExpressions
  * [checkCScopes] holds a test written there to, and what the facts reference lists. A test naming a cfact of another
  * cscope would be judged where that fact is never present, so it would be silently never true (or, negated, always).
  *
- * A CTA filter and a trait's `writeWhen` and `readWhen` are not here: each is held to a finer rule of its own
- * (`ctaFilterProblem`, `TraitWriteRules.problemOf`, `TraitReadRules.problemOf`), since a listing judges a filter without
- * the form, a write rule is judged without the caller, and a read rule without a task.
+ * A CTA filter and a trait's `writeWhen` are not here: each is held to a finer rule of its own (`ctaFilterProblem`,
+ * `TraitWriteRules.problemOf`), since a listing judges a filter without the form, and a write rule without the caller.
  */
 @Suppress("EnumEntryName")
 enum class CFactPlace(
@@ -51,6 +51,12 @@ enum class CFactPlace(
 
     /** A form type's `setWhen`: about whoever is writing. */
     ftypeSetWhen("a form type's setWhen", setOf(CScope.caller)),
+
+    /**
+     * A trait's `readWhen` (issue #2077): judged for one caller on one form, outside any task -- the caller's facts, the
+     * form's, and those of every workflow the form is in.
+     */
+    readWhen("a trait's readWhen", setOf(CScope.caller, CScope.engagement, CScope.form)),
     ;
 
     /** The cscopes this place sees, in words: "the caller or a form". */
@@ -161,7 +167,21 @@ fun checkCScopes(
                 }
             }
         }
+        val visible = configs.traitsFor(client)
         for (bundle in configs.configs.filter { it.gedraId.client == client && it.checkMode(cxt) != BootCheckMode.off }) {
+            // Only the declarations in force: one another stands over is nobody's rule.
+            for (trait in bundle.traits.values.filter { t -> t.readWhen != null && visible.any { it === t } }) {
+                val problem = trait.readWhen?.let { cscopeProblem(it, defs, CFactPlace.readWhen) } ?: continue
+                reportConfigProblem(
+                    cxt,
+                    bundle.issue(
+                        "Trait '${trait.traitId}' (config '${bundle.name}') has a ${CCT.readWhen} that $problem.",
+                        "Keeping the trait; only the client's administrators may read it until the rule is fixed.",
+                        GCEL.trait, trait.traitId,
+                    ),
+                    issues,
+                )
+            }
             for (ftype in declaredFtypes(configs, client).filter { t -> bundle.ftypes.any { it === t } }) {
                 val problem = ftype.setWhen?.let { cscopeProblem(it, defs, CFactPlace.ftypeSetWhen) } ?: continue
                 reportConfigProblem(

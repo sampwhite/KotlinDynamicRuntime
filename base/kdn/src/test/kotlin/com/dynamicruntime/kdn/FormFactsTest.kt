@@ -252,6 +252,24 @@ class FormFactsTest : StringSpec({
                 lock("note", writableVia = "t", overrideWhen = "checked")
             }
         } shouldContain "a lock's override never sees"
+        // A read rule is judged outside any task, so a fact about a task is never there, even one nothing gives yet.
+        refusal("ffread2088") {
+            cfact("isHandling", "Check", "The person looking handles the form.", scope = CScope.task)
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "isHandling") { property("text", "Text.") }
+        } shouldContain "has a readWhen that names 'isHandling' (about a task, as it is shown to the person looking), which " +
+            "a trait's readWhen never sees"
+        // It sees the caller's, an engagement's, and the form's: a clean load.
+        val readId = "ffreadok2088"
+        svc.writeConfig(
+            cxt.mkSubContext("setup", readId).also { it.userId = 20882L },
+            stored(readId) {
+                cfact("isLead", "Check", "The caller holds the reviewer label.", userLabel = "reviewer", scope = CScope.caller)
+                trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "isLead|checkDone|checked") {
+                    property("text", "Text.")
+                }
+            },
+        )
+        GedraConfigReload.reloadClient(cxt, readId).issues shouldBe emptyList()
     }
 
     "a write whose facts are out of scope is refused by its trial" {

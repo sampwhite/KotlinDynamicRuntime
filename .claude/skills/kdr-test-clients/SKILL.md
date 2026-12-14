@@ -318,12 +318,11 @@ later schema rejects" test.
     `formFact(...)` rule's, is `form`; a fact a task's function gives the person looking (`userHasLabel`'s `cfact`,
     `ctaFilterByUser`'s `fact` and `poolFact`, `userInField`'s `fact`) is `task`; a label's is `caller`. An eligibility
     test sees only `form` facts, a form-fact rule's and a lock's `when` the `form` and `engagement` ones, a lock's
-    `overrideWhen` and a form type's `setWhen` only `caller` ones, and a task's `saveWhen`, `approveWhen`, and `display`
-    all four (`CFactPlace` lists them). In a map-form declaration it is `CCT.scope to "form"`. With a `userLabel` (issue
-    #2076) the fact is present while the caller holds that label, a fact about the caller that a form type's `setWhen`, a
-    lock's `overrideWhen`, or a trait's `readWhen` can test; the client must suggest the label, and a trait's `writeWhen`
-    may not name the fact. A `readWhen` sees the `caller`, `form`, and `engagement` facts, and refuses a task's.
-    `LabelFactsTest` (kdn) is the reference.
+    `overrideWhen` and a form type's `setWhen` only `caller` ones, a trait's `readWhen` all but `task` ones, and a task's
+    `saveWhen`, `approveWhen`, and `display` all four (`CFactPlace` lists them). In a map-form declaration it is
+    `CCT.scope to "form"`. With a `userLabel` (issue #2076) the fact is present while the caller holds that label, a fact
+    about the caller that a form type's `setWhen`, a lock's `overrideWhen`, or a trait's `readWhen` can test; the client
+    must suggest the label, and a trait's `writeWhen` may not name the fact. `LabelFactsTest` (kdn) is the reference.
   - **A step that waits on another workflow** (issue #2088): every rule of a task sees the facts the form's state holds
     -- the form's, and its engagement's in the workflow -- so a workflow gives the form a fact of the client's own, declared `form`,
     with `formFact("inspected", "inspectionRecorded")`, and another workflow's task names it in its `saveWhen` and a

@@ -231,13 +231,21 @@ object TraitReadRules {
     }
 
     /**
+     * Why [rule] does not parse against the client's fact [names], as the rest of a sentence about it, or null. What the
+     * load reports of a rule itself; one naming a fact about a task, the rest of [problemOf], it reports as the cscope
+     * check's ([CFactPlace.readWhen], issue #2088).
+     */
+    internal fun parseProblemOf(rule: String?, names: Set<String>): String? =
+        rule?.let { analyzeCFactOrAlways(it, names).problems.firstOrNull() }?.let { "does not parse: ${it.message}" }
+
+    /**
      * What is wrong with [rule], as the rest of a sentence about it, or null: it does not parse against the client's fact
      * [names], or it names a fact about a task -- one worked out as a task is shown, or one a task's function gives the
      * person looking ([unseen]). No read of a form is a task's, so such a name would read as absent.
      */
     internal fun problemOf(rule: String?, names: Set<String>, unseen: Set<String>): String? {
         if (rule == null) return null
-        analyzeCFactOrAlways(rule, names).problems.firstOrNull()?.let { return "does not parse: ${it.message}" }
+        parseProblemOf(rule, names)?.let { return it }
         val named = CFactParser.analyze(rule, emptySet()).names.filter { it in unseen || it in TraitWriteRules.taskFacts }
         if (named.isEmpty()) return null
         return "names ${named.sorted()}, which is about a task or what a task's function says of the person looking. A read " +
@@ -266,7 +274,8 @@ object TraitReadGuard : GedraWriteGuard {
  * bear on:
  *
  * - **A rule that cannot be judged** ([TraitReadRules.problemOf]). The trait is kept; with a broken rule, only the client's
- *   administrators read it.
+ *   administrators read it. A rule that does not parse is reported here; one naming a fact about a task, by the cscope
+ *   check (`checkCScopes`, issue #2088), for which a read rule is a place like any other.
  * - **A trait other things than forms may carry**: only a form has facts for a rule to be judged by.
  * - **A trait creation requires that no owner of a new form may read**: a new form has no facts, and a maker who may not
  *   read a trait is not asked for it, so one nobody may read is required of nobody.
@@ -304,7 +313,8 @@ fun checkTraitReadRules(
                 val named = "Trait '${trait.traitId}' (config '${bundle.name}')"
                 fun report(problem: String, degradedTo: String) =
                     reportConfigProblem(cxt, bundle.issue("$named $problem", degradedTo, GCEL.trait, trait.traitId), issues)
-                TraitReadRules.problemOf(trait.readWhen, names, unseen)?.let {
+                // A fact about a task is the cscope check's to report (issue #2088): a read rule is one of its places.
+                TraitReadRules.parseProblemOf(trait.readWhen, names)?.let {
                     report(
                         "has a ${CCT.readWhen} that $it",
                         "Keeping the trait; only the client's administrators may read it until the rule is fixed.",

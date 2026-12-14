@@ -384,11 +384,15 @@ class TraitReadRulesTest : StringSpec({
             write(cxt, id, build)
             return shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty()
         }
-        // A task's fact is no read's.
+        // A task's fact is no read's: the cscope check says so (issue #2088), and only it.
         refused("readwhen2077b") {
             defineClient(clientDef("readwhen2077b"))
             trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = WFC.isCta) { property("text", "The note.") }
-        } shouldContain "is about a task"
+        }.let {
+            it shouldContain "has a readWhen that names '${WFC.isCta}' (about a task"
+            it shouldContain "which a trait's readWhen never sees"
+            Regex("names '${WFC.isCta}'").findAll(it).count() shouldBe 1
+        }
         // A new form has no facts, so a trait shown only once it is decided is hidden from its owner as they make it.
         refused("readwhen2077c") {
             defineClient(clientDef("readwhen2077c"))

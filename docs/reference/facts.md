@@ -55,10 +55,10 @@ fact its place never sees, is refused, since the test could never be judged on i
 
 | Scope | About | Given by | Tests that see it |
 |---|---|---|---|
-| `caller` | The caller | The request, and a client's `userLabel`. | A lock's override; a task's saveWhen, approveWhen, or display; a form type's setWhen; a menu entry's `cfactExpression`; a field's `g-visibleWhen`; a page widget's condition; a task's CTA filter. |
+| `caller` | The caller | The request, and a client's `userLabel`. | A lock's override; a task's saveWhen, approveWhen, or display; a form type's setWhen; a trait's readWhen; a menu entry's `cfactExpression`; a field's `g-visibleWhen`; a page widget's condition; a task's CTA filter. |
 | `task` | A task, as it is shown to the person looking | A task's functions, about the person looking: `userHasLabel`, `ctaFilterByUser`, `userInField`, and the facts the platform works out as a task is shown. | A task's saveWhen, approveWhen, or display; a task's CTA filter, for the facts its own functions give. |
-| `engagement` | A form's engagement in one workflow | A normal workflow's `computeCFactsFromData` function, an approval, and the workflow's search keyword. | A form-fact rule; a lock's condition; a task's saveWhen, approveWhen, or display; a trait's `writeWhen`. |
-| `form` | A form | The core details workflow's `computeCFactsFromData` function, and a workflow's `formFacts` rule. | An eligibility test; a form-fact rule; a lock's condition; a task's saveWhen, approveWhen, or display; a trait's `writeWhen`. |
+| `engagement` | A form's engagement in one workflow | A normal workflow's `computeCFactsFromData` function, an approval, and the workflow's search keyword. | A form-fact rule; a lock's condition; a task's saveWhen, approveWhen, or display; a trait's readWhen; a trait's `writeWhen`. |
+| `form` | A form | The core details workflow's `computeCFactsFromData` function, and a workflow's `formFacts` rule. | An eligibility test; a form-fact rule; a lock's condition; a task's saveWhen, approveWhen, or display; a trait's readWhen; a trait's `writeWhen`. |
 
 A step's rules see every scope, so a step can wait on what another workflow established. A workflow cannot see another
 workflow's own facts, so it says what the form should know with a `formFacts` rule: when its `when`
