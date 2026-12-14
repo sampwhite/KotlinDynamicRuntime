@@ -164,7 +164,7 @@ fun diffCodeOverlay(slot: String, code: Map<String, Any?>, edited: Map<String, A
     val diff = diffOverlay(spec, code, edited)
     if (slot != CCT.workflowDef) return diff
     val id = edited[WFD.workflowId] ?: code[WFD.workflowId]
-    return DiffOutcome(linkedMapOf<String, Any?>(WFD.workflowId to id) + (diff.overlay - WFD.workflowId), diff.problems)
+    return DiffOutcome(linkedMapOf(WFD.workflowId to id) + (diff.overlay - WFD.workflowId), diff.problems)
 }
 
 /**

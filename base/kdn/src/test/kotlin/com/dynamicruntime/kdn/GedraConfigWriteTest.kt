@@ -62,7 +62,7 @@ class GedraConfigWriteTest : StringSpec({
     /** The cfact-slot entries of [row], by cfact name -> the stored entry envelope (for its stamps). */
     fun cfacts(row: GedraConfigRow): Map<String, Map<String, Any?>> =
         row.entries.filter { it[GE.traitId].toOptStr() == CCT.cfactDef }
-            .associate { (it[GE.data].toJsonMapOrEmpty()[CCT.name].toOptStr() ?: "") to it }
+            .associateBy { (it[GE.data].toJsonMapOrEmpty()[CCT.name].toOptStr() ?: "") }
 
     // Stored stamps are millisecond-resolution (JSON serialization truncates), so compare at that resolution
     // rather than against the microsecond-precision live clock.
@@ -171,7 +171,7 @@ class GedraConfigWriteTest : StringSpec({
                 sqlCxt, "qDupCheck", table.columns,
                 "select * from t:${GCT.gedraConfig} where c:${GC.configId} = :${GC.configId}",
             )
-            var rows = 0
+            @Suppress("CanBeVal") var rows = 0
             sqlCxt.sqlDb.withSession(cxt) { rows = sqlCxt.sqlDb.queryStatement(cxt, stmt, mapOf(GC.configId to id.revisionClass().fullId)).size }
             rows shouldBe 0
         }

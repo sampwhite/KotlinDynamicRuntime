@@ -91,8 +91,8 @@ class ClientDefGateTest : StringSpec({
         // Every failure is reported, not the first.
         codes(good - CLD.name + ("extra" to 1) + (CLD.preload to "yes")).keys shouldBe setOf(CLD.name, "extra", CLD.preload)
         // A key a request may carry off-contract is not one a definition may: it would be accepted and then gone.
-        codes(good + ("_enabledEnvironments" to listOf(ENV.unit)) + ("\$note" to "x")) shouldBe
-            mapOf("_enabledEnvironments" to SchFailCode.additionalProperty, "\$note" to SchFailCode.additionalProperty)
+        codes(good + ("_enabledEnvironments" to listOf(ENV.unit)) + ($$"$note" to "x")) shouldBe
+            mapOf("_enabledEnvironments" to SchFailCode.additionalProperty, $$"$note" to SchFailCode.additionalProperty)
     }
 
     "the written form is a type of its own beside the answered one, and only it closes the environments" {

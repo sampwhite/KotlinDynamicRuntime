@@ -166,13 +166,11 @@ class WorkflowColumnViewTest {
     fun aHighlightedStartThatWaitsOnTheViewerIsTheirTurnAndItsLinkEngages() {
         // Issue #1662: the row's waiting steps name the eligible workflow's first task, as a Start.
         val states = listOf(state("survey", WFS.eligible to true), state("legal", WFS.eligible to true))
-        val row = form("acme", states).let {
-            FormSummary(
-                gedraId = it.gedraId, displayValues = emptyList(), traitLabels = emptyList(), createdAt = null, client = "acme",
-                states = states,
-                waitingSteps = listOf(mapOf(WFD.workflowId to "survey", WFS.ctaTask to "ask", SWF.actionText to "Ask", SWF.startsWorkflow to true)),
-            )
-        }
+        val row = FormSummary(
+            gedraId = form("acme", states).gedraId, displayValues = emptyList(), traitLabels = emptyList(), createdAt = null, client = "acme",
+            states = states,
+            waitingSteps = listOf(mapOf(WFD.workflowId to "survey", WFS.ctaTask to "ask", SWF.actionText to "Ask", SWF.startsWorkflow to true)),
+        )
         val cell = workflowCellOf(row, five, now = now)
         val start = cell.first()
         assertEquals("survey" to WfWeight.yourTurn, start.entry.workflowId to start.weight)

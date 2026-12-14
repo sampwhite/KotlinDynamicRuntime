@@ -1,7 +1,6 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
-import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.endpoint.EI

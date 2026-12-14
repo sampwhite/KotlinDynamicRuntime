@@ -2,7 +2,6 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.MarkdownFragmentService
-import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
