@@ -215,7 +215,7 @@ class GrantsSiteTest : StringSpec({
         states().single { it[GE.traitId] == GT.cfacts }[GE.data].toJsonMapOrEmpty()[GT.facts].toJsonListOrEmpty() shouldContain WSC.finished
     }
 
-    "the core details workflow saves an application with no score, and shows the score once the review gives one" {
+    "the core details workflow saves an application with no score, and shows the applicant the score once it is committed" {
         val applicant = TestUser.create(cxt, "details@grantssite2007.test", userClient = GrantsDemo.client)
         val reviewer = TestUser.create(
             cxt, "reviewer@${GrantsDemo.client}.example", capabilities = listOf(ROLE.editor), userClient = GrantsDemo.client,
@@ -264,7 +264,21 @@ class GrantsSiteTest : StringSpec({
             GrantsDemo.decisionField
         details() shouldBe unscored
         reviewer.postData(GEP.workflowSave, score(GrantsDemo.scoreField to 3, GrantsDemo.decisionField to GrantsDemo.approved))
+        // Saved, the score is not the applicant's to read until the decision is committed (issue #2078): not in the form,
+        // nor in its row of the forms list.
+        fun formTraits(): List<Any?> =
+            applicant.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().map { it[GE.traitId] }
+        fun listedTraits(): List<Any?> = applicant.getItems(GEP.formDocs).single { it[GDF.gedraId] == gid }[GDF.entries]
+            .toJsonListOfMaps().map { it[GE.traitId] }
+        details() shouldBe unscored
+        formTraits() shouldNotContain GrantsDemo.scoreTrait
+        listedTraits() shouldNotContain GrantsDemo.scoreTrait
+        reviewer.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldContain
+            GrantsDemo.scoreTrait
+        reviewer.postData(GEP.workflowApprove, approval(gid))
         details() shouldBe unscored + GrantsDemo.scoreTrait
+        formTraits() shouldContain GrantsDemo.scoreTrait
+        listedTraits() shouldContain GrantsDemo.scoreTrait
     }
 
     // --- the application's questions ---------------------------------------------------------------------------------

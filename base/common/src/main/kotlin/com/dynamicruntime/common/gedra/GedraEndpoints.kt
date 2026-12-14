@@ -45,6 +45,7 @@ import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WaitingSteps
+import com.dynamicruntime.common.gedra.workflow.withoutAssignees
 import com.dynamicruntime.common.gedra.workflow.WfColumnCategory
 import com.dynamicruntime.common.gedra.workflow.WfDeclared
 import com.dynamicruntime.common.gedra.workflow.WfEntry
@@ -542,7 +543,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 statusFilter, workflowDrillFilter(c, request, waiting), needsMeFilter(needsMe, waiting), keywordFilter(request, waiting),
             ),
         )
-        val page = svc.listGedras(c, formDoc, scope, limit, offset, filter, sort, stateFilter)
+        // Each row as the caller may be shown it (issue #2078): without a trait whose read rule keeps them out, before the
+        // search, the sort, or the page reads it, so its columns are empty for them and its value finds nothing. Theme: #RDRUL.
+        val reader = TraitReadRules.Reader(c, scope)
+        val page = svc.listGedras(c, formDoc, scope, limit, offset, filter, sort, stateFilter, shownAs = reader::shownAll)
         // Attach each form's state (issue #600) only when asked. One batch read over the page's ids -- cache-
         // first off the resident states cache, the misses (a form with no state, or a cache-absent node) sharing
         // one session -- read with the same `scope` that admitted the rows, so the state a caller sees is
@@ -565,8 +569,16 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // Each row's traits named as its own client names them (issue #1543), worked out once per client on the page.
         val traitNames = traitNamesByClient(c, page.rows)
         // Why each other step of a row waits (issue #1598), which the workflow cell's muted links say.
+        // The workflows whose step was assigned from a trait the caller may not read (issue #2078): the person it names is
+        // that trait's value, so neither the reasons nor the states the row is sent name them. Theme: #RDRUL.
+        val assignedHidden = page.rows.map { row ->
+            if (!withStates) emptySet()
+            else waiting.assignedThroughHidden(row.gedraId, row.userId, statesByGedra[row.gedraId.fullId].orEmpty(), reader.hidden(row))
+        }
         val reasons = if (withStates) {
-            page.rows.map { row -> waiting.reasons(row.gedraId, row.userId, statesByGedra[row.gedraId.fullId].orEmpty()) }
+            page.rows.mapIndexed { i, row ->
+                waiting.reasons(row.gedraId, row.userId, statesByGedra[row.gedraId.fullId].orEmpty(), assignedHidden[i])
+            }
         } else {
             null
         }
@@ -586,7 +598,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 row.toJsonMap() + (GDF.displayValues to display) + (GDF.traitNames to rowTraitNames(row, traitNames)) +
                     ownerFields(owners[row.userId]) +
                     // And why each other step waits, worked out above.
-                    (reasons?.let { mapOf(GDF.states to states, GDF.waitingReasons to it[i]) } ?: emptyMap()) +
+                    (
+                        reasons?.let { mapOf(GDF.states to withoutAssignees(states, assignedHidden[i]), GDF.waitingReasons to it[i]) }
+                            ?: emptyMap()
+                    ) +
                     (waitingSteps?.let { mapOf(GDF.waitingSteps to it) } ?: emptyMap()) +
                     // The users its user fields and its steps' assignees name (issue #1937), as a single read is told
                     // the first: the page shows a form from its row when the row is on the page.
@@ -711,7 +726,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // distinct non-blank ones. The cap bounds the work: a suggestion list is a convenience, not a report,
         // so scanning the most-recent [fieldValueScanCap] documents is enough to surface the common values.
         val scope = ReadScopeRules.forCaller(c)
-        val rows = GedraDataService.get(c).listGedras(c, formDoc, scope, fieldValueScanCap).rows
+        // Each as the caller may be shown it (issue #2078), so no value is offered from a trait whose read rule keeps
+        // them out on the form it comes from. Theme: #RDRUL.
+        val reader = TraitReadRules.Reader(c, scope)
+        val rows = GedraDataService.get(c).listGedras(c, formDoc, scope, fieldValueScanCap, shownAs = reader::shownAll).rows
         val distinct = LinkedHashMap<String, String>()
         for (row in rows) {
             val value = computeDisplayValues(c, row, listOf(textColumn), c.client)

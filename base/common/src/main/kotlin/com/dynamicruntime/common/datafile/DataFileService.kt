@@ -117,11 +117,13 @@ object DataFileService {
             ?: throw KdrException("There is no such file.", code = EXC.notFound)
 
     /**
-     * The data file [fileId] when the caller may read it (issue #1838): their read scope admits it ([readable]), or a
-     * live form that names it does. A 404 otherwise, absent or not theirs alike.
+     * The data file [fileId] when the caller may read it (issue #1838): their read scope admits it ([readable]), unless
+     * only traits hidden from them link it (issue #2078, [DataFileLinks.hiddenByLinks]), or a live form that names it in a
+     * trait they may read does. A 404 otherwise, absent or not theirs alike.
      */
     fun viewable(cxt: KdrCxt, fileId: String): GedraDataRow =
         GedraDataService.get(cxt).queryGedra(cxt, fileId, GedraDataType.dataFile, ReadScopeRules.forCaller(cxt))
+            ?.takeUnless { DataFileLinks.hiddenByLinks(cxt, it) }
             ?: DataFileLinks.readableThroughLink(cxt, fileId)
             ?: throw KdrException("There is no such file.", code = EXC.notFound)
 
@@ -804,7 +806,8 @@ object DataFileService {
      * most [limit]: their own uploads for an ordinary user, the client's for an editor or an administrator, as their read
      * scope says -- held to the client they act in, so a caller who reaches every client lists one at a time. Each row is
      * the file's record ([info]) with its owner's name and how many live forms link it ([DataFileLinks.liveFormCounts]).
-     * Only those of [kind], in [status], or -- [linked] -- that some live form links or none does, when given.
+     * Only those of [kind], in [status], or -- [linked] -- that some live form links or none does, when given; never one
+     * [viewable] would refuse them because only traits hidden from them link it (issue #2078).
      */
     fun list(cxt: KdrCxt, limit: Int, kind: String?, status: String?, linked: Boolean?): ListPage {
         val caller = ReadScopeRules.forCaller(cxt)
@@ -812,9 +815,13 @@ object DataFileService {
             client = caller.client ?: cxt.client, org = caller.org, userId = caller.userId, identityId = caller.identityId,
         )
         val forms = DataFileLinks.liveFormCounts(cxt, scope.client ?: cxt.client)
+        // Not one someone else uploaded that only traits hidden from the caller link (issue #2078), which they may not open.
+        val hidden = DataFileLinks.hiddenFilesOf(cxt, scope.client ?: cxt.client)
+        val callerId = cxt.userProfile.userId
         val page = GedraDataService.get(cxt).listGedras(cxt, GedraDataType.dataFile, scope, limit, rowFilter = { row ->
             val file = fileOf(row)
-            (kind == null || file[DFILE.kind] == kind) && (status == null || file[DFILE.status] == status) &&
+            (row.userId == callerId || row.gedraId.fullId !in hidden) &&
+                (kind == null || file[DFILE.kind] == kind) && (status == null || file[DFILE.status] == status) &&
                 (linked == null || ((forms[row.gedraId.fullId] ?: 0) > 0) == linked)
         })
         val users = UserService.get(cxt)
