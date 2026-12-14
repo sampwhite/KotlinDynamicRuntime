@@ -179,7 +179,7 @@ fun formWorkflowsOf(states: List<Map<String, Any?>>, phaseOf: (String) -> WfPhas
  * calls finished, and what the backend's "waiting on you" asks first, so a finished workflow waits on nobody.
  */
 fun workflowDoneIn(data: Map<String, Any?>): Boolean =
-    data[WFS.tasksDone] == true || WSC.finished in data[WFS.singletonCfacts].toJsonListOrEmpty().map { it.toOptStr() }
+    data[WFS.tasksDone] == true || WSC.finished in data[WFS.formFacts].toJsonListOrEmpty().map { it.toOptStr() }
 
 /**
  * What a workflow asks of the person looking at a form (issue #1597), the forms list's **weight**: in the order a cell

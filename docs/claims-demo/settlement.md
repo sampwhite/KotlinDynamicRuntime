@@ -198,8 +198,8 @@ someone who may choose an adjuster, since the server chose.
 
 ## The facts
 
-An approval asserts a fact, and the assessment and its approval ask for three more, which the client declares in the
-`kdr:cfactDef` slot of its `base` bundle:
+An approval asserts a fact, the assessment and its approval ask for three more, and the last three tell the assessment
+whether a vehicle claim is inspected yet. The client declares them in the `kdr:cfactDef` slot of its `base` bundle:
 
 <!-- kdr-doc: bundle=base pointer=/kdr:cfactDef -->
 ```json
@@ -208,32 +208,70 @@ An approval asserts a fact, and the assessment and its approval ask for three mo
     "name": "settled",
     "description": "True once the claim's outcome is approved.",
     "group": "claimsDemo",
-    "toFrontend": false
+    "toFrontend": false,
+    "scope": "engagement"
   },
   {
     "name": "isAssignedAdjuster",
     "description": "True for the adjuster the claim is assigned to.",
     "group": "claimsDemo",
-    "toFrontend": false
+    "toFrontend": false,
+    "scope": "task"
   },
   {
     "name": "isRegionAdjuster",
     "description": "True for every adjuster of the claim's region.",
     "group": "claimsDemo",
-    "toFrontend": false
+    "toFrontend": false,
+    "scope": "task"
   },
   {
     "name": "isAssessor",
     "description": "True for everyone who saved the claim's assessment.",
     "group": "claimsDemo",
-    "toFrontend": false
+    "toFrontend": false,
+    "scope": "task"
+  },
+  {
+    "name": "isVehicle",
+    "description": "True when the claim is about a vehicle.",
+    "group": "claimsDemo",
+    "toFrontend": false,
+    "scope": "form"
+  },
+  {
+    "name": "inspectionRecorded",
+    "description": "True once the inspection has a verdict.",
+    "group": "claimsDemo",
+    "toFrontend": false,
+    "scope": "engagement"
+  },
+  {
+    "name": "inspected",
+    "description": "True once the claim's vehicle is inspected.",
+    "group": "claimsDemo",
+    "toFrontend": false,
+    "scope": "form"
   }
 ]
 ```
 
 The conference demo explains the keys under [A computed fact](../demo-client/workshop-logistics.md#a-computed-fact).
 The section [Who assesses it](#who-assesses-it) says what asserts `isAssignedAdjuster` and `isRegionAdjuster`, and
-[Who approves it](#who-approves-it) what asserts `isAssessor`.
+[Who approves it](#who-approves-it) what asserts `isAssessor`. The [details workflow](reporting.md#correcting-a-report)
+asserts `isVehicle`, and the [inspection](inspection.md#workflow) the last two.
+
+**A fact's `scope` says what it is about**, and so which tests may ask for it. The demo's facts have three of the four:
+
+| Scope | About | Here | Seen by |
+| --- | --- | --- | --- |
+| `task` | A step, as one person sees it | `isAssignedAdjuster`, `isRegionAdjuster`, `isAssessor` | The step's own rules: its `saveWhen`, its `approveWhen`, and its `display` |
+| `engagement` | The claim's engagement in one workflow | `settled`, `inspectionRecorded` | The rules of that workflow alone |
+| `form` | The claim | `isVehicle`, `inspected` | Every workflow's rules, its eligibility tests included |
+
+The fourth, `caller`, is about whoever is asking, as a fact a [user label](../reference/facts.md) gives is. The demo
+checks both ends as it loads: what gives a fact has to give one of its own scope, and a test may ask only for facts its
+place sees. A step's rules see every scope, which is how the assessment can wait on the inspection.
 
 ## Workflow
 
@@ -291,8 +329,19 @@ Here is the whole `settlement` bundle:
                 }
               }
             ],
-            "saveWhen": "kdr:reviewer,kdr:isCta",
-            "doneWhen": "finished"
+            "saveWhen": "kdr:reviewer,kdr:isCta,(~isVehicle|inspected)",
+            "doneWhen": "finished",
+            "display": {
+              "select": [
+                {
+                  "cfactExpression": "kdr:isCta,isVehicle,~inspected",
+                  "mode": "text",
+                  "text": "A vehicle claim is assessed once its vehicle is inspected. Record the inspection first.",
+                  "disabled": true
+                },
+                { "mode": "default" }
+              ]
+            }
           },
           {
             "id": "approveOutcome",
@@ -354,7 +403,7 @@ Here is the whole `settlement` bundle:
             }
           }
         ],
-        "singletons": [{ "cfact": "kdr:finished", "when": "settled" }],
+        "formFacts": [{ "cfact": "kdr:finished", "when": "settled" }],
         "locks": [
           {
             "traitId": "assessment",
@@ -445,6 +494,26 @@ which is kept with the claim.
 So an amount cannot grow after it is approved. A rule this strict is a choice. With `"saveWhen": "kdr:reviewer"` alone,
 as the conference demo's review has it, an adjuster could correct their own typing, before the approval and after it.
 
+### A vehicle claim waits for its inspection
+
+A vehicle claim is assessed only once its vehicle is inspected. Two parts of the `assess` task say so, both asking for
+facts about the claim that other workflows give it: `isVehicle`, which the details workflow works out from the claim's
+kind, and `inspected`, which the [inspection](inspection.md#workflow) gives the claim once its inspection has a verdict.
+
+- **Its `saveWhen` adds `(~isVehicle|inspected)`.** Nobody may save the assessment of a vehicle claim that is not
+  inspected yet, and a claim of any other kind is not held up at all.
+- **Its `display` says why.** The first branch, while the assessment is the step to do on a vehicle claim not yet
+  inspected, shows a note in place of the form. Since the branch is `disabled`, the forms list also gives the note as
+  the reason the step waits. The second shows the task as it would be without a `display`, so an assessment already
+  done reads as it was saved.
+
+The step stays **Assess the claim**, the settlement's current step, while it waits. It is not on anyone's **Waiting on
+you**, since nobody may save it, and the claim is listed there for the inspection instead. Once the inspection is saved,
+the assessment opens for the adjuster it waits on, and the claim moves to their **Waiting on you** for it.
+
+A claim whose kind is corrected away from **Vehicle** stops waiting at once. One corrected to **Vehicle** after it was
+assessed is not affected, since the assessment is already done.
+
 ### A claims manager reopens it
 
 A claims manager can give the assessment back to its adjuster. On **Raw edit** they set **Finished with assessment** to
@@ -513,7 +582,7 @@ a line saying that the outcome waits for approval.
 
 ### What stays open
 
-Approving the outcome makes the claim **Finished**, with the `singletons` entry, as the conference demo's [committee
+Approving the outcome makes the claim **Finished**, with the `formFacts` entry, as the conference demo's [committee
 review](../demo-client/committee-review.md#workflow) does. The lock is on the assessment alone. The report and the
 evidence can still be changed, so that a policyholder can send a late document, and an adjuster can be shown it.
 
@@ -548,6 +617,12 @@ step: **Outcome**, **Reasons**, and, once the outcome is **Pay the claim**, **Am
 with assessment**. The claim's status is **Needs Review**. Any other adjuster can read the step and not fill it in, and
 above it the step says whom it waits on: *The claim's adjuster assesses it.*, or *An adjuster of the claim's region
 assesses it.*
+
+A vehicle claim is different until its vehicle is inspected. Its **Assess the claim** says *A vehicle claim is assessed
+once its vehicle is inspected. Record the inspection first.* in place of the fields, and the claim is under **Waiting on
+you** for **Record the inspection**, not for the assessment. In the forms list, the claim's **Workflows** column gives
+the same note under **Settlement** as the reason it waits. Once the inspection is saved, the assessment opens as above,
+and the claim is under **Waiting on you** for it. An injury claim never waits.
 
 With **Finished with assessment** left empty, or set to **No**, **Save the assessment** saves a draft. The claim is still
 under the adjuster's **Waiting on you**, and the step can be changed and saved again.

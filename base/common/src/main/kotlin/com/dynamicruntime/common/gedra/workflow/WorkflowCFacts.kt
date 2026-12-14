@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra.workflow
 
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.startup.SchemaCollector
 
 /** The friendly label the workflow cfacts group under. */
@@ -33,6 +34,7 @@ fun addWorkflowCFacts(collector: SchemaCollector) {
             "True, about the task being rendered, when an entry is present for every trait the task requires. " +
                 "Presence, not content: an entry with empty data counts. For a task with a `${WFD.doneWhen}`, that has to " +
                 "come out true as well.",
+            scope = CScope.task,
         ),
     )
     collector.addCFact(
@@ -40,6 +42,7 @@ fun addWorkflowCFacts(collector: SchemaCollector) {
             WFC.taskAvailable, WFGRP.workflow,
             "True, about the task being rendered, when it may be worked on now. **Always true today**: a " +
                 "placeholder holding the shape until availability rules (dates, prior tasks) exist.",
+            scope = CScope.task,
         ),
     )
     collector.addCFact(
@@ -47,6 +50,7 @@ fun addWorkflowCFacts(collector: SchemaCollector) {
             WFC.isCta, WFGRP.workflow,
             "True, about the task being rendered, when it is the workflow's call to action: the earliest task, in " +
                 "list order, that is not both complete and valid.",
+            scope = CScope.task,
         ),
     )
     collector.addCFact(
@@ -54,6 +58,7 @@ fun addWorkflowCFacts(collector: SchemaCollector) {
             WFC.reviewer, WFGRP.workflow,
             "True, about the task being rendered, when the person viewing it may review it -- concluded as the " +
                 "task is shown, by the task's own functions (typically `userHasLabel`), and never stored.",
+            scope = CScope.task,
         ),
     )
     collector.addCFact(
@@ -62,6 +67,7 @@ fun addWorkflowCFacts(collector: SchemaCollector) {
             "True, about the task being rendered, unless it is the workflow's call to action and the person viewing it " +
                 "fails the call to action's filter: the filter evaluated for them, as the task is shown, and never stored. " +
                 "Always true on every other task, and on a call to action with no filter.",
+            scope = CScope.task,
         ),
     )
     // A fact about the caller's relation to the form (issue #1595), not about a task, declared here beside the facts it
@@ -74,6 +80,7 @@ fun addWorkflowCFacts(collector: SchemaCollector) {
                 "user of the same person; on a test instance only the owning user, so one tester's personas can play " +
                 "owner and reviewer. Worked out from the form's owner as it is read, and never stored. Named in a task's " +
                 "`saveWhen` or `display`, a CTA filter, or an approval's `approveWhen`, and nowhere else.",
+            scope = CScope.task,
         ),
     )
 }

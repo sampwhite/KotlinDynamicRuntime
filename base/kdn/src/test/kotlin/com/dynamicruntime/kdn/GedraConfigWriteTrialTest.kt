@@ -188,6 +188,7 @@ class GedraConfigWriteTrialTest : StringSpec({
                         CFEP.slot to CCT.cfactDef, GED.action to GedraEditAction.addOrMerge.name,
                         GE.data to mapOf(
                             CCT.name to CDF.coreDetailsComplete, CCT.group to "trial843", CCT.description to "Redeclared.",
+                            CCT.scope to "form",
                         ),
                     ),
                 )))),

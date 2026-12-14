@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.startup
 
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
@@ -28,7 +29,7 @@ class ClientOverlayWithdrawTest : StringSpec({
                 this.description = description
                 property("x", "X.")
             }
-            cfact("ready", "status", description)
+            cfact("ready", "status", description, scope = CScope.form)
         }
     fun held(collector: SchemaCollector): Any? =
         (collector.clientOverlays[client]?.get(typeName) as? Map<*, *>)?.get(SCH.description)

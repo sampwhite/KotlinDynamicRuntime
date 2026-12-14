@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
@@ -72,8 +73,8 @@ class CfactCalcTest : StringSpec({
                 audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
             ),
         )
-        cfact("projectA", "Projects", "The form's owner is signed up for project A.")
-        cfact("projectB", "Projects", "The form's owner is signed up for project B.")
+        cfact("projectA", "Projects", "The form's owner is signed up for project A.", scope = CScope.form)
+        cfact("projectB", "Projects", "The form's owner is signed up for project B.", scope = CScope.form)
         trait("ProjectsEntry", "projects", setOf(GedraDataType.formDoc), "The projects the form's owner chose.") {
             property("projectChoices", "The chosen project keys.") {
                 type = SCT.array

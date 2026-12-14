@@ -9,7 +9,6 @@ import com.dynamicruntime.common.gedra.GedraId
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.UserService
-import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLongOrNull
 import com.dynamicruntime.common.util.toOptStr
@@ -186,11 +185,12 @@ class WaitingSteps(
      * take -- its workflow id, whom it waits on ([WCOL.waitsOn], a [WfWaitsOn]), and its CTA filter's label resolved in
      * the form's client ([WFS.ctaFilterLabel]) when that filter is what keeps the caller out -- dropped when it still needs
      * the form's data, which a listing does not have; or, for an approval the caller may not give for its own rule, the
-     * approval's `waiting` (issue #2017), under the same field -- and, for a step assigned to someone who still qualifies, who
-     * ([WFS.ctaAssignee], issue #1937), so the cell names them beside the workflow it is theirs in. A highlighted Start
-     * (issue #1690) that waits on someone else is among them, by its first task: no CTA filter applies before the form is
-     * in, so it waits on whoever that task's approval or save names. In the state's order; the steps [of] answers are not
-     * among them.
+     * approval's `waiting` (issue #2017), under the same field; or, for a save its rule keeps from the caller, the note the
+     * step's display shows them in its place ([SingletonWorkflows.displayNote], issue #2088) -- and, for a step assigned
+     * to someone who still qualifies, who ([WFS.ctaAssignee], issue #1937), so the cell names them beside the workflow it is
+     * theirs in. A highlighted Start (issue #1690) that waits on someone else is among them, by its first task: no CTA
+     * filter applies before the form is in, so it waits on whoever that task's approval or save names. In the state's
+     * order; the steps [of] answers are not among them.
      *
      * A step whose workflow is in [assignedHidden] ([assignedThroughHidden]) names no assignee: the person it waits on
      * came from a trait the caller may not read (issue #2078).
@@ -220,11 +220,14 @@ class WaitingSteps(
                 else -> WfWaitsOn.others
             }
             // The label as the form's client words it; one still needing the form's data is not one a listing can give.
-            // An approval kept by its own rule says who it waits on itself (issue #2017), as its definition has it now.
+            // An approval kept by its own rule says who it waits on itself (issue #2017), as its definition has it now. A
+            // save kept by its rule says why when the step's display gives the caller a note in its place (issue #2088): an
+            // assessment waiting for an inspection, which nobody may save yet, rather than "someone else".
             val template = when (waitsOn) {
                 WfWaitsOn.filter -> CtaAssignment.ofState(data).effectiveLabel(::qualifies)
                 WfWaitsOn.approval -> (task.approvalStep(data[WFS.ctaStep].toOptStr()) ?: task.approvalSteps.first()).waiting
-                WfWaitsOn.owner, WfWaitsOn.others -> null
+                WfWaitsOn.owner, WfWaitsOn.others ->
+                    SingletonWorkflows.displayNote(task, stepFacts(form, data, task, current), form.rules.cfacts::parse)
             }
             val label = template?.let(form.rules.resolve)
                 ?.takeIf { it.isNotBlank() && !SingletonWorkflows.needsFormData(it) }
@@ -262,6 +265,9 @@ class WaitingSteps(
      */
     private inner class FormFacts(val rules: ClientRules, ownerUserId: Long?, states: List<Map<String, Any?>>) {
         val datas = states.filter { it[GE.traitId].toOptStr() == WFS.workflowState }.map { it[GE.data].toJsonMapOrEmpty() }
+
+        // The facts the form holds (issue #2088), the same for every workflow's step, so worked out once.
+        val formCfacts by lazy { WorkflowEligibility.formFacts(states) }
 
         // The caller's relation to the form, asked only once a workflow has a step to judge: most forms have none.
         val callerFacts by lazy { rules.requestFacts + rowFacts(ownerUserId) }
@@ -330,6 +336,20 @@ class WaitingSteps(
         WFC.reviewer in rules.viewer.forTask(task) && passesFilter(rules, callerFacts, task, data)
 
     /**
+     * What [task], the step of workflow state [data] -- its [current] task, or a Start's first -- is judged on for the
+     * caller, as the page's judge gives a task its facts: the caller's, the CTA's from state passing its filter -- the
+     * form's and the workflow's stored facts among them (issue #2088), so a step waiting on another workflow is nobody's
+     * until that workflow has given it -- and the caller's viewer facts for it.
+     */
+    private fun stepFacts(form: FormFacts, data: Map<String, Any?>, task: WfTask, current: WfTask?): Set<String> = buildSet {
+        addAll(form.callerFacts)
+        addAll(stateCtaTaskFacts(data, passesFilter = true, form.formCfacts))
+        addAll(form.rules.viewer.forTask(task))
+        // The facts the step holds for the caller in particular (issue #1937), as the gate holds them.
+        if (current != null) addAll(CtaAssignment.ofState(data).namedFactsFor(cxt.userProfile.userId))
+    }
+
+    /**
      * One workflow's state [data] as a step waiting on the caller, or null when its current task -- or, for a Start, its
      * first task (issue #1662) -- is not theirs.
      */
@@ -345,14 +365,8 @@ class WaitingSteps(
         if (!passesFilter(rules, callerFacts, task, data)) return null
         val workflowId = data[WFD.workflowId].toOptStr() ?: return null
         val def = rules.registry.workflow(workflowId)?.def ?: return null
-        // The CTA's task facts from state, as the singleton chips build them, passing its filter.
-        val facts = buildSet {
-            addAll(callerFacts)
-            addAll(stateCtaTaskFacts(data, passesFilter = true, def))
-            addAll(rules.viewer.forTask(task))
-            // The facts the step holds for the caller in particular (issue #1937), as the gate holds them.
-            if (current != null) addAll(CtaAssignment.ofState(data).namedFactsFor(cxt.userProfile.userId))
-        }
+        // The CTA's task facts from state, as the chips build them, passing its filter.
+        val facts = stepFacts(form, data, task, current)
         val approval = task.approval
         val saveWhen = task.saveWhen
         val theirs = when {
@@ -461,20 +475,20 @@ internal inline fun <K, V> MutableMap<K, V?>.memo(key: K, compute: () -> V?): V?
  * A call to action's task facts as a surface reading state alone has them (issues #789, #1597): available, the CTA,
  * complete as its stored status says (the CTA itself is never an approval already given), [WFC.passesCtaFilter] when
  * the caller passes its filter rule, and the workflow's keyword fact ([CtaKeyword.workflowCfact]) for the keyword the
- * state stores -- as the workflow view's judge gives a task the keyword fact. And the cfacts of [def]'s approvals given
- * so far, whole and by step (issues #1702, #2056) -- of any of its tasks, the CTA's steps among them -- read from the
- * workflow's stored cfacts, as the judge gives them to every task. A name in the stored cfacts counts as an approval's
- * only because no function of the workflow may emit one ([WfDef.approvalCfacts], checked at boot).
+ * state stores -- as the workflow view's judge gives a task the keyword fact. And the facts stored for the workflow's
+ * tasks ([storedTaskFacts], issue #2088): the form's ([formFacts]), and the workflow's own from [state] -- what its
+ * functions concluded and the approvals given so far, whole and by step (issues #1702, #2056) -- as the judge gives
+ * them to every task.
  */
-internal fun stateCtaTaskFacts(state: Map<String, Any?>, passesFilter: Boolean, def: WfDef): Set<String> = buildSet {
+internal fun stateCtaTaskFacts(
+    state: Map<String, Any?>,
+    passesFilter: Boolean,
+    formFacts: Set<String>,
+): Set<String> = buildSet {
     add(WFC.taskAvailable)
     add(WFC.isCta)
     if (state[WFS.ctaStatus].toJsonMapOrEmpty()[CDF.complete] == true) add(WFC.taskComplete)
     if (passesFilter) add(WFC.passesCtaFilter)
     CTAK.of(state[WFS.ctaKeyword].toOptStr())?.let { add(it.workflowCfact) }
-    val approvalCfacts = def.approvalCfacts
-    if (approvalCfacts.isNotEmpty()) {
-        val stored = state[WFS.cfacts].toJsonListOfStrings().toSet()
-        approvalCfacts.filterTo(this) { it in stored }
-    }
+    addAll(storedTaskFacts(formFacts, state))
 }

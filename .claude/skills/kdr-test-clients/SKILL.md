@@ -213,7 +213,7 @@ later schema rejects" test.
     search keyword, and an approval task carries `review` without it. **`review` is the only way a form needs review**
     (issue #1596): while an engaged workflow's CTA carries it, the form has `kdr:needsReview` (the Status column's
     Needs Review) and the workflow `kdr:ctaReview` (`CTAK.reviewCfact`, for display branches); a
-    `singleton(WSC.needsReview, ...)` rule is refused at write, and a stored one is left out at load, reported, and gone
+    `formFact(WSC.needsReview, ...)` rule is refused at write, and a stored one is left out at load, reported, and gone
     after the config's next write. So a test expecting Needs Review engages a form whose next task is an approval or
     carries the keyword, and one expecting none must not. Who may act on it comes from a `ctaFilter`
     function on the task, `function(ctaFilterByValue { trait = "site"; valuePath = "region"; case("northwest",
@@ -267,7 +267,7 @@ later schema rejects" test.
     (`RowCfacts`): the owning user on a test instance -- so another persona of the same `TestUser` address is **not**
     the owner -- and any user of the owner's person in production. A task's `saveWhen` and `display`, a CTA filter,
     and an approval's `approveWhen` may name it (`approval(cfact, prompt, button, approveWhen = RCF.isOwner)` for a
-    step the owner confirms, which then needs no `userHasLabel`); an eligibility test, a singleton rule, or a lock's
+    step the owner confirms, which then needs no `userHasLabel`); an eligibility test, a form-fact rule, or a lock's
     `when` or `overrideWhen` naming it is a refused `reloadClient`. An approval with no `approveWhen` is
     `kdr:reviewer,~kdr:isOwner` (`WfApproval.defaultApproveWhen`), the second-person rule, and the view says whether
     the caller may approve as `WVF.canApprove`. `OwnerFactTest` (kdn) is the reference.
@@ -309,10 +309,25 @@ later schema rejects" test.
     an overlay, only what differs from the template, and is stored as such. Templates are the global workflows (core
     ships `WFT.createForm`, `WFT.coreDetails`, `WFT.collect`); no client runs a global workflow unless it makes one of
     its own from it. `RootedWorkflowTest` (kdn) is the reference.
-  - **`cfact(name, group, description, toFrontend, userLabel)`** — the cfacts the client may name in expressions. With
-    a `userLabel` (issue #2076) the fact is present while the caller holds that label, a fact about the caller that a
-    form type's `setWhen`, a lock's `overrideWhen`, or a trait's `readWhen` can test; the client must suggest the label,
-    and a trait's `writeWhen` may not name the fact. `LabelFactsTest` (kdn) is the reference.
+  - **`cfact(name, group, description, toFrontend, userLabel, scope)`** — the cfacts the client may name in expressions.
+    `scope` is required (issue #2088): the cfact's **cscope** (`CScope`), the subject it is about, which the load holds
+    both ends to, so a test client that gets it wrong sees a refused `reloadClient` saying which scope to declare. Names
+    are unique across cscopes, and an expression never writes one. An approval's fact, or a normal workflow's
+    `computeCFactsFromData`, is `engagement` (the form's engagement in that workflow); the core details workflow's
+    `computeCFactsFromData`, or a
+    `formFact(...)` rule's, is `form`; a fact a task's function gives the person looking (`userHasLabel`'s `cfact`,
+    `ctaFilterByUser`'s `fact` and `poolFact`, `userInField`'s `fact`) is `task`; a label's is `caller`. An eligibility
+    test sees only `form` facts, a form-fact rule's and a lock's `when` the `form` and `engagement` ones, a lock's
+    `overrideWhen` and a form type's `setWhen` only `caller` ones, a trait's `readWhen` all but `task` ones, and a task's
+    `saveWhen`, `approveWhen`, and `display` all four (`CFactPlace` lists them). In a map-form declaration it is
+    `CCT.scope to "form"`. With a `userLabel` (issue #2076) the fact is present while the caller holds that label, a fact
+    about the caller that a form type's `setWhen`, a lock's `overrideWhen`, or a trait's `readWhen` can test; the client
+    must suggest the label, and a trait's `writeWhen` may not name the fact. `LabelFactsTest` (kdn) is the reference.
+  - **A step that waits on another workflow** (issue #2088): every rule of a task sees the facts the form's state holds
+    -- the form's, and its engagement's in the workflow -- so a workflow gives the form a fact of the client's own, declared `form`,
+    with `formFact("inspected", "inspectionRecorded")`, and another workflow's task names it in its `saveWhen` and a
+    `display` branch. The view, the save and approve endpoints, and Waiting on you agree. `FormFactsTest` (kdn) is the
+    reference, and the claims demo's settlement waits on its inspection that way.
   - **Not `stateTrait(...)`.** State is global, declared by components (issue #873): a client's config declaring
     one is refused at write, and a client-owned config in code declaring one refuses the boot outside production.
   - A `schemaDef` slot exists for plain schema types too; most schema rides in via a trait's data shape. **Not one
@@ -422,7 +437,7 @@ val overlay = mapOf(
 
 - **The rules are open over a client's own code**, unlike a workflow made from a global template: an overlay may
   change any part. A workflow's tasks and saves are targeted by id and keep the code's order, so an overlay can neither
-  add, remove, nor move one; its eligibility tests, singleton rules, and locks may be added to; its id and kind are the
+  add, remove, nor move one; its eligibility tests, form-fact rules, and locks may be added to; its id and kind are the
   code's. A type's properties **merge** (a named body replaces the code's, `null` removes it), unlike an alteration's,
   which restates the set. A change no rule can state is the editor's to refuse, pointing to **Detach from code**: the
   entry stored whole, as an override, which stops following the code by choice. There are no tombstones: what a

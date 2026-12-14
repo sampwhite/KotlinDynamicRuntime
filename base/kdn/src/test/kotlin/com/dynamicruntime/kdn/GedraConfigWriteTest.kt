@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.GE
@@ -54,14 +55,14 @@ class GedraConfigWriteTest : StringSpec({
     // first write, `beta`'s description varies -- so the two demonstrate untouched vs re-stamped side by side.
     fun cfg(name: String, betaDesc: String, includeBeta: Boolean = true): GedraConfig =
         gedraConfig(cxt, name, clientNamespace(client), client) {
-            cfact("alpha", "grp", "Alpha fact", toFrontend = false)
-            if (includeBeta) cfact("beta", "grp", betaDesc, toFrontend = false)
+            cfact("alpha", "grp", "Alpha fact", toFrontend = false, scope = CScope.form)
+            if (includeBeta) cfact("beta", "grp", betaDesc, toFrontend = false, scope = CScope.form)
         }
 
     /** The cfact-slot entries of [row], by cfact name -> the stored entry envelope (for its stamps). */
     fun cfacts(row: GedraConfigRow): Map<String, Map<String, Any?>> =
         row.entries.filter { it[GE.traitId].toOptStr() == CCT.cfactDef }
-            .associate { (it[GE.data].toJsonMapOrEmpty()[CCT.name].toOptStr() ?: "") to it }
+            .associateBy { (it[GE.data].toJsonMapOrEmpty()[CCT.name].toOptStr() ?: "") }
 
     // Stored stamps are millisecond-resolution (JSON serialization truncates), so compare at that resolution
     // rather than against the microsecond-precision live clock.
@@ -157,8 +158,8 @@ class GedraConfigWriteTest : StringSpec({
         // The builder keeps cfacts as a plain list, so declaring the same name twice reaches the write path as
         // two cfactDef entries with the same key -- which the kernel refuses for data and this must for config.
         val dup = gedraConfig(cxt, "wcfgDup", clientNamespace(client), client) {
-            cfact("same", "grp", "First", toFrontend = false)
-            cfact("same", "grp", "Second", toFrontend = false)
+            cfact("same", "grp", "First", toFrontend = false, scope = CScope.form)
+            cfact("same", "grp", "Second", toFrontend = false, scope = CScope.form)
         }
         val ex = shouldThrow<KdrException> { service().writeConfig(asOwner(), dup) }
         (ex.message ?: "").contains("same key") shouldBe true
@@ -170,7 +171,7 @@ class GedraConfigWriteTest : StringSpec({
                 sqlCxt, "qDupCheck", table.columns,
                 "select * from t:${GCT.gedraConfig} where c:${GC.configId} = :${GC.configId}",
             )
-            var rows = 0
+            @Suppress("CanBeVal") var rows = 0
             sqlCxt.sqlDb.withSession(cxt) { rows = sqlCxt.sqlDb.queryStatement(cxt, stmt, mapOf(GC.configId to id.revisionClass().fullId)).size }
             rows shouldBe 0
         }

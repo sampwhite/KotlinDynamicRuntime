@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
@@ -58,8 +59,8 @@ class ApprovalEditTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
             ),
         )
-        cfact("aApproved", "Review", "The first approval was given.")
-        cfact("bApproved", "Review", "The second approval was given.")
+        cfact("aApproved", "Review", "The first approval was given.", scope = CScope.engagement)
+        cfact("bApproved", "Review", "The second approval was given.", scope = CScope.engagement)
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "Notes.") {
             property("text", "The notes.")
             property("topic", "What the notes are about.")
@@ -87,7 +88,7 @@ class ApprovalEditTest : StringSpec({
                 )
                 function(userHasLabel { label = "reviewer" })
             }
-            singleton(WSC.finished, "bApproved")
+            formFact(WSC.finished, "bApproved")
         }
     }
     GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client).also { it.userId = 20541L }, config)

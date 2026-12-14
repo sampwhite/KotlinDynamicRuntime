@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.context.UserProfile
@@ -98,11 +99,11 @@ class KeywordSearchTest : StringSpec({
     }
 
     store(client) {
-        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.")
-        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.")
-        cfact("reviewerLegal", "Review", "The viewer is a legal reviewer.")
-        cfact("regionApproved", "Review", "A regional reviewer approved the site.")
-        cfact("legalApproved", "Review", "A legal reviewer approved the site.")
+        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.", scope = CScope.task)
+        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.", scope = CScope.task)
+        cfact("reviewerLegal", "Review", "The viewer is a legal reviewer.", scope = CScope.task)
+        cfact("regionApproved", "Review", "A regional reviewer approved the site.", scope = CScope.engagement)
+        cfact("legalApproved", "Review", "A legal reviewer approved the site.", scope = CScope.engagement)
         trait("SiteEntry", "site", setOf(GedraDataType.formDoc), "The site visited.") { property("region", "Its region.") }
         workflow("regional", WfEntry.normal) {
             task("approve", "Approve for the region") {
@@ -143,11 +144,11 @@ class KeywordSearchTest : StringSpec({
     // non-owner may give, whose reviewers are the `reviewer` label; and `notice`, a task with nothing to save.
     val kept = "kwkept1597"
     store(kept) {
-        cfact("signed", "Review", "Someone signed the form off.")
-        cfact("clerk", "Review", "The viewer is a clerk.")
+        cfact("signed", "Review", "Someone signed the form off.", scope = CScope.engagement)
+        cfact("clerk", "Review", "The viewer is a clerk.", scope = CScope.task)
         trait("MemoEntry", "memo", setOf(GedraDataType.formDoc), "A memo.") { property("text", "The memo.") }
         workflow("kept", WfEntry.normal) {
-            singleton(WSC.ownerOnly, "#always")
+            formFact(WSC.ownerOnly, "#always")
             task("edit", "Edit the memo") {
                 trait("memo")
                 save("saveMemo", "Save", WfSaveKind.edit)
@@ -157,7 +158,7 @@ class KeywordSearchTest : StringSpec({
             lock("memo", writableVia = "edit")
         }
         workflow("sign", WfEntry.normal) {
-            singleton(WSC.ownerOnly, "#always")
+            formFact(WSC.ownerOnly, "#always")
             task("sign", "Sign it off") {
                 approval("signed", "Sign the form off?", "Sign", approveWhen = "~${RCF.isOwner}")
                 function(userHasLabel { label = "reviewer" })
@@ -348,7 +349,7 @@ class KeywordSearchTest : StringSpec({
     "a sandbox has the keyword parameters its parent's workflows give it" {
         val parent = "kwsandbox1597"
         store(parent, sandbox = true) {
-            cfact("signed", "Review", "Someone signed the form off.")
+            cfact("signed", "Review", "Someone signed the form off.", scope = CScope.engagement)
             workflow("sign", WfEntry.normal) {
                 task("sign", "Sign it off") {
                     approval("signed", "Sign the form off?", "Sign")

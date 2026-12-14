@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.KdrException
@@ -63,7 +64,7 @@ class ApprovalShowsTraitsTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
             ),
         )
-        cfact("approved", "Review", "A reviewer approved the request.")
+        cfact("approved", "Review", "A reviewer approved the request.", scope = CScope.engagement)
         trait("RequestEntry", "request", setOf(GedraDataType.formDoc), "The request.") {
             property("amount", "The amount asked for.") { type = SCT.number }
             property("purpose", "What it is for.")

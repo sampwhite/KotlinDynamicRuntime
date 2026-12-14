@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
@@ -59,8 +60,8 @@ class OwnerOnlyTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer", "judge"),
             ),
         )
-        cfact("keptClosed", "Privacy", "The note asks to be kept to its owner.")
-        cfact("noteApproved", "Privacy", "A reviewer approved the note.")
+        cfact("keptClosed", "Privacy", "The note asks to be kept to its owner.", scope = CScope.engagement)
+        cfact("noteApproved", "Privacy", "A reviewer approved the note.", scope = CScope.engagement)
         trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A private note.") {
             property("text", "What the note says.") { type = SCT.string }
             property("kept", "Whether it is kept to its owner: yes or no.") { type = SCT.string }
@@ -86,7 +87,7 @@ class OwnerOnlyTest : StringSpec({
                 valuePath = "kept"
                 map("yes", "keptClosed")
             })
-            singleton(WSC.ownerOnly, "keptClosed")
+            formFact(WSC.ownerOnly, "keptClosed")
             task("write", "Write the note") { trait("note"); save("saveNote", "Save", WfSaveKind.edit) }
             task("approve", "Approve") {
                 approval("noteApproved", "Read it.", "Approve")

@@ -27,7 +27,7 @@ class WorkflowColumnTest {
             state("done", WFS.tasksDone to true),
             state("open", WFS.eligible to true),
             state("inProgress", WFS.ctaTask to "record"),
-            state("approved", WFS.singletonCfacts to listOf(WSC.finished), WFS.ctaTask to "later"),
+            state("approved", WFS.formFacts to listOf(WSC.finished), WFS.ctaTask to "later"),
             engagement("done"), engagement("inProgress"), engagement("approved"),
         )
         val all = listOf("closedOut", "done", "open", "inProgress", "approved").associateWith { WfPhase.engageable }

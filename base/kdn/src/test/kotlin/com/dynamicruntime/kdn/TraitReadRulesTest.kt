@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.datafile.DFILE
@@ -72,8 +73,8 @@ class TraitReadRulesTest : StringSpec({
     /** A lead's ask, which its owner makes, and the reviewer's notes on it, read and written by reviewers alone. */
     fun GedraConfigBuilder.leads(id: String) {
         defineClient(clientDef(id))
-        cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
-        cfact("signed", "Review", "The review was signed off.")
+        cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer", scope = CScope.caller)
+        cfact("signed", "Review", "The review was signed off.", scope = CScope.engagement)
         trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "The reviewer's notes.", readWhen = "isReviewer") {
             property("text", "The notes.")
@@ -322,9 +323,9 @@ class TraitReadRulesTest : StringSpec({
         val id = "readwhen2078a"
         write(cxt, id) {
             defineClient(clientDef(id))
-            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
-            cfact("isHandler", "People", "The viewer handles claims.")
-            cfact("isAssignedHandler", "People", "The viewer is the claim's assigned handler.")
+            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer", scope = CScope.caller)
+            cfact("isHandler", "People", "The viewer handles claims.", scope = CScope.task)
+            cfact("isAssignedHandler", "People", "The viewer is the claim's assigned handler.", scope = CScope.task)
             trait("ClaimEntry", "claim", setOf(GedraDataType.formDoc), "A claim.", readWhen = "isReviewer") {
                 property("text", "What happened.")
                 property("handler", "Who handles it.") { user("reviewer") }
@@ -383,15 +384,19 @@ class TraitReadRulesTest : StringSpec({
             write(cxt, id, build)
             return shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty()
         }
-        // A task's fact is no read's.
+        // A task's fact is no read's: the cscope check says so (issue #2088), and only it.
         refused("readwhen2077b") {
             defineClient(clientDef("readwhen2077b"))
             trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = WFC.isCta) { property("text", "The note.") }
-        } shouldContain "is about a task"
+        }.let {
+            it shouldContain "has a readWhen that names '${WFC.isCta}' (about a task"
+            it shouldContain "which a trait's readWhen never sees"
+            Regex("names '${WFC.isCta}'").findAll(it).count() shouldBe 1
+        }
         // A new form has no facts, so a trait shown only once it is decided is hidden from its owner as they make it.
         refused("readwhen2077c") {
             defineClient(clientDef("readwhen2077c"))
-            cfact("decided", "Form", "True once the form is decided.")
+            cfact("decided", "Form", "True once the form is decided.", scope = CScope.engagement)
             trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "decided") { property("text", "The note.") }
             workflow("make", WfEntry.creation) {
                 task("start", "Start") {
@@ -403,7 +408,7 @@ class TraitReadRulesTest : StringSpec({
         // Nor may core details require one hidden from the owner until a later workflow's approval gives the form a fact.
         refused("readwhen2077d") {
             defineClient(clientDef("readwhen2077d"))
-            cfact("decided", "Form", "True once the form is decided.")
+            cfact("decided", "Form", "True once the form is decided.", scope = CScope.engagement)
             trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "decided") { property("text", "The note.") }
             workflow("core", WfEntry.coreDetails) {
                 task("details", "Details") {
@@ -422,7 +427,7 @@ class TraitReadRulesTest : StringSpec({
         // complete for that owner.
         refused("readwhen2077e") {
             defineClient(clientDef("readwhen2077e"))
-            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
+            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer", scope = CScope.caller)
             trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "isReviewer") {
                 property("text", "The note.")
             }

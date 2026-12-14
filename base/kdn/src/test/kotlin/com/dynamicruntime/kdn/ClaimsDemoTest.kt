@@ -18,10 +18,13 @@ import com.dynamicruntime.common.gedra.ListingColumn
 import com.dynamicruntime.common.gedra.UF
 import com.dynamicruntime.common.gedra.report.RRUN
 import com.dynamicruntime.common.gedra.workflow.FSV
+import com.dynamicruntime.common.gedra.workflow.WCOL
 import com.dynamicruntime.common.gedra.workflow.WDSP
 import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfWaitsOn
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.user.TestUser
@@ -36,9 +39,11 @@ import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.kdn.claimsdemo.ClaimsDemo
 import com.dynamicruntime.kdn.claimsdemo.provisionClaimsDemo
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldMatch
+import io.kotest.matchers.string.shouldNotContain
 
 /**
  * The claims demo's process (issue #1897), as its documentation says it goes: an incident numbered as its report is filed,
@@ -315,6 +320,79 @@ class ClaimsDemoTest : StringSpec({
         inspectionOf(adjuster, gid)[WVF.engaged] shouldBe true
         dataOf(gid, ClaimsDemo.inspection)[ClaimsDemo.repairEstimate] shouldBe 2500L
         policyholder.expectError(EXC.conflict, GEP.patch, patchBody(gid, mapOf(*inspected), traitId = ClaimsDemo.inspection))
+    }
+
+    /** The workflows whose step on claim [gid] waits on [user] (issue #2088), by id, as Waiting on you lists them. */
+    fun turnsOf(user: TestUser, gid: String): List<String> = user.getItems(GEP.formDocs, mapOf(GDF.needsMe to true))
+        .singleOrNull { it[GDF.gedraId] == gid }?.get(GDF.waitingSteps).toJsonListOfMaps().map { it[WFD.workflowId].toOptStr()!! }
+    fun assessTask(user: TestUser, gid: String): Map<String, Any?> =
+        user.getData(GEP.workflowView, mapOf(WFD.workflowId to ClaimsDemo.settlementWorkflow, GDF.gedraId to gid))[WFD.tasks]
+            .toJsonListOfMaps().single { it[WFD.id] == ClaimsDemo.assessTask }
+    val waitsText = "A vehicle claim is assessed once its vehicle is inspected."
+
+    /** Why the settlement's step on claim [gid] waits, as the forms list gives [user] the reason, or null when it gives none. */
+    fun settlementReason(user: TestUser, gid: String): Map<String, Any?>? =
+        user.getItems(GEP.formDocs, mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }[GDF.waitingReasons]
+            .toJsonListOfMaps().singleOrNull { it[WFD.workflowId] == ClaimsDemo.settlementWorkflow }
+
+    // Issue #2088: one workflow waits on another, through a fact the inspection gives the claim. In the Southwest, so the
+    // Northwest's adjusters' open steps, which routing a claim automatically counts, are as the other tests expect.
+    "a vehicle claim is assessed once its vehicle is inspected, and an injury claim never waits" {
+        val gid = vehicleClaim()
+        engage(southwest, gid)
+        southwest.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionSouthwest, named = southwest))
+        // The assessment is the step to do, says why it waits, and may not be saved, so it is not the adjuster's turn.
+        assessTask(southwest, gid).let {
+            it[WVF.canSave] shouldBe false
+            it.toString() shouldContain waitsText
+        }
+        southwest.expectError(EXC.notAuthorized, GEP.workflowSave, assessBody(gid, *pays(1200)))
+        turnsOf(southwest, gid) shouldBe listOf(ClaimsDemo.inspectionWorkflow)
+        // The forms list says why, not that the step waits on someone else.
+        settlementReason(southwest, gid).shouldNotBeNull().let {
+            it[WCOL.waitsOn] shouldBe WfWaitsOn.others.name
+            it[WFS.ctaFilterLabel].toString() shouldContain waitsText
+        }
+        // Once the inspection is saved, the claim is inspected, and the assessment opens for its adjuster.
+        engage(adjuster, gid, ClaimsDemo.inspectionWorkflow)
+        adjuster.postData(GEP.workflowSave, inspectionBody(gid, *inspected))
+        assessTask(southwest, gid).let {
+            it[WVF.canSave] shouldBe true
+            it.toString() shouldNotContain waitsText
+        }
+        turnsOf(southwest, gid) shouldBe listOf(ClaimsDemo.settlementWorkflow)
+        settlementReason(southwest, gid) shouldBe null
+        southwest.postData(GEP.workflowSave, assessBody(gid, *pays(1200)))[WSF.saved] shouldBe true
+        // A claim of another kind never waits.
+        val injury = file(
+            kind(ClaimsDemo.kindInjury),
+            entry(
+                ClaimsDemo.injuries, ClaimsDemo.injured to "Parker", ClaimsDemo.injuryDetails to "A sore neck.",
+                ClaimsDemo.treated to false,
+            ),
+        )
+        engage(southwest, injury)
+        southwest.postData(GEP.workflowSave, routeBody(injury, ClaimsDemo.regionSouthwest, named = southwest))
+        assessTask(southwest, injury)[WVF.canSave] shouldBe true
+        turnsOf(southwest, injury) shouldBe listOf(ClaimsDemo.settlementWorkflow)
+    }
+
+    "a vehicle claim corrected to another kind stops waiting for its inspection" {
+        val gid = vehicleClaim()
+        engage(southwest, gid)
+        southwest.postData(GEP.workflowSave, routeBody(gid, ClaimsDemo.regionSouthwest, named = southwest))
+        assessTask(southwest, gid)[WVF.canSave] shouldBe false
+        val injuries = entry(
+            ClaimsDemo.injuries, ClaimsDemo.injured to "Parker", ClaimsDemo.injuryDetails to "A sore neck.", ClaimsDemo.treated to false,
+        )
+        policyholder.postData(GEP.workflowSave, reviseBody(gid, kind(ClaimsDemo.kindInjury), injuries))[WSF.saved] shouldBe true
+        assessTask(southwest, gid)[WVF.canSave] shouldBe true
+        // Back to a vehicle, it waits again, until an inspection is saved.
+        policyholder.postData(GEP.workflowSave, reviseBody(gid, kind(ClaimsDemo.kindVehicle), vehicles))[WSF.saved] shouldBe true
+        assessTask(southwest, gid)[WVF.canSave] shouldBe false
+        southwest.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to ClaimsDemo.inspectionWorkflow))
+        southwest.postData(GEP.workflowSave, inspectionBody(gid, *inspected))
+        assessTask(southwest, gid)[WVF.canSave] shouldBe true
     }
 
     "the reporter's name starts as the one on their profile" {

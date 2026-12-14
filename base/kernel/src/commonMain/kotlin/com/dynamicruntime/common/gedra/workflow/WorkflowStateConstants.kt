@@ -67,11 +67,12 @@ object WFS {
     const val cfacts = "cfacts"
 
     /**
-     * The framework singleton cfacts ([WSC]) this workflow contributes to the form (issue #784) -- the
-     * **attribution** behind the form's merged set, which is what answers "which workflows need review?". Empty
-     * unless the form is engaged with the workflow: only an engaged workflow contributes.
+     * The facts this workflow gives the form (issues #784, #2088): what its form-fact rules give -- the platform's ([WSC])
+     * or the client's own -- and the status its CTA's keyword sets. The **attribution** behind the form's merged set,
+     * which is what answers "which workflows need review?". Empty unless the form is engaged with the workflow: only an
+     * engaged workflow contributes. Named `singletonCfacts` until #2088.
      */
-    const val singletonCfacts = "singletonCfacts"
+    const val formFacts = "formFacts"
 
     /**
      * The workflow's **CTA** task id (issue #785): the earliest task, in list order, that is not both complete and
@@ -327,13 +328,13 @@ object WFS {
 
 /**
  * The **framework singleton cfacts** about a form (issue #784): a hardwired list, because each carries code behavior --
- * a status chip, a listing, a search. Most a workflow maps its own cfacts onto ([declarable], `WfDef.singletons`), and
- * it may emit nothing else; a client's cfact extensions are ignored for this purpose, since no code would know what one
- * meant. A **status** one is set by a search keyword instead ([CtaKeyword.statusCfact], issue #1596): [needsReview] is
+ * a status chip, a listing, a search. Most a workflow maps its own cfacts onto ([declarable], `WfDef.formFacts`); a
+ * fact of the client's own that a workflow gives the form (issue #2088) is no status, and no chip, listing, or search
+ * reads it. A **status** one is set by a search keyword instead ([CtaKeyword.statusCfact], issue #1596): [needsReview] is
  * set while an engaged workflow's call to action carries `review`, and no workflow declares it.
  *
  * Emitted by an **engaged** workflow, merged into the form's single `cfacts` state set, and attributed on the
- * workflow's own state entry ([WFS.singletonCfacts]). In `base:kernel` so the frontend names them identically.
+ * workflow's own state entry ([WFS.formFacts]). In `base:kernel` so the frontend names them identically.
  */
 @Suppress("ConstPropertyName")
 object WSC {
@@ -360,7 +361,7 @@ object WSC {
     /** The whole list. */
     val all: Set<String> = setOf(needsReview, finished, ownerOnly)
 
-    /** What a workflow's rule may emit (`WfDef.singletons`): all but the status cfacts the keywords set ([CTAK.statusCfacts]). */
+    /** What a workflow's rule may emit (`WfDef.formFacts`): all but the status cfacts the keywords set ([CTAK.statusCfacts]). */
     val declarable: Set<String> = all - CTAK.statusCfacts
 }
 

@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
@@ -63,8 +64,8 @@ class LabelFactsTest : StringSpec({
      */
     fun GedraConfigBuilder.audits() {
         defineClient(clientDef(client))
-        cfact("isAuditor", "People", "True when the caller holds the auditor label.", userLabel = "auditor")
-        cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
+        cfact("isAuditor", "People", "True when the caller holds the auditor label.", userLabel = "auditor", scope = CScope.caller)
+        cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer", scope = CScope.caller)
         trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
         trait("FindingEntry", "finding", setOf(GedraDataType.formDoc), "What the audit found.") { property("text", "The finding.") }
         trait("SignatureEntry", "signature", setOf(GedraDataType.formDoc), "Who signed off.") { property("text", "The sign-off.") }
@@ -184,12 +185,12 @@ class LabelFactsTest : StringSpec({
         }
         refused("labelfacts2076b") {
             defineClient(clientDef("labelfacts2076b"))
-            cfact("isJudge", "People", "True when the caller holds the judge label.", userLabel = "judge")
+            cfact("isJudge", "People", "True when the caller holds the judge label.", userLabel = "judge", scope = CScope.caller)
         } shouldContain "does not suggest"
         // A write rule is about the form whoever writes, so a fact about the caller is not one it may name.
         refused("labelfacts2076c") {
             defineClient(clientDef("labelfacts2076c"))
-            cfact("isAuditor", "People", "True when the caller holds the auditor label.", userLabel = "auditor")
+            cfact("isAuditor", "People", "True when the caller holds the auditor label.", userLabel = "auditor", scope = CScope.caller)
             trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", writeWhen = "isAuditor") {
                 property("text", "The note.")
             }
@@ -201,6 +202,7 @@ class LabelFactsTest : StringSpec({
         entries.first() shouldBe mapOf(
             CCT.name to "isAuditor", CCT.group to "People", CCT.description to "True when the caller holds the auditor label.",
             CCT.toFrontend to false, CCT.userLabel to "auditor",
+            CCT.scope to "caller",
         )
         // A blank one, as an editor clearing the field sends it, is read back as none rather than failing the bundle.
         val blank = entries.first() + (CCT.userLabel to "")

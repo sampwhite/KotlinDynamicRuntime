@@ -666,10 +666,12 @@ class TrialHarnessTest : StringSpec({
         )
         val review = mapOf(
             WFD.workflowId to "review", WFD.entry to WfEntry.normal.name, WFD.label to "Review", WFD.highlightStart to w.highlight,
-            WFD.singletons to listOf(mapOf(WFD.cfact to "kdr:finished", WFD.kWhen to "approved")),
+            WFD.formFacts to listOf(mapOf(WFD.cfact to "kdr:finished", WFD.kWhen to "approved")),
             WFD.tasks to listOfNotNull(w.firstTask, approve),
         ) + listOfNotNull(w.locks.takeIf { it.isNotEmpty() }?.let { WFD.locks to it })
-        val fact = mapOf("name" to "approved", "group" to "review", "description" to "Approved.", "toFrontend" to true)
+        val fact = mapOf(
+            "name" to "approved", "group" to "review", "description" to "Approved.", "toFrontend" to true, "scope" to "engagement",
+        )
         write(
             "review",
             mapOf(

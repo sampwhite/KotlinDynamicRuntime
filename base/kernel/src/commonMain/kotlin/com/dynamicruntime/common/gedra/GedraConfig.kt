@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.FragmentMapBuilder
 import com.dynamicruntime.common.content.FragmentSource
 import com.dynamicruntime.common.content.fragmentInline
@@ -343,7 +344,7 @@ class GedraConfig(
      */
     val shadowedTypes: Map<String, ShadowedType> = emptyMap(),
     /**
-     * The singleton-cfact rules a **stored** workflow declares for a status a search keyword now sets, by workflow id
+     * The form-fact rules a **stored** workflow declares for a status a search keyword now sets, by workflow id
      * (issue #1596): the cfacts, `kdr:needsReview` so far. A workflow said Needs Review that way until the `review`
      * keyword became the one way to; such a workflow loads without the rule, and the loader reports it. The rule is not
      * kept: the next write of the config leaves it out. A form needs review again only where a task carries the
@@ -932,9 +933,18 @@ class GedraConfigBuilder(
      *
      * [userLabel] has the cfact given by that user label (issue #2076, `CFactDef.userLabel`): present while the caller
      * holds it, so any rule over the request's facts can test a label. The client has to suggest the label.
+     *
+     * [scope] is the cfact's cscope, what it is about (issue #2088, `CFactDef.scope`): what may give it, and which tests can see it.
      */
-    fun cfact(name: String, group: String, description: String, toFrontend: Boolean = false, userLabel: String? = null) {
-        cfacts.add(CFactDef(name, group, description, toFrontend, userLabel))
+    fun cfact(
+        name: String,
+        group: String,
+        description: String,
+        toFrontend: Boolean = false,
+        userLabel: String? = null,
+        scope: CScope,
+    ) {
+        cfacts.add(CFactDef(name, group, description, toFrontend, userLabel, scope))
     }
 
     /**
@@ -994,7 +1004,7 @@ class GedraConfigBuilder(
     @Suppress("MemberVisibilityCanBePrivate")
     val shadowedTypes: MutableMap<String, ShadowedType> = LinkedHashMap()
 
-    /** The keyword statuses dropped from stored workflows' singleton rules (issue #1596); see `GedraConfig.droppedSingletons`. */
+    /** The keyword statuses dropped from stored workflows' form-fact rules (issue #1596); see `GedraConfig.droppedSingletons`. */
     val droppedSingletons: MutableMap<String, List<String>> = LinkedHashMap()
 
     /** Each type a trait generated, as generated -- for [replacedGeneratedTypes] to tell one a later `type` replaced. */

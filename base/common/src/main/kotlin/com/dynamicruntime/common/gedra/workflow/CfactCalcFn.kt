@@ -79,7 +79,7 @@ fun WfDef.cfactCalcFns(): List<CfactCalcFn> =
  * declares (issue #678), inside the derived-state recompute. Two callers, with two destinations: the core details
  * workflow's deriver adds the result to its contribution to the form's [com.dynamicruntime.common.gedra.GT.cfacts] set,
  * while a normal workflow's are **its own** (issue #784) -- kept on its per-workflow state entry, where its
- * singleton-cfact rules read them, rather than in the form's set.
+ * form-fact rules read them, rather than in the form's set.
  *
  * A function's **literal** emitted cfacts are already boot-checked -- the resolution pass dropped a function that
  * named an undeclared one -- so the runtime narrowing here only bites a **computed** cfact (a later phase). An

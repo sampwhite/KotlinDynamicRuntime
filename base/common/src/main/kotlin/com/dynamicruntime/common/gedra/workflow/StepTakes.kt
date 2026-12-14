@@ -101,7 +101,7 @@ object StepTakes {
             }
             val judge = WorkflowTaskJudge(
                 cxt, current.client, declared, taskEntriesOf(declared, current.entries), WorkflowApprovals.of(states, workflowId),
-                requestFacts, rowFacts, current.entries,
+                requestFacts, rowFacts, current.entries, storedTaskFacts(states, workflowId),
             )
             if (task.id != judge.ctaTaskId) {
                 throw KdrException(

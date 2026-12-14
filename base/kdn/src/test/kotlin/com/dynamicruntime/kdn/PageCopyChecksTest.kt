@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.FragmentSource
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.content.sharedCopyPageProblems
@@ -48,8 +49,8 @@ class PageCopyChecksTest : StringSpec({
                     ),
                 )
                 // The client's own facts: one sent to the frontend and one not, neither of which a page sees.
-                cfact("pageShown", "Page", "A fact the frontend is sent.", toFrontend = true)
-                cfact("pageHidden", "Page", "A fact the frontend is not sent.", toFrontend = false)
+                cfact("pageShown", "Page", "A fact the frontend is sent.", toFrontend = true, scope = CScope.form)
+                cfact("pageHidden", "Page", "A fact the frontend is not sent.", toFrontend = false, scope = CScope.form)
                 fragmentOverlay(HFRAG.home) { namespace(HFRAG.homeNs) { key(HFRAG.intro, intro) } }
             }
             GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("pageCopy", client), config)

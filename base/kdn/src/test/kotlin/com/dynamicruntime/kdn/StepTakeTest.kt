@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.ClientAudience
@@ -71,10 +72,10 @@ class StepTakeTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("adjuster", "region-northwest", "region-southwest"),
             ),
         )
-        cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
-        cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.")
-        cfact("routingChecked", "Claims", "The claim's routing was approved.")
-        cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.")
+        cfact("isAdjuster", "Claims", "The viewer adjusts claims.", scope = CScope.task)
+        cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.", scope = CScope.task)
+        cfact("routingChecked", "Claims", "The claim's routing was approved.", scope = CScope.engagement)
+        cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.", scope = CScope.task)
         trait("HandlingEntry", "handling", setOf(GedraDataType.formDoc), "Where a claim is handled, and by whom.") {
             property("region", "The region that handles it.", required = true) {
                 option("northwest", "Northwest")

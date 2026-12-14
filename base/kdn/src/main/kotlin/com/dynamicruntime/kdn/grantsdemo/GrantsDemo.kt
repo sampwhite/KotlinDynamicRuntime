@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn.grantsdemo
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.DOCORDER
 import com.dynamicruntime.common.content.MarkdownDocDef
 import com.dynamicruntime.common.context.ENV
@@ -259,10 +260,11 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 ),
             ),
         )
-        cfact(GrantsDemo.decided, GrantsDemo.cfactGroup, "True once a reviewer commits the decision on the application.")
+        cfact(GrantsDemo.decided, GrantsDemo.cfactGroup, "True once a reviewer commits the decision on the application.",
+            scope = CScope.engagement)
         cfact(
             GrantsDemo.isReviewer, GrantsDemo.cfactGroup, "True when the person holds the reviewer label.",
-            userLabel = GrantsDemo.reviewerLabel,
+            userLabel = GrantsDemo.reviewerLabel, scope = CScope.caller,
         )
 
         trait(GrantsDemo.requestEntry, GrantsDemo.request, setOf(GedraDataType.formDoc), "What an application asks the fund for.") {
@@ -428,7 +430,7 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 )
                 function(userHasLabel { label = GrantsDemo.reviewerLabel })
             }
-            singleton(WSC.finished, GrantsDemo.decided)
+            formFact(WSC.finished, GrantsDemo.decided)
             // With the score's save rule: once the score is saved, nobody changes it by any path but an administrator who
             // overrides the lock and says why.
             lock(GrantsDemo.scoreTrait, writableVia = GrantsDemo.scoreTask, overrideWhen = CFACTS.hasAdminLevel)

@@ -5,6 +5,7 @@ import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.cfact.CFGRP
 import com.dynamicruntime.common.cfact.CFactDef
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
@@ -57,6 +58,7 @@ class AssistantComponent : ComponentDefinition {
                 "True when the configuration assistant is available to the caller's client: this node can reach the model, " +
                     "and an operator has switched the client on (a sandbox goes by its parent). Not whether the " +
                     "month's budget is left.",
+                scope = CScope.caller,
             ),
         ) { AssistantService.getOrNull(it)?.isOn(it, it.userProfile.client) == true }
         collector.addCFact(
@@ -66,6 +68,7 @@ class AssistantComponent : ComponentDefinition {
                     "offered to it (a self-serve client, issue #1568) -- and, signed in to the client's sandbox, they are " +
                     "there as a user opened from one of the client's own. Not whether they administer the client, nor " +
                     "whether the month's budget is left.",
+                scope = CScope.caller,
             ),
         ) {
             // Read only once the switch says yes, so a node with the assistant off asks nothing more of a sandbox caller.
@@ -79,6 +82,7 @@ class AssistantComponent : ComponentDefinition {
                 "True when this deployment offers the configuration assistant to the clients people create for themselves " +
                     "(issue #1636): this node can reach the model, and self-serve clients may switch it on. A fact about " +
                     "the node, whoever is asking.",
+                scope = CScope.caller,
             ),
         ) { AssistantService.getOrNull(it)?.offersSelfServe() == true }
     }

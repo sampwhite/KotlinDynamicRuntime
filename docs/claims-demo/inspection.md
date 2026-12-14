@@ -11,7 +11,8 @@ Two pieces of configuration go into it:
 
 - [the inspection trait](#trait), in the `base` bundle, which holds what the inspection found;
 - [the workflow](#workflow), in the `vehicleInspection` bundle, which is bound to the vehicle
-  [kind of claim](kinds.md).
+  [kind of claim](kinds.md), and which tells the claim once its vehicle is inspected, so the
+  [settlement](settlement.md#a-vehicle-claim-waits-for-its-inspection) can wait for it.
 
 ## Trait
 
@@ -109,6 +110,19 @@ Here is the whole `vehicleInspection` bundle:
             "saveWhen": "kdr:reviewer"
           }
         ],
+        "functions": [
+          {
+            "fn": "computeCFactsFromData",
+            "trait": "inspection",
+            "op": "isInList",
+            "valuePath": "verdict",
+            "valueMapping": [
+              { "value": "repair", "cfact": "inspectionRecorded" },
+              { "value": "totalLoss", "cfact": "inspectionRecorded" }
+            ]
+          }
+        ],
+        "formFacts": [{ "cfact": "inspected", "when": "inspectionRecorded" }],
         "locks": [{ "traitId": "inspection", "when": "#always", "writableVia": "inspect" }]
       }
     }
@@ -137,6 +151,18 @@ label, and its `saveWhen` asks for that fact. Any adjuster may record the inspec
 whoever inspected the vehicle is the one who knows what was found.
 With `highlightStart`, every adjuster sees a vehicle claim nobody has inspected as theirs to start.
 
+**It tells the claim once the vehicle is inspected.** The settlement's assessment of a vehicle claim waits for the
+inspection, and a workflow sees only its own facts and the claim's, not another workflow's. So the inspection says so in
+two steps. First, its `computeCFactsFromData` function, which works as the conference demo's [computed
+fact](../demo-client/workshop-logistics.md#a-computed-fact) does, gives the workflow the fact `inspectionRecorded`
+whenever the inspection has a verdict, either of the two. Then its `formFacts` rule gives the claim the fact `inspected`
+whenever `inspectionRecorded` holds. A rule's `cfact` is the fact it gives the claim, and its `when` is a test of the
+workflow's facts and the claim's, like an eligibility test.
+
+The two facts are declared with different scopes (see [The facts](settlement.md#the-facts)): `inspectionRecorded` is
+about the claim's engagement in this one workflow, so only this workflow's own tests see it, and `inspected` is about
+the claim, so every workflow's tests do. The rule is what turns one into the other.
+
 **What was found changes only through the task, while the claim is a vehicle claim.** The lock lets the inspection
 trait be written only by the `inspect` task, so the policyholder cannot change it on the claim's **Raw edit**, as they
 could a trait no workflow locks.
@@ -147,15 +173,16 @@ inspection trait stays on the claim, and the claim's place in the workflow is ke
 the lock is released, since a workflow the claim does not have holds nothing. Corrected back to a vehicle, the claim has
 the workflow again, and the lock with it.
 
+The claim stops being `inspected` with the change, too, since a workflow the claim does not have gives it nothing. That
+does not hold up the settlement, which waits for an inspection only while the claim is about a vehicle. Corrected back
+to a vehicle, the claim is `inspected` again, from the inspection it kept.
+
 So the policyholder can change what the adjuster recorded: correct the kind away from **Vehicle**, change the inspection
 on **Raw edit**, and correct the kind back. The claim then shows the changed inspection in the adjuster's step. The demo
 allows it, so that a claim filed under the wrong kind can always be corrected. An insurer for whom an inspected claim's
 kind is settled would add a lock on the platform's form type trait, `kdr:ftype`, so that once the inspection has started
 the kind cannot change.
 
-**The settlement does not wait for it.** The adjuster assessing a vehicle claim reads the inspection on the claim's own
-page, but nothing makes the assessment wait for one. A claim whose vehicle needs no inspection is not held up, and an
-adjuster may settle a small claim on its photographs alone.
 
 ## What the adjuster sees
 
@@ -168,7 +195,8 @@ One click starts the inspection and opens **Record the inspection**: **When was 
 inspection find?**, and **Can it be repaired?**, which starts as *(choose)*. Choosing **Yes, it can be repaired** adds
 **What will repairs cost?**, and choosing **No, it is a total loss** takes it away again. After **Save the inspection**
 the page says *✓ Saved.*, the claim no longer waits on anyone for the inspection, and the step can still be changed and
-saved again.
+saved again. The settlement's **Assess the claim**, which said the vehicle is inspected first, now opens for the claim's
+adjuster, and the claim is back under their **Waiting on you**.
 
 ## What the policyholder sees
 

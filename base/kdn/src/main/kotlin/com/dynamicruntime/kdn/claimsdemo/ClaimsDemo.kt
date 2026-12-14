@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn.claimsdemo
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.content.DOCORDER
 import com.dynamicruntime.common.content.MarkdownDocDef
 import com.dynamicruntime.common.context.ENV
@@ -37,6 +38,7 @@ import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WSC
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.computeCFactsFromData
 import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.gedra.workflow.ctaFilterByValue
 import com.dynamicruntime.common.gedra.workflow.prefillFromOwner
@@ -135,6 +137,18 @@ object ClaimsDemo {
 
     /** Holds for everyone who saved the claim's assessment, none of whom may approve its outcome (issue #1937). */
     const val isAssessor = "isAssessor"
+
+    /** The claim is about a vehicle (issue #2088): the details workflow works it out from the claim's kind. */
+    const val isVehicle = "isVehicle"
+
+    /** The inspection workflow's own fact (issue #2088): its inspection is recorded, with a verdict. */
+    const val inspectionRecorded = "inspectionRecorded"
+
+    /**
+     * The claim's vehicle is inspected (issue #2088): what the inspection workflow gives the claim once its inspection is
+     * recorded, which the settlement's assessment waits on.
+     */
+    const val inspected = "inspected"
 
     /** The label an adjuster carries, which the settlement's tasks ask for. */
     const val adjusterLabel = "adjuster"
@@ -346,10 +360,20 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 ),
             ),
         )
-        cfact(ClaimsDemo.settled, ClaimsDemo.cfactGroup, "True once the claim's outcome is approved.")
-        cfact(ClaimsDemo.isAssignedAdjuster, ClaimsDemo.cfactGroup, "True for the adjuster the claim is assigned to.")
-        cfact(ClaimsDemo.isRegionAdjuster, ClaimsDemo.cfactGroup, "True for every adjuster of the claim's region.")
-        cfact(ClaimsDemo.isAssessor, ClaimsDemo.cfactGroup, "True for everyone who saved the claim's assessment.")
+        cfact(ClaimsDemo.settled, ClaimsDemo.cfactGroup, "True once the claim's outcome is approved.", scope = CScope.engagement)
+        cfact(
+            ClaimsDemo.isAssignedAdjuster, ClaimsDemo.cfactGroup, "True for the adjuster the claim is assigned to.",
+            scope = CScope.task,
+        )
+        cfact(ClaimsDemo.isRegionAdjuster, ClaimsDemo.cfactGroup, "True for every adjuster of the claim's region.", scope = CScope.task)
+        cfact(ClaimsDemo.isAssessor, ClaimsDemo.cfactGroup, "True for everyone who saved the claim's assessment.", scope = CScope.task)
+        // What one workflow tells another (issue #2088): a vehicle claim is assessed only once its vehicle is inspected.
+        cfact(ClaimsDemo.isVehicle, ClaimsDemo.cfactGroup, "True when the claim is about a vehicle.", scope = CScope.form)
+        cfact(
+            ClaimsDemo.inspectionRecorded, ClaimsDemo.cfactGroup, "True once the inspection has a verdict.",
+            scope = CScope.engagement,
+        )
+        cfact(ClaimsDemo.inspected, ClaimsDemo.cfactGroup, "True once the claim's vehicle is inspected.", scope = CScope.form)
 
         // The workflow pages are off in the shipped menu; a client with normal workflows turns them on (issue #792). A form
         // is a claim to the demo's people, and every file is evidence, so the forms and files items say so: the forms list
@@ -717,6 +741,13 @@ fun claimsDemoDetails(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.c
                 ftypeTraits = true
                 save(ClaimsDemo.saveDetails, "Save", WfSaveKind.edit)
             }
+            // A fact about the claim, worked out from its kind after every save (issue #2088): the settlement's assessment
+            // waits on an inspection for a vehicle claim alone.
+            function(computeCFactsFromData {
+                trait = GT.ftype
+                valuePath = GT.ftypeField
+                map(ClaimsDemo.kindVehicle, ClaimsDemo.isVehicle)
+            })
         }
     }
 
@@ -768,7 +799,17 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                     otherwise(ClaimsDemo.isRegionAdjuster, "An adjuster of the claim's region assesses it.")
                 })
                 keyword(CTAK.review)
-                saveWhen("${WFC.reviewer},${WFC.isCta}")
+                // A vehicle claim is assessed only once its vehicle is inspected (issue #2088), which the inspection workflow
+                // tells the claim. Until then the step stays the one to do, and waits on nobody.
+                saveWhen("${WFC.reviewer},${WFC.isCta},(~${ClaimsDemo.isVehicle}|${ClaimsDemo.inspected})")
+                // Only while it is the step to do: an assessment already done shows as it was saved.
+                display {
+                    whenCfacts("${WFC.isCta},${ClaimsDemo.isVehicle},~${ClaimsDemo.inspected}") {
+                        text("A vehicle claim is assessed once its vehicle is inspected. Record the inspection first.")
+                        disabled = true
+                    }
+                    otherwise { defaultRendering() }
+                }
                 // Saved with this not yet yes, it is a draft, and still the step to do. A claims manager who sets it back to no
                 // past the lock gives the step back to the claim's adjuster.
                 doneWhen(ClaimsDemo.finished)
@@ -811,7 +852,7 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                     otherwise { text("The claim has been assessed, and its outcome waits for approval.") }
                 }
             }
-            singleton(WSC.finished, ClaimsDemo.settled)
+            formFact(WSC.finished, ClaimsDemo.settled)
             // With the task's save rule: once the assessment is finished, nobody changes it by any path, but an administrator
             // who overrides the lock and says why.
             lock(ClaimsDemo.assessment, writableVia = ClaimsDemo.assessTask, overrideWhen = CFACTS.hasAdminLevel)
@@ -838,6 +879,15 @@ fun claimsDemoInspection(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
                 function(userHasLabel { label = ClaimsDemo.adjusterLabel })
                 saveWhen(WFC.reviewer)
             }
+            // Once the inspection has a verdict, the workflow tells the claim its vehicle is inspected, which the settlement's
+            // assessment waits on (issue #2088).
+            function(computeCFactsFromData {
+                trait = ClaimsDemo.inspection
+                valuePath = ClaimsDemo.verdict
+                map(ClaimsDemo.verdictRepair, ClaimsDemo.inspectionRecorded)
+                map(ClaimsDemo.verdictTotalLoss, ClaimsDemo.inspectionRecorded)
+            })
+            formFact(ClaimsDemo.inspected, ClaimsDemo.inspectionRecorded)
             // What was found changes only through the task, so not on the claim's raw edit by its policyholder.
             lock(ClaimsDemo.inspection, writableVia = ClaimsDemo.inspectTask)
         }

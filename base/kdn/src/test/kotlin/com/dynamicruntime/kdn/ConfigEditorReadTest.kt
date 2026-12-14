@@ -169,7 +169,8 @@ private fun configEditorReadTests() = stringSpec {
             CFEP.bundleWrite,
             mapOf(
                 CFEP.name to "extra", CFEP.namespaceField to clientNamespace("published1436"),
-                CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "ready", CCT.group to "flags", CCT.description to "Ready."))),
+                CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "ready", CCT.group to "flags", CCT.description to "Ready.",
+                    CCT.scope to "form"))),
             ),
         )
         admin.expectError(EXC.notFound, CFEP.bundle, args = mapOf(CFEP.name to "extra", CFEP.revision to CFEP.revisionPublished))

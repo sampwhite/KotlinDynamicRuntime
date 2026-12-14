@@ -1,5 +1,6 @@
 package com.dynamicruntime.sample.gedra
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.CLD
@@ -140,7 +141,7 @@ object SW {
      * Acme's **normal** workflow (issue #794) -- many-per-form and chosen rather than automatic, unlike the
      * one-per-form creation and core details workflow. It is what the per-workflow state is computed against: a form in
      * acme carries a `workflowState` entry for it, and can be engaged with it. The sample's fullest workflow: it has
-     * eligibility tests (#783), its own cfact and a singleton rule (#784), a record task then an approval task (#785,
+     * eligibility tests (#783), its own cfact and a form-fact rule (#784), a record task then an approval task (#785,
      * #787) -- so not the fixture to reach for when a plain normal workflow is wanted.
      */
     const val auditReview = "auditReview"
@@ -503,11 +504,13 @@ private fun acmeClient(cxt: KdrCxt): GedraConfig =
         cfact(
             SC.auditApproved, SC.auditGroup,
             "True, in the audit review, once a reviewer has approved the recorded audit (issue #787).",
+            scope = CScope.engagement,
         )
         cfact(
             SC.underAudit, SC.auditGroup,
             "True while a site acme is looking at has an audit open against it -- the audit review concludes it " +
                 "when the audit's findings are '${SC.findingsOpen}'.",
+            scope = CScope.engagement,
         )
 
         // --- a creation workflow (issue #533) --------------------------------------------------------------
@@ -624,9 +627,9 @@ private fun acmeClient(cxt: KdrCxt): GedraConfig =
                     otherwise { text("You must wait for a reviewer to approve this form.") }
                 }
             }
-            // An approved audit review is finished: the ordinary singleton rule turns the approval's cfact into the
+            // An approved audit review is finished: the ordinary form-fact rule turns the approval's cfact into the
             // form's Finished status -- no special case for approvals.
-            singleton(WSC.finished, SC.auditApproved)
+            formFact(WSC.finished, SC.auditApproved)
             // The audit is the reviewers' while the form is in the review (issue #857): nobody else may change it by any
             // path -- the raw editor and the patch endpoint included -- except a client administrator who overrides
             // the lock with a reason, which the review's trail records.

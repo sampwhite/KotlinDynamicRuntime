@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.gedra.ConfigCurrentRevisions
 import com.dynamicruntime.common.gedra.GC
@@ -36,7 +37,8 @@ class GedraConfigCurrentTest : StringSpec({
     fun writer(on: KdrCxt, client: String): KdrCxt = on.mkSubContext("currentWrite", client).also { it.userId = 8750L }
 
     fun write(on: KdrCxt, client: String, desc: String) = GedraConfigService.get(on).writeConfig(
-        writer(on, client), gedraConfig(on, "main", clientNamespace(client), client) { cfact("ready", "grp", desc) },
+        writer(on, client), gedraConfig(on, "main", clientNamespace(client), client) { cfact("ready", "grp", desc,
+            scope = CScope.form) },
     )
 
     fun publish(on: KdrCxt, client: String) =

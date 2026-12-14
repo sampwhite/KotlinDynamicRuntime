@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.clientPath
@@ -63,9 +64,9 @@ private fun waitingStepsTests() = stringSpec {
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer", "northwest", "south"),
             ),
         )
-        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.")
-        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.")
-        cfact("visitApproved", "Review", "A reviewer approved the visit.")
+        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.", scope = CScope.task)
+        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.", scope = CScope.task)
+        cfact("visitApproved", "Review", "A reviewer approved the visit.", scope = CScope.engagement)
         trait("SiteEntry", "site", setOf(GedraDataType.formDoc), "The site visited.") { property("region", "Its region.") }
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "What was seen.") { property("text", "The notes.") }
         trait("FollowUpEntry", "followUp", setOf(GedraDataType.formDoc), "What happens next.") { property("plan", "The plan.") }
@@ -73,7 +74,7 @@ private fun waitingStepsTests() = stringSpec {
         trait("JotEntry", "jot", setOf(GedraDataType.formDoc), "A jot.") { property("text", "The jot.") }
         // Finished from the start, with its one task still to do: its cell draws it finished, so it waits on nobody.
         workflow("earlyDone", WfEntry.normal) {
-            singleton(WSC.finished, "#always")
+            formFact(WSC.finished, "#always")
             task("jot", "Write a jot") {
                 trait("jot")
                 save("saveJot", "Save", WfSaveKind.edit)
@@ -321,7 +322,7 @@ private fun highlightedApprovalTests() = stringSpec {
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
             ),
         )
-        cfact("askApproved", "Review", "A reviewer approved the ask.")
+        cfact("askApproved", "Review", "A reviewer approved the ask.", scope = CScope.engagement)
         trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What is asked for.") { property("amount", "The amount.") }
         workflow("details", WfEntry.coreDetails) {
             task("describe", "Describe the ask") {

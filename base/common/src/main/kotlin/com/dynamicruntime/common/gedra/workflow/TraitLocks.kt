@@ -71,14 +71,14 @@ object TraitLocks {
             val lockFacts = buildSet {
                 addAll(formFacts)
                 addAll(entry[WFS.cfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
-                addAll(entry[WFS.singletonCfacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
+                addAll(entry[WFS.formFacts].toJsonListOrEmpty().mapNotNull { it.toOptStr() })
             }
             val judge by lazy {
                 WorkflowTaskJudge(
                     cxt, client, declared, taskEntriesOf(declared, entries), WorkflowApprovals.of(states, workflowId),
                     // The caller's relation to the form (issue #1595), which a writableVia task's rule may name: worked out
                     // here, with the judge, only once some lock's condition holds.
-                    requestFacts, RowCfacts.of(cxt, row.userId), entries,
+                    requestFacts, RowCfacts.of(cxt, row.userId), entries, storedTaskFacts(states, workflowId),
                 )
             }
             declared.def.locks

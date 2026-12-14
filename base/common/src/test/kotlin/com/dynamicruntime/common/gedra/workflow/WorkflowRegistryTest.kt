@@ -108,9 +108,11 @@ class WorkflowRegistryTest : StringSpec({
         configs.forEach { collector.add(checkCxt, it) }
         val clients = collector.configs.mapNotNull { it.client }.associateBy { it.clientId }
         val issues = mutableListOf<GedraConfigIssue>()
-        // The cfact vocabulary eligibility tests parse against: global gets one name, a client adds its own.
+        // The cfact vocabulary eligibility tests parse against: global gets one name and the platform's form facts, a client
+        // adds its own.
         val cfactNames: (String?) -> Set<String> = { scope ->
-            if (scope == null) setOf("coreDetailsComplete") else setOf("coreDetailsComplete", "${scope}Only")
+            val global = setOf("coreDetailsComplete") + WSC.declarable
+            if (scope == null) global else global + "${scope}Only"
         }
         val regs = buildWorkflowRegistries(
             checkCxt, collector, clients, { emptySet() }, fragments, cfactNames = cfactNames, issues = issues,
@@ -196,16 +198,26 @@ class WorkflowRegistryTest : StringSpec({
         e.message shouldContain "eligibility test 'check'"
     }
 
-    "a singleton rule's condition must parse against the scope's cfacts" {
+    "a form-fact rule's condition must parse against the scope's cfacts, and its fact be declared" {
         fun ruled(cond: String): GedraConfig = client(devCxt, "acme", listOf("kdr:name")) {
             workflow("auditReview", WfEntry.normal) {
-                singleton(WSC.finished, cond)
+                formFact(WSC.finished, cond)
                 task("a", "A") { trait("kdr:name"); save("s", "S", WfSaveKind.edit) }
             }
         }
         build(devCxt, listOf(globalTraits(devCxt), ruled("acmeOnly"))).second.shouldBeEmpty()
         val e = shouldThrow<KdrException> { build(devCxt, listOf(globalTraits(devCxt), ruled("acmeOnlee"))) }
-        e.message shouldContain "'${WSC.finished}' singleton rule"
+        e.message shouldContain "'${WSC.finished}' form-fact rule"
+        // A fact of the client's own may be given, once declared (issue #2088).
+        fun giving(cfact: String): GedraConfig = client(devCxt, "acme", listOf("kdr:name")) {
+            workflow("auditReview", WfEntry.normal) {
+                formFact(cfact, "coreDetailsComplete")
+                task("a", "A") { trait("kdr:name"); save("s", "S", WfSaveKind.edit) }
+            }
+        }
+        build(devCxt, listOf(globalTraits(devCxt), giving("acmeOnly"))).second.shouldBeEmpty()
+        shouldThrow<KdrException> { build(devCxt, listOf(globalTraits(devCxt), giving("acmeOnlee"))) }
+            .message shouldContain "giving the form 'acmeOnlee', which this scope does not declare"
     }
 
     // Approval tasks (issue #787): the cfact an approval emits must be declared in the scope, and its copy rides

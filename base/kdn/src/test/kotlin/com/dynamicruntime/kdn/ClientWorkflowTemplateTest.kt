@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -226,7 +227,7 @@ private fun clientWorkflowTemplateTests() = stringSpec {
         GedraConfigService.get(cxt).writeConfig(
             cxt.mkSubContext("setup", client).also { it.userId = 11200L },
             gedraConfig(cxt, "${CWF.configPrefix}eventDetails", clientNamespace(client), client) { cfact("leftOver", "Test",
-                "Left over.", false) },
+                "Left over.", false, scope = CScope.form) },
         )
         GedraConfigReload.reloadClient(cxt, client)
         save(chief, coreDetailsSlots())[CWF.configName] shouldBe "${CWF.configPrefix}eventDetails2"

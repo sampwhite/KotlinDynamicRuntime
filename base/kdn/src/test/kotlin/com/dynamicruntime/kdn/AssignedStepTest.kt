@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.endpoint.clientPath
@@ -77,8 +78,8 @@ class AssignedStepTest : StringSpec({
                     enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("adjuster"),
                 ),
             )
-            cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
-            cfact("signedOff", "Claims", "The claim's adjuster approved it.")
+            cfact("isAdjuster", "Claims", "The viewer adjusts claims.", scope = CScope.task)
+            cfact("signedOff", "Claims", "The claim's adjuster approved it.", scope = CScope.engagement)
             more()
             trait("ClaimEntry", "claim", setOf(GedraDataType.formDoc), "A claim.") {
                 property("summary", "What happened.")
@@ -130,7 +131,7 @@ class AssignedStepTest : StringSpec({
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 19370L }, config(id, assign, more))
         GedraConfigReload.reloadClient(cxt, id)
     }
-    store(client, more = { cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.") })
+    store(client, more = { cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.", scope = CScope.task) })
 
     fun adjuster(name: String): TestUser =
         TestUser.create(cxt, "$name@$client.test", capabilities = listOf(ROLE.editor), userClient = client, name = name).also {
@@ -362,7 +363,7 @@ class AssignedStepTest : StringSpec({
             store(
                 "assignotherwise1937",
                 assign = { adjusters(); otherwise("isAssignedAdjuster", "Waiting on nobody") },
-                more = { cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.") },
+                more = { cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.", scope = CScope.task) },
             )
         }.message.orEmpty() shouldContain "can set the CTA filter 'isAssignedAdjuster'"
     }

@@ -267,12 +267,14 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.app, CFGRP.node,
             "True on an ordinary application node -- the boot role a node has when it declares none. " +
                 "Exactly one boot-role cfact is present on any node.",
+            scope = CScope.caller,
         ),
     ) { role == BOOT.app }
     collector.addCFact(
         CFactDef(
             CFACTS.edge, CFGRP.node,
             "True on an edge node: the perimeter that fronts other servers.",
+            scope = CScope.caller,
         ),
     ) { role == BOOT.edge }
     collector.addCFact(
@@ -280,6 +282,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.isTestInstance, CFGRP.node,
             "True on a test instance -- one carrying the test-only fixtures, whoever is asking. That a caller may " +
                 "use them is `${CFACTS.hasTestAccess}`.",
+            scope = CScope.caller,
         ),
     ) { it.instanceConfig.isTestInstance }
 
@@ -290,6 +293,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "the unauthenticated system one.",
             // Delivered to the frontend (issue #1793): a page's widget fence tests it, judged in the browser.
             toFrontend = true,
+            scope = CScope.caller,
         ),
     ) { it.userProfile.isLoggedIn }
     collector.addCFact(
@@ -299,6 +303,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "preferred over it: a test written by exclusion admits every state invented later.",
             // Delivered with `loggedIn` (issue #1793), so a page's fence can say it the preferred way.
             toFrontend = true,
+            scope = CScope.caller,
         ),
     ) { !it.userProfile.isLoggedIn }
     collector.addCFact(
@@ -308,6 +313,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "satisfies it without holding `operator` at all. **Level only**: the `operator` section also " +
                 "requires `allClients`, so this is not the test that section applies -- " +
                 "`${CFACTS.isDeploymentOperator}` is.",
+            scope = CScope.caller,
         ),
     ) { RoleLadder.satisfies(it.userProfile.roles, ROLE.operator) }
     collector.addCFact(
@@ -316,6 +322,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             "True when the caller may reach the `operator` section -- the deployment-wide surface, which " +
                 "takes the operator level **and** the `allClients` capability. A " +
                 "client-scoped administrator is not one, despite the ladder ranking them above operator.",
+            scope = CScope.caller,
         ),
         // Asked of the dispatcher rather than restated here, which is the whole point: the menu offering this
         // surface and the gate admitting a caller to it are then one answer, and cannot drift (the #211
@@ -330,6 +337,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "one. It is what may name another client on a scoped surface.",
             // Delivered to the frontend (issue #1000): a `client` field only such a caller may use is gated on it.
             toFrontend = true,
+            scope = CScope.caller,
         ),
         // Asked of the dispatcher, like `isDeploymentOperator`, so the field shown and the gate behind it agree.
     ) { RequestService.get(it).sectionAdmits(it.userProfile, SECT.admin) }
@@ -339,6 +347,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             "True when the caller may reach the `clientOperator` section -- the client-scoped operator surface " +
                 "(its own client's pages), which takes the operator level but **not** `allClients`, so an operator or an " +
                 "administrator confined to one client is one, unlike `${CFACTS.isDeploymentOperator}`.",
+            scope = CScope.caller,
         ),
         // Asked of the dispatcher, like `isDeploymentOperator`: the menu item offering the cfacts page and the
         // gate admitting a caller to it are then one answer.
@@ -350,6 +359,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "administrator in the `public` placeholder is not one: they reach their own users only, so " +
                 "`${CFACTS.hasAdminLevel}` is true for them and this is not. It is what a caller's reads " +
                 "reach beyond their own rows by, so a surface named for whose rows it shows asks it.",
+            scope = CScope.caller,
         ),
         // `AdminRules`' own answer rather than a restatement of it: the rule has a carve-out (`public`) that a
         // second copy here would be the first place to forget.
@@ -360,6 +370,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             "True when the caller administers a customer's root client, client-wide: the administrators " +
                 "who act for the customer as a whole, and may see its page. An administrator confined to an " +
                 "organization of the root is not one.",
+            scope = CScope.caller,
         ),
         // The page's own rule, so the menu entry and the endpoint behind it are one answer.
     ) { CustomerAccess.administeredCustomer(it) != null }
@@ -369,6 +380,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             "True when the caller is an editor of its client: holds the `editor` role and is no " +
                 "administrator. An editor sees every user and form of its client and edits forms, but administers " +
                 "nothing -- no user edits, no user creation, no client configuration.",
+            scope = CScope.caller,
         ),
         // `AdminRules`' own answer, as `administersClient` is: its `public` carve-out stays in one place.
     ) { AdminRules.editsClient(it) }
@@ -378,6 +390,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             "True when the caller's reads reach every form of a client: an administrator of one " +
                 "(`${CFACTS.administersClient}`) or an editor (`${CFACTS.isEditor}`). So a surface named " +
                 "for whose forms it shows -- \"Forms\" against \"My forms\" -- asks it.",
+            scope = CScope.caller,
         ),
     ) { AdminRules.isClientAdministrator(it) || AdminRules.editsClient(it) }
     collector.addCFact(
@@ -385,6 +398,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.clientHoldsFiles, CFGRP.caller,
             "True when some trait of the caller's client's forms has a file field (format `gedra-file`), so its forms can " +
                 "hold uploaded files. What offers the Files page.",
+            scope = CScope.caller,
         ),
     ) { cxt ->
         // An edge runs no form data, and keeps no files: false there, as the boot role's own fact would answer.
@@ -400,6 +414,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "create a client of their own there. A visitor who has not signed in acts in `public` too, and is not one.",
             // Delivered to the frontend (issue #1794): Home's document shows the walk-through's note only to such a visitor.
             toFrontend = true,
+            scope = CScope.caller,
         ),
     ) { it.userProfile.isLoggedIn && it.client == CL.public }
     // Not a cheap fact like its neighbors: it reads the identity, though from its cache, and only for a `public` member.
@@ -408,6 +423,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.madeOwnClient, CFGRP.caller,
             "True when the caller is signed in to `public` (`${CFACTS.publicMember}`) and has made their own client, the " +
                 "one a person may make there -- whatever has become of it since.",
+            scope = CScope.caller,
         ),
     ) { it.userProfile.isLoggedIn && it.client == CL.public && ClientSelfServeCreate.madeBy(it) != null }
     collector.addCFact(
@@ -415,6 +431,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.selfServeClient, CFGRP.caller,
             "True when the caller's client is a self-serve one -- created by a person from the public home page, its " +
                 "id under the self-serve prefix -- or that client's sandbox.",
+            scope = CScope.caller,
         ),
     ) { isSelfServeClient(sandboxParentOf(it.client) ?: it.client) }
     collector.addCFact(
@@ -422,6 +439,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.clientHasSandbox, CFGRP.caller,
             "True when the caller's client has a sandbox, so its configuration changes are drafts until published -- " +
                 "or the caller is in that sandbox. Whether the caller may open it is a separate question.",
+            scope = CScope.caller,
         ),
         // An edge carries no clients, and so no sandboxes.
     ) { ClientService.getOrNull(it) != null && SandboxAccess.hasSandbox(it, sandboxParentOf(it.client) ?: it.client) }
@@ -430,6 +448,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.inSandbox, CFGRP.caller,
             "True when the caller's client is a sandbox: another client's, running its latest configuration over users " +
                 "and data of its own.",
+            scope = CScope.caller,
         ),
     ) { isSandboxClient(it.client) }
     collector.addCFact(
@@ -437,6 +456,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.clientHasWaitingWorkflows, CFGRP.caller,
             "True when the caller's client has a workflow whose step can wait on somebody: a normal or a core details " +
                 "workflow, whose current task stays to be taken after a form is made.",
+            scope = CScope.caller,
         ),
     ) { WorkflowService.getOrNull(it)?.forClient(it.client)?.hasWaitingWorkflows == true }
     collector.addCFact(
@@ -448,6 +468,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             // Delivered to the frontend (issue #564): an admin-only field gated `hasAdminLevel` is hidden
             // client-side, so the client must be told whether the caller has the level.
             toFrontend = true,
+            scope = CScope.caller,
         ),
     ) { RoleLadder.satisfies(it.userProfile.roles, ROLE.admin) }
 
@@ -460,6 +481,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             // Delivered to the frontend (issue #564): `preserveEntryIds` is gated `hasEnvAuth`, so the client
             // needs the fact to decide whether to show it.
             toFrontend = true,
+            scope = CScope.caller,
         ),
     ) { it.isEnvAuthEffective }
 
@@ -470,6 +492,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.signInOpenToEveryone, CFGRP.caller,
             "True when the caller may sign in or register whatever their address: anywhere but a public test " +
                 "deployment that refuses the public a sign-in. The home page's Register card is offered on it.",
+            scope = CScope.caller,
         ),
     ) { PublicTestDeployment.signInOpenToEveryone(it) }
     collector.addCFact(
@@ -478,6 +501,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             "True when the caller may sign in or register with some address: `${CFACTS.signInOpenToEveryone}`, or " +
                 "a public test deployment where an administrator on the admin domain still may. The menu's Register " +
                 "and Log in are offered on it.",
+            scope = CScope.caller,
         ),
     ) { PublicTestDeployment.signInOpenToSome(it) }
 
@@ -487,6 +511,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.guestSignInOffered, CFGRP.caller,
             "True when a visitor may sign in as a guest, with a guest ID and no email (KDR_GUEST_SIGN_IN). The home " +
                 "page's guest card and the Account menu's Continue as a guest are offered on it.",
+            scope = CScope.caller,
         ),
     ) { GuestAccounts.isOn(it.instanceConfig) }
     collector.addCFact(
@@ -497,6 +522,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
                 "upload files, so what offers those is left out.",
             // Delivered to the frontend, so a page hides a control a guest would be refused.
             toFrontend = true,
+            scope = CScope.caller,
         ),
     ) { GuestRules.isGuest(it) }
 
@@ -506,6 +532,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.hasTestAccess, CFGRP.caller,
             "True when the caller may use the test-only fixtures: a test instance, with env auth " +
                 "effective. The Simulations menu item is offered on it, since the simulations exist for nobody else.",
+            scope = CScope.caller,
         ),
     ) { it.hasTestAccess }
 
@@ -518,6 +545,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.isEnvDebug, CFGRP.caller,
             "True when the session is in ENV DEBUG: env auth is effective and it turned debug on. " +
                 "The debug menu items are offered on it.",
+            scope = CScope.caller,
         ),
     ) { it.isEnvDebug }
     collector.addCFact(
@@ -525,6 +553,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.canEnableDebug, CFGRP.caller,
             "True when the session may **turn debug on**: env auth is effective and debug is not " +
                 "already on -- so the 'Enable debug' item is offered exactly to a session that could act on it.",
+            scope = CScope.caller,
         ),
     ) { it.isEnvAuthEffective && !it.isEnvDebug }
 }

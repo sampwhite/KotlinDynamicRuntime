@@ -576,7 +576,8 @@ declares a fact before its workflows name it:
   "name": "reviewApproved",
   "group": "bookClub",
   "description": "True once an administrator has approved the review.",
-  "toFrontend": false
+  "toFrontend": false,
+  "scope": "engagement"
 }
 ```
 
@@ -614,10 +615,11 @@ And the workflow, as it reads with the second step:
 }
 ```
 
-The new step collects nothing. Its `approval` is a button, which records who pressed it and when, and gives the form
-the fact `reviewApproved`. Its `approveWhen` says who may press it: `kdr:hasAdminLevel`, any administrator. Left out,
-it is a reviewer who does not own the form, so that nobody approves their own; this page lets you, since you are trying
-it alone.
+The new step collects nothing. Its `approval` is a button, which records who pressed it and when, and gives the
+workflow the fact `reviewApproved`. The fact's `scope` says what the fact is about. An approval is given in one workflow,
+so its fact is about the form's engagement in that workflow, `engagement`. The step's `approveWhen` says who may press it:
+`kdr:hasAdminLevel`, any administrator. Left out, it is a reviewer who does not own the form, so that nobody approves
+their own; this page lets you, since you are trying it alone.
 
 To make the change in the bundle editor, open the `reviewTheBook` bundle again. Choose **Cfacts (kdr:cfactDef)** from
 **Add a slot…**, and replace its new entry's text with the fact's JSON. Then replace the text of the workflow's entry

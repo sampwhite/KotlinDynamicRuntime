@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
@@ -55,7 +56,7 @@ class GedraConfigSerializeTest : StringSpec({
         workflow("acmeWf", WfEntry.coreDetails) { task("t1", "First") { trait("acmeNote"); save("s", "Save", WfSaveKind.edit) } }
         fragmentOverlay("help") { namespace("copy") { key("title", "Help") } }
         uiBlockOverlay("menu") { set("title", "Menu") }
-        cfact("acmeReady", "acme", "When acme is set up", toFrontend = true)
+        cfact("acmeReady", "acme", "When acme is set up", toFrontend = true, scope = CScope.form)
         fileRef("logo", "ab".repeat(32), "The logo.")
         fileRef("banner", "cd".repeat(32))
         fileRef("crest", "The crest.") { local("brand", "marks/crest.svg") }
@@ -259,7 +260,7 @@ class GedraConfigSerializeTest : StringSpec({
     "a stored rule emitting a keyword's status is left out and reported, and a write adding it is refused" {
         fun withReview(vararg singletons: Pair<String, String>): GedraConfig = gedraConfig(cxt, "acmeConfig", "client.acme", "acme") {
             workflow("acmeReview", WfEntry.normal) {
-                for ((cfact, whenExpr) in singletons) singleton(cfact, whenExpr)
+                for ((cfact, whenExpr) in singletons) formFact(cfact, whenExpr)
                 task("look", "Look") { trait("kdr:name"); save("s", "Save", WfSaveKind.edit) }
                 task("approve", "Approve") { approval("acmeApproved", "Approve it?", "Approve") }
             }
@@ -268,10 +269,10 @@ class GedraConfigSerializeTest : StringSpec({
         val stale = mapOf(WFD.cfact to WSC.needsReview, WFD.kWhen to "~acmeApproved")
         val stored = entries + (CCT.workflowDef to entries.getValue(CCT.workflowDef).map {
             val definition = it[CCT.definition].toJsonMapOrEmpty()
-            it + (CCT.definition to (definition + (WFD.singletons to listOf(stale) + definition[WFD.singletons].toJsonListOfMaps())))
+            it + (CCT.definition to (definition + (WFD.formFacts to listOf(stale) + definition[WFD.formFacts].toJsonListOfMaps())))
         })
         val loaded = reassembleGedraConfig(cxt, "acmeConfig", "client.acme", "acme", stored)
-        loaded.workflows.getValue("acmeReview").singletons.map { it.cfact } shouldContainExactly listOf(WSC.finished)
+        loaded.workflows.getValue("acmeReview").formFacts.map { it.cfact } shouldContainExactly listOf(WSC.finished)
         loaded.droppedSingletons shouldBe mapOf("acmeReview" to listOf(WSC.needsReview))
         GedraConfigLoadService().unreadEntryIssues(loaded).single().message shouldContain "search keyword sets now"
         gedraConfigToEntries(loaded) shouldBe entries

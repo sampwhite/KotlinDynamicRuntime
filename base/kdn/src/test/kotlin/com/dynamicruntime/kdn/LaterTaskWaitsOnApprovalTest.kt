@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -65,7 +66,7 @@ class LaterTaskWaitsOnApprovalTest : StringSpec({
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
             ),
         )
-        cfact("cleared", "Publish", "The piece was cleared.")
+        cfact("cleared", "Publish", "The piece was cleared.", scope = CScope.engagement)
         trait("ReleaseEntry", "rel", setOf(GedraDataType.formDoc), "The release.") { property("text", "The release note.") }
         workflow(workflowId, WfEntry.normal) {
             task("clear", "Clear the piece") {
@@ -197,7 +198,7 @@ class LaterTaskWaitsOnApprovalTest : StringSpec({
                     enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
                 ),
             )
-            cfact("cleared", "Publish", "The piece was cleared.")
+            cfact("cleared", "Publish", "The piece was cleared.", scope = CScope.engagement)
             workflow(workflowId, WfEntry.normal) {
                 task("clear", "Clear the piece") {
                     approval("cleared", "Clear the piece.", "Clear")

@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
@@ -317,7 +318,8 @@ class GedraConfigCollectorTest : StringSpec({
 
     // So are its cfacts (issue #952): a global cfact is rooted under the config's namespace root, like its trait ids.
     "a global config's cfact is rooted, under its namespace's root" {
-        fun facts(name: String) = gedraConfig(devCxt, "factConfig", GCFG.globalNamespace) { cfact(name, "test", "A fact.") }
+        fun facts(name: String) = gedraConfig(devCxt, "factConfig", GCFG.globalNamespace) { cfact(name, "test", "A fact.",
+            scope = CScope.form) }
         GedraConfigCollector().add(devCxt, facts("kdr:ready")) shouldBe true
         shouldThrow<KdrException> { GedraConfigCollector().add(devCxt, facts("ready")) }
             .fullMessage() shouldContain "'ready' is not a rooted cfact name"

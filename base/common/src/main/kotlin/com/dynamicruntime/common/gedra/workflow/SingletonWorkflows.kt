@@ -48,11 +48,13 @@ object SingletonWorkflows {
         val assignees = AssigneeChecks(cxt)
         val fragments = MarkdownFragmentService.get(cxt)
         fun label(text: String): String = fragments.backendPass(cxt, text)
+        // The facts the form holds (issue #2088), which every workflow's step sees: worked out once.
+        val formFacts by lazy { WorkflowEligibility.formFacts(states) }
 
         return states
             .filter { it[GE.traitId].toOptStr() == WFS.workflowState }
             .map { it[GE.data].toJsonMapOrEmpty() }
-            .filter { data -> data[WFS.singletonCfacts].toJsonListOrEmpty().any { it.toOptStr() == cfact } }
+            .filter { data -> data[WFS.formFacts].toJsonListOrEmpty().any { it.toOptStr() == cfact } }
             .mapNotNull { data ->
                 val workflowId = data[WFD.workflowId].toOptStr() ?: return@mapNotNull null
                 // A retired workflow contributes no singletons, so a declared one is always found; skip if not. Nor
@@ -74,8 +76,9 @@ object SingletonWorkflows {
                     // reads state alone, so it shows who the step is for as of the last recompute. Permission (the approve
                     // endpoint, the judge) works the rule out again from the form's data.
                     val passes = passesCta(cxt, cfacts, client, CtaAssignment.ofState(data), callerFacts + viewerFacts, assignees)
-                    // The CTA's task facts, from state: available, the CTA, complete as stored, the approvals given.
-                    val taskFacts = stateCtaTaskFacts(data, passes, def)
+                    // The CTA's task facts, from state: available, the CTA, complete as stored, and the form's and the
+                    // workflow's stored facts (issue #2088), the approvals given among them.
+                    val taskFacts = stateCtaTaskFacts(data, passes, formFacts)
                     out[WFS.ctaTask] = task.id
                     // What the action's display branches read: the caller's facts, the task's, and the viewer's for it.
                     val actionFacts = buildSet {
@@ -109,13 +112,27 @@ object SingletonWorkflows {
         stepId: String? = null,
     ): String {
         fun own() = label((task.approvalStep(stepId) ?: task.approvalSteps.firstOrNull())?.button ?: task.label)
-        val branch = task.display?.let { filterByCFacts(mapOf(WFD.display to it), facts, parse)[WFD.display] }
-            .toJsonMapOrEmpty()
+        val branch = displayBranchFor(task, facts, parse)
         val mode = branch[WDSP.mode].toOptStr() ?: WDSP.defaultMode
         if (mode != WDSP.textMode) return own()
         val text = branch[WDSP.text].toOptStr()?.let(label) ?: return own()
         return if (needsFormData(text)) own() else text
     }
+
+    /**
+     * The note [task]'s display shows a caller with [facts] in place of the task (issue #2088), as its template: the text of
+     * the branch chosen for them when that branch is a disabled text one -- the step is not theirs to act on now, and the
+     * note says why. Null for any other branch, and for a task with no display.
+     */
+    fun displayNote(task: WfTask, facts: Set<String>, parse: (String) -> CFactPredicate): String? {
+        val branch = displayBranchFor(task, facts, parse)
+        if (branch[WDSP.mode].toOptStr() != WDSP.textMode || branch[WDSP.disabled] != true) return null
+        return branch[WDSP.text].toOptStr()?.takeIf { it.isNotBlank() }
+    }
+
+    /** The branch of [task]'s display chosen for a caller with [facts]; empty when it has no display. */
+    private fun displayBranchFor(task: WfTask, facts: Set<String>, parse: (String) -> CFactPredicate): Map<String, Any?> =
+        task.display?.let { filterByCFacts(mapOf(WFD.display to it), facts, parse)[WFD.display] }.toJsonMapOrEmpty()
 
     /**
      * Whether [text] still holds a frontend `${…}` block after the backend pass.

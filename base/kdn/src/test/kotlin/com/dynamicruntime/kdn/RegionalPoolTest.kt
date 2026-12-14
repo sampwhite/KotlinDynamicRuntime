@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.exception.EXC
@@ -62,10 +63,10 @@ class RegionalPoolTest : StringSpec({
                     enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = suggested,
                 ),
             )
-            cfact("isAdjuster", "Claims", "The viewer adjusts claims.")
-            cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.")
-            cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.")
-            cfact("signedOff", "Claims", "An adjuster of the claim signed it off.")
+            cfact("isAdjuster", "Claims", "The viewer adjusts claims.", scope = CScope.task)
+            cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.", scope = CScope.task)
+            cfact("isRegionAdjuster", "Claims", "The viewer adjusts claims in the claim's region.", scope = CScope.task)
+            cfact("signedOff", "Claims", "An adjuster of the claim signed it off.", scope = CScope.engagement)
             trait("HandlingEntry", "handling", setOf(GedraDataType.formDoc), "Where a claim is handled, and by whom.") {
                 property("region", "The region that handles it.") {
                     option("northwest", "Northwest")

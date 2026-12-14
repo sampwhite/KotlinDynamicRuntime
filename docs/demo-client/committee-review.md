@@ -141,7 +141,7 @@ Here is the whole `review` bundle:
             }
           }
         ],
-        "singletons": [{ "cfact": "kdr:finished", "when": "talkAccepted" }],
+        "formFacts": [{ "cfact": "kdr:finished", "when": "talkAccepted" }],
         "locks": [
           { "traitId": "review", "when": "#always", "writableVia": "recordReview", "overrideWhen": "kdr:hasAdminLevel" }
         ]
@@ -210,12 +210,14 @@ itself. An approval names one list or the other, never both. It can also lay out
 `types` of its own written as a workflow's is (see [Field layouts](reference.md#field-layouts)), so a committee member
 sees only the fields that matter for the decision, labeled for them, while every other page shows the talk as before.
 
-**A singleton.** The `singletons` list turns the workflow's own fact into one about the whole form: once
+**A form fact.** The `formFacts` list turns the workflow's own fact into one about the whole form: once
 `talkAccepted` holds, the form has `kdr:finished`, and the forms list shows the talk as **Finished**. That is a
 different thing from the workflow finishing, which it does when its tasks are complete, as any workflow does. The
-singleton is what lets a workflow decide that the *talk* is done. The framework has two such facts a workflow may
-map its own onto: `kdr:finished`, which the forms list shows as **Finished**, and `kdr:ownerOnly`, which keeps a form to
-its owner, its reviewers, and administrators. **Needs Review** is not one of them: the `review` keyword gives it.
+rule is what lets a workflow decide that the *talk* is done. The framework has two such facts a workflow may give
+the form: `kdr:finished`, which the forms list shows as **Finished**, and `kdr:ownerOnly`, which keeps a form to its
+owner, its reviewers, and administrators. **Needs Review** is not one of them: the `review` keyword gives it. A rule
+may also give the form a fact of the client's own, declared with the scope `form`, so another workflow's step can wait
+on it, as the claims demo's [settlement](../claims-demo/settlement.md) waits on its inspection.
 
 ## What the speaker sees
 

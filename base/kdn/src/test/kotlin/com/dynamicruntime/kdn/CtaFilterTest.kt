@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -94,10 +95,10 @@ private fun ctaFilterTests() = stringSpec {
                     enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer", "northwest", "south"),
                 ),
             )
-            cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.")
-            cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.")
-            cfact("visitApproved", "Review", "A reviewer approved the visit.")
-            cfact("flagged", "Review", "A fact about the form, not the person.")
+            cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.", scope = CScope.task)
+            cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.", scope = CScope.task)
+            cfact("visitApproved", "Review", "A reviewer approved the visit.", scope = CScope.engagement)
+            cfact("flagged", "Review", "A fact about the form, not the person.", scope = CScope.form)
             trait("SiteEntry", "site", setOf(GedraDataType.formDoc), "The site visited.") {
                 property("region", "Its region.")
                 property("areas", "The regions it spans.") { type = SCT.array; items { type = SCT.string } }
@@ -294,16 +295,16 @@ private fun ctaFilterActsTests() = stringSpec {
                 enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer", "northwest", "south"),
             ),
         )
-        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.")
-        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.")
-        cfact("visitApproved", "Review", "A reviewer approved the visit.")
+        cfact("reviewerNorthwest", "Review", "The viewer reviews the Northwest region's sites.", scope = CScope.task)
+        cfact("reviewerSouth", "Review", "The viewer reviews the South region's sites.", scope = CScope.task)
+        cfact("visitApproved", "Review", "A reviewer approved the visit.", scope = CScope.engagement)
         trait("SiteEntry", "site", setOf(GedraDataType.formDoc), "The site visited.") { property("region", "Its region.") }
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "What was seen.") { property("text", "The notes.") }
         trait("CheckEntry", "check", setOf(GedraDataType.formDoc), "The reviewer's check.") { property("verdict", "The verdict.") }
         workflow("siteReview", WfEntry.normal) {
             // Kept to its owner but for the reviewer of the current work, while engaged; waiting on a review while the
             // approval is its call to action, since an approval carries the `review` keyword (issue #1596).
-            singleton(WSC.ownerOnly, "#always")
+            formFact(WSC.ownerOnly, "#always")
             task("describe", "Describe the visit") { trait("notes"); save("saveNotes", "Save", WfSaveKind.edit) }
             task("approve", "Approve the visit") {
                 approval("visitApproved", "Approve the visit?", "Approve")

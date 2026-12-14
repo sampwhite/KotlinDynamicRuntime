@@ -166,13 +166,11 @@ class WorkflowColumnViewTest {
     fun aHighlightedStartThatWaitsOnTheViewerIsTheirTurnAndItsLinkEngages() {
         // Issue #1662: the row's waiting steps name the eligible workflow's first task, as a Start.
         val states = listOf(state("survey", WFS.eligible to true), state("legal", WFS.eligible to true))
-        val row = form("acme", states).let {
-            FormSummary(
-                gedraId = it.gedraId, displayValues = emptyList(), traitLabels = emptyList(), createdAt = null, client = "acme",
-                states = states,
-                waitingSteps = listOf(mapOf(WFD.workflowId to "survey", WFS.ctaTask to "ask", SWF.actionText to "Ask", SWF.startsWorkflow to true)),
-            )
-        }
+        val row = FormSummary(
+            gedraId = form("acme", states).gedraId, displayValues = emptyList(), traitLabels = emptyList(), createdAt = null, client = "acme",
+            states = states,
+            waitingSteps = listOf(mapOf(WFD.workflowId to "survey", WFS.ctaTask to "ask", SWF.actionText to "Ask", SWF.startsWorkflow to true)),
+        )
         val cell = workflowCellOf(row, five, now = now)
         val start = cell.first()
         assertEquals("survey" to WfWeight.yourTurn, start.entry.workflowId to start.weight)
@@ -243,6 +241,10 @@ class WorkflowColumnViewTest {
         )
         assertEquals("Waiting on the owner", waitingReasonOf(open, reason("intake", WfWaitsOn.owner), words, now))
         assertEquals("Waiting on someone else", waitingReasonOf(open, reason("intake", WfWaitsOn.others), words, now))
+        // A save whose display gives the viewer a note in its place says why with it (issue #2088).
+        val note = "Assessed once the vehicle is inspected."
+        assertEquals(note, waitingReasonOf(open, reason("intake", WfWaitsOn.others, note), words, now))
+        assertEquals(note, waitingReasonOf(open, reason("intake", WfWaitsOn.owner, note), words, now))
         // A filter with no label of its own still says someone else's turn.
         assertEquals("Waiting on someone else", waitingReasonOf(open, reason("intake", WfWaitsOn.filter), words, now))
         // A call to action not computed yet just waits.

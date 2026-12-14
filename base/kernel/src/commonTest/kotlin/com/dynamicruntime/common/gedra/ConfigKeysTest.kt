@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.LiteCxt
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
@@ -18,7 +19,7 @@ class ConfigKeysTest {
     private val code = gedraConfig(cxt, "base", "client.acme", "acme") {
         trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.") { property("text", "Text.") }
         trait("ScoreEntry", "score", setOf(GedraDataType.formDoc), "A score.") { property("stars", "Stars.") }
-        cfact("reviewed", "Review", "It was reviewed.")
+        cfact("reviewed", "Review", "It was reviewed.", scope = CScope.engagement)
         workflow("make", WfEntry.creation) { task("n", "Name") { trait("note"); save("c", "Create") } }
         workflow("review", WfEntry.normal) { task("r", "Review") { trait("score"); save("s", "Save", WfSaveKind.edit) } }
         workflowParams("review") { lifetime(end = "2099-01-01T00:00:00Z") }

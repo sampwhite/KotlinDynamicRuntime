@@ -850,7 +850,7 @@ assign itself. Its powers:
   does not see still counts, so there the forms page may offer a Delete the server refuses -- with a refusal that
   names no workflow, since the editor is not meant to know of it.
 - **Forms kept to their owner** (issue #1433): a client marks a form so with the framework singleton `kdr:ownerOnly`,
-  which a workflow's singleton rule emits. While it holds, an editor changes the form only as its owner or as a
+  which a workflow's form-fact rule gives. While it holds, an editor changes the form only as its owner or as a
   reviewer of an engaged workflow's current task (`OwnerOnlyGuard`), and the pages draw it read-only for anyone else.
   See [`gedra/states.md`](gedra/states.md#who-uses-state).
 - **Sandboxes:** it opens none, since opening one is an administrator's act. A sandbox's own user given the role acts as

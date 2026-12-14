@@ -1,7 +1,6 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
-import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.endpoint.EI
@@ -516,7 +515,8 @@ private fun sandboxApiKeyTests() = stringSpec {
                 CFEP.name to "extra", CFEP.namespaceField to clientNamespace(parent), CFEP.reloadField to true,
                 CFEP.slots to mapOf(
                     CCT.cfactDef to listOf(
-                        mapOf(CCT.name to fact, CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false),
+                        mapOf(CCT.name to fact, CCT.group to "grp", CCT.description to "Ready.", CCT.toFrontend to false,
+                            CCT.scope to "form"),
                     ),
                 ),
             ),

@@ -179,7 +179,7 @@ fun interface WfFragmentLookup {
  *   fragment service runs over files, applied to the labels a definition carries; a frontend pull (`${...}`)
  *   binds at request time and is the author's assertion, as it is everywhere.
  * - At most one workflow of each single-instance kind (creation, core details workflow) per client. The templates may offer several.
- * - Every cfact expression the definition carries -- eligibility tests, singleton-cfact rules, trait locks, a
+ * - Every cfact expression the definition carries -- eligibility tests, form-fact rules, trait locks, a
  *   task's display, and its who-may-save rule -- parses against the scope's cfact names, as UiBlocks' do, so a
  *   misspelled cfact refuses the workflow here rather than being a test that silently never passes.
  *
@@ -326,19 +326,28 @@ fun buildWorkflowRegistries(
                 }
             }
         }
-        // Singleton-cfact rules (issue #784): the condition parses against the scope's cfacts, like a test. The
-        // emitted name itself was held to the framework list when the definition was built.
-        for (r in w.def.singletons) {
+        // Form-fact rules (issues #784, #2088): the condition parses against the scope's cfacts, like a test, and the fact
+        // given is one the scope declares -- a platform one was held to the platform's list when the definition was built,
+        // and a client's own has to be declared, as an approval's does, or no test could name it.
+        for (r in w.def.formFacts) {
+            if (r.cfact !in cfactNames(scope)) {
+                reportConfigProblem(
+                    cxt,
+                    problem(scope, w, "has a form-fact rule giving the form '${r.cfact}', which this scope does not declare."),
+                    issues,
+                )
+                return false
+            }
             analyzeCFactOrAlways(r.whenExpr, cfactNames(scope)).problems.firstOrNull()?.let {
                 reportConfigProblem(
                     cxt,
-                    problem(scope, w, "has a '${r.cfact}' singleton rule whose condition does not parse: ${it.message}"),
+                    problem(scope, w, "has a '${r.cfact}' form-fact rule whose condition does not parse: ${it.message}"),
                     issues,
                 )
                 return false
             }
             rowFactProblem(r.whenExpr)?.let {
-                reportConfigProblem(cxt, problem(scope, w, "has a '${r.cfact}' singleton rule whose condition $it"), issues)
+                reportConfigProblem(cxt, problem(scope, w, "has a '${r.cfact}' form-fact rule whose condition $it"), issues)
                 return false
             }
         }
@@ -735,7 +744,7 @@ private const val maxDisplayDepth = 10
 /**
  * Why [expression] may not be written where it is, or null when it may (issue #1595): it names a fact about the
  * caller's relation to the form ([RCF]), which only a rule judged for one caller on one form can see -- a task's
- * `saveWhen` and `display`, a CTA filter, and an approval's `approveWhen`. Eligibility, singleton rules, and locks are
+ * `saveWhen` and `display`, a CTA filter, and an approval's `approveWhen`. Eligibility, form-fact rules, and locks are
  * about the form whoever looks (a lock's override, about whoever writes), so a test there naming one would read as
  * though nobody owned the form: refused, rather than quietly never true.
  */

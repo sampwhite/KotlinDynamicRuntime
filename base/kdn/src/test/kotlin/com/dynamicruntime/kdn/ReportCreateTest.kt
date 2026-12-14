@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
@@ -66,7 +67,7 @@ class ReportCreateTest : StringSpec({
                         enabledEnvironments = setOf(ENV.unit, ENV.local), sandbox = sandbox, userLabels = listOf("reviewer"),
                     ),
                 )
-                cfact("talkApproved", "Talk", "The talk was approved.")
+                cfact("talkApproved", "Talk", "The talk was approved.", scope = CScope.engagement)
                 trait("TalkEntry", "talk", setOf(GedraDataType.formDoc), "A talk.") {
                     // A name, which names the trait on the Reports page as on every other (issues #1520, #1534), and the
                     // introduction under it, which does not.

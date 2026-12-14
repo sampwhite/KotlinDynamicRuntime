@@ -3,6 +3,7 @@ package com.dynamicruntime.common.gedra.workflow
 import com.dynamicruntime.common.context.KdrCxtBase
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.naming.OWNR
 import com.dynamicruntime.common.naming.OwnedNameKind
 import com.dynamicruntime.common.naming.isOwnedName
 import com.dynamicruntime.common.schema.SCH
@@ -40,7 +41,7 @@ object WFD {
     const val saveType = "WfSave"
     const val layoutType = "WfLayout"
     const val eligibilityType = "WfEligibility"
-    const val singletonType = "WfSingleton"
+    const val formFactType = "WfFormFact"
     const val approvalType = "WfApproval"
     const val lockType = "WfLock"
 
@@ -110,15 +111,16 @@ object WFD {
     const val explanation = "explanation"
 
     /**
-     * A normal workflow's singleton-cfact rules (issue #784): each emits a framework singleton cfact ([cfact],
-     * one of [WSC.declarable]) about the form when its [kWhen] expression matches the workflow's current cfacts.
+     * A normal workflow's form-fact rules (issues #784, #2088): each gives the form a fact ([cfact]) -- one of the
+     * platform's [WSC.declarable], or one the client declares about a form -- while its [kWhen] expression matches the
+     * workflow's current cfacts. Named `singletons` until #2088.
      */
-    const val singletons = "singletons"
+    const val formFacts = "formFacts"
 
-    /** On a singleton rule: the framework singleton cfact it emits. */
+    /** On a form-fact rule: the fact it gives the form. */
     const val cfact = "cfact"
 
-    /** On a singleton rule: the cfact expression over the workflow's current cfacts that emits it. */
+    /** On a form-fact rule: the cfact expression over the workflow's current cfacts that gives it. */
     const val kWhen = "when"
 
     /**
@@ -647,7 +649,7 @@ object WFC {
  * person's, worked out on read from the form's row and the caller, never stored, and needing none of the form's data
  * or state -- so a listing can work them out for every row it already holds. Declared with the platform's facts, and
  * named only where a form's row is in hand for the caller: a task's `saveWhen` and `display`, a CTA filter, and an
- * approval's `approveWhen`. Eligibility, singleton rules, and locks are about the form whoever looks, so a test there
+ * approval's `approveWhen`. Eligibility, form-fact rules, and locks are about the form whoever looks, so a test there
  * naming one is refused.
  */
 @Suppress("ConstPropertyName")
@@ -812,13 +814,13 @@ class WfEligibility(val id: String, val test: String, val explanation: String, v
 }
 
 /**
- * One **singleton-cfact rule** of a normal workflow (issue #784): emit the framework singleton [cfact] -- one of
- * [WSC.declarable], never a name a workflow made up -- about the form while [whenExpr] matches the workflow's current
- * cfacts (the form's own, plus what the workflow's `cfactCalc` functions conclude). What turns a workflow's
- * private state into the form-level `Finished` a listing shows (`Needs Review` is the `review` keyword's, issue
- * #1596). Only an engaged workflow's rules contribute.
+ * One **form-fact rule** of a normal workflow (issues #784, #2088): give the form the fact [cfact] while [whenExpr] matches
+ * the workflow's current cfacts (the form's own, plus what the workflow's `cfactCalc` functions conclude). What turns a
+ * workflow's private state into a fact about the whole form: the platform's `Finished` a listing shows (`Needs Review` is
+ * the `review` keyword's, issue #1596), or a fact the client declares about a form, which its other workflows' rules can
+ * then name -- a step waiting on an inspection another workflow records. Only an engaged workflow's rules contribute.
  */
-class WfSingleton(val cfact: String, val whenExpr: String)
+class WfFormFact(val cfact: String, val whenExpr: String)
 
 /**
  * The words around an approval's button that it may say its own way (issue #2017), each a template evaluated like a label,
@@ -853,7 +855,7 @@ class WfApprovalWords(
  * the form at this point in the workflow. Approving records the fact (who, when) in the form's state, and from then
  * on the workflow's own cfacts include [cfact] -- the name is the task's choice, so a workflow with several approval
  * points can tell them apart (`siteApproved`, `financeApproved`), and one that names `finished` feeds the Finished
- * status through an ordinary singleton rule. [prompt] is the text above the button and [button] the button's own;
+ * status through an ordinary form-fact rule. [prompt] is the text above the button and [button] the button's own;
  * both are templates evaluated like a label. An approval is often something else in the client's words (it commits a
  * decision, or files a return), so it may also word the rest of what a person reads of it: [label], [waiting], and [words].
  */
@@ -1279,7 +1281,7 @@ class WfDef(
      */
     val label: String = "",
     eligibility: List<WfEligibility> = emptyList(),
-    singletons: List<WfSingleton> = emptyList(),
+    formFacts: List<WfFormFact> = emptyList(),
     locks: List<WfLock> = emptyList(),
     /** The workflow's alterations of types, by qualified type name (issue #984); see [WFD.types]. */
     val typeAlterations: Map<String, Map<String, Any?>> = emptyMap(),
@@ -1332,8 +1334,8 @@ class WfDef(
      */
     val eligibility: List<WfEligibility> = eligibility.toList()
 
-    /** The singleton-cfact rules (issue #784); like [eligibility], only a [WfEntry.normal] workflow has any. */
-    val singletons: List<WfSingleton> = singletons.toList()
+    /** The form-fact rules (issues #784, #2088); like [eligibility], only a [WfEntry.normal] workflow has any. */
+    val formFacts: List<WfFormFact> = formFacts.toList()
 
     /** The workflow-global function **usages** this def declares (e.g. `cfactCalc`), in priority order (issue #677). */
     val functionUsages: List<WfFunctionUsage> = functionUsages.sortedBy { it.priority }
@@ -1621,40 +1623,42 @@ class WfDef(
                 )
             }
         }
-        if (singletons.isNotEmpty() && entry != WfEntry.normal) {
+        if (formFacts.isNotEmpty() && entry != WfEntry.normal) {
             throw KdrException.mkConv(
-                "${entry.name.replaceFirstChar { it.uppercase() }} workflow '$workflowId' declares singleton " +
-                    "cfacts; only a normal workflow emits them, since only an engaged workflow contributes one.",
+                "${entry.name.replaceFirstChar { it.uppercase() }} workflow '$workflowId' has form-fact rules " +
+                    "('${WFD.formFacts}'); only a normal workflow has them, since only an engaged workflow gives the form one.",
             )
         }
-        val seenSingletons = HashSet<String>()
-        for (r in singletons) {
-            // The list is hardwired because each name carries code behavior; a workflow cannot invent one, and a
-            // client's own cfacts are not candidates -- nothing would know what to do with them.
+        val seenFormFacts = HashSet<String>()
+        for (r in formFacts) {
             // A status the keywords set (issue #1596) is not a workflow's to declare: there is one mechanism for it.
             CTAK.keywords.firstOrNull { it.statusCfact == r.cfact }?.let { kw ->
                 throw KdrException.mkConv(
-                    "Workflow '$workflowId' emits '${r.cfact}' as a singleton cfact, which the '${kw.name}' search keyword sets: " +
+                    "Workflow '$workflowId' gives the form '${r.cfact}', which the '${kw.name}' search keyword sets: " +
                         "a workflow whose call to action carries it has it on the form. Give the task the keyword instead " +
                         "(an approval task carries '${CTAK.review}' already).",
                 )
             }
-            if (r.cfact !in WSC.declarable) {
+            // The platform's facts each carry behavior in code, so of those a rule may give only the ones on the list. A
+            // client's own (a bare name, issue #2088) means nothing to the platform: it only lets a test name it, and whether
+            // the client declares it, about a form, is the load's to check, since only the load can see the declarations.
+            if (OWNR.rootSep in r.cfact && r.cfact !in WSC.declarable) {
                 throw KdrException.mkConv(
-                    "Workflow '$workflowId' emits '${r.cfact}' as a singleton cfact; a workflow may emit only the " +
-                        "framework's ${WSC.declarable.sorted()}, since each carries behavior in code.",
+                    "Workflow '$workflowId' gives the form '${r.cfact}'; of the platform's facts a workflow may give only " +
+                        "${WSC.declarable.sorted()}, since each carries behavior in code. A fact of the client's own may be " +
+                        "given too.",
                 )
             }
-            if (!seenSingletons.add(r.cfact)) {
+            if (!seenFormFacts.add(r.cfact)) {
                 throw KdrException.mkConv(
-                    "Workflow '$workflowId' has two rules emitting '${r.cfact}'; write one, with the conditions " +
+                    "Workflow '$workflowId' has two rules giving the form '${r.cfact}'; write one, with the conditions " +
                         "joined by '|'.",
                 )
             }
             if (r.whenExpr.isBlank()) {
                 throw KdrException.mkConv(
                     "The '${r.cfact}' rule in workflow '$workflowId' has no condition. Write '#always' for one " +
-                        "that always emits, so the intent is explicit.",
+                        "that always gives it, so the intent is explicit.",
                 )
             }
         }
@@ -1665,13 +1669,13 @@ class WfDef(
 
     /** This workflow with [tasks] in place of its own, its resolved functions with it; see [forFtype]. */
     internal fun withTasks(tasks: List<WfTask>): WfDef = WfDef(
-        workflowId, entry, tasks, functionUsages, label, eligibility, singletons, locks, typeAlterations, typeBasis, comment,
+        workflowId, entry, tasks, functionUsages, label, eligibility, formFacts, locks, typeAlterations, typeBasis, comment,
         fromTemplate, highlightStart, ftypes, templateOverlay,
     ).also { it.resolvedFunctions = resolvedFunctions }
 
     /** This workflow bound to [kept] of its ftypes (issue #1905): what a load keeps of a list naming an ftype not defined. */
     fun withFtypes(kept: List<String>): WfDef = WfDef(
-        workflowId, entry, tasks, functionUsages, label, eligibility, singletons, locks, typeAlterations, typeBasis, comment,
+        workflowId, entry, tasks, functionUsages, label, eligibility, formFacts, locks, typeAlterations, typeBasis, comment,
         fromTemplate, highlightStart, kept, templateOverlay,
     ).also { it.resolvedFunctions = resolvedFunctions }
 
@@ -1794,11 +1798,15 @@ object WfDefSchema {
             property(WFD.test, "The cfact expression a form's cfacts must match for this test to pass.", required = true)
             property(WFD.explanation, "Why the form is not eligible when the test fails -- a template, evaluated in two passes.", required = true)
         }
-        type(WFD.singletonType) {
+        type(WFD.formFactType) {
             type = SCT.kObject
-            description = "One singleton-cfact rule of a normal workflow: a framework singleton cfact, and when it is emitted."
-            property(WFD.cfact, "The framework singleton cfact emitted (needsReview, finished, ownerOnly).", required = true)
-            property(WFD.kWhen, "The cfact expression over the workflow's current cfacts that emits it.", required = true)
+            description = "One form-fact rule of a normal workflow: a fact it gives the form, and when."
+            property(
+                WFD.cfact,
+                "The fact given to the form: the platform's finished or ownerOnly, or one the client declares about a form.",
+                required = true,
+            )
+            property(WFD.kWhen, "The cfact expression over the workflow's current cfacts that gives it.", required = true)
         }
         type(WFD.approvalStepType) {
             type = SCT.kObject
@@ -1985,10 +1993,10 @@ object WfDefSchema {
                 allowCoerce = true
                 items { ref(WFD.eligibilityType) }
             }
-            property(WFD.singletons, "A normal workflow's singleton-cfact rules: the framework cfacts it contributes to the form while engaged.") {
+            property(WFD.formFacts, "A normal workflow's form-fact rules: the facts it gives the form while the form is engaged.") {
                 type = SCT.array
                 allowCoerce = true
-                items { ref(WFD.singletonType) }
+                items { ref(WFD.formFactType) }
             }
             property(WFD.locks, "A normal workflow's trait locks: what the form's data may not change while it is engaged, and who is exempt or may override.") {
                 type = SCT.array
@@ -2096,8 +2104,8 @@ fun WfDef.toJsonMap(): Map<String, Any?> = buildMap {
     )
     if (functionUsages.isNotEmpty()) put(WFD.functions, functionUsages.map { it.toJsonMap() })
     if (eligibility.isNotEmpty()) put(WFD.eligibility, eligibility.map { it.toJsonMap() })
-    if (singletons.isNotEmpty()) {
-        put(WFD.singletons, singletons.map { linkedMapOf(WFD.cfact to it.cfact, WFD.kWhen to it.whenExpr) })
+    if (formFacts.isNotEmpty()) {
+        put(WFD.formFacts, formFacts.map { linkedMapOf(WFD.cfact to it.cfact, WFD.kWhen to it.whenExpr) })
     }
     if (locks.isNotEmpty()) put(WFD.locks, locks.map { it.toJsonMap() })
     if (typeAlterations.isNotEmpty()) put(WFD.types, typeAlterations)
@@ -2191,8 +2199,8 @@ fun parseWfDef(cxt: KdrCxtBase, raw: Map<String, Any?>, templateOverlay: Map<Str
                 e[SCH.dComment].toOptStr(),
             )
         },
-        singletons = m[WFD.singletons].toJsonListOfMaps().map { r ->
-            WfSingleton(r[WFD.cfact].toOptStr() ?: "", r[WFD.kWhen].toOptStr() ?: "")
+        formFacts = m[WFD.formFacts].toJsonListOfMaps().map { r ->
+            WfFormFact(r[WFD.cfact].toOptStr() ?: "", r[WFD.kWhen].toOptStr() ?: "")
         },
         locks = m[WFD.locks].toJsonListOfMaps().map { l ->
             WfLock(
@@ -2254,7 +2262,7 @@ class WfDefBuilder(private val workflowId: String, private val entry: WfEntry) {
     private val tasks = mutableListOf<Map<String, Any?>>()
     private val functions = mutableListOf<Map<String, Any?>>()
     private val eligibility = mutableListOf<Map<String, Any?>>()
-    private val singletons = mutableListOf<Map<String, Any?>>()
+    private val formFacts = mutableListOf<Map<String, Any?>>()
     private val locks = mutableListOf<Map<String, Any?>>()
     private val types = linkedMapOf<String, Map<String, Any?>>()
 
@@ -2311,11 +2319,11 @@ class WfDefBuilder(private val workflowId: String, private val entry: WfEntry) {
     }
 
     /**
-     * A singleton-cfact rule (issue #784): emit the framework singleton [cfact] (one of [WSC.declarable]) about the
-     * form while [whenExpr] matches the workflow's current cfacts -- contributed only while the form is engaged.
+     * A form-fact rule (issues #784, #2088): give the form [cfact] -- one of [WSC.declarable], or a fact the client declares
+     * about a form -- while [whenExpr] matches the workflow's current cfacts, and only while the form is engaged.
      */
-    fun singleton(cfact: String, whenExpr: String) {
-        singletons.add(linkedMapOf(WFD.cfact to cfact, WFD.kWhen to whenExpr))
+    fun formFact(cfact: String, whenExpr: String) {
+        formFacts.add(linkedMapOf(WFD.cfact to cfact, WFD.kWhen to whenExpr))
     }
 
     /**
@@ -2339,7 +2347,7 @@ class WfDefBuilder(private val workflowId: String, private val entry: WfEntry) {
         put(WFD.tasks, tasks.toList())
         if (functions.isNotEmpty()) put(WFD.functions, functions.toList())
         if (eligibility.isNotEmpty()) put(WFD.eligibility, eligibility.toList())
-        if (singletons.isNotEmpty()) put(WFD.singletons, singletons.toList())
+        if (formFacts.isNotEmpty()) put(WFD.formFacts, formFacts.toList())
         if (locks.isNotEmpty()) put(WFD.locks, locks.toList())
         if (types.isNotEmpty()) put(WFD.types, types.toMap())
     }
@@ -2529,7 +2537,10 @@ class WfDisplayBranchBuilder(private val cfacts: String?) {
     private var mode: String = WDSP.defaultMode
     private var text: String? = null
 
-    /** Show the task greyed, and its rail link not clickable. */
+    /**
+     * Show the task greyed, and its rail link not clickable. A disabled [text] branch is also the reason the forms list
+     * gives for a save the task's rule keeps the caller from (issue #2088).
+     */
     var disabled: Boolean = false
 
     /** Show [template] in place of the task's own rendering. */
@@ -2640,7 +2651,10 @@ object WDSP {
      */
     const val text = "text"
 
-    /** Whether the task is shown disabled -- greyed, and its rail link not clickable. */
+    /**
+     * Whether the task is shown disabled -- greyed, and its rail link not clickable. A disabled text branch is also the
+     * reason the forms list gives for a save the task's rule keeps the caller from (issue #2088).
+     */
     const val disabled = "disabled"
 }
 

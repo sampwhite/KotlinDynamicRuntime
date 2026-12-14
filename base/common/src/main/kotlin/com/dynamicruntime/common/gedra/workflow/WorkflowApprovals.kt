@@ -27,7 +27,7 @@ import kotlin.time.Instant
  * `approved` event is also appended to the form's engagement trail, which exists to tell the story of the form
  * and the workflow. What the record *does* happens in the recompute: an approved task's configured cfact joins
  * the workflow's own cfacts ([cfacts]), and the task counts as complete, so the CTA moves past it. A workflow that
- * wants approval to mean Finished maps that cfact to `WSC.finished` with an ordinary singleton rule.
+ * wants approval to mean Finished maps that cfact to `WSC.finished` with an ordinary form-fact rule.
  *
  * ### An approval belongs to the engagement it was given in
  *

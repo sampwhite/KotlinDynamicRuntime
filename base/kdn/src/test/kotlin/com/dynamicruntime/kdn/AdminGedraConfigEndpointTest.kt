@@ -94,7 +94,7 @@ class AdminGedraConfigEndpointTest : StringSpec({
             mapOf(CFEP.client to target, CFEP.configs to listOf(mapOf(CFEP.name to name, CFEP.edits to listOf(
                     mapOf(
                         CFEP.slot to CCT.cfactDef, GED.action to GedraEditAction.addOrReplace.name,
-                        GE.data to mapOf(CCT.name to "ready", CCT.group to "grp", CCT.description to "Ready"),
+                        GE.data to mapOf(CCT.name to "ready", CCT.group to "grp", CCT.description to "Ready", CCT.scope to "form"),
                     ),
                 )))),
         ))
@@ -162,7 +162,8 @@ class AdminGedraConfigEndpointTest : StringSpec({
                     // Bad: no name -- reported, not fatal.
                     mapOf(
                         CFEP.client to CL.hub, CFEP.namespaceField to "${clientNamespace(CL.hub)}.acep733x",
-                        CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "r", CCT.group to "g", CCT.description to "d"))),
+                        CFEP.slots to mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "r", CCT.group to "g", CCT.description to "d",
+                            CCT.scope to "form"))),
                     ),
                 ),
             ),

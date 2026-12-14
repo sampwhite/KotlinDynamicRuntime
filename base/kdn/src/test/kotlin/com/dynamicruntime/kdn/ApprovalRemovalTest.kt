@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.EP
@@ -73,9 +74,9 @@ class ApprovalRemovalTest : StringSpec({
 
     /** The traits and the two workflows, with what [aRemoves] names in place of the release. */
     fun GedraConfigBuilder.reviewAndPublish(aRemoves: List<String> = listOf("release")) {
-        cfact("aApproved", "Review", "The notes were approved.")
-        cfact("bApproved", "Review", "The review was signed off.")
-        cfact("pApproved", "Publish", "The release was approved for publishing.")
+        cfact("aApproved", "Review", "The notes were approved.", scope = CScope.engagement)
+        cfact("bApproved", "Review", "The review was signed off.", scope = CScope.engagement)
+        cfact("pApproved", "Publish", "The release was approved for publishing.", scope = CScope.engagement)
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "Notes.") { property("text", "The notes.") }
         trait(
             "ReleaseEntry", "release", setOf(GedraDataType.formDoc), "The release.",
@@ -310,9 +311,9 @@ class ApprovalRemovalTest : StringSpec({
         val own = "rw2073"
         write(cxt, gedraConfig(cxt, "${own}cfg", clientNamespace(own), own) {
             defineClient(clientDef(own))
-            cfact("opened", "Check", "The form was opened for a memo.")
-            cfact("keptClosed", "Check", "The note asks to be kept to its owner.")
-            cfact("checked", "Check", "The note was checked.")
+            cfact("opened", "Check", "The form was opened for a memo.", scope = CScope.form)
+            cfact("keptClosed", "Check", "The note asks to be kept to its owner.", scope = CScope.engagement)
+            cfact("checked", "Check", "The note was checked.", scope = CScope.engagement)
             trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "Notes.") {
                 property("text", "The notes.")
                 property("kept", "Whether it is kept to its owner: yes or no.")
@@ -323,7 +324,7 @@ class ApprovalRemovalTest : StringSpec({
             ) { property("text", "The memo.") }
             workflow("check", WfEntry.normal) {
                 function(computeCFactsFromData { trait = "note"; valuePath = "kept"; map("yes", "keptClosed") })
-                singleton(WSC.ownerOnly, "keptClosed")
+                formFact(WSC.ownerOnly, "keptClosed")
                 task("write", "Write the note") { trait("note") }
                 task("ok", "Check it") {
                     approval("checked", "Check the note.", "Check", showTraits = listOf("note", "memo"), reverseOnEdit = true)
@@ -543,7 +544,7 @@ private class SourceRemovalComponent : ComponentDefinition {
                     enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
                 ),
             )
-            cfact("approved", "Review", "The notes were approved.")
+            cfact("approved", "Review", "The notes were approved.", scope = CScope.engagement)
             trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "Notes.") { property("text", "The notes.") }
             workflow("core", WfEntry.coreDetails) {
                 task("details", "Details") {

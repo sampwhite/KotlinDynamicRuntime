@@ -91,8 +91,8 @@ class ClientDefGateTest : StringSpec({
         // Every failure is reported, not the first.
         codes(good - CLD.name + ("extra" to 1) + (CLD.preload to "yes")).keys shouldBe setOf(CLD.name, "extra", CLD.preload)
         // A key a request may carry off-contract is not one a definition may: it would be accepted and then gone.
-        codes(good + ("_enabledEnvironments" to listOf(ENV.unit)) + ("\$note" to "x")) shouldBe
-            mapOf("_enabledEnvironments" to SchFailCode.additionalProperty, "\$note" to SchFailCode.additionalProperty)
+        codes(good + ("_enabledEnvironments" to listOf(ENV.unit)) + ($$"$note" to "x")) shouldBe
+            mapOf("_enabledEnvironments" to SchFailCode.additionalProperty, $$"$note" to SchFailCode.additionalProperty)
     }
 
     "the written form is a type of its own beside the answered one, and only it closes the environments" {
@@ -123,7 +123,8 @@ class ClientDefGateTest : StringSpec({
         // One client a configuration: a second entry would be silently lost.
         configSlotFailures(cxt, mapOf(CCT.clientDef to listOf(info("a"), info("b")))).single().path shouldBe CCT.clientDef
         // No definition, nothing to refuse.
-        configSlotFailures(cxt, mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d")))).shouldBeEmpty()
+        configSlotFailures(cxt, mapOf(CCT.cfactDef to listOf(mapOf(CCT.name to "x", CCT.group to "g", CCT.description to "d",
+            CCT.scope to "form")))).shouldBeEmpty()
     }
 
     "a bundle write of a malformed definition is a 400 naming each path, and stores nothing" {
@@ -209,7 +210,7 @@ class ClientDefGateTest : StringSpec({
             mapOf(CFEP.client to client, CFEP.configs to listOf(mapOf(CFEP.name to "main", CFEP.edits to listOf(
                     mapOf(
                         CFEP.slot to CCT.cfactDef, GED.action to GedraEditAction.addOrReplace.name,
-                        GE.data to mapOf(CCT.name to "ready", CCT.group to "grp", CCT.description to "Ready"),
+                        GE.data to mapOf(CCT.name to "ready", CCT.group to "grp", CCT.description to "Ready", CCT.scope to "form"),
                     ),
                 )))),
         ))[CFEP.slots].toJsonMapOrEmpty().keys shouldBe setOf(CCT.clientDef, CCT.cfactDef)

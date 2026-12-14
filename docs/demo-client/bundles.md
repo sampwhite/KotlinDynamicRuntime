@@ -325,19 +325,22 @@ and its menu entry. Explained on the [client](client.md), [talk core details](ta
       "name": "isWorkshop",
       "group": "confDemo",
       "description": "The talk's track is the workshop track; computed by the core details workflow from the session.",
-      "toFrontend": false
+      "toFrontend": false,
+      "scope": "form"
     },
     {
       "name": "talkAccepted",
       "group": "confDemo",
       "description": "True once the committee has accepted the talk and an organizer has confirmed it.",
-      "toFrontend": false
+      "toFrontend": false,
+      "scope": "engagement"
     },
     {
       "name": "talkRecommended",
       "group": "confDemo",
       "description": "True once the committee has accepted the talk, whether or not an organizer has confirmed it yet.",
-      "toFrontend": false
+      "toFrontend": false,
+      "scope": "engagement"
     }
   ],
   "kdr:counterDef": [
@@ -520,7 +523,7 @@ The committee review. Explained on [Committee review](committee-review.md).
             "writableVia": "recordReview"
           }
         ],
-        "singletons": [{"cfact": "kdr:finished", "when": "talkAccepted"}],
+        "formFacts": [{"cfact": "kdr:finished", "when": "talkAccepted"}],
         "tasks": [
           {
             "$comment": "Only a committee member may save this task; the speaker sees it read-only.",

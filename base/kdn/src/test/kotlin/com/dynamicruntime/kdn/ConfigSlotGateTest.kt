@@ -66,7 +66,7 @@ class ConfigSlotGateTest : StringSpec({
         mapOf(CCT.traitId to trait, CCT.label to "A", CCT.display to display, CCT.kind to UsageKind.string.name, CCT.substring to false)
 
     fun cfact(name: String = "ready", group: Any? = "grp") =
-        mapOf(CCT.name to name, CCT.group to group, CCT.description to "Ready.", CCT.toFrontend to false)
+        mapOf(CCT.name to name, CCT.group to group, CCT.description to "Ready.", CCT.toFrontend to false, CCT.scope to "form")
 
     "a usage rule is held to its shape, and its display and presentation to being templates that parse" {
         codes(CCT.usageDef, usage()).shouldBeEmpty()
@@ -158,9 +158,10 @@ class ConfigSlotGateTest : StringSpec({
 
     "a cfact, a fragment overlay and a UiBlock overlay are each held to their shapes" {
         codes(CCT.cfactDef, cfact()).shouldBeEmpty()
-        // A cfact with only a name used to be stored with an empty group and description.
-        codes(CCT.cfactDef, mapOf(CCT.name to "ready")).keys shouldBe
-            setOf("${CCT.cfactDef}[ready].${CCT.group}", "${CCT.cfactDef}[ready].${CCT.description}")
+        // A cfact with only a name used to be stored with an empty group and description; it needs a scope too (issue #2088).
+        codes(CCT.cfactDef, mapOf(CCT.name to "ready")).keys shouldBe setOf(
+            "${CCT.cfactDef}[ready].${CCT.group}", "${CCT.cfactDef}[ready].${CCT.description}", "${CCT.cfactDef}[ready].${CCT.scope}",
+        )
         codes(CCT.cfactDef, cfact() + (CCT.toFrontend to "yes")) shouldBe mapOf("${CCT.cfactDef}[ready].${CCT.toFrontend}" to SchFailCode.wrongType)
         // A key a request may carry off-contract is not one a stored entry may.
         codes(CCT.cfactDef, cfact() + ("_note" to "x")) shouldBe mapOf("${CCT.cfactDef}[ready]._note" to SchFailCode.additionalProperty)
@@ -253,7 +254,7 @@ class ConfigSlotGateTest : StringSpec({
     }
 
     "only what a write changes is judged: an entry carried unchanged is not judged again" {
-        val bad = mapOf(CCT.name to "old")
+        val bad = mapOf(CCT.name to "old", CCT.scope to "form")
         val stored = mapOf(CCT.cfactDef to listOf(bad, cfact("fine")))
         fun paths(vararg entries: Map<String, Any?>) =
             configSlotFailures(cxt, mapOf(CCT.cfactDef to entries.toList()), stored).map { it.path }.toSet()
@@ -262,7 +263,7 @@ class ConfigSlotGateTest : StringSpec({
         paths(bad, cfact("fine"), cfact("new")).shouldBeEmpty()
         // A new entry at fault is refused, and only it.
         paths(bad, cfact("fine"), mapOf(CCT.name to "new")) shouldBe
-            setOf("${CCT.cfactDef}[new].${CCT.group}", "${CCT.cfactDef}[new].${CCT.description}")
+            setOf("${CCT.cfactDef}[new].${CCT.group}", "${CCT.cfactDef}[new].${CCT.description}", "${CCT.cfactDef}[new].${CCT.scope}")
         // The faulty entry changed, and still at fault, is the write's own now.
         paths(bad + (CCT.description to "Old."), cfact("fine")) shouldBe setOf("${CCT.cfactDef}[old].${CCT.group}")
         // Without the stored revision -- a first write -- everything is judged.
@@ -274,7 +275,7 @@ class ConfigSlotGateTest : StringSpec({
         configSlotFailures(cxt, twice, twice).shouldBeEmpty()
         configSlotFailures(cxt, twice, stored).map { it.path } shouldBe listOf("${CCT.schemaDef}[client.x.Person]")
         // The message names the first few failures and counts the rest; all of them travel structured.
-        val many = mapOf(CCT.cfactDef to (1..12).map { mapOf(CCT.name to "c$it", CCT.group to "g") })
+        val many = mapOf(CCT.cfactDef to (1..12).map { mapOf(CCT.name to "c$it", CCT.group to "g", CCT.scope to "form") })
         val refusal = shouldThrow<KdrException> { requireWritableSlots(cxt, "big", many) }
         refusal.message.shouldNotBeNull() shouldContain "${CCT.cfactDef}[c10].${CCT.description}"
         refusal.message.shouldNotBeNull() shouldNotContain "${CCT.cfactDef}[c11]"
@@ -333,6 +334,7 @@ class ConfigSlotGateTest : StringSpec({
         failuresOf(refused).keys shouldBe setOf(
             "${CCT.usageDef}[${GT.name},A].${CCT.display}", "${CCT.usageDef}[${GT.name},A].${CCT.kind}",
             "${CCT.cfactDef}[ready].${CCT.group}", "${CCT.cfactDef}[ready].${CCT.description}", "${CCT.cfactDef}[ready].${CCT.toFrontend}",
+            "${CCT.cfactDef}[ready].${CCT.scope}",
         )
         refused[EP.errorMessage].toString() shouldContain "Configuration 'listing' cannot be written"
         admin.expectError(EXC.notFound, ACEP.bundle, args = mapOf(CFEP.client to client, CFEP.name to "listing"))
@@ -343,7 +345,8 @@ class ConfigSlotGateTest : StringSpec({
         // A patch: an added entry at fault is refused, and the stored slot is as it was.
         failuresOf(
             admin.expectError(EXC.badInput, ACEP.bundlePatch, patch("listing", CCT.cfactDef, GedraEditAction.addOrReplace, mapOf(CCT.name to "late"))),
-        ).keys shouldBe setOf("${CCT.cfactDef}[late].${CCT.group}", "${CCT.cfactDef}[late].${CCT.description}")
+        ).keys shouldBe setOf("${CCT.cfactDef}[late].${CCT.group}", "${CCT.cfactDef}[late].${CCT.description}",
+                "${CCT.cfactDef}[late].${CCT.scope}")
         admin.getItem(ACEP.bundle, mapOf(CFEP.client to client, CFEP.name to "listing"))[CFEP.slots]
             .toJsonMapOrEmpty()[CCT.cfactDef].toJsonListOfMaps().map { it[CCT.name] } shouldBe listOf("ready")
 

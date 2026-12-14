@@ -1293,10 +1293,11 @@ fun workflowCellOf(
  * Why a waiting link waits (issue #1598): a workflow frozen outside its relevancy window ([entry]'s phase does not calculate) says when it
  * opens or closed; any other says whom its step waits on ([reason], a row's [GDF.waitingReasons] entry) -- the person the step is assigned
  * to, by the name the page was told ([names], issue #1937), else the CTA filter's own label when the filter is what keeps the viewer out,
- * or an approval's own `waiting` words (issue #2017) when its rule does -- and one the row gives none for (a call to action not computed
- * yet, or a step with nothing to save or approve) just waits. An assignee the viewer may be shown no name for is said by the label, as an
- * unassigned step is. The window's and the name's words are the page's pass over the copy (`${at}`, `${name}`); the filter's label arrives
- * resolved by the server's. All of it is copy, which the cell draws as inline Markdown, so a person's name is escaped to read as written.
+ * or an approval's own `waiting` words (issue #2017) when its rule does, or the note a step's display gives the viewer in its place when a
+ * save's rule keeps them out (issue #2088) -- and one the row gives none for (a call to action not computed yet, or a step with nothing to
+ * save or approve) just waits. An assignee the viewer may be shown no name for is said by the label, as an unassigned step is. The window's
+ * and the name's words are the page's pass over the copy (`${at}`, `${name}`); the filter's label arrives resolved by the server's. All of
+ * it is copy, which the cell draws as inline Markdown, so a person's name is escaped to read as written.
  *
  * Theme: #TPLPS.
  */
@@ -1316,8 +1317,9 @@ fun waitingReasonOf(
             ?.let { words.waitingOnPersonText(it.escapeMarkdown()) }
             ?: reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingOnOthers
         WfWaitsOn.approval -> reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingForApproval
-        WfWaitsOn.owner -> words.waitingOnOwner
-        WfWaitsOn.others -> words.waitingOnOthers
+        // The note the step's display gives the viewer in its place (issue #2088), when it gives one, says why it waits.
+        WfWaitsOn.owner -> reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingOnOwner
+        WfWaitsOn.others -> reason?.get(WFS.ctaFilterLabel).toOptStr()?.ifBlank { null } ?: words.waitingOnOthers
         null -> words.waiting
     }
 }
