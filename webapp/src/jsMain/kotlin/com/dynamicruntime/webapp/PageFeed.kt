@@ -45,6 +45,16 @@ fun feedGroups(entries: List<FeedEntry>, limit: Int): List<Pair<String?, List<Fe
 /** Whether an entry's [date] is a day alone, shown as it is, rather than a moment read in the client's time zone. Pure. */
 fun isFeedDay(date: String): Boolean = 'T' !in date
 
+/**
+ * What a feed's last read gave (issue #2093), and the user it was made as: its [entries], or the [error] that stands in
+ * for them. A page that stays open through a switch of user still holds the earlier user's read, which is not the next
+ * one's to see ([madeFor]).
+ */
+class FeedRead(val userId: String, val entries: List<FeedEntry>, val error: DisplayError?) {
+    /** This read, when it was made as [userId]; null when it was somebody else's. Pure, covered under `jsNodeTest`. */
+    fun madeFor(userId: String): FeedRead? = takeIf { it.userId == userId }
+}
+
 external interface PageFeedProps : Props {
     /** The feed's name, and the most entries to draw. */
     var source: String
@@ -56,6 +66,9 @@ external interface PageFeedProps : Props {
     /** The fence's copy, drawn above the feed once there is something to show. */
     var heading: String?
 
+    /** Who the page is drawn for: the feed is read again for another, and never shows one user what another was read. */
+    var userId: String
+
     /** The refresh generation the page's config was read at: the feed is read again when it changes ([useCardRead]). */
     var configAt: Int
     var copyLinks: (String) -> String
@@ -63,38 +76,36 @@ external interface PageFeedProps : Props {
 
 /**
  * A list a component supplies (issue #2093), as a `feed` fence draws it. A feed that cannot be read says so in its own
- * place, in front of any entries from an earlier read -- which may have been another caller's -- and the rest of the
- * page is drawn all the same.
+ * place, instead of any entries an earlier read gave, and the rest of the page is drawn all the same.
  */
 val PageFeed = FC<PageFeedProps> { props ->
-    var entries by useState<List<FeedEntry>?>(null)
-    var error by useState<DisplayError?>(null)
-    // Only the latest read lands, so one overtaken by a session change never shows the earlier caller's list.
+    var read by useState<FeedRead?>(null)
+    // Only the latest read lands: one overtaken by a refresh or a session change is dropped when it answers.
     val latest = useRef(0)
     val now = useRelativeClock()
-    useEffect(props.configAt, props.source, props.limit) {
+    useEffect(props.configAt, props.userId, props.source, props.limit) {
         val token = (latest.current ?: 0) + 1
         latest.current = token
+        val userId = props.userId
         feedScope.launch {
-            try {
+            val answer = try {
                 val query = queryString(mapOf(FEED.source to props.source, EP.limit to props.limit))
-                val loaded = Http.getApi(FEED.path + query)[EP.items].toJsonListOfMaps().mapNotNull { FeedEntry.from(it) }
-                if (latest.current != token) return@launch
-                entries = loaded
-                error = null
+                FeedRead(userId, Http.getApi(FEED.path + query)[EP.items].toJsonListOfMaps().mapNotNull { FeedEntry.from(it) }, null)
             } catch (e: Throwable) {
-                if (latest.current == token) error = userFacingError(e)
+                FeedRead(userId, emptyList(), userFacingError(e))
             }
+            if (latest.current == token) read = answer
         }
     }
-    val failed = error
-    val shown = entries
+    val current = read?.madeFor(props.userId) ?: return@FC
+    val failed = current.error
+    val shown = current.entries
     val empty = props.emptyText?.takeIf { it.isNotBlank() }
-    if (failed == null && (shown == null || shown.isEmpty() && empty == null)) return@FC
+    if (failed == null && shown.isEmpty() && empty == null) return@FC
     props.heading?.let { Markdown { source = it; linkResolver = props.copyLinks } }
     when {
         failed != null -> errorText("Couldn't load this list.", failed)
-        shown.isNullOrEmpty() -> p { className = ClassName("type-hint"); +empty.orEmpty() }
+        shown.isEmpty() -> p { className = ClassName("type-hint"); +empty.orEmpty() }
         else -> for ((group, members) in feedGroups(shown, props.limit)) {
             div {
                 key = "group:${group.orEmpty()}".unsafeCast<Key>()

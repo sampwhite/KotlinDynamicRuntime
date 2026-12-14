@@ -32,7 +32,26 @@ class PageFeedTest {
     }
 
     @Test
-    fun aFeedLeadsOnlyToHttpsOrIntoTheApplication() {
+    fun aBlankOptionalFieldIsOneNotGiven() {
+        // As an outside service writes "none": the entry stands, without the field.
+        val blank = FeedEntry("a", "Title", "", " ", "", listOf("", "New"), "", "")
+        assertNull(blank.problem())
+        assertEquals(mapOf("id" to "a", "title" to "Title", "badges" to listOf("New")), blank.toJsonMap())
+        assertEquals(mapOf<String, Any?>("id" to "a", "title" to "Title"), FeedEntry("a", "Title", badges = listOf(" ")).toJsonMap())
+    }
+
+    @Test
+    fun aLinkLeadsToHttpsOrAPageHere() {
+        for (url in listOf("https://example.com/a", "/wa/forms", "/wa/page/siteVisits", "/cp/apply.html")) assertTrue(isFeedLink(url), url)
+        // A path that is no page of the application's, which the app would read as a file of its source repository.
+        for (url in listOf("/forms", "/wa", "/st/report.pdf", "/docs/x.md", "//example.com", "javascript:alert(1)")) {
+            assertFalse(isFeedLink(url), url)
+            assertTrue("link" in FeedEntry("a", "Title", link = url).problem().orEmpty(), url)
+        }
+    }
+
+    @Test
+    fun aPictureComesFromHttpsOrThisHost() {
         for (url in listOf("https://example.com", "HTTPS://example.com/a?b=c", "/wa/forms", "/st/x.png")) assertTrue(isFeedUrl(url), url)
         val refused = listOf(
             "", "https://", "http://example.com", "javascript:alert(1)", "data:text/html,x", "wa/forms",

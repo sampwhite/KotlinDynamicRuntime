@@ -108,6 +108,7 @@ val appWidgets: Map<String, AppWidget> = listOf(
             limit = feedLimitOf(part.fence)
             emptyText = part.fence.params[FEED.emptyText].toOptStr()
             heading = part.copy
+            userId = scene.data.config.user.userId.toString()
             configAt = scene.data.configAt
             copyLinks = scene.data.copyLinks
         }

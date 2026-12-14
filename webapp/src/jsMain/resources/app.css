@@ -1882,6 +1882,8 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
 /* A component's list on a page (issue #2093): a row per entry -- its picture, what it is, and when -- under the
    headings the list is grouped by. */
 .page-widget-feed { margin: 18px 0; }
+/* A feed with nothing to show draws nothing, its own space included. */
+.page-widget-feed:empty { margin: 0; }
 .page-feed-group h3 { margin: 14px 0 4px; font-size: 15px; }
 .page-feed { list-style: none; margin: 0; padding: 0; }
 .page-feed li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }

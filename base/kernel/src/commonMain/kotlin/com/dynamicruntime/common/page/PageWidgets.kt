@@ -168,7 +168,7 @@ object PageWidgets {
             minimum = 1
             maximum = FEED.maxLimit
         }
-        property(FEED.emptyText, "What to say when the list is empty.")
+        property(FEED.emptyText, "What to say when the list is empty. Needed by a fence with a ${PGW.jumpLabel}, whose link would lead nowhere without it.")
     }
 
     /** Every core kind, in the order the reference lists them. */

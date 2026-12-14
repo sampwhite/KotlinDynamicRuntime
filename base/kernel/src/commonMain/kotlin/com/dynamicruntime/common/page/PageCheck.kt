@@ -28,7 +28,7 @@ class PageCheckScope(
  *  - has an `id` that is a variable name, unique in the document;
  *  - names a widget kind the catalog has -- or, naming none, has a `copy` to show;
  *  - has parameters that fit its kind's schema, and no parameter the kind does not have;
- *  - names, in a `feed` fence, a feed a component registered;
+ *  - names, in a `feed` fence, a feed a component registered, and gives an `emptyText` beside a `jumpLabel`;
  *  - names a `copy` key as `namespace.key`, which exists in the page's fragment file;
  *  - has a condition that parses and names only cfacts sent to the frontend: one naming another would never hold, and
  *    nothing would say why;
@@ -81,15 +81,24 @@ private fun fenceKindProblem(fence: PageFence, scope: PageCheckScope): String? {
         return "gives the widget '$widget' parameters it refuses: " +
             failures.joinToString("; ") { "${it.path.ifEmpty { "(the fence)" }}: ${it.message}" }
     }
-    return if (kind == PageWidgets.feed) feedSourceProblem(fence, scope) else null
+    return if (kind == PageWidgets.feed) feedProblem(fence, scope) else null
 }
 
-/** What is wrong with the source a feed [fence] names, or null: one a component on the node registered. */
-private fun feedSourceProblem(fence: PageFence, scope: PageCheckScope): String? {
+/**
+ * What is wrong with a feed [fence], or null: its source is one a component on the node registered, and a fence the page
+ * links to (`jumpLabel`) always has something to lead to. A feed's entries are read after the page is planned, so the
+ * jump row cannot leave out the link to one that turns out empty.
+ */
+private fun feedProblem(fence: PageFence, scope: PageCheckScope): String? {
     val source = fence.params[FEED.source]
-    if (source in scope.feedSources) return null
-    val has = scope.feedSources.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(", ") { "'$it'" } ?: "none"
-    return "draws the feed '$source', which no component here supplies (the feeds there are: $has)."
+    if (source !in scope.feedSources) {
+        val has = scope.feedSources.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(", ") { "'$it'" } ?: "none"
+        return "draws the feed '$source', which no component here supplies (the feeds there are: $has)."
+    }
+    if (!fence.jumpLabel.isNullOrBlank() && (fence.params[FEED.emptyText] as? String).isNullOrBlank()) {
+        return "has a ${PGW.jumpLabel} and no ${FEED.emptyText}, so its link would lead nowhere while the feed is empty."
+    }
+    return null
 }
 
 /** What is wrong with a fence's [key] for its `copy`, or null: a `namespace.key` the page's fragment file has. */

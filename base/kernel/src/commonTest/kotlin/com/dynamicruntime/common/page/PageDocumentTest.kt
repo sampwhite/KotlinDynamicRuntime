@@ -123,6 +123,10 @@ class PageDocumentTest {
         val unknown = problem("""{"id": "x", "widget": "feed", "source": "other:list"}""")
         assertTrue(unknown.contains("the feed 'other:list', which no component here supplies"), unknown)
         assertTrue(unknown.contains("'sample:visits'"), unknown)
+        // Its entries come after the page is planned, so a link to it needs something always drawn there.
+        val linked = """{"id": "x", "widget": "feed", "source": "sample:visits", "jumpLabel": "Visits""""
+        assertTrue(problem("$linked}").contains("no emptyText"), problem("$linked}"))
+        assertEquals(emptyList(), problems(fence("""$linked, "emptyText": "None."}""")))
     }
 
     @Test

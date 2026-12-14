@@ -9,6 +9,7 @@ import com.dynamicruntime.common.page.splitPageDocument
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A page feed as the app lays it out (issue #2093). */
@@ -37,6 +38,14 @@ class PageFeedTest {
         assertEquals(3, limitOf("""{"id": "x", "widget": "feed", "source": "a:b", "limit": 3}"""))
         // Copy that skipped the checks is still held to the range.
         assertEquals(FEED.maxLimit, limitOf("""{"id": "x", "widget": "feed", "source": "a:b", "limit": 5000}"""))
+    }
+
+    @Test
+    fun aReadIsShownOnlyToTheUserItWasMadeFor() {
+        // Home stays open through a switch of user, so the earlier user's read is still held.
+        val read = FeedRead("7", listOf(entry("a")), null)
+        assertEquals(read, read.madeFor("7"))
+        assertNull(read.madeFor("8"))
     }
 
     @Test

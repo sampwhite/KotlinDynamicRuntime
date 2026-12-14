@@ -267,10 +267,13 @@ component registers a `PageFeedSource` (`SchemaCollector.addFeedSource`), named 
 - **Entries have one shape** (`FeedEntry`), drawn alike for every feed (`PageFeed.kt`): a picture, a title, labels, a
   line, and a date, under the headings they are grouped by (`feedGroups`). A `date` that is a day is shown as it is, and
   a moment as a table shows one (`RelativeTime`).
-- **Addresses are `https`, or a path in the app** (`isFeedUrl`), since a feed often passes on what another service says.
-  The server leaves out an entry that is not sound and logs it, rather than failing the list.
-- **An empty feed draws nothing**, its copy included, unless the fence gives `emptyText`: the kind draws its own copy, so
-  a heading never stands over nothing. A feed that cannot be read says so in its own place.
+- **Addresses are `https`, or here**: a link a page under `/wa/` or `/cp/` (`isFeedLink`), a picture any path on the
+  host (`isFeedUrl`), since a feed often passes on what another service says. The server leaves out an entry that is not
+  sound and logs it, rather than failing the list. An optional field given blank is one not given.
+- **An empty feed draws nothing**, its copy and its space included, unless the fence gives `emptyText`: the kind draws
+  its own copy, so a heading never stands over nothing. A fence with a `jumpLabel` must give one, since its entries are
+  read after the jump row is planned. A feed that cannot be read says so in its own place.
+- **A read is shown only to the user it was made for** (`FeedRead.madeFor`), since Home stays open through a switch.
 
 ### Pages of a client's own (issue #1796)
 

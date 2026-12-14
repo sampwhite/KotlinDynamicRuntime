@@ -147,7 +147,7 @@ It draws its fence's `copy` itself, as described above, rather than before it.
 |---|---|---|---|
 | `source` | string | Yes | The feed to draw, by the name its component registered it under. |
 | `limit` | integer | No | The most entries to draw: 20 unless given, and never more than 100. |
-| `emptyText` | string | No | What to say when the list is empty. |
+| `emptyText` | string | No | What to say when the list is empty. Needed by a fence with a jumpLabel, whose link would lead nowhere without it. |
 
 ### joinableDemos
 
