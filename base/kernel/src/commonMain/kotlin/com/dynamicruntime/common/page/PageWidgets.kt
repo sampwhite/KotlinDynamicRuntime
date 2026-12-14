@@ -150,9 +150,30 @@ object PageWidgets {
         setOf(PageSurface.app),
     )
 
+    /**
+     * A list a component supplies (issue #2093), which is how one puts a list of its own on a page: the app draws every
+     * feed alike ([FeedEntry]), and the component's source says what is in it for the caller. It draws its copy itself,
+     * so a heading above a feed with nothing in it is not left standing alone.
+     */
+    val feed = PageWidgetKind(
+        "feed",
+        "A list a component supplies, for a caller who is signed in: each entry's title, with its picture, date, and " +
+            "labels where it has them, under the headings the entries are grouped by. Nothing, its copy included, when " +
+            "the list is empty and the fence gives no text for that.",
+        setOf(PageSurface.app), drawsCopy = true,
+    ) {
+        property(FEED.source, "The feed to draw, by the name its component registered it under.", required = true)
+        property(FEED.limit, "The most entries to draw: ${FEED.defaultLimit} unless given, and never more than ${FEED.maxLimit}.") {
+            type = SCT.integer
+            minimum = 1
+            maximum = FEED.maxLimit
+        }
+        property(FEED.emptyText, "What to say when the list is empty. Needed by a fence with a ${PGW.jumpLabel}, whose link would lead nowhere without it.")
+    }
+
     /** Every core kind, in the order the reference lists them. */
     val coreKinds: List<PageWidgetKind> =
-        listOf(hero, pageTitle, jumpLinks, cardsBlock, joinableDemos, createOwnClient, testAccess, docLinks)
+        listOf(hero, pageTitle, jumpLinks, cardsBlock, feed, joinableDemos, createOwnClient, testAccess, docLinks)
 
     /** The catalog of the core kinds, compiled once. A benign race on first use compiles it twice. */
     private var compiled: PageWidgetCatalog? = null

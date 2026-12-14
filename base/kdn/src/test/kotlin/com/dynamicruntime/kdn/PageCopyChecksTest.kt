@@ -67,6 +67,9 @@ class PageCopyChecksTest : StringSpec({
             "which the page's fragment file does not have"
         shouldThrow<Exception> { write(fence("""{"id": "x", "copy": "home.title", "cfactExpression": "kdr:hasOperatorLevel"}""")) }
             .message.orEmpty() shouldContain "which a page never sees"
+        // A feed no component here supplies (issue #2093).
+        shouldThrow<Exception> { write(fence("""{"id": "x", "widget": "feed", "source": "nobody:list"}""")) }.message.orEmpty() shouldContain
+            "which no component here supplies"
         // The client's own facts are about its forms, so a page never sees one (issue #1793), sent to the frontend or not.
         for (fact in listOf("pageShown", "pageHidden")) {
             shouldThrow<Exception> { write(fence("""{"id": "x", "copy": "home.title", "cfactExpression": "$fact"}""")) }

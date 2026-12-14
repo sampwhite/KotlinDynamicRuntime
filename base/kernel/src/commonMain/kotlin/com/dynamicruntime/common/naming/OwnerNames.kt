@@ -70,14 +70,17 @@ enum class OwnedNameKind(val label: String) {
     image("image name"),
 
     /** A web resources package's id (issue #1301): as an image's name is, which its images are. */
-    webResources("web resources id");
+    webResources("web resources id"),
+
+    /** A page feed's name (issue #2093): as an image's name is, since copy names it. */
+    feed("feed name");
 
     /** Whether [local] is a legal local part for this kind. */
     fun isLocalPart(local: String): Boolean = when (this) {
         trait -> local.isPlainName("_", asciiOnly = true)
         cfact -> local.isPlainName("_.")
         workflow, task, report -> local.isVariableName()
-        fileRef, image, webResources -> local.isVariableName() && local.isPlainName("_", asciiOnly = true)
+        fileRef, image, webResources, feed -> local.isVariableName() && local.isPlainName("_", asciiOnly = true)
     }
 
     /** The local-part rule, as a phrase for a refusal. */
@@ -85,7 +88,7 @@ enum class OwnedNameKind(val label: String) {
         trait -> "letters, digits and underscores"
         cfact -> "letters, digits, underscores and dots"
         workflow, task, report -> "a variable name: a letter or underscore, then letters, digits and underscores"
-        fileRef, image, webResources -> "a variable name in ASCII: a letter or underscore, then letters, digits and underscores"
+        fileRef, image, webResources, feed -> "a variable name in ASCII: a letter or underscore, then letters, digits and underscores"
     }
 }
 

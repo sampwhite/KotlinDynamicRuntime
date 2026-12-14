@@ -1,9 +1,11 @@
 package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.page.FEED
 import com.dynamicruntime.common.page.PageSurface
 import com.dynamicruntime.common.page.PageWidgetKind
 import com.dynamicruntime.common.page.PageWidgets
+import com.dynamicruntime.common.util.toOptStr
 import react.ChildrenBuilder
 import react.FC
 import react.Key
@@ -97,6 +99,18 @@ val appWidgets: Map<String, AppWidget> = listOf(
             cards = scene.cardsOf(part)
             reads = scene.data.reads
             copy = scene.data.copy
+        }
+    },
+    // A component's list (issue #2093). Its endpoint takes a signed-in caller, so nobody else's page asks it.
+    AppWidget(PageWidgets.feed, { data, _ -> data.config.user.isLoggedIn }) { scene, part ->
+        PageFeed {
+            source = part.fence.params[FEED.source].toOptStr().orEmpty()
+            limit = feedLimitOf(part.fence)
+            emptyText = part.fence.params[FEED.emptyText].toOptStr()
+            heading = part.copy
+            userId = scene.data.config.user.userId.toString()
+            configAt = scene.data.configAt
+            copyLinks = scene.data.copyLinks
         }
     },
     AppWidget(PageWidgets.joinableDemos, { data, _ -> data.config.joinOffered && isPublicHome(data.config.user) }) { scene, _ ->

@@ -2,6 +2,7 @@ package com.dynamicruntime.common.startup
 
 import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.cfact.CFactSource
+import com.dynamicruntime.common.content.PageFeedSource
 import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.KdrEndpoint
@@ -106,6 +107,36 @@ class SchemaCollector(
         }
         optionsProviders[id] = provider
         if (storedConfigMayName) this.storedConfigMayName.add(id)
+    }
+
+    /** The page feeds components registered (issue #2093), keyed by the name a `feed` widget fence gives. */
+    val feedSources: MutableMap<String, PageFeedSource> = LinkedHashMap()
+
+    /**
+     * Registers a page feed (issue #2093), refusing a second one of its name for the reason [addOptionsProvider] gives.
+     * Its name is a global one, rooted under the component's owner root as a cfact's is ([addCFact]): `sample:siteVisits`.
+     * One under another owner's root names that root in [contributesTo].
+     */
+    fun addFeedSource(source: PageFeedSource, contributesTo: String? = null) {
+        contributor?.let { c ->
+            componentNameProblem(OwnedNameKind.feed, source.name, c.ownerRoot, contributesTo)?.let { problem ->
+                reportConfigProblem(
+                    c.cxt,
+                    GedraConfigIssue(
+                        "Component '${c.name}' registers the page feed '${source.name}': $problem", "Taking it as registered.",
+                        client = GID.globalClient,
+                    ),
+                    gedraConfigs.issues,
+                )
+            }
+        }
+        if (feedSources.containsKey(source.name)) {
+            throw KdrException(
+                "Two page feeds are registered under '${source.name}'. The name has to be unique across every component " +
+                    "on this node -- rename one of them.",
+            )
+        }
+        feedSources[source.name] = source
     }
 
     /**

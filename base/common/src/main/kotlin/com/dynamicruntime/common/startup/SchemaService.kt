@@ -8,6 +8,7 @@ import com.dynamicruntime.common.cfact.CFactSource
 import com.dynamicruntime.common.cfact.LabelFacts
 import com.dynamicruntime.common.cfact.buildCFactRegistries
 import com.dynamicruntime.common.cfact.referencedNames
+import com.dynamicruntime.common.content.PageFeedSource
 import com.dynamicruntime.common.content.CMK
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.context.ACFG
@@ -237,6 +238,10 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
     var optionsProviders: Map<String, SchOptionsProvider> = emptyMap()
         private set
 
+    /** The page feeds components registered (issue #2093), by name: what a page may name, and what answers it. */
+    var feedSources: Map<String, PageFeedSource> = emptyMap()
+        private set
+
     override fun onCreate(cxt: KdrCxt) {
         collector = SchemaCollector.get(cxt)
             ?: throw KdrException("Schema collector was not created for SchemaService.")
@@ -373,6 +378,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         base = assembledFrom
         publish(cxt, assemble(cxt, assembledFrom, generated, cfacts))
         optionsProviders = collected.optionsProviders.toMap()
+        feedSources = collected.feedSources.toMap()
         checkOptionsSources(optionsProviders)
         // After the registry exists (issue #545): a `g-visibleWhen` expression that does not parse would otherwise
         // fault the catalog at request time -- for one caller, on one surface -- rather than at boot.

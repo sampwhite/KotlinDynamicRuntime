@@ -8,13 +8,15 @@ import com.dynamicruntime.common.util.isVariableName
  * What a page document's fences are judged against (issue #1792): the [catalog] of widget kinds, whether a `copy` key
  * exists in the page's own fragment file ([copyKeyExists]), the cfacts a condition may name at all ([knownCfacts]), and those a page can see
  * ([pageCfacts]): the facts about the request that are sent to the frontend (issue #1793), which are all a condition
- * judged in the browser, for a caller and not a form, can hold on.
+ * judged in the browser, for a caller and not a form, can hold on. And the feeds the node's components registered
+ * ([feedSources], issue #2093), which a `feed` fence names one of.
  */
 class PageCheckScope(
     val catalog: PageWidgetCatalog,
     val copyKeyExists: (namespace: String, key: String) -> Boolean,
     val knownCfacts: Set<String>,
     val pageCfacts: Set<String>,
+    val feedSources: Set<String>,
 )
 
 /**
@@ -26,6 +28,7 @@ class PageCheckScope(
  *  - has an `id` that is a variable name, unique in the document;
  *  - names a widget kind the catalog has -- or, naming none, has a `copy` to show;
  *  - has parameters that fit its kind's schema, and no parameter the kind does not have;
+ *  - names, in a `feed` fence, a feed a component registered, and gives an `emptyText` beside a `jumpLabel`;
  *  - names a `copy` key as `namespace.key`, which exists in the page's fragment file;
  *  - has a condition that parses and names only cfacts sent to the frontend: one naming another would never hold, and
  *    nothing would say why;
@@ -77,6 +80,23 @@ private fun fenceKindProblem(fence: PageFence, scope: PageCheckScope): String? {
     if (failures.isNotEmpty()) {
         return "gives the widget '$widget' parameters it refuses: " +
             failures.joinToString("; ") { "${it.path.ifEmpty { "(the fence)" }}: ${it.message}" }
+    }
+    return if (kind == PageWidgets.feed) feedProblem(fence, scope) else null
+}
+
+/**
+ * What is wrong with a feed [fence], or null: its source is one a component on the node registered, and a fence the page
+ * links to (`jumpLabel`) always has something to lead to. A feed's entries are read after the page is planned, so the
+ * jump row cannot leave out the link to one that turns out empty.
+ */
+private fun feedProblem(fence: PageFence, scope: PageCheckScope): String? {
+    val source = fence.params[FEED.source]
+    if (source !in scope.feedSources) {
+        val has = scope.feedSources.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(", ") { "'$it'" } ?: "none"
+        return "draws the feed '$source', which no component here supplies (the feeds there are: $has)."
+    }
+    if (!fence.jumpLabel.isNullOrBlank() && (fence.params[FEED.emptyText] as? String).isNullOrBlank()) {
+        return "has a ${PGW.jumpLabel} and no ${FEED.emptyText}, so its link would lead nowhere while the feed is empty."
     }
     return null
 }

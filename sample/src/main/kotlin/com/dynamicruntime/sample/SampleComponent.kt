@@ -39,6 +39,7 @@ import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.startup.Presence
 import com.dynamicruntime.common.startup.SchemaCollector
+import com.dynamicruntime.sample.gedra.plannedVisitsFeed
 
 /**
  * The `sample` module's component. It contributes the file upload/download endpoints ([SampleFileService]) and the
@@ -118,6 +119,8 @@ class SampleComponent : ComponentDefinition {
         // The demo state derivation (issue #599); it runs only for a test-instance client that opts in via
         // `testFeatures` (acme does), so registering it here is harmless everywhere else.
         collector.addStateDeriver(TraitPresenceByYearDeriver)
+        // The list on acme's own page (issue #2093).
+        collector.addFeedSource(plannedVisitsFeed())
         // A trait save-time validation (issue #728): an expense report's reporting year may not be in the future,
         // refused before the write transaction -- the demonstrating half of the trait-function mechanism.
         collector.addPrepForSaveFn(ExpenseReportPrepForSaveFn)
