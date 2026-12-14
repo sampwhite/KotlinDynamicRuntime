@@ -103,7 +103,10 @@ class GedraTrait(
      * `kdr:isOwner`. A client's administrators always pass. A caller it does not let in may not write the trait either.
      *
      * It covers the whole trait, so a private note is a trait of its own. The form's own reads leave out what it hides
-     * before anything is returned; what the server reads for itself -- a task's status, an approval, a guard -- stays whole.
+     * before anything is returned, as do the forms list (issue #2078), whose search, sort, and suggestions find nothing
+     * by it, and a site's forms; a file is read through a form only when a trait the caller may read links it there, and
+     * one only hidden traits link is read directly only by its uploader. What the server reads for itself -- a task's
+     * status, an approval, a guard -- stays whole.
      * `TraitReadRules` in `base/common` enforces it.
      *
      * Theme: #RDRUL.

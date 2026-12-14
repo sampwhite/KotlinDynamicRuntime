@@ -186,7 +186,8 @@ fun dataFileSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, namespace) {
     listEndpoint(
         DFILE.listPath,
         "The files uploaded for forms' data in your client that you may read (issue #1863), most recently written first: " +
-            "your own, or, for an editor or an administrator, the client's. Each with how many live forms use it, which " +
+            "your own, or, for an editor or an administrator, the client's -- for an editor, not one someone else uploaded " +
+            "that only traits hidden from them use (issue #2078). Each with how many live forms use it, which " +
             "keeps it from removal. Filtered by kind, status, and whether any form uses it.",
         outputRef = DFILE.listedType,
         hasMore = true,

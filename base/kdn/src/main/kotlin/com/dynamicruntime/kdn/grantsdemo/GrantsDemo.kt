@@ -124,6 +124,9 @@ object GrantsDemo {
     /** The fact the commit sets: the decision is final. It finishes the review. */
     const val decided = "decided"
 
+    /** The fact a caller holding [reviewerLabel] has: who may read a score before its decision is committed. */
+    const val isReviewer = "isReviewer"
+
     /** The group of the demo's own facts. */
     const val cfactGroup = "grantsDemo"
 
@@ -257,6 +260,10 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
             ),
         )
         cfact(GrantsDemo.decided, GrantsDemo.cfactGroup, "True once a reviewer commits the decision on the application.")
+        cfact(
+            GrantsDemo.isReviewer, GrantsDemo.cfactGroup, "True when the person holds the reviewer label.",
+            userLabel = GrantsDemo.reviewerLabel,
+        )
 
         trait(GrantsDemo.requestEntry, GrantsDemo.request, setOf(GedraDataType.formDoc), "What an application asks the fund for.") {
             title = "Request"
@@ -312,7 +319,11 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 field(GrantsDemo.lines, listAs = SLLA.grid)
             }
         }
-        trait(GrantsDemo.scoreEntry, GrantsDemo.scoreTrait, setOf(GedraDataType.formDoc), "A reviewer's score of the application.") {
+        // The score is read by a reviewer, and by the applicant only once the decision is committed (issue #2078). Theme: #RDRUL.
+        trait(
+            GrantsDemo.scoreEntry, GrantsDemo.scoreTrait, setOf(GedraDataType.formDoc), "A reviewer's score of the application.",
+            readWhen = "${GrantsDemo.isReviewer}|${GrantsDemo.decided}",
+        ) {
             title = "Score"
             property(GrantsDemo.scoreField, "The score, from 1 to 5.") {
                 title = "Score"
@@ -363,8 +374,8 @@ fun grantsDemoWorkflows(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                 "the budget and the score are required by the workflows that ask for them."
             label = "Your application"
             task(GrantsDemo.detailsTask, "The application") {
-                comment = "The budget may be filled in here too. The score is the reviewer's: not shown until there is one, and " +
-                    "then read-only."
+                comment = "The budget may be filled in here too. The score is the reviewer's: not shown until there is one, " +
+                    "then read-only, and shown to the applicant only once the decision is committed."
                 trait(GT.name)
                 trait(GrantsDemo.request)
                 trait(GrantsDemo.proposal)

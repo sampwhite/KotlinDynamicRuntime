@@ -1,11 +1,15 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.datafile.DFILE
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
-import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.filekind.FKIND
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientUsageType
@@ -14,26 +18,31 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GIF
-import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GSORT
 import com.dynamicruntime.common.gedra.GedraConfigBuilder
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.UF
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UADEP
+import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
@@ -41,13 +50,15 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 
 /**
  * A trait's read rule (issue #2077): a reviewer's notes on a lead, which only a holder of the reviewer label (and the
- * client's administrators) is given, on the form's own reads, and which nobody else may write. Over the shared instance,
- * a client of its own.
+ * client's administrators) is given, on the form's own reads, and which nobody else may write -- nor find in the forms
+ * list, its suggestions, or a file the notes link (issue #2078). Over the shared instance, a client of its own.
  */
 class TraitReadRulesTest : StringSpec({
     val cxt = TestInstances.default("readWhen2077")
@@ -66,7 +77,10 @@ class TraitReadRulesTest : StringSpec({
         trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
         trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "The reviewer's notes.", readWhen = "isReviewer") {
             property("text", "The notes.")
+            property("photo", "A photograph of the site.") { dataFile(FKIND.png) }
         }
+        // A column in the forms list from the notes, searched by a fragment (issue #2078).
+        traitUsage("notes", "Notes", $$"${text}", substring = true, columnId = "notesText")
         // A reviewer making a lead may start the notes; nobody else is asked for them.
         workflow("make", WfEntry.creation) {
             task("start", "Start") {
@@ -121,6 +135,9 @@ class TraitReadRulesTest : StringSpec({
         return gid
     }
 
+    /** A PNG's first bytes, then some more: enough for the upload to take it as one. */
+    val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(100)
+
     fun TestUser.traitsOf(gid: String): List<String?> =
         getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().map { it[GE.traitId].toOptStr() }
 
@@ -139,16 +156,30 @@ class TraitReadRulesTest : StringSpec({
             approval[WVF.entries].toJsonListOfMaps().map { it[GE.traitId] }
     }
 
-    fun editNotes(gid: String, text: String) = mapOf(
+    fun editNotes(gid: String, text: String, photo: String? = null) = mapOf(
         GPF.targets to mapOf(
             GedraDataType.formDoc.name to listOf(
                 mapOf(
                     GDF.gedraId to gid,
-                    GPF.edits to listOf(mapOf(GED.action to GedraEditAction.addOrReplace.name) + entry("notes", text)),
+                    GPF.edits to listOf(
+                        mapOf(
+                            GED.action to GedraEditAction.addOrReplace.name, GE.traitId to "notes",
+                            GE.data to listOfNotNull("text" to text, photo?.let { "photo" to it }).toMap(),
+                        ),
+                    ),
                 ),
             ),
         ),
     )
+
+    val formDocs = clientPath(GEP.formDocs, client)
+
+    /** The forms list as [this] caller is given it, for [args]: each row's id, its traits, and its notes column. */
+    fun TestUser.listed(args: Map<String, Any?> = emptyMap()): List<Triple<String?, List<String?>, Any?>> =
+        getItems(formDocs, args).map { row ->
+            val notes = row[GDF.displayValues].toJsonListOfMaps().firstOrNull { it[UF.columnId] == "notesText" }?.get(UF.value)
+            Triple(row[GDF.gedraId].toOptStr(), row[GDF.entries].toJsonListOfMaps().map { it[GE.traitId].toOptStr() }, notes)
+        }
 
     "a trait is given only to a caller its read rule lets in, and to the client's administrators" {
         val gid = reviewedLead()
@@ -213,6 +244,138 @@ class TraitReadRulesTest : StringSpec({
         val server = cxt.mkSubContext("server", client)
         GedraDataService.get(cxt).createGedra(server, GedraDataType.formDoc, made[GDF.entries].toJsonListOfMaps())
             .entries.map { it[GE.traitId] } shouldContain "notes"
+    }
+
+    "the forms list shows no caller a trait it hides from them, nor finds or orders their forms by its value" {
+        val gid = reviewedLead()
+        val theirs = reviewer.listed().single { it.first == gid }
+        theirs.second shouldContain "notes"
+        theirs.third shouldBe "Keen, but no budget yet."
+        // The owner's row has no notes and an empty column; so has an editor's, who lists every form.
+        for (caller in listOf(owner, editor)) {
+            val row = caller.listed().single { it.first == gid }
+            row.second shouldNotContain "notes"
+            row.third shouldBe ""
+        }
+        // A search by the notes' value, by its column or the free-text term, finds the form for the reviewer alone.
+        for (search in listOf(mapOf("notesTextContains" to "no budget"), mapOf(EI.q to "no budget"))) {
+            reviewer.listed(search).map { it.first } shouldContain gid
+            owner.listed(search) shouldBe emptyList()
+            editor.listed(search) shouldBe emptyList()
+        }
+        // Nor does a sort by it order the forms: for the owner every value is blank, so both directions agree.
+        reviewedLead()
+        fun TestUser.sorted(dir: String) =
+            listed(mapOf(GSORT.sort to "${GSORT.displayColumnPrefix}notesText", GSORT.sortDir to dir)).map { it.first }
+        owner.sorted(GSORT.asc) shouldBe owner.sorted(GSORT.desc)
+        reviewer.postData(GEP.patch, editNotes(gid, "A first note, sorted first."))
+        reviewer.sorted(GSORT.asc).first() shouldBe gid
+        reviewer.sorted(GSORT.desc).first() shouldNotBe gid
+    }
+
+    "field-value suggestions offer no value of a trait the caller may not read" {
+        reviewedLead()
+        fun TestUser.suggested() =
+            getItems(clientPath(GEP.formDocValues, client), mapOf(UF.columnId to "notesText", EI.q to "keen")).map { it[UF.value] }
+        reviewer.suggested() shouldContain "Keen, but no budget yet."
+        editor.suggested() shouldBe emptyList()
+        owner.suggested() shouldBe emptyList()
+    }
+
+    "a file linked only by a trait hidden from a caller is not read through the form by them" {
+        val gid = reviewedLead()
+        val sent = reviewer.client.sendRawBodyRequest(DFILE.uploadPath, mapOf(DFILE.name to "site.png", DFILE.mimeType to "image/png"), png)
+        val photo = sent.rptResponseData?.jsonMap()?.get(EP.results).toJsonMapOrEmpty()[DFILE.fileId].toOptStr().shouldNotBeNull()
+        reviewer.postData(GEP.patch, editNotes(gid, "With a photograph.", photo))
+        fun TestUser.info(): Map<String, Any?> =
+            this.client.sendGetRequest(DFILE.infoPath, mapOf(DFILE.fileId to photo)).rptResponseData?.jsonMap().orEmpty()
+        // The owner reads the form, but not the notes, so not the file they link either.
+        owner.info()[EP.status] shouldBe EXC.notFound.toLong()
+        // Nor does an editor, whose scope is every file of the client, read one only a hidden trait links, or list it.
+        editor.info()[EP.status] shouldBe EXC.notFound.toLong()
+        fun TestUser.files() = getItems(DFILE.listPath).map { it[DFILE.fileId] }
+        editor.files() shouldNotContain photo
+        reviewer.files() shouldContain photo
+        admin.files() shouldContain photo
+        // Its uploader reads it still, without the label, but is told of no use of it in a trait hidden from them.
+        admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to reviewer.userId, ADF.labels to emptyList<String>()))
+        try {
+            reviewer.info()[EP.item].toJsonMapOrEmpty()[DFILE.name] shouldBe "site.png"
+            val used = reviewer.getItem(DFILE.usedByPath, mapOf(DFILE.fileId to photo))
+            used[DFILE.usedBy].toJsonListOfMaps() shouldBe emptyList()
+            used[DFILE.hiddenForms] shouldBe 1L
+        } finally {
+            admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to reviewer.userId, ADF.labels to listOf("reviewer")))
+        }
+        // Given the reviewer label, the owner reads the file through the form, and is told where it is used.
+        admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to owner.userId, ADF.labels to listOf("reviewer")))
+        try {
+            owner.info()[EP.item].toJsonMapOrEmpty()[DFILE.name] shouldBe "site.png"
+            owner.getItem(DFILE.usedByPath, mapOf(DFILE.fileId to photo))[DFILE.usedBy].toJsonListOfMaps()
+                .map { it[DFILE.traitId] } shouldBe listOf("notes")
+        } finally {
+            admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to owner.userId, ADF.labels to emptyList<String>()))
+        }
+    }
+
+    "a step assigned from a trait hidden from the caller names nobody to them in the forms list" {
+        val id = "readwhen2078a"
+        write(cxt, id) {
+            defineClient(clientDef(id))
+            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
+            cfact("isHandler", "People", "The viewer handles claims.")
+            cfact("isAssignedHandler", "People", "The viewer is the claim's assigned handler.")
+            trait("ClaimEntry", "claim", setOf(GedraDataType.formDoc), "A claim.", readWhen = "isReviewer") {
+                property("text", "What happened.")
+                property("handler", "Who handles it.") { user("reviewer") }
+            }
+            trait("OutcomeEntry", "outcome", setOf(GedraDataType.formDoc), "How the claim was settled.") {
+                property("text", "The settlement.")
+            }
+            workflow("handle", WfEntry.normal) {
+                task("handle", "Handle the claim") {
+                    trait("outcome")
+                    save("save", "Save", WfSaveKind.edit)
+                    function(userHasLabel { label = "reviewer"; cfact = "isHandler" })
+                    function(
+                        ctaFilterByUser {
+                            trait = "claim"
+                            valuePath = "handler"
+                            fact = "isAssignedHandler"
+                            filter = "isAssignedHandler|${CFACTS.hasAdminLevel}"
+                            label = "Waiting on the assigned handler"
+                            otherwise("isHandler|${CFACTS.hasAdminLevel}", "Waiting on a handler")
+                        },
+                    )
+                }
+            }
+        }
+        GedraConfigReload.reloadClient(cxt, id)
+        val chief = TestUser.create(cxt, "admin@$id.test", level = ROLE.admin, userClient = id)
+        fun editor(name: String, labels: List<String>) =
+            TestUser.create(cxt, "$name@$id.test", capabilities = listOf(ROLE.editor), userClient = id, name = name).also {
+                chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to it.userId, ADF.labels to labels))
+            }
+        val handler = editor("Hal", listOf("reviewer"))
+        val peer = editor("Pia", listOf("reviewer"))
+        val outsider = editor("Oz", emptyList())
+        val claim = mapOf(GE.traitId to "claim", GE.data to mapOf("text" to "A dent.", "handler" to handler.userId.toString()))
+        val gid = chief.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(claim)))[GDF.gedraId].toOptStr()!!
+        chief.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "handle"))
+        fun TestUser.row() = getItems(clientPath(GEP.formDocs, id), mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }
+        fun Map<String, Any?>.assignee() = this[GDF.waitingReasons].toJsonListOfMaps().single()[WFS.ctaAssignee]
+        fun Map<String, Any?>.stored() = this[GDF.states].toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }
+            .get(GE.data).toJsonMapOrEmpty()[WFS.ctaAssignee]
+        // Another reviewer reads the claim, so is told whom the step waits on, and their name.
+        val theirs = peer.row()
+        theirs.assignee() shouldBe handler.userId.toString()
+        theirs[GDF.users].toJsonMapOrEmpty().keys shouldContain handler.userId.toString()
+        // One the claim is hidden from is told it waits on the assigned handler, but not who that is.
+        val outsiders = outsider.row()
+        outsiders[GDF.waitingReasons].toJsonListOfMaps().single()[WFS.ctaFilterLabel] shouldBe "Waiting on the assigned handler"
+        outsiders.assignee() shouldBe null
+        outsiders.stored() shouldBe null
+        outsiders[GDF.users].toJsonMapOrEmpty().keys shouldNotContain handler.userId.toString()
     }
 
     "a rule that cannot be judged, and one creation cannot meet for the form's owner, are refused" {

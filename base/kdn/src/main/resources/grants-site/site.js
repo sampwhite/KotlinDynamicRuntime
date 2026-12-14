@@ -17,7 +17,8 @@
   /**
    * The fund's decision on [form], once a reviewer has committed it: "approved", "denied", or null while it is still
    * under review. The decision is the review's score trait's, and is final only once the review's commit step has been
-   * given, so a page asks for the form with its approvals (`withApprovals: true`) and shows nothing sooner.
+   * given, so a page asks for the form with its approvals (`withApprovals: true`) and shows nothing sooner. The fund's
+   * applicant is not sent the score sooner either (its read rule), but a reviewer is, so the page still checks.
    */
   function decisionOf(form) {
     const committed = (form.approvals || []).some(a => a.workflow === "review" && a.task === "commit");
