@@ -178,13 +178,14 @@ to name. The voice and the markers above hold for it; what differs:
 
 ## The claims demo (`docs/claims-demo/`)
 
-A third demo with its own pages (issue #1897): `claimsdemo`, a small insurer's claims, for what the others do not show --
-a counter that issues as the form is saved, with the day in its prefix; a field of files; an approval whose approver
-depends on a computed value; and form types, its kinds of claim, each asking questions of its own (`kinds.md`). The voice, the page shape, and the markers above hold for it. It links to the conference
-demo's pages for what they explain already, and never repeats a key table they have. `ClaimsDemoDocsTest` holds each
-JSON block to what the demo stores, and asks that every slot of `base` and every other bundle whole be on some page, so
-there is no page of every bundle. `ClaimsDemoTest` walks the process the pages describe. Stored, never in code, and
-provisioned as the grants demo is (`ClaimsDemo.provisionAtBootKey`).
+A third demo with its own pages (issue #1897): `claimsdemo`, a small insurer's claims, for what the others do not show
+-- a counter that issues as the form is saved, with the day in its prefix; a field of files; an approval whose approver
+depends on a computed value; form types, its kinds of claim, each asking questions of its own (`kinds.md`); and a
+workflow for one kind only (`inspection.md`). The voice, the page shape, and the markers above hold for it. It links to
+the conference demo's pages for what they explain already, and never repeats a key table they have. `ClaimsDemoDocsTest`
+holds each JSON block to what the demo stores, and asks that every slot of `base` and every other bundle whole be on
+some page, so there is no page of every bundle. `ClaimsDemoTest` walks the process the pages describe. Stored, never in
+code, and provisioned as the grants demo is (`ClaimsDemo.provisionAtBootKey`).
 
 ## Files
 

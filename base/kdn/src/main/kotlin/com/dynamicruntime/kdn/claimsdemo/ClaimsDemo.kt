@@ -95,6 +95,7 @@ object ClaimsDemo {
     const val evidenceConfig = "evidence"
     const val settlementConfig = "settlement"
     const val registerConfig = "register"
+    const val inspectionConfig = "vehicleInspection"
 
     const val reportWorkflow = "reportIncident"
     const val describeTask = "describe"
@@ -112,6 +113,11 @@ object ClaimsDemo {
     const val assessTask = "assess"
     const val saveAssessment = "saveAssessment"
     const val approveTask = "approveOutcome"
+
+    /** A vehicle claim's inspection (issue #2084): a workflow for the vehicle kind alone. */
+    const val inspectionWorkflow = "vehicleInspection"
+    const val inspectTask = "inspect"
+    const val saveInspection = "saveInspection"
 
     /** The claim's outcome is approved, so the claim is settled. */
     const val settled = "settled"
@@ -231,6 +237,15 @@ object ClaimsDemo {
     const val treated = "treated"
     const val treatedAt = "treatedAt"
 
+    /** What an inspection of a vehicle found (issue #2084): whether it can be repaired, and if so what that will cost. */
+    const val inspection = "inspection"
+    const val inspectionEntry = "InspectionEntry"
+    const val inspectedOn = "inspectedOn"
+    const val findings = "findings"
+    const val verdict = "verdict"
+    const val verdictRepair = "repair"
+    const val verdictTotalLoss = "totalLoss"
+
     /** The most an adjuster approves, in whole dollars: a larger payment waits on a claims manager. */
     const val adjusterLimit = 5000
     const val maxAmount = 250_000
@@ -264,6 +279,8 @@ fun claimsDemoDocs(): List<MarkdownDocDef> = listOf(
     claimsDemoDoc("evidence", "Claims demo: evidence", "A workflow that collects files: photographs and a document."),
     claimsDemoDoc("settlement", "Claims demo: settlement", "An assessment, approval limits by role, and a decision that cannot " +
         "change once it is made."),
+    claimsDemoDoc("inspection", "Claims demo: vehicle inspection", "A workflow for vehicle claims only, where an adjuster " +
+        "records an inspection."),
     claimsDemoDoc("register", "Claims demo: the claims register", "The demo's report: every claim, what was decided, and who approved it."),
 )
 
@@ -565,6 +582,35 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
             }
             presentWhen(ClaimsDemo.treatedAt, on = ClaimsDemo.treated, value = true)
         }
+        // What an adjuster's inspection of a vehicle found (issue #2084), which the vehicle inspection workflow collects.
+        trait(
+            ClaimsDemo.inspectionEntry, ClaimsDemo.inspection, setOf(GedraDataType.formDoc), "What an inspection of the vehicle found.",
+        ) {
+            title = "Inspection"
+            property(ClaimsDemo.inspectedOn, "The day the vehicle was seen.", required = true) {
+                title = "When was it inspected?"
+                dayOnlyDate()
+            }
+            property(ClaimsDemo.findings, "The damage seen, and anything that does not match the report.", required = true) {
+                title = "What did the inspection find?"
+                longText = true
+                trimmed()
+            }
+            // A choice with no default, not a yes or no starting at No: the form asks for the estimate only on an answer
+            // chosen, and a default it sends but does not count would leave the estimate unasked and the save refused.
+            property(ClaimsDemo.verdict, "A total loss would cost more to repair than the vehicle is worth.", required = true) {
+                title = "Can it be repaired?"
+                option(ClaimsDemo.verdictRepair, "Yes, it can be repaired")
+                option(ClaimsDemo.verdictTotalLoss, "No, it is a total loss")
+            }
+            property(ClaimsDemo.repairEstimate, "In whole dollars, as the inspection puts it.") {
+                title = "What will repairs cost?"
+                type = SCT.integer
+                minimum = 1
+                maximum = ClaimsDemo.maxAmount
+            }
+            presentWhen(ClaimsDemo.repairEstimate, on = ClaimsDemo.verdict, value = ClaimsDemo.verdictRepair)
+        }
         // The kinds of incident (issue #1949). A kind may be changed, since a policyholder may choose the wrong one.
         ftype(ClaimsDemo.kindVehicle, "Vehicle", "A road accident, or damage to a vehicle.", mayLeave = true) {
             trait(ClaimsDemo.vehicles)
@@ -774,6 +820,29 @@ fun claimsDemoSettlement(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDem
         }
     }
 
+/**
+ * The `vehicleInspection` bundle (issue #2084): an adjuster's inspection of the vehicle, on a vehicle claim alone. A claim
+ * of another kind does not have the workflow, and one whose kind changes keeps what was recorded, unlocked, until it changes back.
+ */
+fun claimsDemoInspection(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.client): GedraConfig =
+    gedraConfig(cxt, ClaimsDemo.inspectionConfig, clientNamespace(client), client) {
+        workflow(ClaimsDemo.inspectionWorkflow, WfEntry.normal) {
+            comment = "For vehicle claims only. An adjuster records what an inspection of the vehicle found."
+            label = "Vehicle inspection"
+            // Its Start is highlighted for every adjuster, any of whom may record the inspection.
+            highlightStart = true
+            ftypes = listOf(ClaimsDemo.kindVehicle)
+            task(ClaimsDemo.inspectTask, "Record the inspection") {
+                trait(ClaimsDemo.inspection)
+                save(ClaimsDemo.saveInspection, "Save the inspection", WfSaveKind.edit)
+                function(userHasLabel { label = ClaimsDemo.adjusterLabel })
+                saveWhen(WFC.reviewer)
+            }
+            // What was found changes only through the task, so not on the claim's raw edit by its policyholder.
+            lock(ClaimsDemo.inspection, writableVia = ClaimsDemo.inspectTask)
+        }
+    }
+
 /** The `register` bundle: the report an auditor reads, with what was decided on each claim and who approved it. */
 fun claimsDemoRegister(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.client): GedraConfig =
     gedraConfig(cxt, ClaimsDemo.registerConfig, clientNamespace(client), client) {
@@ -800,6 +869,7 @@ fun claimsDemoConfigs(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.c
     listOf(
         claimsDemoBase(cxt, client), claimsDemoReport(cxt, client), claimsDemoDetails(cxt, client),
         claimsDemoEvidence(cxt, client), claimsDemoSettlement(cxt, client), claimsDemoRegister(cxt, client),
+        claimsDemoInspection(cxt, client),
     )
 
 /**

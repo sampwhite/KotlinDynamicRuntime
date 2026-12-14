@@ -14,10 +14,12 @@ These pages walk through that configuration, one piece of JSON at a time. The [c
 demo](../demo-client/README.md) explains more of the basics, and these pages link to it rather than repeat it. They
 dwell on what is new here:
 
+- **Kinds of claim,** each asking questions of its own, in [Kinds of claim](kinds.md).
 - **Numbers given as a form is saved,** with a prefix that changes each day, in [Numbering incidents](numbering.md).
 - **Files,** in [Evidence](evidence.md).
 - **Approval limits by role,** a claim given to one adjuster or to the adjusters of its region, and a decision that
   cannot change once it is made, in [Settlement](settlement.md).
+- **A step for one kind of claim only,** in [Vehicle inspection](inspection.md).
 
 ## The pages
 
@@ -29,7 +31,8 @@ dwell on what is new here:
    filed.
 6. [Evidence](evidence.md): a workflow that collects files.
 7. [Settlement](settlement.md): the routing, the assessment, and who approves its outcome.
-8. [The claims register](register.md): the report an auditor reads.
+8. [Vehicle inspection](inspection.md): a workflow for vehicle claims only.
+9. [The claims register](register.md): the report an auditor reads.
 
 ## Try it
 
@@ -81,15 +84,15 @@ client in one bundle, and each workflow in a bundle of its own:
 | `evidence` | The workflow that collects files | [Evidence](evidence.md) |
 | `settlement` | The routing, the assessment, and its approval | [Settlement](settlement.md) |
 | `register` | The claims register | [The claims register](register.md) |
+| `vehicleInspection` | The workflow for vehicle claims only, which records an inspection | [Vehicle inspection](inspection.md) |
 
 ## What a real insurer would add
 
 The demo is the spine of a claims process. Most of what a real insurer would add is more configuration of the kinds
 these pages show:
 
-- **A step for one kind of claim,** such as a police report for a road accident. A workflow can be limited to forms of
-  some types, so a claim enters it only when it is of that kind, as the conference demo's [workshop
-  logistics](../demo-client/workshop-logistics.md) is for workshops only.
+- **More steps for one kind of claim,** such as a police report for a road accident. The [vehicle
+  inspection](inspection.md) is one: a claim of another kind does not have it at all.
 - **A third limit,** for a director, as [Who approves it](settlement.md#who-approves-it) explains.
 - **Two signatures on each claim,** the adjuster's recommendation and then a claims manager's approval. An approval can
   be given in [steps](../demo-client/reference.md#who-may-work-on-a-task), by different people in turn.

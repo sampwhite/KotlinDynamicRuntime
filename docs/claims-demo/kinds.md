@@ -15,7 +15,8 @@ Four pieces of configuration go into it, all in the `base` bundle:
 - [the columns that show the kind](#the-kind-in-the-forms-list-and-the-register), in the forms list and the register.
 
 The two workflows that take the report and correct it each ask for the kind with one more key, as [Collecting a
-kind's questions](#collecting-a-kinds-questions) explains.
+kind's questions](#collecting-a-kinds-questions) explains. A kind can also decide which steps a claim has: the [vehicle
+inspection](inspection.md) is for vehicle claims only.
 
 ## Kinds
 

@@ -585,4 +585,4 @@ The policyholder sees the settlement muted in the forms list until it has starte
 it. They can open it and read it, and the approval step tells them that the outcome waits for approval. Once it is
 approved they see who approved it, and the claim's status is **Finished**.
 
-Next: [The claims register](register.md).
+Next: [Vehicle inspection](inspection.md).

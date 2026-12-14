@@ -218,10 +218,10 @@ any. Only the pages for the platform's own administrators keep "form".
 
 | Slot | What it holds | Explained on |
 | --- | --- | --- |
-| `kdr:traitDef` | Nine traits: `incident` and `reporter`, `filing`, `evidence`, `assessment`, `handling`, and the questions of three kinds of incident, `vehicles`, `damage`, and `injuries`. | [Reporting an incident](reporting.md#traits), [Numbering incidents](numbering.md#trait), [Evidence](evidence.md#trait), [Settlement](settlement.md#the-assessment-trait), [its handling trait](settlement.md#the-handling-trait), and [Kinds of claim](kinds.md#each-kinds-questions) |
+| `kdr:traitDef` | Ten traits: `incident` and `reporter`, `filing`, `evidence`, `assessment`, `handling`, the questions of three kinds of incident, `vehicles`, `damage`, and `injuries`, and a vehicle's `inspection`. | [Reporting an incident](reporting.md#traits), [Numbering incidents](numbering.md#trait), [Evidence](evidence.md#trait), [Settlement](settlement.md#the-assessment-trait), [its handling trait](settlement.md#the-handling-trait), [Kinds of claim](kinds.md#each-kinds-questions), and [Vehicle inspection](inspection.md#trait) |
 | `kdr:ftypeDef` | The kinds of incident: vehicle, property, injury, and something else. | [Kinds of claim](kinds.md#kinds) |
 | `kdr:schemaDef` | The words the forms use for a claim's kind. | [Kinds of claim](kinds.md#the-kinds-words) |
 | `kdr:counterDef` | The counter that numbers each incident, such as `INC-20261124-003`. | [Numbering incidents](numbering.md#counter) |
-| `kdr:cfactDef` | The client's three facts: `settled`, `isAssignedAdjuster`, and `isRegionAdjuster`. | [Settlement](settlement.md#the-facts) |
+| `kdr:cfactDef` | The client's four facts: `settled`, `isAssignedAdjuster`, `isRegionAdjuster`, and `isAssessor`. | [Settlement](settlement.md#the-facts) |
 
 Next: [Reporting an incident](reporting.md).
