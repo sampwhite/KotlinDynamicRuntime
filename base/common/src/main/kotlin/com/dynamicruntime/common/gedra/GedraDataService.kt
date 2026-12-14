@@ -10,20 +10,22 @@ import com.dynamicruntime.common.counter.CounterTokens
 import com.dynamicruntime.common.counter.counterFieldsOf
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.filekind.DataFileFields
 import com.dynamicruntime.common.gedra.workflow.ApprovalEdits
 import com.dynamicruntime.common.gedra.workflow.StepAssignees
+import com.dynamicruntime.common.gedra.workflow.TraitReadRules
 import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
 import com.dynamicruntime.common.gedra.workflow.WorkflowRegistry
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
-import com.dynamicruntime.common.filekind.DataFileFields
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
-import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.holdsGatedValue
 import com.dynamicruntime.common.schema.keepGatedFields
+import com.dynamicruntime.common.schema.runWriteFunctions
 import com.dynamicruntime.common.schema.validate
 import com.dynamicruntime.common.sql.KdrTable
 import com.dynamicruntime.common.sql.PF
@@ -48,7 +50,6 @@ import com.dynamicruntime.common.util.toOptInstant
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 import kotlin.time.Instant
-import com.dynamicruntime.common.schema.runWriteFunctions
 
 /** The `_debug` tag the gedra listing answers to, and the `_meta` keys it writes under. */
 @Suppress("ConstPropertyName")
@@ -564,6 +565,8 @@ class GedraDataService : ServiceInitializer {
             checkTraitsSupported(cxt, kind, entries.mapNotNull { it[GE.traitId].toOptStr() }, allowAdditionalTraits)
             // A trait whose write rule a new form cannot meet (issue #2065): no guard runs on a create, so it is asked here.
             TraitWriteRules.requireAtCreation(cxt, cxt.client, entries)
+            // And one its maker may not read (issue #2077).
+            TraitReadRules.requireAtCreation(cxt, cxt.client, entries)
         }
         // Trait save-time functions (issue #728): calculate or validate each entry's data before anything is
         // minted or locked. A validation throws a 400 from here; a calculation's output is what gets stamped and
@@ -1371,6 +1374,8 @@ class GedraDataService : ServiceInitializer {
             // And its traits' write rules (issue #2065), as on a create: an imported form is a new one, with no facts. No
             // option forgives this either, since the entry is not invalid but not allowed.
             TraitWriteRules.requireAtCreation(cxt, cxt.client, survivors)
+            // And their read rules (issue #2077), for whoever imports: an administrator passes them.
+            TraitReadRules.requireAtCreation(cxt, cxt.client, survivors)
             plans.add(survivors to excluded.toList())
         }
 

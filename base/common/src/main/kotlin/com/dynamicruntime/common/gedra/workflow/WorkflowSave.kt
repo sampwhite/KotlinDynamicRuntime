@@ -52,9 +52,13 @@ fun saveWorkflow(
         ?: throw KdrException.mkInput("Task '$taskId' of '${declared.ref}' has no save '$saveId'.")
     // A new form may not hold a trait whose write rule it cannot meet (issue #2065), so a create asks for none, as its page
     // draws none -- and one sent anyway is refused in the rule's words, not as a trait the task does not collect.
+    // Nor one its maker may not read (issue #2077).
     val task = if (save.kind == WfSaveKind.create) {
         TraitWriteRules.requireAtCreation(cxt, cxt.client, entries)
-        found.withoutTraits(TraitWriteRules.unmetAtCreation(cxt, cxt.client).map { it.traitId }.toSet())
+        TraitReadRules.requireAtCreation(cxt, cxt.client, entries)
+        found.withoutTraits(
+            TraitWriteRules.unmetAtCreation(cxt, cxt.client).map { it.traitId }.toSet() + TraitReadRules.hiddenAtCreation(cxt, cxt.client),
+        )
     } else {
         found
     }
@@ -95,7 +99,9 @@ fun saveWorkflow(
             }
             val row = GedraDataService.get(cxt)
                 .createGedra(cxt, GedraDataType.formDoc, entries, creationWorkflowId = declared.ref)
-            linkedMapOf<String, Any?>(WSF.saved to true, WSF.item to cxt.timed("workflow.result") { row.toJsonMap() })
+            // What its maker may read of it (issue #2077).
+            val item = cxt.timed("workflow.result") { TraitReadRules.shown(cxt, row).toJsonMap() }
+            linkedMapOf<String, Any?>(WSF.saved to true, WSF.item to item)
         }
         WfSaveKind.edit -> editForm(cxt, declared, gedraId, entries, underLock)
     }

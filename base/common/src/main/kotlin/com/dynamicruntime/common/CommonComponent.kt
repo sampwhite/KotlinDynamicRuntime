@@ -73,14 +73,15 @@ import com.dynamicruntime.common.gedra.siteFormSchema
 import com.dynamicruntime.common.gedra.stateRecomputeJob
 import com.dynamicruntime.common.gedra.uniqueClaimsJob
 import com.dynamicruntime.common.gedra.valueClaimTables
+import com.dynamicruntime.common.gedra.workflow.ApprovalEditGuard
 import com.dynamicruntime.common.gedra.workflow.ComputeCFactsFromDataCreation
 import com.dynamicruntime.common.gedra.workflow.CoreDetailsStateDeriver
 import com.dynamicruntime.common.gedra.workflow.CtaFilterByUserCreation
 import com.dynamicruntime.common.gedra.workflow.CtaFilterByValueCreation
 import com.dynamicruntime.common.gedra.workflow.OwnerOnlyGuard
 import com.dynamicruntime.common.gedra.workflow.PrefillFromOwnerCreation
-import com.dynamicruntime.common.gedra.workflow.ApprovalEditGuard
 import com.dynamicruntime.common.gedra.workflow.TraitLockGuard
+import com.dynamicruntime.common.gedra.workflow.TraitReadGuard
 import com.dynamicruntime.common.gedra.workflow.TraitWriteGuard
 import com.dynamicruntime.common.gedra.workflow.UserHasLabelCreation
 import com.dynamicruntime.common.gedra.workflow.UserInFieldCreation
@@ -249,6 +250,8 @@ class CommonComponent : ComponentDefinition {
         // one kept to its owner (issue #1433) -- the whole form, not one trait -- and only then a trait's lock.
         collector.addWriteGuard(EditorDeleteGuard)
         collector.addWriteGuard(OwnerOnlyGuard)
+        // A trait the caller may not read (issue #2077), which they may not write either, before what its rules say of it.
+        collector.addWriteGuard(TraitReadGuard)
         // A trait's write rule (issue #2065) before the locks, since nobody may override it.
         collector.addWriteGuard(TraitWriteGuard)
         collector.addWriteGuard(TraitLockGuard)

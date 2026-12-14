@@ -1,0 +1,274 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.endpoint.EI
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GED
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GIF
+import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GedraConfigBuilder
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.CDF
+import com.dynamicruntime.common.gedra.workflow.WFC
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.user.ADF
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UADEP
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+
+/**
+ * A trait's read rule (issue #2077): a reviewer's notes on a lead, which only a holder of the reviewer label (and the
+ * client's administrators) is given, on the form's own reads, and which nobody else may write. Over the shared instance,
+ * a client of its own.
+ */
+class TraitReadRulesTest : StringSpec({
+    val cxt = TestInstances.default("readWhen2077")
+    val client = "readwhen2077"
+
+    fun clientDef(id: String) = ClientDef(
+        clientId = id, name = id, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+        enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
+    )
+
+    /** A lead's ask, which its owner makes, and the reviewer's notes on it, read and written by reviewers alone. */
+    fun GedraConfigBuilder.leads(id: String) {
+        defineClient(clientDef(id))
+        cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
+        cfact("signed", "Review", "The review was signed off.")
+        trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
+        trait("NotesEntry", "notes", setOf(GedraDataType.formDoc), "The reviewer's notes.", readWhen = "isReviewer") {
+            property("text", "The notes.")
+        }
+        // A reviewer making a lead may start the notes; nobody else is asked for them.
+        workflow("make", WfEntry.creation) {
+            task("start", "Start") {
+                trait("ask", required = false)
+                trait("notes")
+                save("create", "Create", WfSaveKind.create)
+            }
+        }
+        workflow("review", WfEntry.normal) {
+            task("rev", "Review the ask") {
+                trait("notes")
+                save("save", "Save", WfSaveKind.edit)
+                saveWhen("isReviewer")
+            }
+            // An approval showing what it signs off: the ask, and the notes to whoever may read them.
+            task("sign", "Sign off the review") {
+                approval("signed", "Read the review, then sign it off.", "Sign off", showTraits = listOf("ask", "notes"))
+                function(userHasLabel { label = "reviewer" })
+            }
+            lock("notes", writableVia = "rev")
+        }
+    }
+
+    fun write(on: KdrCxt, id: String, build: GedraConfigBuilder.() -> Unit) = GedraConfigService.get(on).writeConfig(
+        on.mkSubContext("setup", id).also { it.userId = 20771L },
+        gedraConfig(on, "${id}cfg", clientNamespace(id), id, build = build),
+    )
+
+    write(cxt, client) { leads(client) }
+    GedraConfigReload.reloadClient(cxt, client)
+
+    val admin = TestUser.create(cxt, "admin@$client.test", level = ROLE.admin, userClient = client)
+    val owner = TestUser.create(cxt, "owner@$client.test", userClient = client)
+    // An editor reads every form of the client, so only the label tells the two apart.
+    val editor = TestUser.create(cxt, "editor@$client.test", capabilities = listOf(ROLE.editor), userClient = client)
+    val reviewer = TestUser.create(cxt, "reviewer@$client.test", capabilities = listOf(ROLE.editor), userClient = client)
+    admin.postData(UADEP.userSetLabels, mapOf(ADF.userId to reviewer.userId, ADF.labels to listOf("reviewer")))
+
+    fun entry(traitId: String, text: String) = mapOf(GE.traitId to traitId, GE.data to mapOf("text" to text))
+
+    /** A lead of [owner]'s, in review, with the reviewer's notes saved on it. */
+    fun reviewedLead(): String {
+        val gid = owner.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry("ask", "A demo?"))))[GDF.gedraId].toOptStr()!!
+        owner.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "review"))
+        reviewer.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to "review", GDF.taskId to "rev", GDF.saveId to "save", GDF.gedraId to gid,
+                GDF.entries to listOf(entry("notes", "Keen, but no budget yet.")),
+            ),
+        )
+        return gid
+    }
+
+    fun TestUser.traitsOf(gid: String): List<String?> =
+        getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().map { it[GE.traitId].toOptStr() }
+
+    fun TestUser.review(gid: String): Map<String, Any?> = getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to "review"))
+
+    fun TestUser.reviewTask(gid: String, taskId: String = "rev"): Map<String, Any?> =
+        review(gid)[WFD.tasks].toJsonListOfMaps().single { it[WFD.id] == taskId }
+
+    fun TestUser.startTask(): Map<String, Any?> =
+        getData(GEP.workflowView, mapOf(WFD.workflowId to "make"))[WFD.tasks].toJsonListOfMaps().single()
+
+    /** The traits the sign-off's approval shows [this] caller, and those it gives entries for. */
+    fun TestUser.signOffShows(gid: String): Pair<List<Any?>, List<Any?>> {
+        val approval = reviewTask(gid, "sign")[WVF.approval].toJsonMapOrEmpty()
+        return approval[WVF.shownTraits].toJsonListOfMaps().map { it[WFD.traitId] } to
+            approval[WVF.entries].toJsonListOfMaps().map { it[GE.traitId] }
+    }
+
+    fun editNotes(gid: String, text: String) = mapOf(
+        GPF.targets to mapOf(
+            GedraDataType.formDoc.name to listOf(
+                mapOf(
+                    GDF.gedraId to gid,
+                    GPF.edits to listOf(mapOf(GED.action to GedraEditAction.addOrReplace.name) + entry("notes", text)),
+                ),
+            ),
+        ),
+    )
+
+    "a trait is given only to a caller its read rule lets in, and to the client's administrators" {
+        val gid = reviewedLead()
+        reviewer.traitsOf(gid) shouldContain "notes"
+        admin.traitsOf(gid) shouldContain "notes"
+        // The owner, and an editor who reads every form, are given the form without it.
+        owner.traitsOf(gid) shouldNotContain "notes"
+        editor.traitsOf(gid) shouldNotContain "notes"
+        owner.traitsOf(gid) shouldContain "ask"
+    }
+
+    "the workflow view draws it for no caller it hides it from, and judges the task on the whole form" {
+        val gid = reviewedLead()
+        val theirs = reviewer.reviewTask(gid)
+        theirs[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldContain "notes"
+        theirs[WVF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldContain "notes"
+        val owners = owner.reviewTask(gid)
+        owners[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldNotContain "notes"
+        owners[WVF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldNotContain "notes"
+        // The notes are there, so the task is complete, for the owner as for the reviewer.
+        owners[WVF.status].toJsonMapOrEmpty()[CDF.complete] shouldBe true
+        // Nor does an approval show them.
+        reviewer.signOffShows(gid) shouldBe (listOf("ask", "notes") to listOf("ask", "notes"))
+        owner.signOffShows(gid) shouldBe (listOf("ask") to listOf("ask"))
+        // Nor a lock: the owner is not told the review locks a trait they are not shown.
+        fun TestUser.locked() = review(gid)[WVF.lockedTraits].toJsonListOfMaps().map { it[WFD.traitId] }
+        admin.locked() shouldContain "notes"
+        owner.locked() shouldNotContain "notes"
+    }
+
+    "a creation view asks its maker for no trait they may not read, and judges the task without it, as the save does" {
+        val theirs = reviewer.startTask()
+        theirs[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldContain "notes"
+        theirs[WVF.status].toJsonMapOrEmpty()[CDF.complete] shouldBe false
+        val owners = owner.startTask()
+        owners[WFD.traits].toJsonListOfMaps().map { it[WFD.traitId] } shouldNotContain "notes"
+        owners[WVF.status].toJsonMapOrEmpty()[CDF.complete] shouldBe true
+        owner.postData(
+            GEP.workflowSave,
+            mapOf(
+                WFD.workflowId to "make", GDF.taskId to "start", GDF.saveId to "create",
+                GDF.entries to listOf(entry("ask", "A call?")),
+            ),
+        )
+    }
+
+    "a caller it hides a trait from may not write it, on an edit or a create" {
+        val gid = reviewedLead()
+        // An editor may edit the form, though not the trait the rule hides from them.
+        editor.expectError(EXC.notAuthorized, GEP.patch, editNotes(gid, "Mine now."))[EP.errorMessage]
+            .toString() shouldBe "You can't change Notes, since it isn't shown to you."
+        reviewer.postData(GEP.patch, editNotes(gid, "Budget found."))
+        val made = mapOf(GDF.entries to listOf(entry("ask", "A demo?"), entry("notes", "My own notes.")))
+        owner.expectError(EXC.notAuthorized, GEP.formDocCreate, made)
+        reviewer.postItem(GEP.formDocCreate, made)[GDF.entries].toJsonListOfMaps().map { it[GE.traitId] } shouldContain "notes"
+        // An administrator passes, importing a form for the owner with the notes on it.
+        val imported = admin.postData(
+            GEP.formDocImport, mapOf(EI.user to owner.userId.toString(), GIF.data to mapOf(EP.items to listOf(made))),
+        )[GIF.imported].toJsonListOfMaps()
+        imported.size shouldBe 1
+        // As does the server, writing for itself.
+        val server = cxt.mkSubContext("server", client)
+        GedraDataService.get(cxt).createGedra(server, GedraDataType.formDoc, made[GDF.entries].toJsonListOfMaps())
+            .entries.map { it[GE.traitId] } shouldContain "notes"
+    }
+
+    "a rule that cannot be judged, and one creation cannot meet for the form's owner, are refused" {
+        fun refused(id: String, build: GedraConfigBuilder.() -> Unit): String {
+            write(cxt, id, build)
+            return shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty()
+        }
+        // A task's fact is no read's.
+        refused("readwhen2077b") {
+            defineClient(clientDef("readwhen2077b"))
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = WFC.isCta) { property("text", "The note.") }
+        } shouldContain "is about a task"
+        // A new form has no facts, so a trait shown only once it is decided is hidden from its owner as they make it.
+        refused("readwhen2077c") {
+            defineClient(clientDef("readwhen2077c"))
+            cfact("decided", "Form", "True once the form is decided.")
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "decided") { property("text", "The note.") }
+            workflow("make", WfEntry.creation) {
+                task("start", "Start") {
+                    trait("note")
+                    save("create", "Create", WfSaveKind.create)
+                }
+            }
+        } shouldContain "hides it from the owner of a new form"
+        // Nor may core details require one hidden from the owner until a later workflow's approval gives the form a fact.
+        refused("readwhen2077d") {
+            defineClient(clientDef("readwhen2077d"))
+            cfact("decided", "Form", "True once the form is decided.")
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "decided") { property("text", "The note.") }
+            workflow("core", WfEntry.coreDetails) {
+                task("details", "Details") {
+                    trait("note")
+                    save("save", "Save", WfSaveKind.edit)
+                }
+            }
+            workflow("decide", WfEntry.normal) {
+                task("approve", "Decide") {
+                    approval("decided", "Decide the form.", "Decide")
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        } shouldContain "hides it from some of the forms' owners"
+        // Nor one hidden from an owner without a label: core details are judged on the whole form, so they would never be
+        // complete for that owner.
+        refused("readwhen2077e") {
+            defineClient(clientDef("readwhen2077e"))
+            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer")
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.", readWhen = "isReviewer") {
+                property("text", "The note.")
+            }
+            workflow("core", WfEntry.coreDetails) {
+                task("details", "Details") {
+                    trait("note")
+                    save("save", "Save", WfSaveKind.edit)
+                }
+            }
+        } shouldContain "hides it from some of the forms' owners"
+    }
+})

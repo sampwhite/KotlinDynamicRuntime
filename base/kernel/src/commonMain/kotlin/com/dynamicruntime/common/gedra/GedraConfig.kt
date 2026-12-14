@@ -96,6 +96,19 @@ class GedraTrait(
     val writeWhen: String? = null,
     /** What a person is told when [writeWhen] does not hold, as a backend template; null for a sentence naming the trait. */
     val writeMessage: String? = null,
+    /**
+     * The trait's **read rule** (issue #2077): a cfact expression that must hold for a caller to be given an entry of it,
+     * or null for a trait anyone who sees the form may read. It is judged against what [writeWhen] sees -- the facts of the
+     * form and of the workflows it is in -- and the caller's own: the request's facts, a client's label facts, and
+     * `kdr:isOwner`. A client's administrators always pass. A caller it does not let in may not write the trait either.
+     *
+     * It covers the whole trait, so a private note is a trait of its own. The form's own reads leave out what it hides
+     * before anything is returned; what the server reads for itself -- a task's status, an approval, a guard -- stays whole.
+     * `TraitReadRules` in `base/common` enforces it.
+     *
+     * Theme: #RDRUL.
+     */
+    val readWhen: String? = null,
 ) {
     override fun toString(): String = "$traitId -> $typeName"
 }
@@ -1026,6 +1039,8 @@ class GedraConfigBuilder(
         writeWhen: String? = null,
         /** What a person is told when [writeWhen] does not hold; see [GedraTrait.writeMessage]. */
         writeMessage: String? = null,
+        /** Who may be given an entry of the trait, as a cfact expression (issue #2077); see [GedraTrait.readWhen]. */
+        readWhen: String? = null,
         dataSchema: SchTypeBuilder.() -> Unit,
     ) {
         // Checked before anything is built, so a duplicate is refused rather than half-declared, and recorded
@@ -1035,6 +1050,7 @@ class GedraConfigBuilder(
         val built = generatingTypes(traitId) { traitEntry(typeName, traitId, appliesTo, description, dataSchema) }
         traits[traitId] = GedraTrait(
             traitId, qualified, appliesTo, built, joinsGroups = joinsGroups, writeWhen = writeWhen, writeMessage = writeMessage,
+            readWhen = readWhen,
         )
     }
 
@@ -1051,8 +1067,11 @@ class GedraConfigBuilder(
         description: String? = null,
         writeWhen: String? = null,
         writeMessage: String? = null,
+        readWhen: String? = null,
     ) {
-        trait(typeName, traitId, appliesTo, description, writeWhen = writeWhen, writeMessage = writeMessage) { ref(dataType) }
+        trait(typeName, traitId, appliesTo, description, writeWhen = writeWhen, writeMessage = writeMessage, readWhen = readWhen) {
+            ref(dataType)
+        }
     }
 
     /**

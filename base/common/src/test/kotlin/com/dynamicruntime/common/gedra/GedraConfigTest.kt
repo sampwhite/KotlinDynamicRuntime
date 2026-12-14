@@ -277,7 +277,8 @@ class GedraConfigTest : StringSpec({
             .getValue("kdr.core.TraitDefEntry").properties.getValue(GE.data).valueType
         traitData.properties.keys.toList() shouldContainExactly
             listOf(
-                CCT.traitId, CCT.typeName, CCT.appliesTo, CCT.description, CCT.dataSchema, CCT.writeWhen, CCT.writeMessage, CCT.overrides,
+                CCT.traitId, CCT.typeName, CCT.appliesTo, CCT.description, CCT.dataSchema, CCT.writeWhen, CCT.writeMessage, CCT.readWhen,
+                CCT.overrides,
             )
         // `appliesTo` is an array bounded to the data-kind names -- a stored trait cannot apply to a kind that
         // is not one.

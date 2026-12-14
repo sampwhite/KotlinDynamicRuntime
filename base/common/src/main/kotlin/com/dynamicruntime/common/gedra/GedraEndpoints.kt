@@ -34,6 +34,7 @@ import com.dynamicruntime.common.gedra.workflow.RowCfacts
 import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.gedra.workflow.SingletonWorkflows
 import com.dynamicruntime.common.gedra.workflow.TraitLocks
+import com.dynamicruntime.common.gedra.workflow.TraitReadRules
 import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.gedra.workflow.WCOL
@@ -184,9 +185,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // On-behalf create (issue #727): when `user` names someone else, an admin creates the form for them,
         // owned in their scope, the caller left as the actor; absent or self, this is `c` unchanged.
         val ownerCxt = createForUserCxt(c, request)
-        GedraDataService.get(ownerCxt)
+        val row = GedraDataService.get(ownerCxt)
             .createGedra(ownerCxt, formDoc, entries, request.getOptBool(GDF.allowAdditionalTraits) == true)
-            .toJsonMap()
+        // What the caller may read of it (issue #2077): a trait filled in on creation may be one they may not.
+        TraitReadRules.shown(c, row).toJsonMap()
     }
 
     itemEndpoint(
@@ -206,7 +208,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // Absent, disabled, the wrong kind and out of scope all arrive here as null, and all leave as 404 --
         // see `GedraDataService.queryGedra` for why the last of those must not be distinguishable.
             ?: throw KdrException("No form document '$fullId'.", code = EXC.notFound)
-        withDisplayValues(c, row)
+        // Without the traits the caller may not read (issue #2077), before anything is worked out from it.
+        withDisplayValues(c, TraitReadRules.shown(c, row))
     }
 
     // What a delete answers with. Not the document: a caller who has just deleted something does not want it
@@ -1001,9 +1004,9 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 else -> found.forFtype(drawn.types.firstOrNull { it.ftypeId == drawn.asked })
             }
             // Creation leaves out the traits a new form may not hold, by their write rules (issue #2065), whichever ftype
-            // brings them.
+            // brings them, and those its maker may not read (issue #2077), as its save does: neither is asked of them.
             val leftOut = if (found.def.entry == WfEntry.creation) {
-                TraitWriteRules.unmetAtCreation(c, c.client).map { it.traitId }.toSet()
+                TraitWriteRules.unmetAtCreation(c, c.client).map { it.traitId }.toSet() + TraitReadRules.hiddenAtCreation(c, c.client)
             } else {
                 emptySet()
             }
@@ -1012,13 +1015,19 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             // already engaged with it (issue #790). Refused as an unknown one is, since that is what it is meant to be.
             // The form's state, read once: where it stands with a normal workflow, and its locked traits (issue #857).
             val states = row?.let { GedraDataService.get(c).readState(c, it.gedraId, ReadScopeRules.forCaller(c)) }
+            // The traits the caller may not read on the form (issue #2077), or on one they are making: drawn in no task,
+            // shown by no approval, and named by no lock or reversal. What judges the tasks still has the whole form.
+            val hidden = when (row) {
+                null -> leftOut + TraitReadRules.hiddenAtCreation(c, c.client)
+                else -> TraitReadRules.hidden(c, row.client, row.userId) { states.orEmpty() }
+            }
             val formFacts = if (declared.def.entry == WfEntry.normal && states != null) {
                 WorkflowFormFacts.of(c, declared.def, states)
             } else {
                 null
             }
             val lockedTraits = if (row != null && states != null) {
-                lockedTraitsOf(c, row, states)
+                lockedTraitsOf(c, row, states).filterNot { it[WFD.traitId].toOptStr() in hidden }
             } else {
                 emptyList()
             }
@@ -1026,7 +1035,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             val keptToOwner = row != null && states != null && OwnerOnly.keepsOut(c, row, states)
             // The approvals an edit would reverse (issue #2054), of every workflow the form is in, as the locks are.
             val editReverses =
-                if (row != null && states != null) editReversesOf(c, row, states, lockedTraits, keptToOwner) else emptyList()
+                if (row != null && states != null) editReversesOf(c, row, states, lockedTraits, keptToOwner, hidden) else emptyList()
             if (declared.def.entry == WfEntry.normal && !WorkflowPhases.of(c, registry.client, declared.def).isShown(formFacts?.engaged == true)) {
                 throw KdrException("No workflow '$requested' for this caller.", code = EXC.notFound)
             }
@@ -1042,7 +1051,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 declared.def.tasks.any { it.approval != null } && WorkflowApprovals.mayReverse(c, row.client, declared.def)
             // What each reversal would remove (issue #2067), for its confirmation.
             val reversalsDo = if (mayReverse && states != null) {
-                ApprovalRemovals.describeReversals(c, row.client, declared.def, states, row.entries)
+                ApprovalRemovals.describeReversals(c, row.client, declared.def, states, row.entries, hidden)
             } else {
                 emptyMap()
             }
@@ -1050,7 +1059,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 c, declared, entriesByTask, ownerAttributes, approvals.current, formFacts, lockedTraits, keptToOwner,
                 formEntries = row?.entries.orEmpty(), rowFacts = RowCfacts.of(c, row?.userId),
                 reversals = approvals.reversals, mayReverse = mayReverse, drawnTypes = drawn, editReverses = editReverses,
-                reversalsDo = reversalsDo, leftOut = leftOut,
+                reversalsDo = reversalsDo, leftOut = leftOut, hidden = hidden,
             )
         }
     }
@@ -1438,14 +1447,16 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
     ) { c, request ->
         val row = stateTargetRow(c, request)
         val states = GedraDataService.get(c).readState(c, row.gedraId, ReadScopeRules.forCaller(c))
-        val locked = lockedTraitsOf(c, row, states)
+        // Naming no trait the caller may not read (issue #2077).
+        val hidden = TraitReadRules.hidden(c, row.client, row.userId) { states }
+        val locked = lockedTraitsOf(c, row, states).filterNot { it[WFD.traitId].toOptStr() in hidden }
         // The whole form, read-only for this caller (issue #1433), by the computation the write's guard refuses by.
         val keptToOwner = OwnerOnly.keepsOut(c, row, states)
         buildMap {
             put(GDF.gedraId, row.gedraId.fullId)
             put(WVF.lockedTraits, locked)
             if (keptToOwner) put(WVF.keptToOwner, true)
-            editReversesOf(c, row, states, locked, keptToOwner).takeIf { it.isNotEmpty() }?.let { put(WVF.editReverses, it) }
+            editReversesOf(c, row, states, locked, keptToOwner, hidden).takeIf { it.isNotEmpty() }?.let { put(WVF.editReverses, it) }
         }
     }
 
@@ -1815,7 +1826,8 @@ private fun lockedTraitsOf(cxt: KdrCxt, row: GedraDataRow, states: List<Map<Stri
 /**
  * The approvals a save by this caller would reverse (issue #2054), for the traits they may write now (issue #2073): none on
  * a form [keptToOwner], none for a trait with an entry in [locked] (as `lockedTraitsOf` lists them) that they may not
- * override, and none for a trait whose write rule does not hold. The rules are asked again rather than read from [locked],
+ * override, none for a trait whose write rule does not hold, and none for one [hidden] from them by its read rule (issue
+ * #2077). The rules are asked again rather than read from [locked],
  * which names an unmet rule's trait only where the form holds it or the client supports it. So each surface reads what
  * the caller can act on, without filtering it again.
  */
@@ -1825,11 +1837,12 @@ private fun editReversesOf(
     states: List<Map<String, Any?>>,
     locked: List<Map<String, Any?>>,
     keptToOwner: Boolean,
+    hidden: Set<String>,
 ): List<Map<String, Any?>> {
     if (keptToOwner) return emptyList()
     val heldAgainst = locked.filter { it[WVF.canOverride] != true }.mapNotNull { it[WFD.traitId].toOptStr() }
     val ruledOut = TraitWriteRules.unmet(cxt, row.client) { states }.map { it.traitId }
-    return ApprovalEdits.describe(cxt, row.client, states, row.entries, (heldAgainst + ruledOut).toSet())
+    return ApprovalEdits.describe(cxt, row.client, states, row.entries, (heldAgainst + ruledOut).toSet() + hidden)
 }
 
 /**

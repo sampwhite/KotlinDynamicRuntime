@@ -89,6 +89,22 @@ class GedraDataRow(
     var createdAt: Instant? = null
     var updatedAt: Instant? = null
 
+    /**
+     * A copy of this row holding [entries] in place of its own: what a caller is given of it when a trait's read rule
+     * hides some (issue #2077). Never written back -- [storedData] of the copy would drop what was left out.
+     */
+    fun withEntries(entries: List<Map<String, Any?>>): GedraDataRow {
+        val copy = GedraDataRow(gedraId, client, userId)
+        copy.org = org
+        copy.enabled = enabled
+        copy.entries = entries
+        copy.creationWorkflowId = creationWorkflowId
+        copy.extra = extra
+        copy.createdAt = createdAt
+        copy.updatedAt = updatedAt
+        return copy
+    }
+
     /** The gedra's wire shape -- what [defineType] describes. */
     fun toJsonMap(): Map<String, Any?> = linkedMapOf(
         GDF.gedraId to gedraId.fullId,
