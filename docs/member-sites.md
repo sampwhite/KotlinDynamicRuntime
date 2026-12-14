@@ -34,6 +34,7 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 | `publicCalls` | The calls the site's pages make, beyond registering and signing in, that a node behind the env gate lets a visitor make. Each is a method and a path under the API root. |
 | `pages` | What the node serves under its content root, `/cp`, while the site is live: usually a folder of plain files ([below](#pages-the-node-serves)). Leave it out when the site's pages are served elsewhere. |
 | `placeholderPage` | One of the site's pages, such as `/elsewhere.html`, shown in place of each page to a visitor signed in to another client ([below](#who-is-shown-its-pages)). Leave it out for the default placeholder. |
+| `shownToEveryone` | True to show the site's pages to every visitor, whatever client they are signed in to, with no placeholder ([below](#who-is-shown-its-pages)). For plain public pages that read nothing for the visitor. Not with `placeholderPage`. |
 
 **A site's visitor is never more than an ordinary user.** The boot refuses a site whose persona or role goes past
 `user`, such as `admin`, `editor`, or `allClients`: anybody with an email address can register through a site, so a site
@@ -117,6 +118,12 @@ one would end their session in the application.
   every visitor, so a placeholder of the site's own can use its look.
 - **A page varies by who asks.** Every page goes out with `Vary: Cookie`, so a cache in front of the node never hands
   one visitor's answer to another, and each answer has an `ETag` of its own bytes.
+- **A site can be shown to everyone.** A site whose `shownToEveryone` is true shows its pages to every visitor, whatever
+  client they are signed in to, and never a placeholder. It suits a site of plain public pages that read nothing for
+  the visitor, such as a business's own pages and a list they read through a service principal: there a placeholder
+  would only hide pages that work for anyone. Registering or signing in from one of its pages still joins the site's
+  client, so a page that offers it should ask `kdr.me()` who is signed in first. The boot refuses a site that sets it
+  and also names a `placeholderPage`.
 
 The rule holds for every page under `/cp`, whatever content server a component serves them with. A site whose pages are
 served elsewhere decides for itself: its page can ask `kdr.me()` which client the visitor is signed in to.

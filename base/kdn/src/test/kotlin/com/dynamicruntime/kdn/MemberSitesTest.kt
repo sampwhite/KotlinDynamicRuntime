@@ -178,6 +178,10 @@ class MemberSitesTest : StringSpec({
         refusal("msPlainPlaceholder2023", listOf(placeholderOfPlain)) shouldContain "serves no pages it can name one of"
         val notAPage = SiteDef("x", "msx2006", "x", pages = StaticSitePages("ms2023"), placeholderPage = "elsewhere")
         refusal("msNotAPage2023", listOf(notAPage)) shouldContain "not a page's path"
+        val both = SiteDef(
+            "x", "msx2006", "x", pages = StaticSitePages("ms2023"), placeholderPage = "/elsewhere.html", shownToEveryone = true,
+        )
+        refusal("msEveryonePlaceholder2094", listOf(both)) shouldContain "it is shown to everyone, so it never shows its placeholder"
     }
 
     // --- the content root and the landing ----------------------------------------------------------------------------
@@ -261,6 +265,15 @@ class MemberSitesTest : StringSpec({
             it.bindToUserProfile(UserProfile(authId = "7", client = CL.public, isRowBacked = true))
         }
         SitePlaceholder.admits(signedIn, grantsSite) shouldBe false
+    }
+
+    "a site shown to everyone shows its pages to a visitor signed in to another client (issue #2094)" {
+        val elsewhere = cxt.mkSubContext("elsewhere").also {
+            it.bindToUserProfile(UserProfile(authId = "8", client = CL.public, isRowBacked = true))
+        }
+        SitePlaceholder.admits(elsewhere, grantsSite) shouldBe false
+        val everyone = SiteDef("open", grantsClient, "Plain public pages.", pages = pages, shownToEveryone = true)
+        SitePlaceholder.admits(elsewhere, everyone) shouldBe true
     }
 
     "a landingFocus naming neither the application nor the content root refuses the start" {

@@ -111,6 +111,14 @@ class SiteDef(
      * default placeholder ([SitePlaceholder]), in the words of the site's client. Only for [pages] that are [SitePages].
      */
     val placeholderPage: String? = null,
+    /**
+     * Whether every visitor is shown the site's pages, whatever client they are signed in to (issue #2094), rather than
+     * a placeholder ([SitePlaceholder]). For a site of plain public pages that read nothing per visitor, such as a
+     * business's own pages and what they read through a service principal: a placeholder would only hide pages that
+     * work for anyone. Registering or signing in from one of its pages still joins [client], so such a page checks who
+     * is signed in itself. Not with [placeholderPage], which it would never show.
+     */
+    val shownToEveryone: Boolean = false,
 )
 
 /**
@@ -197,6 +205,9 @@ object MemberSites {
                 if (RegistrationClient.isPrivileged(role)) refuse("$who: its member's role '$role' is one no visitor may give themselves.")
             }
             def.placeholderPage?.let { page ->
+                if (def.shownToEveryone) {
+                    refuse("$who: it is shown to everyone, so it never shows its placeholder page, '$page'. Name one or the other.")
+                }
                 if (def.pages !is SitePages) refuse("$who: it names a placeholder page, '$page', but serves no pages it can name one of.")
                 if (!page.startsWith("/") || !page.endsWith(".html")) {
                     refuse(

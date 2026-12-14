@@ -75,13 +75,14 @@ object SitePlaceholder {
     }
 
     /**
-     * Whether [cxt]'s visitor is shown [site]'s pages: anonymous, signed in to its client, or not signed in to a user
-     * at all. The last is a caller an edge or an env login vouched for, who has no session to sign out of, so a
-     * placeholder would hold them at it for good.
+     * Whether [cxt]'s visitor is shown [site]'s pages: anyone, for a site shown to everyone ([SiteDef.shownToEveryone],
+     * issue #2094); otherwise a visitor who is anonymous, signed in to its client, or not signed in to a user at all. The
+     * last is a caller an edge or an env login vouched for, who has no session to sign out of, so a placeholder would
+     * hold them at it for good.
      */
     fun admits(cxt: KdrCxt, site: SiteDef): Boolean {
         val profile = cxt.userProfile
-        return !profile.isLoggedIn || !profile.isRowBacked || profile.client == site.client
+        return site.shownToEveryone || !profile.isLoggedIn || !profile.isRowBacked || profile.client == site.client
     }
 
     /**
