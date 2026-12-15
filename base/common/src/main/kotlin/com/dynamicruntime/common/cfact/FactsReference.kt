@@ -73,8 +73,8 @@ that a test may name it. Something then has to set it:
 - **An approval task** names, in its `$${WFD.approval}`, the fact a reviewer's approval gives.
 - **A user label.** A declaration with a `$${CCT.userLabel}` gives the fact to a caller who holds that label, for as
   long as they hold it. It is a fact about the caller, as the request's are, so it can be tested wherever those can: a
-  form type's `$${FTYPE.setWhen}`, a lock's override, a task's `$${WFD.saveWhen}`. A trait's `$${CCT.writeWhen}` may not
-  name it, since that rule is about the form whoever writes. The label has to be one the client suggests.
+  form type's `$${FTYPE.setWhen}`, a lock's override, a task's `$${WFD.saveWhen}`. A test about the form whoever looks
+  may not name it ([below](#where-you-write-a-test)). The label has to be one the client suggests.
 
 | Key | What it means |
 |---|---|
@@ -107,9 +107,13 @@ What a test can see depends on where it is written.
 
 $${placesTable()}
 
-`$${RCF.isOwner}` is about one person and one form, so a test where the form is judged whoever looks -- an eligibility
-test, a form-fact rule, a lock, a lock's override, or a trait's `$${CCT.writeWhen}` -- may not name it, and is refused when
-its configuration is checked.
+Some tests are about the form whoever looks: an eligibility test, a form-fact rule, a lock's condition, and a trait's
+`$${CCT.writeWhen}`. None of them may name a fact about the caller, whether one of the platform's, such as
+`$${CFACTS.loggedIn}`, or one a user label gives. "Only a reviewer's forms enter this workflow" can't be an eligibility
+test, for example, since its answer would change with whoever looked. They may not name `$${RCF.isOwner}` either, which is
+about one person and one form. A lock's override and a form type's `$${FTYPE.setWhen}` are about whoever is writing, so
+they may name a fact about the caller, but not `$${RCF.isOwner}`. A test that breaks this is refused when its
+configuration is checked.
 
 A trait's `$${CCT.writeWhen}` and a workflow's lock both keep a trait as it is, for different reasons. A lock belongs to a
 workflow: it holds only while the form is in the workflow, and lets through whoever may save the task the trait belongs to.

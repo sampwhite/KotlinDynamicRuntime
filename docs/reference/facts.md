@@ -32,8 +32,8 @@ that a test may name it. Something then has to set it:
 - **An approval task** names, in its `approval`, the fact a reviewer's approval gives.
 - **A user label.** A declaration with a `userLabel` gives the fact to a caller who holds that label, for as
   long as they hold it. It is a fact about the caller, as the request's are, so it can be tested wherever those can: a
-  form type's `setWhen`, a lock's override, a task's `saveWhen`. A trait's `writeWhen` may not
-  name it, since that rule is about the form whoever writes. The label has to be one the client suggests.
+  form type's `setWhen`, a lock's override, a task's `saveWhen`. A test about the form whoever looks
+  may not name it ([below](#where-you-write-a-test)). The label has to be one the client suggests.
 
 | Key | What it means |
 |---|---|
@@ -86,9 +86,13 @@ What a test can see depends on where it is written.
 | A trait's `readWhen` | Whether the caller is given the trait's entry when they read the form, and so may write it. A client's administrators always are. | The form's, and those of every workflow it is in, and the caller's: the request's, a user label's, and `kdr:isOwner`. A new form has none of its own, and its maker owns it. Never a task's. |
 | A form type's `setWhen` | Who may set a form to the type. | The request's, for whoever is writing. |
 
-`kdr:isOwner` is about one person and one form, so a test where the form is judged whoever looks -- an eligibility
-test, a form-fact rule, a lock, a lock's override, or a trait's `writeWhen` -- may not name it, and is refused when
-its configuration is checked.
+Some tests are about the form whoever looks: an eligibility test, a form-fact rule, a lock's condition, and a trait's
+`writeWhen`. None of them may name a fact about the caller, whether one of the platform's, such as
+`kdr:loggedIn`, or one a user label gives. "Only a reviewer's forms enter this workflow" can't be an eligibility
+test, for example, since its answer would change with whoever looked. They may not name `kdr:isOwner` either, which is
+about one person and one form. A lock's override and a form type's `setWhen` are about whoever is writing, so
+they may name a fact about the caller, but not `kdr:isOwner`. A test that breaks this is refused when its
+configuration is checked.
 
 A trait's `writeWhen` and a workflow's lock both keep a trait as it is, for different reasons. A lock belongs to a
 workflow: it holds only while the form is in the workflow, and lets through whoever may save the task the trait belongs to.
