@@ -4,12 +4,14 @@ import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.app.EnvAuthOp
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.home.HACT
+import com.dynamicruntime.common.uiblock.UiAction
 import com.dynamicruntime.common.uiblock.UiCall
 import com.dynamicruntime.common.uiblock.UiRoute
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.UserChoice
 import com.dynamicruntime.common.util.isVariableName
 import com.dynamicruntime.common.util.renderMarkdownText
+import com.dynamicruntime.common.util.sameOriginPath
 import com.dynamicruntime.common.util.splitComma
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -949,6 +951,29 @@ private fun ChildrenBuilder.menuLink(href: String, label: String, current: Boole
 }
 
 /**
+ * A menu link to [href], a path the menu does not route to (issue #2109). One that leaves the app, and its menu, is
+ * marked (issue #493): a ↗, and an accessible name that says so. A path that is one of the app's own pages after all,
+ * such as the New form opened with its type chosen, is followed within the app as any link to a page is, so it is not.
+ */
+private fun ChildrenBuilder.leavingLink(href: String, label: String, onClick: () -> Unit) {
+    val leavesApp = !isAppPageHref(href)
+    a {
+        className = ClassName("app-menu-item")
+        if (leavesApp) asDynamic()["aria-label"] = "$label (leaves this app)"
+        this.href = href
+        this.onClick = { onClick() }
+        +label
+        if (leavesApp) {
+            span {
+                className = ClassName("app-menu-external")
+                asDynamic()["aria-hidden"] = true
+                +" ↗"
+            }
+        }
+    }
+}
+
+/**
  * The menu item whose route is [page] -- the page on screen -- or null when the menu offers no route to it
  * (Home, a document, a page reached by URL alone). Only a route can be current: a group header or a call has
  * no page. Pure, covered under `jsNodeTest` (issue #554).
@@ -1009,10 +1034,19 @@ fun menuTree(items: List<MenuItem>): List<MenuNode> {
         .filter { it.item.action != null || it.children.isNotEmpty() }
 }
 
+/**
+ * The address an `openPath` call opens (issue #2109), which the menu links to, or null for any other action and for a
+ * path refused as not this origin's, which must make no link: a menu item is data a client may overlay. Pure, covered
+ * under `jsNodeTest`.
+ */
+fun openPathHref(action: UiAction?): String? =
+    (action as? UiCall)?.takeIf { it.def.name == HACT.openPath.name }?.let { sameOriginPath(it.args.firstOrNull()) }
+
 /** Renders one leaf menu item -- a route as a link, a call as a button (issue #483); a null action renders
- *  nothing (a parent's label is drawn by the drill-down, not here). A route is *current* when it names
- *  [currentPage]. [onNavigate] closes the menu; [onRevisit] fires when the route chosen is the one already on
- *  screen, since the address cannot announce that (issue #565). */
+ *  nothing (a parent's label is drawn by the drill-down, not here). An `openPath` call goes somewhere rather than does
+ *  something, so it is a link too (issue #2109), which opens in a new tab when asked, like any other. A route is
+ *  *current* when it names [currentPage]. [onNavigate] closes the menu; [onRevisit] fires when the route chosen is the
+ *  one already on screen, since the address cannot announce that (issue #565). */
 private fun ChildrenBuilder.menuItemView(
     item: MenuItem, actions: FrontendActions, currentPage: String, onRevisit: () -> Unit, onNavigate: () -> Unit,
 ) {
@@ -1025,25 +1059,20 @@ private fun ChildrenBuilder.menuItemView(
                 if (current) onRevisit()
             }
         }
-        is UiCall -> button {
-            className = ClassName("app-menu-item")
-            // An `openPath` call leaves the SPA for a server path (issue #493); its accessible name says so.
-            val leavesApp = action.def.name == HACT.openPath.name
-            if (leavesApp) {
-                asDynamic()["aria-label"] = "${item.label} (leaves this app)"
-            }
-            onClick = {
-                onNavigate()
-                // An unimplemented name closes the menu and does nothing else, which is what the startup check
-                // exists to stop ever reaching a person.
-                actions.run(action.def.name, action.args)
-            }
-            +item.label
-            if (leavesApp) {
-                span {
-                    className = ClassName("app-menu-external")
-                    asDynamic()["aria-hidden"] = true
-                    +" ↗"
+        is UiCall -> {
+            val href = openPathHref(action)
+            if (href != null) {
+                leavingLink(href, item.label, onNavigate)
+            } else {
+                button {
+                    className = ClassName("app-menu-item")
+                    onClick = {
+                        onNavigate()
+                        // An unimplemented name closes the menu and does nothing else, which is what the startup check
+                        // exists to stop ever reaching a person. So does an `openPath` whose path is refused.
+                        actions.run(action.def.name, action.args)
+                    }
+                    +item.label
                 }
             }
         }

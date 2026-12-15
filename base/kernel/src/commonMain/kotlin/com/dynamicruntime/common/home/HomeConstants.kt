@@ -552,9 +552,9 @@ object HACT {
      * why this is one named function rather than a bare "navigate anywhere": the operation is fixed and
      * reviewed, only the destination is data -- the same shape as `UiRoute` varying its page id.
      *
-     * A frontend that renders one of these should mark it as leaving the app (issue #493) -- the ↗ affordance
-     * is derived from *this action kind*, not from a field on the item, since leaving the app is inherent to
-     * what `openPath` does.
+     * A frontend that renders one of these draws it as a link to the path (issue #2109), so it can be opened in a new
+     * tab, and marks it as leaving the app (issue #493): the ↗ affordance is derived from the action and its path, not
+     * from a field on the item. A path that turns out to be one of the app's own pages is followed in the app, unmarked.
      */
     val openPath = UiActionDef("openPath", arity = 1)
 
