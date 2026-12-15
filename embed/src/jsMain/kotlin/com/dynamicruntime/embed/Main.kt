@@ -56,7 +56,7 @@ private fun facade(): dynamic {
             val opts = EmbedJs.optionsOf(options)
             val name = opts["name"]
             if (name != null && name !is String) error("register's 'name' is text, the visitor's name; it was given $name.")
-            EmbedApi.register(email, code, name as String?, acknowledgedIn(opts, "register"))
+            EmbedApi.register(email, code, name, acknowledgedIn(opts, "register"))
         }
     }
     kdr.sendSignInCode = { loginId: String -> call { EmbedApi.sendSignInCode(loginId) } }

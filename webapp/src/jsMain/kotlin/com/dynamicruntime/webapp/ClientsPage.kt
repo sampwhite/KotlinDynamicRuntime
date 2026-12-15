@@ -597,7 +597,7 @@ private fun ChildrenBuilder.clientDetail(
                     if (!configEditable) listedSection(def?.let(::includedTraitsText)) else inFormsDataSection(FDSEC.traits) {
                         ClientTraitsSection {
                             this.clientId = clientId
-                            this.stored = stored?.get(CLD.includedTraits).toJsonListOfStrings()
+                            this.stored = stored[CLD.includedTraits].toJsonListOfStrings()
                             this.savesDraft = savesDraft
                             formsOpenable = impactFormsOpenable(acrossClients, onSandboxPage = row?.sandboxOf != null)
                             this.onChanged = onChanged
