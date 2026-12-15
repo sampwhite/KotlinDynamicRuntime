@@ -155,7 +155,8 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   no mail (`canSetPassword` is false for a guest), and its API keys panel gives the reason in place of the control.
 - **What a guest is refused** is the server's (`GuestRules`): its pages only keep from offering what would be refused --
   an API key (`api-keys.md`) and an upload (a form's file field, `forms-listing.md`). The API keys page's menu entry is
-  not offered to a guest administering a client it made (`~kdr:guest`).
+  not offered to a guest administering a client it made (`~kdr:guest`), and its **Getting started** list (below) has no
+  step asking it to invite someone.
 
 ## Creating your own client from the home page (issue #1228)
 
@@ -385,7 +386,8 @@ none of its own.
   each checked off from its state by `/clientAdmin/client/checklist` (`ClientChecklist`) -- its New form different, as
   it runs, from the starter (so one changed back is not done; for a client whose base has a New form, one of its own at
   all), a workflow of its own, someone besides its
-  founder, and a first form. The workflows are read as its editors change them, drafts included. The webapp leads with
+  founder (left out for a guest, who may not invite anyone), and a first form. The workflows are read as its editors
+  change them, drafts included. The webapp leads with
   **Switch on the configuration assistant** where the menu offers the assistant and the person may switch it on
   (`checklistSteps`, from the status Home already reads; core never asks the module), and links each step that is left
   to where it is done: the client page's Forms and data panel (its sandbox's, for a client with one, which the link

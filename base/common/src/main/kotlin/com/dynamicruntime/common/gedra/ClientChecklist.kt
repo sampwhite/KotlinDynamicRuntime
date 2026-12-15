@@ -10,6 +10,7 @@ import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.gedra.workflow.toJsonMap
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.user.GuestRules
 import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.user.UserService
 
@@ -25,12 +26,15 @@ import com.dynamicruntime.common.user.UserService
  *    with, so one changed and changed back again is not done: the starter (`ClientCreate.starterConfigs`), or, for a
  *    client built on a template that has a creation workflow, the template's, whose copy it holds.
  *  - **A workflow** ([CHKL.workflow]): a normal workflow among its own stored ones.
- *  - **Invite someone** ([CHKL.invite]): more than one active user.
+ *  - **Invite someone** ([CHKL.invite]): more than one active user. Left out for a guest (issue #1993), who may not
+ *    invite anyone ([GuestRules]), so the list never asks for a step its reader is refused.
  *  - **A first form** ([CHKL.firstForm]): at least one live form.
  *
  * The workflows are read as the client's editors change them -- from its sandbox, drafts included, when it has one
  * ([ClientStoredEdit.editedView]) -- so a workflow made as a draft counts: publishing it is the drafts card's to say.
  * Asked from inside a sandbox, it answers for the sandbox's parent, whose users and forms are the real ones.
+ *
+ * Theme: #GUEST.
  */
 object ClientChecklist {
     fun of(cxt: KdrCxt, client: String): Map<String, Any?> {
@@ -48,6 +52,8 @@ object ClientChecklist {
             CHKL.invite to (UserService.get(cxt).countActiveUsers(cxt, owner).total > 1),
             CHKL.firstForm to GedraDataService.get(cxt).hasLiveGedras(cxt, GedraDataType.formDoc, owner),
         )
+        // A guest is refused an invitation, so the step is not theirs to take.
+        if (GuestRules.isGuest(cxt)) steps.remove(CHKL.invite)
         return linkedMapOf<String, Any?>(
             CLD.client to owner,
             CHKL.steps to steps.map { (id, done) -> linkedMapOf(CHKL.id to id, CHKL.done to done) },
@@ -86,7 +92,8 @@ internal fun SchModuleBuilder.clientChecklistEndpoints() {
         description = "One step of a new client's checklist (issue #1639)."
         property(
             CHKL.id,
-            "Which step: `${CHKL.newForm}`, `${CHKL.workflow}`, `${CHKL.invite}`, or `${CHKL.firstForm}`.",
+            "Which step: `${CHKL.newForm}`, `${CHKL.workflow}`, `${CHKL.invite}` (never for a guest, who may not invite " +
+                "anyone), or `${CHKL.firstForm}`.",
             required = true,
         )
         property(CHKL.done, "Whether the client's state says it is done.", required = true) { type = SCT.boolean }
@@ -105,7 +112,8 @@ internal fun SchModuleBuilder.clientChecklistEndpoints() {
     itemEndpoint(
         UADEP.clientChecklist,
         "The caller's client's checklist (issue #1639): whether its New form is its own, it has a workflow of its own, " +
-            "someone besides its first administrator, and a first form. From inside a sandbox, its parent's.",
+            "someone besides its first administrator (not asked of a guest), and a first form. From inside a sandbox, its " +
+            "parent's.",
         HttpMethod.GET,
         outputRef = CHKL.checklistTypeName,
         needsClientConfig = true,
