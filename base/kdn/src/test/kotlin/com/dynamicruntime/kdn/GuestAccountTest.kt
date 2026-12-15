@@ -7,6 +7,8 @@ import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.content.MarkdownFragmentService
+import com.dynamicruntime.common.gedra.CHKL
+import com.dynamicruntime.common.gedra.CLD
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
@@ -267,5 +269,16 @@ class GuestAccountTest : StringSpec({
         fun menuIds(user: TestUser) = homeState(user)[HFLD.menu].toJsonListOfMaps().map { it[HFLD.id] }
         menuIds(TestUser.create(cxt, guestAddressOf("keys1995"), level = ROLE.admin)).contains(HMENU.apiKeys) shouldBe false
         menuIds(TestUser.create(cxt, "keys1995@example.com", level = ROLE.admin)).contains(HMENU.apiKeys) shouldBe true
+    }
+
+    "a guest's own client's Getting started list does not ask them to invite someone, which they may not do" {
+        fun stepIds(user: TestUser) = user.getItem(UADEP.clientChecklist)[CHKL.steps].toJsonListOfMaps().map { it[CHKL.id] }
+        val guest = guest(visitor("10.19.93.20"), "checklist1993")
+        guest.postData(AEP.createOwnClient, mapOf(CLD.name to "Guest's own"))[CLD.client].toOptStr().shouldNotBeNull()
+        stepIds(guest) shouldBe listOf(CHKL.newForm, CHKL.workflow, CHKL.firstForm)
+        // Someone who is not a guest is asked, in a client of their own on the same node.
+        val plain = TestUser.create(cxt, "plain@checklist1993.test", userClient = CL.public)
+        plain.postData(AEP.createOwnClient, mapOf(CLD.name to "Plain's own"))[CLD.client].toOptStr().shouldNotBeNull()
+        stepIds(plain) shouldBe listOf(CHKL.newForm, CHKL.workflow, CHKL.invite, CHKL.firstForm)
     }
 })

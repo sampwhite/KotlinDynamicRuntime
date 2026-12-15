@@ -34,7 +34,7 @@ object CHKL {
     /** A normal workflow of the client's own, beside the creation and core details workflows it starts with. */
     const val workflow = "workflow"
 
-    /** Someone besides its first administrator: more than one active user. */
+    /** Someone besides its first administrator: more than one active user. Never listed for a guest, who may not invite. */
     const val invite = "invite"
 
     /** A first form filled in. */
