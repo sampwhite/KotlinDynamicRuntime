@@ -425,7 +425,8 @@ all of them.
    (`panelLinks`; a long panel's sections as sub-links beside it, and again under its heading, `sectionLinks`). A page
    drawn with `panelPage` (its card, then its **side menu**, `PageSideMenu`, issue #1919) gets one when it is long
    enough to lose the reader -- three panels or more, over two screens tall (`pageNeedsSideMenu`, measured, so no page
-   says): the same panels and sections, in a column beside the card that stays in view as the page scrolls, marking
+   says), and, once shown, until it is under 1.75 screens (`SMENU.keepScreens`): showing it hides the top links and
+   narrows the card, so a page on the line would otherwise show and hide it every frame (issue #2102): the same panels and sections, in a column beside the card that stays in view as the page scrolls, marking
    where the reader is (`activeSideMenuEntry`, measured once a frame on scroll -- an `IntersectionObserver` cannot tell
    the page reaching its bottom, where the last short panels never reach the line; and when the card changes size, since
    loaded or opened content moves the places without a scroll). It shows only from 1200 pixels wide, taking the place of
