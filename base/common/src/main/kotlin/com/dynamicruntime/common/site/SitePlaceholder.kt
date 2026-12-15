@@ -51,7 +51,8 @@ object SITEPH {
 
 /**
  * Who sees a live site's pages (issue #2023): a visitor who is **anonymous**, or whose session's client **is the site's
- * client**. Anyone else, signed in to the application in another client, is shown a placeholder in their place, which
+ * client**, or anyone at all where the site is shown to everyone ([SiteDef.shownToEveryone], issue #2094). On any other
+ * site, anyone else, signed in to the application in another client, is shown a placeholder in their place, which
  * says so and offers to sign them out, since the site's pages would offer them what does not work for them, and signing
  * in from one would replace their session. A caller an edge or an env login vouched for is signed in to no user, has
  * no session to sign out of, and is shown the pages.

@@ -34,7 +34,8 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 | `publicCalls` | The calls the site's pages make, beyond registering and signing in, that a node behind the env gate lets a visitor make. Each is a method and a path under the API root. |
 | `pages` | What the node serves under its content root, `/cp`, while the site is live: usually a folder of plain files ([below](#pages-the-node-serves)). Leave it out when the site's pages are served elsewhere. |
 | `placeholderPage` | One of the site's pages, such as `/elsewhere.html`, shown in place of each page to a visitor signed in to another client ([below](#who-is-shown-its-pages)). Leave it out for the default placeholder. |
-| `shownToEveryone` | True to show the site's pages to every visitor, whatever client they are signed in to, with no placeholder ([below](#who-is-shown-its-pages)). For plain public pages that read nothing for the visitor. Not with `placeholderPage`. |
+| `shownToEveryone` | True to show the site's pages to every visitor, whatever client they are signed in to, with no placeholder ([below](#who-is-shown-its-pages)). For plain public pages that read nothing for the visitor. Only with `pages`, and not with `placeholderPage`. |
+| `takesMembers` | False for a site nobody registers or signs in through ([below](#what-a-live-site-changes)). True when left out. |
 
 **A site's visitor is never more than an ordinary user.** The boot refuses a site whose persona or role goes past
 `user`, such as `admin`, `editor`, or `allClients`: anybody with an email address can register through a site, so a site
@@ -62,11 +63,15 @@ may be made after the node starts. A visitor to a site whose client is missing i
 - **A shared demo space.** When the client lets visitors join it as a demo, where other visitors see what they do, the
   visitor must acknowledge that the first time they join it, as the web application's Join page asks.
 - **The env gate.** On a node behind the env gate, a visitor needs no env access for the site's registering and signing
-  in calls, its `publicCalls`, its [copy](embed-guide.md#the-clients-words-on-the-page), or its pages under `/cp`. The operator's view of what a gated node answers without env
-  access lists each of them with the site it is for.
+  in calls, its `publicCalls`, its [copy](embed-guide.md#the-clients-words-on-the-page), or its pages under `/cp`. The
+  operator's view of what a gated node answers without env access lists each of them with the site it is for.
+- **A site that takes no members.** Opening the registering and signing in calls lets anyone with an email address make
+  a user on a gated node, and have the node mail codes to an address they type. A site whose pages only show things
+  sets `takesMembers` to false, and then none of those calls is opened for it. A request to register or sign in that
+  names the site is refused, on any node. Another live site that takes members opens them all the same.
 - **The content root.** With a live site serving its pages, `/cp` and everything under it are the site's, and its pages
-  are shown only to the site's own visitors ([below](#who-is-shown-its-pages)). With none, `/cp` opens the web
-  application.
+  are shown only to the site's own visitors, unless it is shown to everyone ([below](#who-is-shown-its-pages)). With
+  none, `/cp` opens the web application.
 
 ## Pages the node serves
 
@@ -98,11 +103,11 @@ not outlive the node that served it, which is why the pages revalidate too.
 
 ## Who is shown its pages
 
-The node shows a page of the site only to a visitor who is not signed in, or who is signed in to the site's client. A
-visitor signed in to the application in another client, such as one who works for another business on the deployment,
-is shown a placeholder in its place. A visitor an edge or an env login vouched for, rather than one signed in to a
-user, has no session to sign out of, and is shown the pages. The site's pages would offer them what does not work for them, and signing in from
-one would end their session in the application.
+Unless a site is [shown to everyone](#a-site-shown-to-everyone), the node shows a page of it only to a visitor who is not
+signed in, or who is signed in to the site's client. A visitor signed in to the application in another client, such as
+one who works for another business on the deployment, is shown a placeholder in its place: the site's pages would offer
+them what does not work for them, and signing in from one would end their session in the application. A visitor an edge
+or an env login vouched for, rather than one signed in to a user, has no session to sign out of, and is shown the pages.
 
 - **The default placeholder** is a plain page in the site's client's words. It names the client the visitor is signed
   in to and the site's client, and offers a **Sign out** button and a link back to the application. Its words are the
@@ -118,15 +123,19 @@ one would end their session in the application.
   every visitor, so a placeholder of the site's own can use its look.
 - **A page varies by who asks.** Every page goes out with `Vary: Cookie`, so a cache in front of the node never hands
   one visitor's answer to another, and each answer has an `ETag` of its own bytes.
-- **A site can be shown to everyone.** A site whose `shownToEveryone` is true shows its pages to every visitor, whatever
-  client they are signed in to, and never a placeholder. It suits a site of plain public pages that read nothing for
-  the visitor, such as a business's own pages and a list they read through a service principal: there a placeholder
-  would only hide pages that work for anyone. Registering or signing in from one of its pages still joins the site's
-  client, so a page that offers it should ask `kdr.me()` who is signed in first. The boot refuses a site that sets it
-  and also names a `placeholderPage`.
 
 The rule holds for every page under `/cp`, whatever content server a component serves them with. A site whose pages are
 served elsewhere decides for itself: its page can ask `kdr.me()` which client the visitor is signed in to.
+
+### A site shown to everyone
+
+A site whose `shownToEveryone` is true shows its pages to every visitor, whatever client they are signed in to, and never
+a placeholder. It suits a site of plain public pages that read nothing for the visitor, such as a business's own pages
+and a list they read through a service principal: there a placeholder would only hide pages that work for anyone.
+
+Registering or signing in from one of its pages still joins the site's client, so a page that offers it should ask
+`kdr.me()` who is signed in first. A site whose pages do not offer it sets `takesMembers` to false as well. The boot
+refuses a site that is shown to everyone and serves no pages, or also names a `placeholderPage`.
 
 ## Where its pages are served
 

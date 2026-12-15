@@ -267,7 +267,7 @@ class AuthFormHandler(
             throw KdrException.mkInput("A new account is placed by its site or by its client, persona and personaSuffix, not both.")
         }
         // Before the code is spent, so a visitor of a site that is not live keeps their code for the right page.
-        val memberSite = site?.let { MemberSites.forVisitor(cxt, it) }
+        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
         verifyCodeOrThrow(cxt, address, formAuthToken, verifyCode)
         val existing = userService.queryByPrimaryId(cxt, address)
         if (existing != null && existing.enabled && (!existing.needsRealUsername || existing.hasPassword)) {
@@ -398,7 +398,7 @@ class AuthFormHandler(
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
         requireSignInOpen(cxt, loginId)
         // Before the lookup, so the refusal says nothing of whether the login id has a user.
-        val memberSite = site?.let { MemberSites.forVisitor(cxt, it) }
+        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
         val row = userService.queryByLoginId(cxt, loginId)
             ?: refuseUnknownLogin(cxt, loginId, formAuthToken, verifyCode)
         verifyCodeOrThrow(cxt, row.primaryId, formAuthToken, verifyCode, attemptKey = loginId)

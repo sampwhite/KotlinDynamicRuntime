@@ -172,7 +172,8 @@ declares and a deployment makes live. A visitor who registers or signs in from o
 as the site says, never as more than an ordinary user, and an address the auto-admin rule qualifies is no exception
 there. A visitor signing in who has no user in that client yet gets one. Behind the env gate, a live site's calls pass
 without env access, with the registering and signing in its pages do, and so do the content root's pages when the site
-serves its pages there.
+serves its pages there. A site declared to take no members (`takesMembers`) opens no registering or signing in, and is
+refused when a visitor names it to do either.
 
 ## API keys and access tokens
 

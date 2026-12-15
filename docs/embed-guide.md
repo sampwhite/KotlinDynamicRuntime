@@ -105,12 +105,16 @@ await kdr.signIn(email, code, { acknowledged: true });
 Without it, joining such a client is refused with a message saying why.
 
 On a node behind the env gate, a live site's registering and signing in calls are open to its visitors, and so are its
-copy (below) and the calls the site declares. A page that makes any other call still needs it on the allow list.
+copy (below) and the calls the site declares. A page that makes any other call still needs it on the allow list. A site
+whose `takesMembers` is false opens no registering or signing in calls, `kdr.me()` among them, and registering or signing
+in through it is refused on any node.
 
 A visitor signed in to the application in another client is not the site's visitor. A page the node serves under `/cp`
-is not shown to them, and they see a placeholder instead ([Member sites](member-sites.md#who-is-shown-its-pages)). A
-page served elsewhere is shown to everyone, so it asks `kdr.me()`: a `client` other than the site's means the visitor is
-signed in elsewhere, and signing in from your page would end that session. Offer them `kdr.signOut()` first.
+is not shown to them, and they see a placeholder instead ([Member sites](member-sites.md#who-is-shown-its-pages)),
+unless the site is declared with `shownToEveryone`. A page of such a site, like a page served elsewhere, is shown to
+everyone, so if it registers visitors or signs them in, it first asks `kdr.me()`: a `client` other than the site's means
+the visitor is signed in elsewhere, and signing in from your page would end that session. Offer them `kdr.signOut()`
+first.
 
 ### The client's words on the page
 
