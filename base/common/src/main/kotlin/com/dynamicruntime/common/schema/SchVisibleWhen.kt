@@ -87,6 +87,10 @@ fun requiredGateProblem(where: String, property: String): String =
  * absent, and numbers compare by value -- so sending null or "" cannot clear a stored value either. What is left is
  * compared as JSON values ([jsonEquals], issue #2060), since a day or a moment may arrive coerced and is stored as text.
  *
+ * The field's own `default` counts as left out too (issue #2122): reading a request fills in a required default, and
+ * nothing here can tell that value from one the caller sent. So it never replaces a stored value, and a new entry is left
+ * without it, for the write to fill in once the gate has run (`withDefaults`).
+ *
  * A field whose gate the caller passes, or that has none, is taken as sent; its nested object fields are judged the
  * same way, a list's elements index by index against the stored list's, and a map's entries (issue #1055) key by
  * key against the stored map's. Removing a container that still holds a
@@ -150,7 +154,8 @@ fun keepGatedFields(
         if (gate != null && !allows(gate)) {
             val sent = gateComparable(incomingValue, depth + 1)
             when {
-                sent == null -> if (storedValue != null) out[name] = storedValue else out.remove(name)
+                sent == null || isGateDefault(prop, sent, depth + 1) ->
+                    if (storedValue != null) out[name] = storedValue else out.remove(name)
                 !jsonEquals(sent, gateComparable(storedValue, depth + 1)) -> refused.add(at)
                 // Unchanged: store it exactly as it was, not as this caller happened to spell it.
                 else -> out[name] = storedValue
@@ -194,7 +199,8 @@ private fun nestsFields(valueType: SchType, value: Any?): Boolean = when (value)
 /**
  * Whether [value] (of [type]) holds, at any depth, a value in a field whose gate the caller fails (issue #830) --
  * what removing it would take away from a caller who may not change it: a whole entry, a nested object, a list
- * element.
+ * element. A field's own `default` is not such a value (issue #2122): the server fills it in for whoever made the entry, who
+ * could otherwise not delete what they made.
  */
 fun holdsGatedValue(type: SchType, value: Any?, allows: (expression: String) -> Boolean, depth: Int = 0): Boolean {
     if (depth > SGATE.maxDepth) {
@@ -205,7 +211,7 @@ fun holdsGatedValue(type: SchType, value: Any?, allows: (expression: String) -> 
             val child = value[name]
             val gate = prop.visibleWhen
             if (gate != null && !allows(gate)) {
-                gateComparable(child, depth + 1) != null
+                gateComparable(child, depth + 1)?.let { !isGateDefault(prop, it, depth + 1) } == true
             } else {
                 holdsGatedValue(prop.valueType, child, allows, depth + 1)
             }
@@ -217,6 +223,10 @@ fun holdsGatedValue(type: SchType, value: Any?, allows: (expression: String) -> 
         else -> false
     }
 }
+
+/** Whether [comparable] -- a value as [gateComparable] gives it -- is [prop]'s own `default` (issue #2122). */
+private fun isGateDefault(prop: SchProperty, comparable: Any, depth: Int): Boolean =
+    jsonEquals(comparable, gateComparable(prop.valueType.default, depth))
 
 /**
  * A value as the gate compares it (issue #830), the way the page decides a field is untouched: null and blank text
