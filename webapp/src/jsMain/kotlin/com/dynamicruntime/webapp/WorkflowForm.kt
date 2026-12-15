@@ -11,6 +11,7 @@ import com.dynamicruntime.common.schema.SLDM
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.util.analyzeTemplate
 import kotlinx.browser.document
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.await
@@ -225,33 +226,26 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     val drafts = useTableDrafts()
     val updateValues = valuesState.component2()
     // The ids a counter issued for this form (issue #1849), asked for while the form can be saved -- as a create opens,
-    // or as an edit starts on a form whose counter field is empty -- so the person sees them before saving, and the
+    // or as an edit starts on a form whose counter field is empty -- so the person sees them before saving, with the
     // tokens the save sends back to store them. Keyed by the fields still lacking one, so a view read again in place
-    // that adds one asks for it, and typing asks nothing. Each ask uses up an id. A counter that gives its ids at save
-    // (issue #1852) is asked nothing here: a create leaves its field to the server, and an edit asks at Save.
-    val counterTokensState = useState<List<String>>(emptyList())
-    val counterTokens by counterTokensState
-    val updateCounterTokens = counterTokensState.component2()
+    // that adds one asks for it, and typing asks nothing. Each ask uses up an id, so an id is asked for only once the form
+    // draws its field, and kept for the rest of the visit (issue #2112): changing an answer back puts it back. A counter
+    // that gives its ids at save (issue #1852) is asked nothing here: a create leaves its field to the server, and an edit
+    // asks at Save.
+    val keptIdsState = useState<List<KeptId>>(emptyList())
+    val keptIds by keptIdsState
+    val updateKeptIds = keptIdsState.component2()
+    // How this page's forms decide which fields they draw, as each section's [SchemaForm] does, so what is given an id is
+    // judged by the same plan that draws the field, or leaves it off.
+    val fieldOpts = FormOpts(
+        friendly = true, gateAllows = buildCfactGate(wf.cfacts), fieldLayouts = wf.fieldLayouts, countersOnSave = wf.countersOnSave,
+    )
     var counterError by useState<DisplayError?>(null)
+    val savedTypes = wf.tasks.flatMap { wf.savedTraits(it) }.associate { it.traitId to it.type }
     val counterSlots = if (isEdit && !editing) {
         emptyList()
     } else {
-        counterSlotsToFill(
-            wf.tasks.flatMap { wf.savedTraits(it) }.map { it.traitId to it.type }, wf.countersOnSave,
-        ) { valuesByTrait[it] ?: emptyMap() }
-    }
-    useEffect(counterSlots.joinToString { "${it.traitId}.${it.field}" }) {
-        if (counterSlots.isEmpty()) return@useEffect
-        try {
-            // Every id asked for before any lands, so one landing does not start the ask over (see `useCounterIds`).
-            val issued = counterSlots.map { it to CounterApi.issue(it.counterId, props.client) }
-            updateValues { current ->
-                issued.fold(current) { acc, (slot, id) -> acc + (slot.traitId to (acc[slot.traitId].orEmpty() + (slot.field to id.value))) }
-            }
-            updateCounterTokens { it + issued.map { (_, id) -> id.token } }
-        } catch (e: Throwable) {
-            counterError = userFacingError(e)
-        }
+        counterSlotsToFill(savedTypes.toList(), fieldOpts) { valuesByTrait[it] ?: emptyMap() }
     }
     // Which supplied `filled` defaults are still suggestions (issue #710), by trait: seeded from the view's
     // filled defaults, a field leaving the set the first time it is touched (below) and a "reset" putting it
@@ -274,6 +268,32 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     val storedState = useState(seeded)
     val stored by storedState
     val updateStored = storedState.component2()
+
+    /** The id for each of [slots]: the one this form stores there, which never changes, else one kept, else the next. */
+    suspend fun counterIdsFor(slots: List<CounterSlot>): List<KeptId> =
+        idsFor(slots, storedIds(slots, stored, props.client) + keptIds, client = props.client) { id ->
+            updateKeptIds { keptWith(it, listOf(id)) }
+        }
+
+    useEffect(counterSlots.joinToString { "${it.traitId}.${it.field}" }) {
+        counterError = null
+        if (counterSlots.isEmpty()) return@useEffect
+        try {
+            // Every id asked for before any lands, so one landing does not start the ask over (see `useCounterIds`).
+            val ids = counterIdsFor(counterSlots)
+            updateValues { current ->
+                ids.fold(current) { acc, id ->
+                    val values = acc[id.slot.traitId].orEmpty()
+                    val wanted = savedTypes[id.slot.traitId]?.let { wantsId(it, values, id.slot.field, fieldOpts) } == true
+                    if (wanted) acc + (id.slot.traitId to (values + (id.slot.field to id.value))) else acc
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e // the answers changed while it was asking, or the page was left
+        } catch (e: Throwable) {
+            counterError = userFacingError(e)
+        }
+    }
     // A view read again in place may draw a trait this form has not: its form's type was changed by a save, or Design View
     // draws another type (issue #1903). Seeded from that view as the first was, or its stored data would be drawn empty and
     // a save would replace it. One drawn before keeps what it holds, typed or not. Every trait a switch of ftype may draw
@@ -353,16 +373,6 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     fun taskHasUnsaved(task: WfTaskView): Boolean =
         taskUnsaved(task, valuesByTrait, stored) || drafts.anyDirty(wf.savedTraits(task).map { it.traitId }.toSet())
 
-    // The per-field supplied-default descriptors for a trait's form (issue #710): each defaulted field's mode, an
-    // `offer`'s value for its "Use it" link, whether a `filled` default is still a suggestion, and -- once the
-    // user has touched it -- a reset that restores the value and the mark. Applying an offer needs no callback:
-    // it runs through the field's ordinary edit path in SchemaForm, so only the reset is wired here.
-    // How this page's forms decide which fields they draw, as each section's [SchemaForm] does, so what is given an id at
-    // save (issue #1852) is judged by the same plan that leaves it off.
-    val fieldOpts = FormOpts(
-        friendly = true, gateAllows = buildCfactGate(wf.cfacts), fieldLayouts = wf.fieldLayouts, countersOnSave = wf.countersOnSave,
-    )
-
     /** The fields of [trait] a counter gives an id when this form is saved (issue #1852); none of a trait not written here. */
     fun givenAtSave(trait: WfTraitView): Set<String> = when {
         wf.countersOnSave.isEmpty() || !wf.writes(trait) -> emptySet()
@@ -413,6 +423,10 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     fun checkTrait(trait: WfTraitView, values: Map<String, Any?> = valuesOf(trait.traitId)): InputCheck =
         checkFormInput(trait.type, values, wf.fieldLayouts, givenAtSave(trait))
 
+    // The per-field supplied-default descriptors for a trait's form (issue #710): each defaulted field's mode, an
+    // `offer`'s value for its "Use it" link, whether a `filled` default is still a suggestion, and -- once the
+    // user has touched it -- a reset that restores the value and the mark. Applying an offer needs no callback:
+    // it runs through the field's ordinary edit path in SchemaForm, so only the reset is wired here.
     fun prefillFor(traitId: String): Map<String, FieldPrefill> {
         if (traitId in resolvedTraits) return emptyMap()
         val modes = presentation.modes[traitId] ?: return emptyMap()
@@ -511,23 +525,22 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 // the form with its token, so a save refused after this sends the same id again rather than another.
                 val given = atSave.mapNotNull { slot ->
                     try {
-                        slot to CounterApi.issue(slot.counterId, props.client)
+                        counterIdsFor(listOf(slot)).single()
                     } catch (e: Throwable) {
                         counterError = userFacingError(e)
                         null
                     }
                 }
-                fun withGiven(values: Map<String, Map<String, Any?>>) = given.fold(values) { acc, (slot, id) ->
-                    acc + (slot.traitId to (acc[slot.traitId].orEmpty() + (slot.field to id.value)))
+                fun withGiven(values: Map<String, Map<String, Any?>>) = given.fold(values) { acc, id ->
+                    acc + (id.slot.traitId to (acc[id.slot.traitId].orEmpty() + (id.slot.field to id.value)))
                 }
                 if (given.isNotEmpty()) {
                     sent = withGiven(sent)
                     updateValues { withGiven(it) }
-                    updateCounterTokens { it + given.map { (_, id) -> id.token } }
                 }
                 val body = workflowSaveBody(
-                    wf.workflowId, task.id, save.id, given.fold(entries) { acc, (slot, id) -> withCounterId(acc, slot, id.value) },
-                    gedraId, forUserRef, counterTokens + given.map { (_, id) -> id.token },
+                    wf.workflowId, task.id, save.id, given.fold(entries) { acc, id -> withCounterId(acc, id.slot, id.value) },
+                    gedraId, forUserRef, keptWith(keptIds, given).mapNotNull { it.token },
                 )
                 val outcome = WorkflowApi.save(body, props.client)
                 if (!outcome.saved) {

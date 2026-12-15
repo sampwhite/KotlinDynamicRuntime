@@ -477,17 +477,24 @@ nobody types it (`SchemaForm`). A page asks `/gedra/counter/issue` for the field
 save sends the ids' tokens in `counterTokens`, which no page draws (`formCreateOmittedFields`):
 
 - **The workflow form** (`WorkflowForm`) asks, while the form can be saved -- as a create opens, or as an edit starts on
-  a form whose counter field is empty -- for every counter field of its tasks' traits still lacking an id
+  a form whose counter field is empty -- for every counter field its tasks' forms draw that still lacks an id
   (`counterSlotsToFill`). Keyed by those fields, so a view read again in place that adds one asks for it. A create for
   another client asks that client's copy of the endpoint.
 - **The trait picker** (`NewFormPage`) and **the create for another user** (`CreateForUserPage`) ask as a section of
   such a trait is added (`useCounterIds`, over `counterSlotsInEntries`), keyed by the sections still lacking one so
-  typing asks nothing, and put each id in the first section of its trait without one (`withCounterId`). The create for
+  typing asks nothing, and put each id in the first section of its trait that wants one (`withCounterId`). The create for
   another user asks the picked user's client.
 - **The raw editor** asks for none: an empty counter field stays empty there.
 
-Every ask uses up an id: a page left without saving, a refresh, or a section removed is a gap in the count, which is the
-intended trade (the issue). A failed ask says "Couldn't get this form's id." under the form, and the field stays empty.
+**An id is asked for only once the form draws its field** (`wantsId`, issue #2112), by the form's own plan: not one the
+current answers rule out (the number only a refund has), the viewer is not offered, or the layout leaves out. An answer
+that rules the field out takes its id off the form, and the page keeps the id (`KeptId`), so changing the answer back puts
+the same one back. On an edit the id the form stores comes first (`storedIds`), since a stored id never changes.
+
+Every ask uses up an id: a page left without saving, a refresh, or an id still kept when the form is saved is a gap in the
+count, which is the intended trade (the issue). So is one still on its way when an answer changes. A failed ask says
+"Couldn't get this form's id." under the form, and the field stays empty; an id another counter gave in the same ask is
+kept for the next one.
 
 **A counter that issues at save** (`issue: onSave`, issue #1852) trades the preview for fewer gaps. The catalog and the
 workflow view say which counters do (`countersOnSave`, from their `counters`), and every create page then:

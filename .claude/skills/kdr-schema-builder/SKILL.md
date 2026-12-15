@@ -352,7 +352,8 @@ so declare a secret whose name the list would not catch. It takes no part in val
 fills it: a prefix, a template over the day, then a zero-padded count, such as `R20261117-0042`. The counter is a
 `kdr:counterDef` entry of the client's configuration (`counter(...)` in the `gedraConfig` DSL), with its prefix, its
 digits (2 to 8), and whether it starts again each day. A page asks `/gedra/counter/issue` for an id as it opens a form,
-and shows it read-only; the write that stores it sends the token it was issued with, in `counterTokens`.
+or once an answer asks for the field (issue #2112), and shows it read-only; the write that stores it sends the token it
+was issued with, in `counterTokens`.
 
 - **A create may leave the field out** (issue #1852): `/gedra/formDoc/create`, a creation workflow's save, and
   `/admin/formDocForUser` give it the counter's next id, issued once nothing before the write can refuse the create, and

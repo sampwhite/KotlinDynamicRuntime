@@ -1,6 +1,5 @@
 package com.dynamicruntime.webapp
 
-import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.gedra.GDF
@@ -105,10 +104,12 @@ val NewFormPage = FC<Props> {
         uniqueAskInEntries(values, path) { entryDataType(catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, GDF.entries, it) }
     }
 
-    // A counter's field (issue #1849): given its id as its section is added -- unless its counter gives ids when the
-    // form is saved (issue #1852), when the field is left to the server and not drawn.
+    // A counter's field (issue #1849): given its id once the form draws it -- as its section is added, or as an answer asks
+    // for it (issue #2112) -- unless its counter gives ids when the form is saved (issue #1852), when the field is left to
+    // the server and not drawn.
     val counterIds = useCounterIds(
-        catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, values, updateValues, onSave = catalog?.countersOnSave.orEmpty(),
+        catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, values, updateValues,
+        catalog?.formOpts(entryLabel) ?: FormOpts(),
     )
 
     div {

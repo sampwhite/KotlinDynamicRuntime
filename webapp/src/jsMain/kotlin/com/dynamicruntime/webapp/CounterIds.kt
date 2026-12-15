@@ -11,6 +11,7 @@ import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
+import kotlinx.coroutines.CancellationException
 import react.StateSetter
 import react.useEffect
 import react.useState
@@ -35,6 +36,55 @@ object CounterApi {
 data class CounterSlot(val traitId: String, val field: String, val counterId: String)
 
 /**
+ * An id the page has for [slot]'s field (issue #2112), kept while the page is open: an answer that rules the field out
+ * takes the id off the form, and one that asks for it again puts the same id back rather than using up another. [token]
+ * is null for an id the form already stores, which is sent with none. [client] is whose counter issued it, as the page
+ * named it.
+ */
+class KeptId(val slot: CounterSlot, val value: String, val token: String?, val client: String? = null)
+
+/**
+ * The id out of [kept] for each of [slots], in order, or null where one has to be asked for: the first kept for the same
+ * trait and field, from the same [client], that is not [inUse] and that no earlier slot took. Pure, and covered under
+ * `jsNodeTest`.
+ */
+fun keptIdsFor(slots: List<CounterSlot>, kept: List<KeptId>, inUse: Set<String> = emptySet(), client: String? = null): List<KeptId?> {
+    val taken = inUse.toMutableSet()
+    return slots.map { slot ->
+        kept.firstOrNull { it.slot == slot && it.client == client && it.value !in taken }?.also { taken.add(it.value) }
+    }
+}
+
+/**
+ * An id for each of [slots]: the one [kept] for it ([keptIdsFor]), else the next [client]'s counter issues. [onIssued] is
+ * given each as it is issued, to keep: should a later counter fail, or the ask be given up, the ones already used are there
+ * for the next ask. [issue] asks a counter, and is a test's to replace.
+ */
+suspend fun idsFor(
+    slots: List<CounterSlot>,
+    kept: List<KeptId>,
+    inUse: Set<String> = emptySet(),
+    client: String? = null,
+    issue: suspend (counterId: String, client: String?) -> IssuedId = { counterId, of -> CounterApi.issue(counterId, of) },
+    onIssued: (KeptId) -> Unit,
+): List<KeptId> =
+    slots.zip(keptIdsFor(slots, kept, inUse, client)).map { (slot, had) ->
+        had ?: issue(slot.counterId, client).let { KeptId(slot, it.value, it.token, client) }.also(onIssued)
+    }
+
+/**
+ * The ids a form stores in [slots], out of its [stored] values by trait, as ones to put back: a stored id never changes, so
+ * an edit that takes it off the form and then asks for the field again is given that one. Pure.
+ */
+fun storedIds(slots: List<CounterSlot>, stored: Map<String, Map<String, Any?>>, client: String? = null): List<KeptId> =
+    slots.mapNotNull { slot ->
+        stored[slot.traitId]?.get(slot.field).toOptStr()?.ifBlank { null }?.let { KeptId(slot, it, token = null, client) }
+    }
+
+/** [kept] with [more], each id once. */
+fun keptWith(kept: List<KeptId>, more: List<KeptId>): List<KeptId> = (kept + more).distinctBy { it.slot to it.value }
+
+/**
  * The counters a catalog or a workflow view says give their ids when a form is saved ([CTR.issueOnSave], issue #1852),
  * from its [CTR.counters] map: a page asks for none of theirs and leaves their fields to the server on a create. Empty
  * when the map is absent -- a client with no counters, or an older node -- and every counter then issues as a form
@@ -44,21 +94,29 @@ fun countersOnSaveOf(raw: Any?): Set<String> =
     raw.toJsonMapOrEmpty().filterValues { it.toJsonMapOrEmpty()[CTR.issue] == CTR.issueOnSave }.keys
 
 /**
- * The counter fields of [traits] -- each trait id with its data type -- that [valuesOf] gives no value yet, each trait
- * once: what a create page asks ids for as it opens, so the person sees them before the form is saved. A counter in
- * [onSave] gives its ids when the form is saved instead (issue #1852), so its fields are not asked for here. Pure, and
- * covered under `jsNodeTest`.
+ * The counter fields of [traits] -- each trait id with its data type -- that the form is to show an id in and that
+ * [valuesOf] gives none yet ([wantsId]), each trait once: what a create page asks ids for as it opens, so the person sees
+ * them before the form is saved. [opts] is how the form is drawn. Pure, and covered under `jsNodeTest`.
  */
 fun counterSlotsToFill(
     traits: List<Pair<String, SchType>>,
-    onSave: Set<String> = emptySet(),
+    opts: FormOpts,
     valuesOf: (String) -> Map<String, Any?>?,
 ): List<CounterSlot> =
     traits.distinctBy { it.first }.flatMap { (traitId, type) ->
         val values = valuesOf(traitId) ?: return@flatMap emptyList()
-        counterFieldsOf(type).filter { (field, id) -> id !in onSave && values[field].toOptStr().isNullOrEmpty() }
+        counterFieldsOf(type).filterKeys { wantsId(type, values, it, opts) }
             .map { (field, counterId) -> CounterSlot(traitId, field, counterId) }
     }
+
+/**
+ * Whether a form section of [type] holding [values] is to be given an id for the counter's [field] now: it has none, and
+ * the form draws the field (issue #2112). One the current answers rule out, the viewer is not offered, or the layout
+ * leaves out would be refused, or never seen; and a counter that gives its ids at save (issue #1852) has its field left
+ * off until then.
+ */
+fun wantsId(type: SchType, values: Map<String, Any?>, field: String, opts: FormOpts): Boolean =
+    values[field].toOptStr().isNullOrEmpty() && drawsField(type, values, field, opts)
 
 /**
  * The fields of a form section of [type] holding [values] that a counter gives an id when the form is saved (issue
@@ -103,27 +161,33 @@ fun idsGivenAtSave(entries: List<Map<String, Any?>>, onSave: Set<String>, dataTy
 /**
  * The counter fields of [entries] -- a create's `{traitId, data}` entries -- that have no id yet, one slot an entry and
  * field, so two entries of a keyed trait are each given their own. [dataTypeOf] is a trait's data type, or null for one
- * the page does not know; an [onSave] counter's fields are left to the server (issue #1852). Pure, and covered under
- * `jsNodeTest`.
+ * the page does not know, and [opts] how the form is drawn, which says whether a field is to have one ([wantsId]). Pure,
+ * and covered under `jsNodeTest`.
  */
 fun counterSlotsInEntries(
     entries: List<Map<String, Any?>>,
-    onSave: Set<String> = emptySet(),
+    opts: FormOpts,
     dataTypeOf: (String) -> SchType?,
 ): List<CounterSlot> =
     entries.flatMap { entry ->
         val traitId = entry[GE.traitId].toOptStr() ?: return@flatMap emptyList()
-        counterSlotsToFill(listOfNotNull(dataTypeOf(traitId)?.let { traitId to it }), onSave) { entry[GE.data].toJsonMapOrEmpty() }
+        counterSlotsToFill(listOfNotNull(dataTypeOf(traitId)?.let { traitId to it }), opts) { entry[GE.data].toJsonMapOrEmpty() }
     }
 
 /**
  * [entries] -- a create's `{traitId, data}` entries -- with [value] put in [slot]'s field of the first entry of its trait
- * that has none, or as they were when every one has. How an id the page asked for lands where it was asked for, even
- * if the person added or moved sections while it was on its way.
+ * that has none and whose data [takes] one, or as they were when there is no such entry. How an id the page asked for
+ * lands where it was asked for, even if the person added or moved sections, or changed an answer, while it was on its way.
  */
-fun withCounterId(entries: List<Map<String, Any?>>, slot: CounterSlot, value: String): List<Map<String, Any?>> {
-    val at = entries.indexOfFirst {
-        it[GE.traitId] == slot.traitId && it[GE.data].toJsonMapOrEmpty()[slot.field].toOptStr().isNullOrEmpty()
+fun withCounterId(
+    entries: List<Map<String, Any?>>,
+    slot: CounterSlot,
+    value: String,
+    takes: (Map<String, Any?>) -> Boolean = { true },
+): List<Map<String, Any?>> {
+    val at = entries.indexOfFirst { entry ->
+        val data = entry[GE.data].toJsonMapOrEmpty()
+        entry[GE.traitId] == slot.traitId && data[slot.field].toOptStr().isNullOrEmpty() && takes(data)
     }
     if (at < 0) return entries
     val entry = entries[at]
@@ -138,39 +202,48 @@ class CounterIds(val tokens: List<String>, val error: DisplayError?)
  * [inputType] -- the trait picker and the create for another user: each section of a trait a counter numbers is given
  * its id as it is added, so the person sees it before the form is saved, and [values] are updated through
  * [updateValues]. Asked of [client]'s copy of the endpoint when one is named. The ask runs again only when the sections
- * still lacking an id change, not on each keystroke; a section removed while its id is on its way leaves a gap. An
- * [onSave] counter's fields are asked nothing: the server gives their ids when the form is saved (issue #1852).
+ * still lacking an id change, not on each keystroke; a section removed, or an answer changed, while its id is on its way
+ * leaves a gap. Once it has arrived it is kept ([KeptId]) for a section of that trait that wants one later. [opts] is how
+ * the form is drawn, which says whether a field is to have one ([wantsId]).
  */
 fun useCounterIds(
     inputType: SchType?,
     values: Map<String, Any?>,
     updateValues: StateSetter<Map<String, Any?>>,
+    opts: FormOpts,
     client: String? = null,
-    onSave: Set<String> = emptySet(),
 ): CounterIds {
-    val tokensState = useState<List<String>>(emptyList())
-    val tokens by tokensState
-    val updateTokens = tokensState.component2()
+    val keptState = useState<List<KeptId>>(emptyList())
+    val kept by keptState
+    val updateKept = keptState.component2()
     var error by useState<DisplayError?>(null)
     val variants = inputType?.properties?.get(GDF.entries)?.valueType?.itemType?.variants
-    val slots = variants?.let { v ->
-        counterSlotsInEntries(values[GDF.entries].toJsonListOfMaps(), onSave) { v.select(it)?.properties?.get(GE.data)?.valueType }
-    }.orEmpty()
+    fun dataTypeOf(traitId: String): SchType? = variants?.select(traitId)?.properties?.get(GE.data)?.valueType
+    val entries = values[GDF.entries].toJsonListOfMaps()
+    val slots = counterSlotsInEntries(entries, opts, ::dataTypeOf)
     useEffect(slots.joinToString { "${it.traitId}.${it.field}" }, client) {
+        error = null
         if (slots.isEmpty()) return@useEffect
         try {
             // Every id asked for before any lands: one landing changes the slots, which would start the ask over and use up
             // the ids still on their way.
-            val issued = slots.map { it to CounterApi.issue(it.counterId, client) }
+            val inUse = slots.flatMap { slot ->
+                entries.filter { it[GE.traitId] == slot.traitId }.mapNotNull { it[GE.data].toJsonMapOrEmpty()[slot.field].toOptStr() }
+            }.toSet()
+            val ids = idsFor(slots, kept, inUse, client) { id -> updateKept { keptWith(it, listOf(id)) } }
             updateValues { current ->
-                current + (GDF.entries to issued.fold(current[GDF.entries].toJsonListOfMaps()) { acc, (slot, id) -> withCounterId(acc, slot, id.value) })
+                current + (GDF.entries to ids.fold(current[GDF.entries].toJsonListOfMaps()) { acc, id ->
+                    val type = dataTypeOf(id.slot.traitId)
+                    withCounterId(acc, id.slot, id.value) { data -> type != null && wantsId(type, data, id.slot.field, opts) }
+                })
             }
-            updateTokens { it + issued.map { (_, id) -> id.token } }
+        } catch (e: CancellationException) {
+            throw e // the answers changed while it was asking, or the page was left
         } catch (e: Throwable) {
             error = userFacingError(e)
         }
     }
-    return CounterIds(tokens, error)
+    return CounterIds(kept.mapNotNull { it.token }, error)
 }
 
 /**
