@@ -27,6 +27,7 @@ import com.dynamicruntime.common.gedra.reassembleGedraConfig
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfDefBuilder
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.http.request.ROLE
@@ -195,6 +196,36 @@ class LabelFactsTest : StringSpec({
                 property("text", "The note.")
             }
         } shouldContain "about the caller"
+    }
+
+    // Issue #2083: these are judged on the form whoever looks, so a fact about the caller would never be there.
+    "a rule judged on the form alone may not name a fact about the caller, the platform's or a label's" {
+        /** What the reload of a client says, whose one workflow has a lock holding when [lockWhen] does, and what [rule] adds. */
+        fun refused(id: String, lockWhen: String = "#always", rule: WfDefBuilder.() -> Unit = {}): String {
+            write(cxt, id) {
+                defineClient(clientDef(id))
+                cfact("isAuditor", "People", "True when the caller holds the auditor label.", userLabel = "auditor", scope = CScope.caller)
+                cfact("flagged", "Notes", "The form is flagged.", scope = CScope.form)
+                trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.") { property("text", "The note.") }
+                workflow("noting", WfEntry.normal) {
+                    task("jot", "Jot it") {
+                        trait("note")
+                        save("save", "Save", WfSaveKind.edit)
+                        saveWhen(CFACTS.loggedIn)
+                    }
+                    lock("note", writableVia = "jot", whenCfacts = lockWhen)
+                    rule()
+                }
+            }
+            return shouldThrow<KdrException> { GedraConfigReload.reloadClient(cxt, id) }.message.orEmpty()
+        }
+        for ((i, fact) in listOf(CFACTS.loggedIn, "isAuditor").withIndex()) {
+            val named = "names '$fact' (about the caller)"
+            refused("labelfacts2083elig$i") { eligibility("mine", fact, "Not for this form.") } shouldContain
+                "has an eligibility test 'mine' that $named"
+            refused("labelfacts2083rule$i") { formFact("flagged", fact) } shouldContain "has a 'flagged' form-fact rule that $named"
+            refused("labelfacts2083lock$i", lockWhen = fact) shouldContain "has a lock on trait 'note' that $named"
+        }
     }
 
     "a label fact's declaration round-trips through its stored slot" {
