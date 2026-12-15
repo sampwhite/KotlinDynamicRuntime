@@ -775,8 +775,12 @@ private const val sandboxEditLock =
  * why it changes nothing ([lock], null where it may change it), whether a save is a draft ([savesDraft]), and whether
  * the client is changed in its sandbox rather than here ([changedInSandbox]), which the page leads to. An editor reads
  * [lock] before it offers a save and [savesDraft] for how one takes effect, from this one answer.
+ *
+ * **A workflow's parameters are not configuration** -- whether it is on, who sees it, its time windows -- and a sandbox has
+ * its own, so a client with a sandbox still sets them on its own page: [paramsEditable] is false only for a visitor kept
+ * out of a demo client's configuration (issue #1668).
  */
-class PageEditing(val lock: String?, val savesDraft: Boolean, val changedInSandbox: Boolean) {
+class PageEditing(val lock: String?, val savesDraft: Boolean, val changedInSandbox: Boolean, val paramsEditable: Boolean) {
     /** Whether the page may change the configuration at all. */
     val editable: Boolean get() = lock == null
 }
@@ -789,7 +793,7 @@ class PageEditing(val lock: String?, val savesDraft: Boolean, val changedInSandb
 fun pageEditing(clientId: String, row: ClientOverview?, defSandbox: Boolean): PageEditing {
     val inSandbox = editedInSandbox(row) || (row == null && defSandbox && sandboxParentOf(clientId) == null)
     val lock = row?.configLocked ?: sandboxEditLock.takeIf { inSandbox }
-    return PageEditing(lock, pageSavesDraft(clientId, row, defSandbox), inSandbox)
+    return PageEditing(lock, pageSavesDraft(clientId, row, defSandbox), inSandbox, paramsEditable = row?.configLocked == null)
 }
 
 /**

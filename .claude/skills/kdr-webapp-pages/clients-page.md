@@ -276,7 +276,9 @@ the row is read -- and the line under the chips leads to the sandbox's page (`Sa
 `allClients` administrator, by opening the sandbox first for a client-scoped one), as the publishing bar, the bundle
 editor, Reports, and Design View already did. The backend refuses such a save from the client itself
 (`SandboxEdits.requireChangedInSandbox`) with the 409 `notAsExpected` the page re-reads on, so a page that read the
-client before its sandbox came turns read-only. A client whose sandbox this node does not carry is edited from itself, so its
+client before its sandbox came turns read-only. **A workflow's parameters stay open there** (`paramsEditable`): whether it
+is on, who sees it, and its time windows are not configuration, and a sandbox has its own, so the client's are set only on
+the client's own page. A client whose sandbox this node does not carry is edited from itself, so its
 configuration can be mended. The page decides which **once**, from the overview row it last read (`savesAsDraft`, in `clientDetail`), says
 it beside the save (`saveEffectText`) and sends it as `mode` (`expectedMode`), so the wording and what is sent cannot
 differ. The backend decides at the request (`ClientStoredEdit.target`): a save sent as a draft that would be live is
