@@ -944,6 +944,9 @@ object PFRAG {
 
     /** Design View's namespace for a workflow's own copy against the shared definition's. */
     const val ownCopyNs = "ownCopy"
+
+    /** Design View's namespace for an approval's own copy against its workflow's (issue #1875). */
+    const val approvalCopyNs = "approvalCopy"
 }
 
 /**

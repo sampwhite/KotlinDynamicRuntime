@@ -36,14 +36,36 @@ object FDSEC {
 /**
  * Forms and data's sections (issue #1891), each `id to heading`, in the order the panel draws them: the panel draws a
  * section only when it is here, and the sub-links beside its panel link are this list, so the two cannot disagree.
- * Traits only where the client's configuration is edited ([configEditable]), which also names the listing's section;
- * Form states only for a client the page has a summary row for ([hasOverview]).
+ * Traits and Listing columns always, edited or listed (issue #2102), so the panel's "What is this?" describes the same
+ * sections on every client's page; Workflows only where they are listed ([workflowsShown]), and Form states only where
+ * they are and the page has a summary row for the client ([hasOverview]).
  */
-fun formsDataSections(configEditable: Boolean, hasOverview: Boolean): List<Pair<String, String>> = buildList {
-    if (configEditable) add(FDSEC.traits to "Traits")
-    add(FDSEC.listing to if (configEditable) "Listing columns" else "Forms listing")
-    add(FDSEC.workflows to "Workflows")
-    if (hasOverview) add(FDSEC.formStates to "Form states")
+fun formsDataSections(workflowsShown: Boolean, hasOverview: Boolean): List<Pair<String, String>> = buildList {
+    add(FDSEC.traits to "Traits")
+    add(FDSEC.listing to "Listing columns")
+    if (workflowsShown) add(FDSEC.workflows to "Workflows")
+    if (workflowsShown && hasOverview) add(FDSEC.formStates to "Form states")
+}
+
+/** The traits a client's forms may hold, listed where they are not edited (issue #2102): a dash for none. Pure. */
+fun includedTraitsText(def: ClientDefinitionView): String =
+    (if (def.traitIds.isEmpty()) "—" else def.traitIds.joinToString(", "))
+        .let { list -> templateFillNote(CLD.includedTraits, def)?.let { "$list $it" } ?: list }
+
+/** The columns a client's forms listing adds, listed where they are not edited (issue #2102): a dash for none. Pure. */
+fun listingColumnsText(def: ClientDefinitionView): String =
+    if (def.usageLabels.isEmpty()) "—" else def.usageLabels.joinToString(", ")
+
+/**
+ * Where a client's traits and listing columns are changed, under them where this page lists them rather than edits them
+ * (issue #2102): in its sandbox ([changedInSandbox]), or in its code, for a client with no stored definition ([stored]).
+ * Null otherwise -- a definition with unpublished changes, or a client this node does not run -- where the page's header
+ * already says why nothing is changed here. Pure.
+ */
+fun formsDataReadOnlyNote(changedInSandbox: Boolean, stored: Boolean): String? = when {
+    changedInSandbox -> "Changed in its sandbox."
+    !stored -> "Set in its code."
+    else -> null
 }
 
 /** The heading of the group of where a client runs (issue #1397): the one group the definition editor has no section for. */
@@ -57,9 +79,8 @@ const val runsGroupHeading = "Where it runs"
  * ([whoSetsNote], issue #1116). A list that is empty reads as a dash.
  *
  * What the page shows elsewhere is not repeated here: the load is a chip in the header, the forms and users counts are
- * its links ([clientHeaderLinks]), and the workflows are a section of their own. The traits and the listing columns are
- * too, where their sections are drawn ([traitsShownBelow]); where they are not -- a client declared in source code --
- * they are listed here.
+ * its links ([clientHeaderLinks]), and the traits, the listing columns, and the workflows are sections of Forms and data
+ * ([formsDataSections]).
  * Pure, and covered under `jsNodeTest`.
  */
 fun clientSummaryGroups(
@@ -67,7 +88,6 @@ fun clientSummaryGroups(
     row: ClientOverview?,
     def: ClientDefinitionView?,
     canSeeAllClients: Boolean,
-    traitsShownBelow: Boolean = false,
 ): List<SummaryGroup> {
     val info = def?.info.orEmpty()
     fun text(key: String): String = info[key].toOptStr()?.ifBlank { null } ?: "—"
@@ -100,11 +120,6 @@ fun clientSummaryGroups(
         add("Form states" to formStatesRowText(info[CLD.manualFormStates] == true, row?.formStatesAutoLimit))
         // Whether its members see other people's addresses (issue #1937).
         add("Email addresses" to if (info[CLD.membersSeeEmails] == true) "Members see them" else "Members see names only")
-        // Each listed only where its section is not drawn below (issue #1491).
-        if (!traitsShownBelow) {
-            add("Listing columns" to list(def.usageLabels))
-            add("Traits" to fromTemplate(CLD.includedTraits, list(def.traitIds)))
-        }
     }
     val platform = buildList {
         if (def == null) return@buildList
@@ -132,8 +147,8 @@ fun clientSummaryGroups(
 }
 
 /** Every row of [clientSummaryGroups], in order: the summary as one list, for what reads a row by its label. Pure. */
-fun clientSummaryRows(clientId: String, row: ClientOverview?, def: ClientDefinitionView?, canSeeAllClients: Boolean, traitsShownBelow: Boolean = false): List<Pair<String, String>> =
-    clientSummaryGroups(clientId, row, def, canSeeAllClients, traitsShownBelow).flatMap { it.rows }
+fun clientSummaryRows(clientId: String, row: ClientOverview?, def: ClientDefinitionView?, canSeeAllClients: Boolean): List<Pair<String, String>> =
+    clientSummaryGroups(clientId, row, def, canSeeAllClients).flatMap { it.rows }
 
 /** A link in the client page's header (issue #1397): its words, and where it goes -- null for a count with nowhere to go. */
 class HeaderLink(val text: String, val href: String?)

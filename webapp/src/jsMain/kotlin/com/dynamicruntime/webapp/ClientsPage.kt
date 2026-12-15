@@ -375,6 +375,8 @@ private fun ChildrenBuilder.clientDetail(
     // A client whose configuration is not edited here -- declared in code -- still lists its workflows, for
     // their time windows: parameters, set here whoever declared the workflow (issue #1386).
     val workflowsShown = configEditable || present
+    // Its traits and listing columns are listed wherever its definition could be read, edited or not (issue #2102).
+    val formsDataShown = workflowsShown || def != null
     val issues = def?.issues?.map {
         "${it.message} ${it.degradedTo}".trim() + (if (it.origin.isEmpty()) "" else " (${originWord(it.origin)})")
     }
@@ -388,7 +390,7 @@ private fun ChildrenBuilder.clientDetail(
     val panels = buildList {
         if (stepsLeft != null) add(panelGettingStarted to "Getting started")
         add(panelDefinition to "Definition")
-        if (workflowsShown) add(panelFormsData to "Forms and data")
+        if (formsDataShown) add(panelFormsData to "Forms and data")
         if (!overridesRefused) add(panelCopy to "Copy")
         if (present) add(panelImages to "Images")
         add(panelPublishing to publishingHeading(row))
@@ -397,7 +399,7 @@ private fun ChildrenBuilder.clientDetail(
     }
     // Forms and data's sections (issue #1891): long enough that reaching one means scrolling, so the panel's link has
     // links to each. The panel draws exactly these.
-    val formsSections = formsDataSections(configEditable, hasOverview = row != null)
+    val formsSections = formsDataSections(workflowsShown, hasOverview = row != null)
     val formsSectionTitles = formsSections.toMap()
     // A page of panels (issue #1919): the card, and beside it -- on a screen wide enough, for a page long enough -- a side
     // menu of its panels and Forms and data's sections, from the lists the links at the card's top draw.
@@ -548,7 +550,7 @@ private fun ChildrenBuilder.clientDetail(
                     +"Loading…"
                 }
             }
-            val groups = clientSummaryGroups(clientId, row, def, acrossClients, traitsShownBelow = configEditable)
+            val groups = clientSummaryGroups(clientId, row, def, acrossClients)
             val (shown, folded) = if (selfServe) groups.partition { it.heading !in platformSetGroups } else groups to emptyList()
             summaryGroups(shown, row, def, acrossClients, pageCopy)
             if (folded.isNotEmpty()) {
@@ -560,8 +562,20 @@ private fun ChildrenBuilder.clientDetail(
                 }
             }
         }
-        if (workflowsShown) {
+        if (formsDataShown) {
             val formsDataDirty = pending.inPanel(panelFormsData)
+            // Where the traits and listing columns are listed rather than edited (issue #2102): what they are, and where
+            // they are changed.
+            val readOnlyNote = formsDataReadOnlyNote(editing.changedInSandbox, stored = def?.stored != null)
+            fun ChildrenBuilder.listedSection(text: String?) {
+                p { +(text ?: "Loading…") }
+                readOnlyNote?.let { note ->
+                    p {
+                        className = ClassName("subtitle")
+                        +note
+                    }
+                }
+            }
             panel(panelFormsData, "Forms and data", pageCopy.explanation(PFRAG.formsDataNs), dirty = formsDataDirty) {
                 // Its sections' links (issue #1891), for a reader already in the panel, and at each section's end a way
                 // back up to them: the panel is long, and the page's links are far above.
@@ -580,7 +594,7 @@ private fun ChildrenBuilder.clientDetail(
                         id = ElementId(FDSEC.traits)
                         +title
                     }
-                    inFormsDataSection(FDSEC.traits) {
+                    if (!configEditable) listedSection(def?.let(::includedTraitsText)) else inFormsDataSection(FDSEC.traits) {
                         ClientTraitsSection {
                             this.clientId = clientId
                             this.stored = stored?.get(CLD.includedTraits).toJsonListOfStrings()
@@ -612,36 +626,43 @@ private fun ChildrenBuilder.clientDetail(
                         id = ElementId(FDSEC.listing)
                         +formsSectionTitles.getValue(FDSEC.listing)
                     }
+                    listedSection(def?.let(::listingColumnsText))
                 }
-                // How the listing draws each row's workflows (issue #1599): for every client, one defined in code included,
-                // since a stored listing setting stands over the code's -- beside the columns where those are editable.
-                inFormsDataSection(FDSEC.listing) {
-                    ClientListingLayout {
-                        this.clientId = clientId
-                        this.savesDraft = savesDraft
-                        this.onChanged = onChanged
-                        readOnly = !editing.editable
+                // How the listing draws each row's workflows (issue #1599): for every client this node runs, one defined in
+                // code included, since a stored listing setting stands over the code's -- beside the columns where those are
+                // editable.
+                if (workflowsShown) {
+                    inFormsDataSection(FDSEC.listing) {
+                        ClientListingLayout {
+                            this.clientId = clientId
+                            this.savesDraft = savesDraft
+                            this.onChanged = onChanged
+                            readOnly = !editing.editable
+                        }
                     }
                 }
                 backToFormsData()
                 // Its workflows made from templates (issue #1120), offered where the traits are, for the same reason.
-                h3 {
-                    id = ElementId(FDSEC.workflows)
-                    +formsSectionTitles.getValue(FDSEC.workflows)
-                }
-                inFormsDataSection(FDSEC.workflows) {
-                    ClientWorkflowsSection {
-                        this.clientId = clientId
-                        this.savesDraft = savesDraft
-                        this.configEditable = configEditable
-                        paramsEditable = editing.editable
-                        formsOpenable = impactFormsOpenable(acrossClients, onSandboxPage = row?.sandboxOf != null)
-                        // How a workflow made restricted is opened to people (issue #1384): empty as shipped, said by a flavor.
-                        newWorkflowNote = pageCopy.opt(PFRAG.workflowsNs, PFRAG.newWorkflowNote)
-                        this.onChanged = onChanged
+                formsSectionTitles[FDSEC.workflows]?.let { title ->
+                    h3 {
+                        id = ElementId(FDSEC.workflows)
+                        +title
                     }
+                    inFormsDataSection(FDSEC.workflows) {
+                        ClientWorkflowsSection {
+                            this.clientId = clientId
+                            this.savesDraft = savesDraft
+                            this.configEditable = configEditable
+                            paramsEditable = editing.editable
+                            formsOpenable = impactFormsOpenable(acrossClients, onSandboxPage = row?.sandboxOf != null)
+                            // How a workflow made restricted is opened to people (issue #1384): empty as shipped, said by a
+                            // flavor.
+                            newWorkflowNote = pageCopy.opt(PFRAG.workflowsNs, PFRAG.newWorkflowNote)
+                            this.onChanged = onChanged
+                        }
+                    }
+                    backToFormsData()
                 }
-                backToFormsData()
                 // Bringing its forms' stored state up to date with the configuration above now, rather than overnight
                 // (issue #1412). A sandbox's too: its forms are its own.
                 row?.takeIf { FDSEC.formStates in formsSectionTitles }?.let { overview ->

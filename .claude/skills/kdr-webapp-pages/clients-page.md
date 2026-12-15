@@ -92,7 +92,7 @@ The page has a header, and then panels: each a keyed `section` (the shared `pane
   - the issues, as a warning block. A warning (issue #1948: `GCI.warning`, a configuration kept as written) is led by
     "Warning: " (`configIssueText`), and the load counts warnings apart from what was forgiven ("Loaded, 1 warning");
   - links to the panels, which scroll rather than set a hash. Forms and data's link has sub-links to its sections --
-    Traits, Listing columns (Forms listing where it is not edited), Workflows, and Form states, as the panel draws them
+    Traits, Listing columns, Workflows, and Form states, as the panel draws them
     (issue #1891) -- which scroll the same way, to headings kept clear of the app bar (`.panel h3[id]`). The panel and
     the sub-links read one list (`formsDataSections`, ids in `FDSEC`), so a section drawn always has its link. The panel
     repeats those links under its heading (`sectionLinks`), and each section ends with "↑ Back to Forms and data"
@@ -110,7 +110,12 @@ The page has a header, and then panels: each a keyed `section` (the shared `pane
   1. **Definition**: the editor first, then the read-only rows. The rows are grouped as the editor's sections are (`clientSummaryGroups`: About, How it behaves, Platform), plus *Where it runs*. The groups sit side by side where there is room. How it behaves includes **Email addresses**
      (`membersSeeEmails`, issue #1937): whether the client's members see other people's addresses where a form or a
      workflow names a person, a flag its administrator sets and off by default.
-  2. **Forms and data**: Traits, then Listing columns, then Workflows, then Form states.
+  2. **Forms and data**: Traits, then Listing columns, then Workflows, then Form states. Traits and Listing columns are
+     drawn on every client's page whose definition was read (issue #2102), so the panel's "What is this?" describes the
+     same sections everywhere and How it behaves never lists them: edited where the configuration is
+     (`configEditable`), and otherwise listed on a line each (`includedTraitsText`, `listingColumnsText`) with where
+     they are changed beneath (`formsDataReadOnlyNote`: "Changed in its sandbox.", or "Set in its code."). Workflows,
+     the listing's workflow layout, and Form states need a client this node runs (`workflowsShown`).
   3. **Copy**.
   4. **Images**: Web assets, then what a link to the site shows (for a caller who sees every client, issue #1783;
      see `client-web-assets.md`), then Files.
@@ -517,9 +522,8 @@ removal, so adding a column keeps the Name column it had; removing its last colu
 last default cannot be removed (`usageRemoveBlocked`). Saves take effect as the definition's do, live or a draft. The
 section's "What is this?" is the `clients` file's `listingColumns` namespace (`PFRAG.listingColumnsNs`).
 
-**The workflow layout** (issue #1599, `ClientListingLayout.kt`), under the listing columns -- or, for a client defined in
-code, which has no Listing columns section, under a **Forms listing** heading of its own: **Workflows in the forms
-list**, a choice of "Your turn column, then the rest" (`split`, the default) or "One Workflows column" (`combined`) that
+**The workflow layout** (issue #1599, `ClientListingLayout.kt`), under the listing columns, edited or listed: **Workflows
+in the forms list**, a choice of "Your turn column, then the rest" (`split`, the default) or "One Workflows column" (`combined`) that
 saves at once (`usageLayoutRequest`, `POST /clientAdmin/client/usages/layout`), live or a draft as the page's other
 saves, with where it is stored beside it. It reads the listing columns' catalog. The catalog says what the client runs (`CUS.workflowLayout`) and the configuration
 holding its listing settings (`CUS.layoutConfigName`); a first setting goes into the editors' own configuration

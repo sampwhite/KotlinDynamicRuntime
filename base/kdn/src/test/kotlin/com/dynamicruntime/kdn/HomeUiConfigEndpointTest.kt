@@ -79,7 +79,7 @@ class HomeUiConfigEndpointTest : StringSpec({
             HFRAG.home to listOf(HFRAG.formsNs, HFRAG.workflowFormsNs, HFRAG.sandboxNs),
             PFRAG.clients to PFRAG.clientsExplained,
             PFRAG.reports to listOf(PFRAG.viewsNs, PFRAG.newReportNs),
-            PFRAG.design to listOf(PFRAG.ownCopyNs),
+            PFRAG.design to listOf(PFRAG.ownCopyNs, PFRAG.approvalCopyNs),
             PFRAG.users to listOf(PFRAG.userListNs),
             PFRAG.catalog to listOf(PFRAG.endpointListNs),
         )
@@ -109,6 +109,7 @@ class HomeUiConfigEndpointTest : StringSpec({
             Triple(PFRAG.reports, PFRAG.newReportNs, "docs/reference/report-paths.md"),
             Triple(PFRAG.design, PFRAG.ownCopyNs, "docs/reference/form-layouts.md"),
             Triple(PFRAG.design, PFRAG.ownCopyNs, "docs/reference/schema-dialect.md"),
+            Triple(PFRAG.design, PFRAG.approvalCopyNs, "docs/reference/form-layouts.md"),
             Triple(PFRAG.users, PFRAG.userListNs, "docs/reference/roles-and-access.md"),
             Triple(PFRAG.catalog, PFRAG.endpointListNs, "docs/api-guide.md"),
             Triple(PFRAG.catalog, PFRAG.endpointListNs, "docs/reference/roles-and-access.md"),

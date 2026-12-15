@@ -20,18 +20,20 @@ How the client behaves for its people.
 
 - **Time zone** is the zone its dates and times are shown and entered in. Changing it moves no stored moment.
 - **User labels** are words an administrator puts on this client's users, such as `reviewer` or `siteLead`. A
-  label grants nothing by itself, but workflows rely on them. A workflow can be **seen** only by users given a
-  label, so a workflow for site leads is shown to site leads alone. And an approval step is taken by a user given
-  the label it names, such as `reviewer`, so a review workflow has nobody to approve its forms until some user is
-  given that label.
+  label grants nothing by itself, but the client's rules rely on them. A workflow can be **seen** only by its
+  administrators and the users given a label, so a workflow for site leads is shown to site leads alone. An approval
+  step is taken by a user given the label it names, such as `reviewer`, so a review workflow has nobody to approve
+  its forms until some user is given that label. A label can also decide who may take a step, who may read part of
+  a form, or who may change something a workflow has locked.
+- **Label notes** say, for each label, who should be given it. The Users page shows each note beside its label,
+  where a user's labels are chosen.
 - **Session hours** is how long a sign-in lasts before the person must sign in again.
-- **Refresh interval seconds** is how often an open page that nobody is using reads what it shows again.
-- **Listing columns** are columns the forms listing adds for this client's forms, each showing a field of a trait.
-  Suppose a conference-session trait records which **track** a session belongs to. With a column for it, the listing
-  shows each form's track at a glance, without opening the form, and the forms can be searched and sorted by
-  track.
-- **Traits**, where listed here, are the kinds of information its forms may hold. A client whose configuration is
-  edited on this page chooses them under **Forms and data**.
+- **Refresh interval seconds** is how often an open page that nobody is using reads what it shows again. The
+  platform sets it, and a client's own administrator cannot change it.
+- **Form states** says whether a change to the client's configuration brings its forms up to date as it is saved,
+  or waits to be done by hand under **Form states**, below, or by the nightly recalculation.
+- **Email addresses** says whether the client's members see other people's email addresses, as people who all know
+  each other would, or only their names. Its editors and administrators always see addresses.
 
 
 /-where none: the Clients page's explanations, an administrator's page. -/
@@ -68,16 +70,25 @@ Where the client is defined, and where it runs.
 /-where none: the Clients page's explanations, an administrator's page. -/
 # @formsData
 # +whatIsThis
-What the client's forms hold, and the steps people take to fill them in.
+What the client's forms hold, how its forms listing shows them, and the steps people take to fill them in. Where
+this page cannot change them, as for a client changed in its sandbox, each section lists what the client has and says
+where it is changed.
 
 - **Traits** are kinds of information, such as an expense report or a site visit, each with its own fields. A form
   holds the traits its workflows collect. A workflow can collect only the traits the client has: the platform's
   global traits it chooses to include, and the traits it defines for itself.
-- **Workflows** are what people do with a form: create it, fill it in, approve it. Each is made from one of the
-  deployment's templates. The template fixes the steps and their rules, and the client names each step and chooses
-  the traits it collects.
-- **Who and when.** A workflow can be limited to the users given one of the **user labels** above, so that only
-  they see it. Its **time windows** say when it is available at all, and when new forms may join it.
+- **Listing columns** are columns the forms listing adds for this client's forms, each showing a field of a trait.
+  Suppose a conference-session trait records which **track** a session belongs to. With a column for it, the listing
+  shows each form's track at a glance, without opening the form, and the forms can be searched and sorted by track.
+  **Workflows in the forms list** chooses how the listing shows where each form stands in its workflows.
+- **Workflows** are what people do with a form: create it, fill it in, approve it. Most are made from one of the
+  deployment's templates, which **Made from** names. The template fixes the steps and their rules, and the client
+  names each step and chooses the traits it collects. A workflow written whole, in one of the client's bundles or in
+  its code, has no template, and is changed where it is written.
+- **Who and when.** **Seen by** says who sees a workflow: everyone, or the client's administrators and the users
+  given one of the **user labels** above. Its **time windows** say when it is available at all, and when new forms
+  may join it. **On/off** turns a workflow off without removing it.
+- **Form states** brings the client's forms up to date with a change to its configuration, such as a workflow added.
 
 
 /-where none: the Clients page's explanations, an administrator's page. -/
@@ -99,11 +110,16 @@ value, and the listing's search offers a filter for it.
 - **The field** a column shows decides how it is searched and sorted. A number or a date gives a range. A field
   with choices offers them and shows their labels. A yes-or-no field gives a Yes or No filter. Any other field is
   text, and **Search by part of the text** adds a filter that matches part of it.
-- **More options** take a value written by hand, such as two fields joined, which is searched as text. A
-  **presentation** changes only how a cell reads, adding a unit or a currency, for example, while the column still
-  searches and sorts by its value.
+- **More options** take a **value** written by hand, such as two fields joined, which is searched as text unless
+  **Reads as** says it is a number, a date, or another kind. A **presentation** changes only how a cell reads, adding
+  a unit or a currency, for example, while the column still searches and sorts by its value. **Width** makes a
+  column narrower or wider than most.
 - **Until it has its own**, a client shows the deployment's default columns. Adding or changing a column makes
   those defaults the client's own, so they stay. Removing its last column brings the defaults back.
+
+**Workflows in the forms list** chooses how the listing shows where each form stands in its workflows: a **Your
+turn** column of the steps waiting on the person looking, then a **Workflows** column of the rest, or one
+**Workflows** column of them all.
 
 A column changes nothing a form holds. It is stored with the client's definition, and takes effect as the
 definition's changes do.
@@ -114,14 +130,14 @@ definition's changes do.
 # +whatIsThis
 Each form stores its **state**: which workflows it can take part in, and where it stands in each. The state is
 worked out from the form's data and the client's configuration, and it is stored again whenever someone saves the
-form. A change to the configuration alone leaves the forms nobody has saved since with their old state, so they
-do not offer a new workflow, for example. A recalculation runs every night and catches up, and **Recalculate form
-states** does it now. Recalculate after you:
+form. A change to the configuration, such as a workflow added or its entry rules changed, changes what each form
+should be offered. This section says which of these is true for this client:
 
-- **add a workflow**, so that the forms already there offer it;
-- **change a workflow's entry rules**, such as its tests or its time windows, so that each form is offered the
-  workflows it now qualifies for;
-- **publish** such a change, for a client with a sandbox, since the change applies only once it is published.
+- **Brought up to date as it is saved.** Saving a change, or publishing it for a client with a sandbox, recalculates
+  the client's forms, while it holds no more than the deployment's limit.
+- **Left for later.** A client whose definition asks for this to be done by hand, or one holding more forms than the
+  limit, keeps each form's old state until the nightly recalculation catches up, or until **Recalculate form
+  states** does it now.
 
 Recalculating changes no data anybody entered, and keeps every workflow a form has entered and every approval it
 has. It runs while you wait, so it is offered only for a client holding no more forms than the limit the page
@@ -137,10 +153,15 @@ reword any of it.
 - A **file** holds the copy for one part of the application. For example, `home` holds the words of the app bar and
   the home page, and `clients` holds this page's explanations, this one included.
 - Within a file, copy is grouped into **namespaces**, and each piece has a **key**, such as `forms.whatIsThis`.
-- Choose a file to see every key with what it says, or type in **Find** to search every file by its words. **Edit**
-  a key to reword it for this client. **Reset** brings back the words the application shipped with.
+- Choose a file to see every key with what it says, or search every file by a key's words, its name, or where it
+  shows. **Only changed** lists the keys this client has reworded. **Edit** a key to reword it for this client, and
+  **Preview** shows it as it will read. **Reset** brings back the words the application shipped with, or, for a client
+  defined in code that sets the key, the words its code gives.
+- Edits wait on the page until **Save copy**, in the bar at the foot of the window, saves them together. **Discard**
+  drops them.
 
-Copy is configuration: for a client with a sandbox, a change is a draft until it is published.
+Copy is configuration: for a client with a sandbox, a change is made in the sandbox, as a draft until it is
+published.
 
 
 /-where none: the Clients page's explanations, an administrator's page. -/
@@ -187,9 +208,9 @@ The sandbox runs the drafts, with users and data of its own, so a change can be 
 see it before it reaches them. Open the sandbox to make and try a change, and publish from the sandbox's page.
 
 **Getting there.** As an administrator of this client, choose **Open sandbox** in the bar at the top of the page.
-You become a second version of yourself: a user of the sandbox, also an administrator. The bar then shows the
-sandbox's name in place of Open sandbox, and **Back to** the client returns you to your usual self. Both versions of
-you are also listed in the menu under your name in the bar, and choosing one switches to it.
+You become a second version of yourself: a user of the sandbox, also an administrator. The bar then shows a chip
+with the sandbox's name in place of Open sandbox. Choose it, and **Back to** the client returns you to your usual
+self. Both versions of you are also listed in the menu under your name in the bar, and choosing one switches to it.
 
 [Using a sandbox](/docs/design/sandboxes.md#using-a-sandbox) says more: trying a change, publishing it, and what
 is never drafted.
@@ -198,29 +219,30 @@ is never drafted.
 /-where none: the Clients page's explanations, an administrator's page. -/
 # @storedConfig
 # +whatIsThis
-A client's configuration is kept in named parts, one row each: its definition, its copy, a trait or a workflow of its
-own. Every saved change makes a new **revision** of its part.
+A client's configuration made in the app is kept in named **bundles**, one row each: its definition, its copy, a
+trait or a workflow of its own. Every saved change makes a new **revision** of its bundle.
 
-- **Live or draft.** A client without a sandbox runs each part's latest revision, so a change is live once it is
+- **Live or draft.** A client without a sandbox runs each bundle's latest revision, so a change is live once it is
   saved. A client with a sandbox runs only what was published, so its latest revision may be a draft: "v3 draft; v2
   live".
-- **Publishing** makes the latest revisions live. Select the parts and publish them together, so that changes which
-  only work as a set, such as a workflow moved from one part to another, go live at once. A client with a sandbox
+- **Publishing** makes the latest revisions live. Select the bundles and publish them together, so that changes which
+  only work as a set, such as a workflow moved from one bundle to another, go live at once. A client with a sandbox
   publishes from the sandbox's page, where its drafts can be seen first.
 - **Check impact** says first what publishing would do to the forms the client already holds. A publish that would
   change them asks before it goes ahead.
-- **Contents** says how many slots and entries each part holds, and what its published revision holds when that
-  differs. A part that holds nothing, in its latest revision and its published one, can be **deleted**. To delete one
-  that holds entries, remove them from it on the bundles page, save, and publish the emptied part.
+- **Contents** says how many slots and entries each bundle holds, and what its published revision holds when that
+  differs. A bundle that holds nothing, in its latest revision and its published one, can be **deleted**. To delete
+  one that holds entries, remove them from it on the bundles page, save, and publish the emptied bundle.
 
-Configuration written in code is not listed here: it changes with a release of the application.
+Configuration written in code is not listed as bundles of its own. A client changes it on the bundles page, which
+stores the change in a bundle named like the code's, whose **Contents** here begin **Changes to its code**.
 
 
 /-where none: the Clients page's explanations, an administrator's page. -/
 # @files
 /- The Files explanation shows its own image, a component's (`img:kdr:fileRefs`), and walks a client through replacing
    it with one of its own files: the concept, practiced on the text that explains it. Keep the steps' words in step
-   with the page's controls (Add a file, Id, Upload..., Copy, Edit, Insert an image..., Save, Reset), and keep
+   with the page's controls (Add a file, Id, Upload..., Copy, Edit, Insert an image..., Save copy, Reset), and keep
    the first line the image, which step 3 points at. -/
 # +whatIsThis
 ![Copy names an image by where it comes from](img:kdr:fileRefs)
@@ -243,8 +265,11 @@ To try it, make this explanation show an image of your own:
 3. **Edit** it. Its first line shows the diagram above, as `![…](img:kdr:fileRefs)`. Replace that line with
    `![Our diagram](ref:ourDiagram)`. Or delete it, leave the cursor where it was, and choose your file under
    **Insert an image…**, which writes the line for you.
-4. **Save**. This explanation now shows your image to this client's people, as a draft first for a client with a
-   sandbox. **Reset** on the key puts the shipped explanation back.
+4. **Save copy**, in the bar at the foot of the window. This explanation now shows your image to this client's
+   people. **Reset** on the key puts the shipped explanation back.
+
+For a client with a sandbox, do this on the sandbox's page, where its configuration is changed, and publish it for
+the client's people to see it.
 
 Upload the image first: copy naming a file the client does not have is refused when it is saved.
 
@@ -278,7 +303,8 @@ people get it only when it is **published**. A client without a sandbox runs eve
 /-where none: the Clients page's explanations, an administrator's page. -/
 # @bundleList
 # +whatIsThis
-Every bundle the client stores, with what each holds. A bundle is made of **slots**, one for each kind of thing it
+Every bundle the client stores, with what each holds, except those holding its changes to a bundle of its code,
+which are shown with that bundle under **From code**, below. A bundle is made of **slots**, one for each kind of thing it
 can declare, such as **Traits** or **Workflows**. Each slot holds **entries**, one for each thing declared, named by
 its key: a trait by its id, a workflow by its id. What each slot's entries hold, and what an edit of one must send,
 is in [the client configuration reference](/docs/reference/client-configuration.md).
@@ -305,17 +331,24 @@ from another client, naming that client's own name, is offered as this client's:
 /-where none: the Clients page's explanations, an administrator's page. -/
 # @bundleCode
 # +whatIsThis
-What the client runs that no bundle it stores holds, read-only.
+What the client runs from code, which no bundle of its own declares.
 
 - **From the client's code:** bundles a component declares for a client defined in code, such as the sample's Acme.
-  They run as written, and are changed in the code.
-- **A copy of a template's code:** for a client built on a template, such as one started from a starter kit, each of
-  the template's bundles is copied in under the name `from_<template>_<bundle>`. A copy leaves out whatever the
-  client defines itself.
+- **From a template's code:** for a client built on a template, such as one started from a starter kit, each of the
+  template's bundles, under the name `from_<template>_<bundle>`.
 
-The client defines something itself when an entry of its own has the same key as the template's: a trait or a
-workflow with the same id, for example. Its entry **replaces the template's whole**, so the client runs only its own,
-and whatever the template's had that it does not restate is gone. A creation or core details workflow replaces the
-template's of the same kind, whatever its id, and the columns of the forms list replace the template's as a set. An
-entry that replaces one of the template's is marked **replaces the template's**, with the template's version beside
-it, and a save that would make a new replacement says so before it is made.
+Each entry is shown as the code declares it. **Edit** changes it for this client: the change is stored in a bundle of
+the same name, marked to stand over the code's entry, and its line says **changed here**, with the code's version
+beside it.
+
+- **A workflow or a type** keeps only what you change, so a later change to the code still reaches the rest. **Detach
+  from code** stores it whole instead, so that it stops following the code, and **Follow the code** goes back to
+  keeping only the change.
+- **Anything else**, such as a trait or a report, replaces the code's entry whole. The columns of the forms list are
+  changed as one set, with **Edit the columns**, since a client that declares any column declares all of them.
+- **Revert to code** removes the change, and the code's entry comes back. An entry of the code's is never removed: a
+  workflow the client does not want is turned off on its page instead.
+
+An entry of the client's own stands over the code's only when it is marked to. One with the same key and no mark is
+flagged **without the mark**, and a save is refused until it is marked. A creation or core details workflow stands
+over the code's of the same kind, whatever its id.

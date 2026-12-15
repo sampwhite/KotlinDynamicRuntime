@@ -135,7 +135,8 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   account ends** in its last `GUESTK.endingDays` days, counted by the calendar in the client's zone, so "today" and
   "tomorrow" agree with the date its popover gives ("Guest · ends in 3 days", `guestEndingDays`, `guestChipLabel`, the
   `home` file's `guest` namespace, `.guest-chip.ending`). Profile's Remove note and name help have a guest's words
-  (`placeholder.helpOnlyGuest`, `profile.nameHelpGuest`).
+  (`placeholder.helpOnlyGuest`, `profile.nameHelpGuest`), and so does its Your users explanation (`guestUsers`, issue
+  #2102), which speaks of the guest ID where a person's speaks of an address and a password.
 - **The guest lines are copy** (issue #2041): the welcome lines, Dismiss, and the Copy button's label are the `auth`
   file's `guest.made`, `back`, `dismiss`, and `copyLabel`, each filled with `${guestId}` (`guestWords`, which keeps the
   app's own words when a template fails).

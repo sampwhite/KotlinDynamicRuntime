@@ -200,7 +200,8 @@ Current UI-config endpoints:
   registration (`removablePublicUsers`, `removalEndsEverything`). The table's rules are pure (`profileUserRows`,
   `showsUsersTable`, `showsNameColumn`, `usersHelpData`, covered by `ProfileUsersTest`). Its status line is the
   `profile` file's `users.help`, which pulls `users.helpExtra` -- empty as shipped, and the reference flavor's overlay
-  says the bar switches too. The concept behind it is `users.whatIsThis`, opened by the heading's **What is this?**
+  says the bar switches too. The concept behind it is `users.whatIsThis` (`guestUsers.whatIsThis` for a guest, who has no
+  address or password to be told about, issue #2102), opened by the heading's **What is this?**
   (`WhatIsThis`: a disclosure that opens its explanation inline, Markdown from the copy it explains, drawing no link
   when that copy is empty). The link's own words ("What is this?", "Hide") are the app's, not a page's: the shell's
   `home` file's `whatIsThis` namespace, told to every page through `ShellFacts` once the bar has its copy, so a page's
