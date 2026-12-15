@@ -478,7 +478,7 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
     overflow-y: auto;
     overflow-x: hidden;
 }
-/* Both an anchor (a nav item) and a button (Log out, which acts rather than navigates) carry this class, so
+/* Both an anchor (a nav item, or a link out of the app) and a button (Log out, which acts) carry this class, so
    it resets the button chrome to make the two presentations identical. */
 .app-menu-item {
     display: block;

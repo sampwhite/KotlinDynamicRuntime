@@ -421,6 +421,9 @@ private fun isAppPath(path: String): Boolean {
     return segments.isEmpty() || matchRoute(segments) != null
 }
 
+/** Whether [href], a path on this origin, opens one of the app's own pages, which [followAppLink] then follows in the app. */
+fun isAppPageHref(href: String): Boolean = appPathOf(href.substringBefore('#').substringBefore('?'))?.let { isAppPath(it) } == true
+
 /**
  * Replaces the address from [params] via `history.replaceState` (no new history entry, and the router is not told);
  * empty [params] is home. Used to keep the URL in sync with in-page state.
