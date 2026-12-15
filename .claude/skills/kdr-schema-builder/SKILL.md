@@ -478,7 +478,9 @@ field(EI.user, "Confine the search to one user — a userId or an email.") {
 `visibleWhen` is the advertise half of an advertise-and-enforce pair. On **trait data** the enforce half is built in
 (issue #830): every write — create, patch, the core details workflow and workflow saves, import — keeps a gated field's
 stored value for a caller who fails the gate (left out, sent back unchanged, or sent as null or blank) and refuses a
-change to it with a 403 — including removing it by deleting the entry, list element or object that holds it. On an
+change to it with a 403 — including removing it by deleting the entry, list element or object that holds it. The field's
+own `default` is no one's value there (issue #2122): sent, it counts as left out, so a stored value stands and a new entry
+gets the default if the field is required; stored, it does not stop the entry being deleted. On an
 **endpoint input** a handler that accepts the field must enforce the same condition itself, the same relationship
 `optionsSource` has with a handler that bounds its own input. Reads are not gated: anyone who may read the data sees the
 field.

@@ -190,6 +190,32 @@ class SchVisibleWhenTest : StringSpec({
         keepGatedFields(dated, text, mapOf("due" to LocalDate(2026, 12, 10)), failsAdmin).refused shouldBe listOf("due")
     }
 
+    "a hidden field's own default counts as left out (issue #2122)" {
+        val flagged = parseSchemaTypes(
+            mapOf(
+                "t.Flagged" to linkedMapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to linkedMapOf(
+                        "count" to linkedMapOf(SCH.type to SCT.integer, SCH.default to 0, SCH.visibleWhen to "admin"),
+                    ),
+                ),
+            ),
+            existingTypes = emptyMap(),
+        ).getValue("t.Flagged")
+        fun written(stored: Map<String, Any?>?, sent: Any?) = keepGatedFields(flagged, stored, mapOf("count" to sent), failsAdmin)
+        // Over a stored value, which stands, and on a new entry, which is left without one for the write to fill in.
+        written(mapOf("count" to 3L), 0L).let { it.refused shouldBe emptyList(); it.data shouldBe mapOf("count" to 3L) }
+        written(null, 0.0).let { it.refused shouldBe emptyList(); it.data shouldBe emptyMap() }
+        // Any other value is the caller's own.
+        written(mapOf("count" to 3L), 1L).refused shouldBe listOf("count")
+        written(null, 1L).refused shouldBe listOf("count")
+        // So removing it takes nothing away, where removing another value would.
+        holdsGatedValue(flagged, mapOf("count" to 0L), failsAdmin) shouldBe false
+        holdsGatedValue(flagged, mapOf("count" to 3L), failsAdmin) shouldBe true
+        // And someone offered the field sets it to its default like any value.
+        keepGatedFields(flagged, mapOf("count" to 3L), mapOf("count" to 0L), { true }).data shouldBe mapOf("count" to 0L)
+    }
+
     "removing a container that holds a hidden value is a change to it" {
         // The nested object left out of a replace, and a list emptied: each would take a gated value with it.
         keepGatedFields(gatedType, stored, mapOf("title" to "T", "lines" to listOf(mapOf("text" to "a"))), failsAdmin)

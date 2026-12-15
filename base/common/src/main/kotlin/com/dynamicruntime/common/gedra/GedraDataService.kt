@@ -576,9 +576,11 @@ class GedraDataService : ServiceInitializer {
         // minted or locked. A validation throws a 400 from here; a calculation's output is what gets stamped and
         // stored below. `cxt` is bound to the gedra's owner (the create binds it), so its client is the gedra's.
         // Then the caller's `g-visibleWhen` gates (issue #830), on the prepared data as every write path judges it: a
-        // new entry has no stored value to keep, so any value in a field whose gate they fail is refused, before
-        // anything is minted.
+        // new entry has no stored value to keep, so any value but the default in a field whose gate they fail is
+        // refused, before anything is minted.
         val gate = cxt.timed("create.gate") { gatedWrite(cxt, kind) }
+        // Then the defaults again (issue #2122): the gate leaves out that of a field it hides, and it is stored all the same.
+        val defaults = defaultsOf(cxt, kind)
         // Then the trait's `g-onWrite` functions (issue #1501), on the data as it will be stored, as on every write.
         val onWrite = cxt.timed("create.writeFunctions") { writeFunctionsOf(cxt, kind) }
         // And its lists of who wrote it (`g-writers`, issue #1937): on a new entry, the person creating it.
@@ -587,7 +589,8 @@ class GedraDataService : ServiceInitializer {
             entries.map { entry ->
                 val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
                 val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
-                entry + (GE.data to writers(traitId, null, onWrite(traitId, gate.write(traitId, null, data), null)))
+                val gated = defaults(traitId, gate.write(traitId, null, data))
+                entry + (GE.data to writers(traitId, null, onWrite(traitId, gated, null)))
             }
         }
         // Interned as it is minted, so every later reader of this gedra shares one instance. The cache does
@@ -1287,8 +1290,7 @@ class GedraDataService : ServiceInitializer {
                 // it is given none, and a counter's field it is required to have fails the entry as any missing field does.
                 val counted = traitDataTypeIn(union, traitId)?.let(::counterFieldsOf).orEmpty()
                 val kept = entryData - counted.keys
-                // With the defaults of what it must have and leaves out (issue #2087), as on a create.
-                val slim = linkedMapOf<String, Any?>(GE.traitId to traitId, GE.data to defaults(traitId, kept))
+                val slim = linkedMapOf<String, Any?>(GE.traitId to traitId, GE.data to kept)
                 // The files its fields name stay behind (issue #1838): they are another client's, or another deployment's,
                 // and do not travel with an export, so the rest of the entry is kept and the entry is counted. One that
                 // cannot stand without them -- a file field it requires -- is left out under the same count, whatever
@@ -1301,6 +1303,9 @@ class GedraDataService : ServiceInitializer {
                         strippedFiles = true
                     }
                 }
+                // With the defaults of what it must have and leaves out (issue #2087), as on a create; once the files are
+                // out, so that what is left has them (issue #2122).
+                slim[GE.data] = defaults(traitId, slim[GE.data].toJsonMapOrEmpty())
                 // Trait save-time functions (issue #728) run on an import too, so it cannot store what a create
                 // or a patch would refuse. A rejection is treated exactly like the schema failure below --
                 // forgiven and counted when `forgiveInvalidEntries` is set, fatal to the whole import otherwise
@@ -1322,7 +1327,8 @@ class GedraDataService : ServiceInitializer {
                 // The caller's `g-visibleWhen` gates (issue #830), on the prepared data as on a create: an import makes
                 // new forms, so a gated value from someone the gate refuses refuses the whole import -- outside the
                 // forgiving `try` above, since it is a permission rather than a malformed entry.
-                slim[GE.data] = gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty())
+                // Then the defaults the gate left out, as on a create (issue #2122).
+                slim[GE.data] = defaults(traitId, gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty()))
                 // The trait's `g-onWrite` functions (issue #1501), so an import stores what a create would.
                 slim[GE.data] = onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null)
                 val entryId = if (opts.preserveEntryIds) {
