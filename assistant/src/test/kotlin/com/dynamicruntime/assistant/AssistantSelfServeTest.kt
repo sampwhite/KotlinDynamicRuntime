@@ -95,8 +95,8 @@ class AssistantSelfServeTest : StringSpec({
         // Signed in to public, on a deployment that offers it to self-serve clients: the card that says so.
         cardIds(person) shouldBe listOf(ASST.createHomeCard)
         person.postData(AEP.createOwnClient, mapOf(CLD.name to "Cards"))[CLD.client].toOptStr().shouldNotBeNull()
-        // In the client made: the assistant's card, ahead of core's for administering it, offered as its menu entry is.
-        cardIds(person) shouldBe listOf(ASST.homeCard, HCARD.administer)
+        // In the client made: the assistant's card, ahead of core's for its forms and for administering it, offered as its menu entry is.
+        cardIds(person) shouldBe listOf(ASST.homeCard, HCARD.edit, HCARD.administer)
         menuIds(person) shouldContain ASST.menuItem
         // Back in public, the person has made their client, so the page no longer asks them to make one (issue #1743).
         person.postData(AEP.switchUser, mapOf(AFLD.userId to person.userId))
@@ -267,7 +267,7 @@ class AssistantSelfServeTest : StringSpec({
         menuIds(admin) shouldNotContain ASST.menuItem
         // Nor is Home: no reason given in public to make a client for it, and no card in the client made (issue #1636).
         cardIds(TestUser.create(plain, "visitor@asst1636.test")) shouldBe emptyList()
-        cardIds(admin) shouldBe listOf(HCARD.administer)
+        cardIds(admin) shouldBe listOf(HCARD.edit, HCARD.administer)
     }
 
     "a node with no model offers it to nobody" {

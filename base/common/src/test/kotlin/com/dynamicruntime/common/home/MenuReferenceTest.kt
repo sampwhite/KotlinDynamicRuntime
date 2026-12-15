@@ -24,11 +24,11 @@ import io.kotest.matchers.collections.shouldNotContain as shouldNotContainElemen
  */
 class MenuReferenceTest : StringSpec({
     val page = menuAndHomeCardsMarkdown()
-    // The facts the shipped cards and the guide's example name.
+    // The facts the shipped cards and the guide's examples name.
     val cfacts = setOf(
         CFACTS.loggedIn, CFACTS.app, CFACTS.anonymous, CFACTS.signInOpenToEveryone, CFACTS.clientHasWaitingWorkflows,
         CFACTS.administersClient, CFACTS.clientHasSandbox, CFACTS.selfServeClient, CFACTS.inSandbox, CFACTS.isDeploymentAdmin,
-        CFACTS.isEditor, CFACTS.isDeploymentOperator, CFACTS.guestSignInOffered,
+        CFACTS.seesClientForms, CFACTS.isDeploymentOperator, CFACTS.guestSignInOffered,
     )
     fun row(id: String) = "| `$id` |"
 
@@ -74,6 +74,22 @@ class MenuReferenceTest : StringSpec({
         val card = example[CCT.content].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps().single()
         ClientPages.forName(card[UIB.action].toString()).shouldNotBeNull()
         card[HCARD.actionLabel].shouldNotBeNull()
+    }
+
+    "the bar's items are named as shipped, and the example that shows another is an overlay the checks accept" {
+        page shouldContain "**My forms** (`${HMENU.forms}`) or **Forms** (`${HMENU.clientForms}`), whichever the person is offered."
+        val example = Regex("```json\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(page).map { it.groupValues[1] }
+            .single { HFLD.inBar in it }.jsonMap()!!
+        val overlay = UiBlockSource(
+            example[CCT.blockId].toString(), isOverlay = true, client = "acme", origin = "guide",
+            content = example[CCT.content].toJsonMapOrEmpty(),
+        )
+        // The facts the menu itself names, read from it rather than listed again.
+        val menuFacts = homeMenuBlock().content[HFLD.menu].toJsonListOfMaps()
+            .flatMap { item -> Regex("kdr:\\w+").findAll(item[UIB.cfactExpression].toOptStr().orEmpty()).map { it.value } }.toSet()
+        uiBlockFaults(listOf(homeMenuBlock(), overlay), { menuFacts }).shouldBeEmpty()
+        val marks = example[CCT.content].toJsonMapOrEmpty()[HFLD.menu].toJsonListOfMaps().associate { it[HFLD.id] to it[HFLD.inBar] }
+        marks shouldBe mapOf(HMENU.forms to false, HMENU.clientForms to false, HMENU.workflows to true)
     }
 
     "the deployment's own is judged by its facts where the audience table does not name the condition" {

@@ -15,6 +15,7 @@ import com.dynamicruntime.common.gedra.GedraConfigIssue
 import com.dynamicruntime.common.gedra.issue
 import com.dynamicruntime.common.gedra.reportConfigProblem
 import com.dynamicruntime.common.home.HACT
+import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.startup.SchemaCollector
@@ -322,6 +323,7 @@ fun uiBlockFaults(
             // yet, so every item is present) -- but a client overlay can add an item with a bad parent, so it
             // is checked per client like the expressions above.
             found.addAll(collectParentIssues(merged, client))
+            found.addAll(collectBarIssues(merged, client))
             if (client == null) {
                 shared = found.toSet()
                 found.forEach { problems.add(UiBlockFault(base, it)) }
@@ -388,6 +390,29 @@ fun collectParentIssues(merged: MergedUiBlock, client: String? = null): List<Str
         }
     }
     return problems
+}
+
+/**
+ * Every item in [merged] marked for the app bar ([HFLD.inBar], issue #2117) that the bar could not draw: one that opens no
+ * page, being a group header or a call, or one whose mark is not a boolean. The bar would leave it out without a word. Over
+ * the keyed arrays, as [collectParentIssues] is, and on the merged block, since an overlay may mark an item it says
+ * nothing else of.
+ */
+fun collectBarIssues(merged: MergedUiBlock, client: String? = null): List<String> {
+    val where = merged.blockId + (client?.let { " (client '$it')" } ?: "")
+    return merged.arrayKeys.flatMap { (path, keyField) ->
+        arrayAtPath(merged.content, path).orEmpty().filterIsInstance<Map<*, *>>().map { asObject(it) }.mapNotNull { item ->
+            val at = "UiBlock '$where': item '${item[keyField].toOptStr()}' in array '$path'"
+            when (val mark = item[HFLD.inBar]) {
+                null, false -> null
+                true -> if (item[UIB.action] is String) null else {
+                    "$at is marked '${HFLD.inBar}', but its action opens no page. The app bar shows a link to a page, never " +
+                        "a group header or a call, so it would not be drawn."
+                }
+                else -> "$at gives '${HFLD.inBar}' as '$mark'; it is true or false."
+            }
+        }
+    }
 }
 
 /** The array at a dotted [path] from [content]'s root (`"nav.items"`), or null if the path names no array. */

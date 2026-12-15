@@ -200,8 +200,9 @@ follows the word), for a client that wants one worded otherwise.
 application. The forms list is headed by the item that opens it, so its heading follows. A client renames its menu's
 items on its **Menu** panel, beside **Copy** on its page under **Clients**. Home's cards are data in the same way, so the
 bundle's `homeCards` entry rewords the two that name forms: **Waiting on you**, which a reviewer sees when an
-application waits on them, and the card every reviewer has, now **The fund's applications**. An entry names a card by
-its `id` and changes only the keys it gives, except `links`, which it replaces whole.
+application waits on them, and **Forms**, the card that leads a reviewer or an administrator to every application, now
+**The fund's applications**. An entry names a card by its `id` and changes only the keys it gives, except `links`,
+which it replaces whole.
 
 ## What you see
 

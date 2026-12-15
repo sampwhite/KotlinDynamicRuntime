@@ -101,6 +101,14 @@ object HFLD {
      */
     const val menu = "menu"
 
+    /**
+     * A menu item also shown in the app bar, beside the brand (issue #2117), one click away on every page: `true` on an
+     * item that opens a page. The bar draws the first such item this caller is offered and no more, so it never becomes a
+     * second menu, and reads its label and its page from the item, so a client that renames or hides the item changes the
+     * bar with it. The item stays in the menu, which is where a narrow screen finds it. Absent is false.
+     */
+    const val inBar = "inBar"
+
     /** `state.userInfo`: who the caller is (the anonymous profile when signed out). */
     const val userInfo = "userInfo"
 

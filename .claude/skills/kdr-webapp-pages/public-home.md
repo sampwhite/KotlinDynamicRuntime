@@ -411,9 +411,11 @@ none of its own.
   screen. The page document places it there (issue #1794): a `cardsBlock` fence naming it by its id, above the intro,
   where a card flag (`aboveIntro`) once did. The client page opens on the same steps for the same person (issue #1700, the Clients
 page's file).
-- **Core's other cards** are shortcuts: **Your client** for an administrator of one client (My client, Users, Reports),
-  **Clients and customers** for every client's administrator, **Your client's forms** for an editor, and
-  **Operating this deployment** for a deployment operator.
+- **Core's other cards** are shortcuts: **Forms** (`HCARD.edit`, issue #2117) for whoever reads every form of a client, an
+  administrator or an editor, the callers the menu's **Forms** is offered to (Forms, Users), ahead of the administration
+  cards since it is the page they open most; **Your client** for an administrator of one client (My client, Users,
+  Reports), **Clients and customers** for every client's administrator, and **Operating this deployment** for a
+  deployment operator. A member has no forms card: their listing is **My forms**, in the menu and the bar.
 - **The assistant module's cards** (`ASST.homeCard`, `ASST.createHomeCard`): the configuration assistant, for whoever its
   menu entry is offered to, and "Design your own forms" for a person signed in to `public` where the deployment offers
   the assistant to self-serve clients, until they have made their client (`kdr:madeOwnClient`, issue #1743), when the

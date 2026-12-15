@@ -321,6 +321,22 @@ how a row is found in a long list, so there is no deep paging, no infinite scrol
   already kept their rows across a reload.
 - **Scroll is not restored** on return yet: the rows come back, the position does not (see `deferred-work.md`).
 
+## The app bar: where you can go, and the session (issue #2117)
+
+The bar has two sides, and a new thing goes on the side it belongs to, or on the page:
+
+- **The left is where you can go**: the brand, which is Home, and one page of the menu's, the first item the menu draws
+  that is marked `inBar` (`HFLD.inBar`, `barLinkItem`, covered by `BarLinkItemTest`). As shipped it is the forms list.
+- **The right describes the session**: the environment, the access, the sandbox, and who you are, then the menu.
+- **What only some pages use stays on those pages**, as Design View's switch does.
+
+**The bar's link is the menu's item, not a second list.** Its words, its page, and who is offered it are the item's, so a
+client that renames, hides, or re-marks the item in its overlay changes the bar too, and the front end names no page
+here. One and no more, so the bar never becomes a second menu. It is drawn by the menu's own `menuItemView`, so choosing
+the page on screen starts that page over as the menu's entry does. It is a plain word, not a chip, marked when its page
+is the one on screen, and hidden at 640 pixels and narrower (`.app-bar-link`), where the session's chips need the room
+and the menu has the item. The backend refuses the mark on an item that opens no page (`collectBarIssues`).
+
 ## Buttons and links on the form surfaces (issue #726)
 
 The form view and edit pages draw two kinds of control, and which one a control gets is decided **by what it

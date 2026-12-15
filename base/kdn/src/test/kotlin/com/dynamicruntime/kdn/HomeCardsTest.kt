@@ -82,12 +82,15 @@ class HomeCardsTest : StringSpec({
         // #1637); a client that does is below.
         idsOf(TestUser.create(cxt, "cards-member@example.com")) shouldBe emptyList()
         idsOf(TestUser.create(cxt, "cards-public@example.com", level = ROLE.admin, userClient = CL.public)) shouldBe emptyList()
-        idsOf(TestUser.create(cxt, "cards-admin@example.com", level = ROLE.admin)) shouldBe listOf(HCARD.administer)
+        // Whoever reads every form of a client is sent the card to them, ahead of what they administer (issue #2117).
+        idsOf(TestUser.create(cxt, "cards-admin@example.com", level = ROLE.admin)) shouldBe
+            listOf(HCARD.edit, HCARD.administer)
         idsOf(TestUser.create(cxt, "cards-editor@example.com", capabilities = listOf(ROLE.editor), userClient = CL.hub)) shouldBe
             listOf(HCARD.edit)
         idsOf(TestUser.createOperator(cxt, "cards-ops@example.com")) shouldBe listOf(HCARD.operate)
         // Every client's administrator oversees them all, and operates the deployment too; "My client" is not theirs.
-        idsOf(TestUser.createFullAdmin(cxt, "cards-root@example.com")) shouldBe listOf(HCARD.oversee, HCARD.operate)
+        idsOf(TestUser.createFullAdmin(cxt, "cards-root@example.com")) shouldBe
+            listOf(HCARD.edit, HCARD.oversee, HCARD.operate)
         // A visitor who has not signed in gets the invitation to register (issue #1652), and nothing else: on a node that
         // is not a public test deployment anyone may sign in. Where only some may, and where none may, is
         // `PublicTestDeploymentTest`'s.
@@ -111,6 +114,16 @@ class HomeCardsTest : StringSpec({
 
     "a card is sent whole, its condition and order left behind" {
         cardsOf(TestUser.create(cxt, "cards-shape@example.com", level = ROLE.admin)) shouldBe listOf(
+            mapOf(
+                HFLD.id to HCARD.edit,
+                HCARD.title to "Forms",
+                HCARD.text to "Every form people have made, not only your own: see them, edit them, and see who the people are.",
+                HCARD.jumpLabel to "Forms",
+                HCARD.links to listOf(
+                    mapOf(HCARD.linkLabel to "Forms", UIB.action to HMENU.pageForms),
+                    mapOf(HCARD.linkLabel to "Users", UIB.action to HMENU.pageUsers),
+                ),
+            ),
             mapOf(
                 HFLD.id to HCARD.administer,
                 HCARD.title to "Your client",
@@ -154,7 +167,7 @@ class HomeCardsTest : StringSpec({
         cardsOf(person).first() shouldBe waitingCard
         cardsOf(person)[1] shouldBe draftsCard
         // And, as a self-serve client's, its checklist (issue #1639), which draws only while a step is left.
-        idsOf(person) shouldBe listOf(HCARD.waiting, HCARD.drafts, HCARD.checklist, HCARD.administer)
+        idsOf(person) shouldBe listOf(HCARD.waiting, HCARD.drafts, HCARD.checklist, HCARD.edit, HCARD.administer)
     }
 
     "resolving several blocks at once gives each as resolving it alone does" {
@@ -178,6 +191,7 @@ class HomeCardsTest : StringSpec({
             )
             uiBlockOverlay(HCARD.block) {
                 items(HCARD.cards) {
+                    homeCard(HCARD.edit, cfactExpression = "#never")
                     homeCard(HCARD.administer, cfactExpression = "#never")
                     homeCard(
                         "welcome1636", "Welcome", "Start with [the documents](/docs/start-here.md).",
@@ -194,7 +208,8 @@ class HomeCardsTest : StringSpec({
             mapOf(HFLD.id to "welcome1636", HCARD.title to "Welcome", HCARD.text to "Start with [the documents](/docs/start-here.md)."),
         )
         // Another client's administrator is unaffected.
-        idsOf(TestUser.create(cxt, "cards-other@example.com", level = ROLE.admin)) shouldBe listOf(HCARD.administer)
+        idsOf(TestUser.create(cxt, "cards-other@example.com", level = ROLE.admin)) shouldBe
+            listOf(HCARD.edit, HCARD.administer)
     }
 
     "a card naming a page by its address, in its button or a link, is refused with its configuration" {

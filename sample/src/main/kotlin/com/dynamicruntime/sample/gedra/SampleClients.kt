@@ -20,6 +20,7 @@ import com.dynamicruntime.common.mail.MCOPY
 import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.home.homeMenuOrderAfter
 import com.dynamicruntime.common.home.menuItem
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.GT
@@ -487,10 +488,11 @@ private fun acmeClient(cxt: KdrCxt): GedraConfig =
                 // ...and turns one on (issue #792): the workflow pages are off in the base menu, and acme, whose users
                 // work in its audit review and site follow-up, offers them to anyone signed in to the app.
                 menuItem(HMENU.workflows, cfactExpression = "${CFACTS.loggedIn},${CFACTS.app}")
-                // ...and adds its own page (issue #1796), opened in the app by its id, just after Workflows (2700).
+                // ...and adds its own page (issue #1796), opened in the app by its id, just after Workflows.
                 menuItem(
                     SF.siteVisitsPage, "How a site visit goes", UiCall(HACT.openPage, listOf(SF.siteVisitsPage)),
-                    cfactExpression = "${CFACTS.loggedIn},${CFACTS.app}", displayOrder = 2750,
+                    cfactExpression = "${CFACTS.loggedIn},${CFACTS.app}",
+                    displayOrder = homeMenuOrderAfter(HMENU.workflows),
                 )
             }
         }

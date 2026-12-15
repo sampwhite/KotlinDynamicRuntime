@@ -41,9 +41,11 @@ class HomeLayout(val topBar: Boolean, val leftBar: Boolean, val inlineLinks: Boo
  * the caller may not have simply is not in it.
  *
  * [action] is **one** value, a route or a call (issue #483), where it was once a `page` and an `action` that
- * could be both or neither.
+ * could be both or neither. [inBar] marks one the bar shows as well (issue #2117); which is [barLinkItem]'s to say.
  */
-class MenuItem(val id: String, val label: String, val action: UiAction?, val parentId: String? = null)
+class MenuItem(
+    val id: String, val label: String, val action: UiAction?, val parentId: String? = null, val inBar: Boolean = false,
+)
 
 /** The home page's construction manifest: where its copy lives, how to lay it out, and what to link to. */
 class HomeConfig(
@@ -210,6 +212,7 @@ fun homeConfigFrom(config: UiConfig): HomeConfig {
             // it cannot come to disagree about what a given shape meant.
             action = parseUiAction(entry[UIB.action]),
             parentId = entry[UIB.parentId] as? String,
+            inBar = entry[HFLD.inBar] == true,
         )
     }
     return HomeConfig(

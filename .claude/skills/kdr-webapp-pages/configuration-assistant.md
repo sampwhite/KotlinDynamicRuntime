@@ -10,7 +10,7 @@ labeled by.
 
 **Offered by the module, not by core.** The menu entry is an overlay the assistant component adds
 (`AssistantComponent.uiBlocks`), gated on `administersClient` and the module's cfact `assistant:usable`, placed right
-after Reports by reading the base menu's numbering (`orderAfter`). `assistant:usable` is `assistant:on` and, in a
+after Reports by reading the base menu's numbering (`homeMenuOrderAfter`). `assistant:usable` is `assistant:on` and, in a
 sandbox, the endpoints' own rule (`AssistantTurns.personOrNull`), so the menu never offers the page to a caller every
 assistant endpoint would refuse -- "see" and "use" are one answer. Core names no cfact that exists only while the module
 is loaded -- a cfact expression naming an undeclared cfact is refused. A client's menu editor lists the entry under its

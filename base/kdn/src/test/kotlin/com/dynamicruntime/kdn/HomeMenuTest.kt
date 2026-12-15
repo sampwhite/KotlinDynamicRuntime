@@ -51,6 +51,9 @@ class HomeMenuTest : StringSpec({
         if (parentId == null) mapOf(HFLD.id to id, HFLD.label to label, UIB.action to page)
         else mapOf(HFLD.id to id, HFLD.label to label, UIB.action to page, UIB.parentId to parentId)
 
+    /** [item] as one the app bar shows too (issue #2117). */
+    fun inBar(item: Map<String, Any?>) = item + (HFLD.inBar to true)
+
     /** A call item: an **array**, whose head names a registered frontend function. */
     fun call(id: String, label: String, function: String, parentId: String? = null, vararg args: String) =
         (mapOf(HFLD.id to id, HFLD.label to label, UIB.action to listOf(function) + args.toList()) +
@@ -83,7 +86,7 @@ class HomeMenuTest : StringSpec({
             header(HMENU.account, "Account"),
             page(HMENU.profile, "Profile", HMENU.pageProfile, HMENU.account),
             call(HMENU.logout, "Log out", HACT.logout.name, HMENU.account),
-            page(HMENU.forms, "My forms", HMENU.pageForms),
+            inBar(page(HMENU.forms, "My forms", HMENU.pageForms)),
             header(HMENU.reference, "Reference"),
             page(HMENU.docs, "Documents", HMENU.pageDocs, HMENU.reference),
             page(HMENU.catalog, "Endpoint catalog", HMENU.pageCatalog, HMENU.reference),
@@ -100,6 +103,9 @@ class HomeMenuTest : StringSpec({
             header(HMENU.account, "Account"),
             page(HMENU.profile, "Profile", HMENU.pageProfile, HMENU.account),
             call(HMENU.logout, "Log out", HACT.logout.name, HMENU.account),
+            // What they come to do, ahead of what they administer (issue #2117). Their listing is every form in their client,
+            // not only their own (issue #1091). No Files (issue #1863): this client's forms hold no files.
+            inBar(page(HMENU.clientForms, "Forms", HMENU.pageForms)),
             page(HMENU.users, "Users", HMENU.pageUsers),
             // One client to oversee, which the page opens directly (issue #1082): the entry says so.
             page(HMENU.myClient, "My client", HMENU.pageClients),
@@ -108,9 +114,6 @@ class HomeMenuTest : StringSpec({
             page(HMENU.reports, "Reports", HMENU.pageReports),
             // The keys of the users they administer (issue #1402), offered as Reports is.
             page(HMENU.apiKeys, "API keys", HMENU.pageApiKeys),
-            // Their listing is every form in their client, not only their own (issue #1091).
-            page(HMENU.clientForms, "Forms", HMENU.pageForms),
-            // No Files (issue #1863): this client's forms hold no files.
             header(HMENU.reference, "Reference"),
             page(HMENU.docs, "Documents", HMENU.pageDocs, HMENU.reference),
             page(HMENU.catalog, "Endpoint catalog", HMENU.pageCatalog, HMENU.reference),
@@ -163,6 +166,7 @@ class HomeMenuTest : StringSpec({
             header(HMENU.account, "Account"),
             page(HMENU.profile, "Profile", HMENU.pageProfile, HMENU.account),
             call(HMENU.logout, "Log out", HACT.logout.name, HMENU.account),
+            inBar(page(HMENU.forms, "My forms", HMENU.pageForms)),
             header(HMENU.operator, "Operator"),
             page(HMENU.operatorOverview, "Overview", HMENU.pageOperator, HMENU.operator),
             page(HMENU.envReference, "Environment", HMENU.pageEnv, HMENU.operator),
@@ -172,7 +176,6 @@ class HomeMenuTest : StringSpec({
             page(HMENU.fragmentsCheck, "Fragments check", HMENU.pageFragmentsCheck, HMENU.operator),
             page(HMENU.cacheState, "Cache state", HMENU.pageCacheState, HMENU.operator),
             page(HMENU.fileStore, "File store", HMENU.pageFileStore, HMENU.operator),
-            page(HMENU.forms, "My forms", HMENU.pageForms),
             header(HMENU.reference, "Reference"),
             page(HMENU.docs, "Documents", HMENU.pageDocs, HMENU.reference),
             page(HMENU.catalog, "Endpoint catalog", HMENU.pageCatalog, HMENU.reference),
