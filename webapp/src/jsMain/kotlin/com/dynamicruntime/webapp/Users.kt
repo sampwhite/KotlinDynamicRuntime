@@ -1951,7 +1951,7 @@ private const val orgHint =
 
 /** Says what a label is for -- and, since it sits beside the access level, what it is not (issue #1659). */
 private const val labelsHint =
-    "Labels grant no access by themselves; the client's workflows give them meaning, as each suggested label says. " +
+    "Labels grant no access by themselves; the client's workflows and rules give them meaning, as each suggested label says. " +
         "Labels are matched exactly as written."
 
 /**

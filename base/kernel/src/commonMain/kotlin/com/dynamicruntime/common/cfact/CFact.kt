@@ -157,3 +157,39 @@ fun CFactPredicate.referencedNames(): Set<String> = when (this) {
     is CFactAny -> parts.flatMapTo(LinkedHashSet()) { it.referencedNames() }
     else -> emptySet()
 }
+
+/**
+ * What having some facts does to whether an expression holds ([effectOf], issue #2082): [helps] when there is a case it
+ * holds in only because of them, and [needed] when it holds in no case without them. A negated fact (`~isReviewer`) keeps
+ * an expression from holding, so it neither helps nor is needed; one beside an alternative (`isReviewer|decided`) helps,
+ * and is not needed.
+ */
+class CFactEffect(val helps: Boolean, val needed: Boolean) {
+    companion object {
+        /** The effect of facts an expression does not name. */
+        val none = CFactEffect(helps = false, needed = false)
+    }
+}
+
+/**
+ * What having [given], facts that come and go together, does to whether this holds (issue #2082), over every combination
+ * of the other facts it names. One naming more of those than anyone writes is taken to be helped, and not to need them,
+ * rather than tried every way.
+ */
+fun CFactPredicate.effectOf(given: Set<String>): CFactEffect {
+    val names = referencedNames()
+    if (names.none { it in given }) return CFactEffect.none
+    val others = names.filter { it !in given }
+    if (others.size > maxOtherFacts) return CFactEffect(helps = true, needed = false)
+    var helps = false
+    var without = false
+    for (bits in 0 until (1 shl others.size)) {
+        val present = others.filterIndexedTo(HashSet()) { i, _ -> bits and (1 shl i) != 0 }
+        val holds = matches(present)
+        if (holds) without = true else if (matches(present + given)) helps = true
+    }
+    return CFactEffect(helps, needed = helps && !without)
+}
+
+/** The most other facts [effectOf] tries every combination of. */
+private const val maxOtherFacts = 10

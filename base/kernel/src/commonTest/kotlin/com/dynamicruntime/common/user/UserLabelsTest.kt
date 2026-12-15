@@ -84,6 +84,9 @@ class UserLabelUsesTest {
         UserLabelUseKind.assigned, "settle", "Settlement", "assess", "Assess the claim", condition = "Region is Southwest",
     )
 
+    private val reads = UserLabelUse(UserLabelUseKind.reads, cfact = "isReviewer", subject = "Score")
+    private val gives = UserLabelUse(UserLabelUseKind.gives, cfact = "isReviewer")
+
     @Test
     fun aUseRoundTripsAndAnUnknownKindIsSkipped() {
         val back = UserLabelUse.fromJson(saves.toJsonMap())!!
@@ -104,6 +107,36 @@ class UserLabelUsesTest {
         assertEquals("Can be assigned “Assess the claim” in “Settlement”", always.sentence)
     }
 
+    /** The uses a client's own fact makes (issue #2082), those outside any workflow among them. */
+    @Test
+    fun aLabelFactsUsesRoundTripAndAreWorded() {
+        fun check(use: UserLabelUse, sentence: String, withheld: String?) {
+            val back = UserLabelUse.fromJson(use.toJsonMap())!!
+            assertEquals(use.toJsonMap(), back.toJsonMap())
+            assertEquals(sentence, back.sentence)
+            assertEquals(withheld, back.withheld)
+        }
+        check(
+            UserLabelUse(UserLabelUseKind.overrides, "plan", "Plan", cfact = "isReviewer", subject = "Score"),
+            "Overrides the lock on “Score” in “Plan”", "override the lock on “Score” in “Plan”",
+        )
+        check(
+            UserLabelUse(UserLabelUseKind.setsType, cfact = "isReviewer", subject = "Audit"),
+            "Sets a form's type to “Audit”", "set a form's type to “Audit”",
+        )
+        check(reads, "Sees “Score” on a form", "see “Score” on a form")
+        check(
+            UserLabelUse(UserLabelUseKind.menu, cfact = "isReviewer", subject = "Reports"), "Is offered “Reports” in the menu", null,
+        )
+        check(gives, "Gives the fact “isReviewer”, which the client's rules can test", null)
+        assertEquals(null, gives.toJsonMap()[ULU.workflowId])
+        // Something else can allow it too, so lacking the label rules nothing out.
+        check(
+            UserLabelUse(UserLabelUseKind.reads, cfact = "isReviewer", subject = "Score", otherWays = true),
+            "Sees “Score” on a form", null,
+        )
+    }
+
     @Test
     fun nobodyCarryingALabelSaysWhatGoesUndone() {
         val details = listOf(
@@ -112,6 +145,7 @@ class UserLabelUsesTest {
             UserLabelDetail("carried", listOf(approves), carriers = 2),
             UserLabelDetail("idle", listOf(shows), carriers = 0),
             UserLabelDetail("region-southwest", listOf(assigned), carriers = 0),
+            UserLabelDetail("judge", listOf(reads, gives), carriers = 0),
         )
         assertEquals(
             listOf(
@@ -120,6 +154,7 @@ class UserLabelUsesTest {
                 "Nobody carries “siteLead”, so nobody can save “Record the follow-up” in “Site visit”.",
                 "Nobody carries “region-southwest”, so nobody can be assigned “Assess the claim” in “Settlement” while " +
                     "Region is Southwest.",
+                "Nobody carries “judge”, so only the client's administrators can see “Score” on a form.",
             ),
             nobodyCarriesWarnings(details),
         )

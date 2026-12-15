@@ -7,7 +7,7 @@ import com.dynamicruntime.common.util.toOptStr
 
 /**
  * The wire names of what a user label does (issue #1658): a [UserLabelDetail] per label a client suggests, each with
- * the [UserLabelUse]s its workflows make of it. In the kernel so the Users editor reads the backend's answer, and words
+ * the [UserLabelUse]s its configuration makes of it. In the kernel so the Users editor reads the backend's answer, and words
  * it, with the code that wrote it.
  */
 @Suppress("ConstPropertyName")
@@ -30,26 +30,39 @@ object ULU {
     const val taskId = "taskId"
     const val taskLabel = "taskLabel"
 
-    /** The fact a task's `userHasLabel` function emits for a viewer carrying the label. */
+    /**
+     * The fact a holder of the label has, which the use is made of: one a task's `userHasLabel` function emits, or one of
+     * the client's own the label gives (issue #2082).
+     */
     const val cfact = "cfact"
+
+    /** What the use is of, as the client's page names it, when that is not a task: a trait, a form type, a menu entry. */
+    const val subject = "subject"
+
+    /** Whether something other than the label can allow the same (issue #2082), so lacking it rules nothing out. */
+    const val otherWays = "otherWays"
 
     /** When the use holds only for some forms (issue #1937), what they are, as a sentence ends: "Region is Southwest". */
     const val condition = "condition"
 }
 
 /**
- * What a client's workflow does with a user label (issue #1658). A label grants nothing itself; these are the ways a
- * workflow gives it meaning, worked out from the configuration and never stored.
+ * What a client's configuration does with a user label (issue #1658). A label grants nothing itself; these are the ways
+ * the client's workflows, and the rest of its configuration (issue #2082), give it meaning, worked out from the
+ * configuration and never stored.
+ *
+ * A holder has the facts the label gives: those a task's `userHasLabel` function emits, on that task, and the client's own
+ * facts that name the label (`CFactDef.userLabel`), in any rule about the caller.
  */
 @Suppress("EnumEntryName")
 enum class UserLabelUseKind {
-    /** A task's `userHasLabel` emits a fact its approval rule names: a holder may approve the task. */
+    /** A fact the label gives helps meet a task's approval rule: a holder may approve the task. */
     approves,
 
-    /** A task's `userHasLabel` emits a fact its rule for who may save it names: a holder may save the task. */
+    /** A fact the label gives helps meet a task's rule for who may save it: a holder may save the task. */
     saves,
 
-    /** A task's `userHasLabel` emits a fact that only the task's display or other rules test. */
+    /** A fact the label gives is one that only the task's display or other rules test, or that a rule of it holds against. */
     tests,
 
     /** The workflow is restricted to the holders of some labels, this one among them, and its administrators. */
@@ -61,30 +74,54 @@ enum class UserLabelUseKind {
      * use has the values it is required under as its [UserLabelUse.condition].
      */
     assigned,
+
+    /** A fact the label gives helps meet a lock's `overrideWhen`: a holder may change the locked trait anyway. */
+    overrides,
+
+    /** A fact the label gives helps meet a form type's `setWhen`: a holder may set a form to the type. No workflow's. */
+    setsType,
+
+    /** A fact the label gives helps meet a trait's `readWhen`: a holder is given the trait. No workflow's. */
+    reads,
+
+    /** A fact the label gives helps meet a menu entry's condition: a holder is offered the entry. No workflow's. */
+    menu,
+
+    /**
+     * The label gives one of the client's own facts. Said beside what the fact was found to do, since a fact can be tested
+     * where no other kind looks: a field's `g-visibleWhen`, a Home card, a page. No workflow's.
+     */
+    gives,
 }
 
 /**
- * One thing a client's workflow does with a user label (issue #1658): the workflow, and for a task's use the task and
- * the fact the task's `userHasLabel` function emits. The labels are as the client's page shows them, fragment pulls
- * resolved. A use that holds only for some forms says which in [condition]: "Region is Southwest".
+ * One thing a client's configuration does with a user label (issue #1658): the workflow, for a workflow's use, and for a
+ * task's the task; the fact of a holder's it is made of; and for a use of something else -- a trait, a form type, a menu
+ * entry -- that thing's name as its [subject] (issue #2082). The labels are as the client's page shows them, fragment
+ * pulls resolved. A use that holds only for some forms says which in [condition]: "Region is Southwest". One that another
+ * fact can allow too, such as a trait read by a reviewer or once it is decided, has [otherWays].
  */
 class UserLabelUse(
     val kind: UserLabelUseKind,
-    val workflowId: String,
-    val workflowLabel: String,
+    val workflowId: String? = null,
+    val workflowLabel: String? = null,
     val taskId: String? = null,
     val taskLabel: String? = null,
     val cfact: String? = null,
     val condition: String? = null,
+    val subject: String? = null,
+    val otherWays: Boolean = false,
 ) : JsonMappable {
     override fun toJsonMap(): Map<String, Any?> = buildMap {
         put(ULU.kind, kind.name)
-        put(ULU.workflowId, workflowId)
-        put(ULU.workflowLabel, workflowLabel)
+        workflowId?.let { put(ULU.workflowId, it) }
+        workflowLabel?.let { put(ULU.workflowLabel, it) }
         taskId?.let { put(ULU.taskId, it) }
         taskLabel?.let { put(ULU.taskLabel, it) }
         cfact?.let { put(ULU.cfact, it) }
         condition?.let { put(ULU.condition, it) }
+        subject?.let { put(ULU.subject, it) }
+        if (otherWays) put(ULU.otherWays, true)
     }
 
     /** The [condition] as the end of a sentence: " while Region is Southwest", or nothing. */
@@ -94,7 +131,10 @@ class UserLabelUse(
     val taskName: String get() = "“${taskLabel ?: taskId ?: ""}”"
 
     /** The workflow as a sentence names it, quoted. */
-    val workflowName: String get() = "“$workflowLabel”"
+    val workflowName: String get() = "“${workflowLabel ?: workflowId ?: ""}”"
+
+    /** What the use is of, as a sentence names it, quoted. */
+    val subjectName: String get() = "“${subject ?: ""}”"
 
     /**
      * What a holder of the label can do, as a sentence: "Approves “Approve the plan” in “Plan the logistics”". The one
@@ -107,19 +147,28 @@ class UserLabelUse(
             UserLabelUseKind.tests -> "Changes what $taskName in $workflowName shows"
             UserLabelUseKind.sees -> "Sees $workflowName, which is restricted to the holders of its labels"
             UserLabelUseKind.assigned -> "Can be assigned $taskName in $workflowName$whileCondition"
+            UserLabelUseKind.overrides -> "Overrides the lock on $subjectName in $workflowName"
+            UserLabelUseKind.setsType -> "Sets a form's type to $subjectName"
+            UserLabelUseKind.reads -> "Sees $subjectName on a form"
+            UserLabelUseKind.menu -> "Is offered $subjectName in the menu"
+            UserLabelUseKind.gives -> "Gives the fact “${cfact ?: ""}”, which the client's rules can test"
         }
 
     /**
      * What somebody without the label cannot do, as a verb phrase completing "can't …": "approve “Approve the plan” in
-     * “Plan the logistics”". Null for [UserLabelUseKind.tests], which withholds nothing a person would miss.
+     * “Plan the logistics”". Null for a kind that withholds nothing a person would miss -- what a task shows, a menu entry,
+     * which is an offer and not a permission, and a fact itself -- and for a use something else can allow ([otherWays]).
      */
     val withheld: String?
-        get() = when (kind) {
+        get() = if (otherWays) null else when (kind) {
             UserLabelUseKind.approves -> "approve $taskName in $workflowName"
             UserLabelUseKind.saves -> "save $taskName in $workflowName"
             UserLabelUseKind.sees -> "see $workflowName"
             UserLabelUseKind.assigned -> "be assigned $taskName in $workflowName$whileCondition"
-            UserLabelUseKind.tests -> null
+            UserLabelUseKind.overrides -> "override the lock on $subjectName in $workflowName"
+            UserLabelUseKind.setsType -> "set a form's type to $subjectName"
+            UserLabelUseKind.reads -> "see $subjectName on a form"
+            UserLabelUseKind.tests, UserLabelUseKind.menu, UserLabelUseKind.gives -> null
         }
 
     companion object {
@@ -128,19 +177,21 @@ class UserLabelUse(
             val kind = UserLabelUseKind.entries.firstOrNull { it.name == m[ULU.kind].toOptStr() } ?: return null
             return UserLabelUse(
                 kind = kind,
-                workflowId = m[ULU.workflowId].toOptStr() ?: "",
-                workflowLabel = m[ULU.workflowLabel].toOptStr() ?: m[ULU.workflowId].toOptStr() ?: "",
+                workflowId = m[ULU.workflowId].toOptStr(),
+                workflowLabel = m[ULU.workflowLabel].toOptStr(),
                 taskId = m[ULU.taskId].toOptStr(),
                 taskLabel = m[ULU.taskLabel].toOptStr(),
                 cfact = m[ULU.cfact].toOptStr(),
                 condition = m[ULU.condition].toOptStr(),
+                subject = m[ULU.subject].toOptStr(),
+                otherWays = m[ULU.otherWays] == true,
             )
         }
     }
 }
 
 /**
- * A label a client suggests (issue #1658), with what its workflows do with it ([uses], empty when none names it), how
+ * A label a client suggests (issue #1658), with what its configuration does with it ([uses], empty when none names it), how
  * many of the client's enabled users carry it ([carriers]), counted among those the caller sees, and the client's own
  * sentence about it ([note], issue #1660), when it wrote one.
  */
@@ -186,16 +237,17 @@ private fun joinedWith(items: List<String>, conjunction: String): String = when 
 
 /**
  * What goes undone for want of a label nobody carries (issue #1661), a sentence per such label: "Nobody carries
- * “reviewer”, so nobody can approve “Approve the plan” in “Plan the logistics”." A restricted workflow is still seen by
- * the client's administrators, which the sentence says. A label whose uses withhold nothing, or that somebody carries,
- * says nothing. The count is of the users the caller sees, so an administrator confined to an organization is told
- * about their own. A notice, never a refusal: a new client starts with nobody labeled.
+ * “reviewer”, so nobody can approve “Approve the plan” in “Plan the logistics”." A restricted workflow, and a trait
+ * with a read rule, is still seen by the client's administrators, which the sentence says. A label whose uses withhold
+ * nothing, or that somebody carries, says nothing. The count is of the users the caller sees, so an administrator
+ * confined to an organization is told about their own. A notice, never a refusal: a new client starts with nobody
+ * labeled.
  */
 fun nobodyCarriesWarnings(details: List<UserLabelDetail>): List<String> = details.mapNotNull { d ->
     if (d.carriers > 0) return@mapNotNull null
     val acts = d.uses.filter { it.kind in actingKinds }
         .mapNotNull { it.withheld }.distinct()
-    val sees = d.uses.filter { it.kind == UserLabelUseKind.sees }.mapNotNull { it.withheld }.distinct()
+    val sees = d.uses.filter { it.kind in seeingKinds }.mapNotNull { it.withheld }.distinct()
     val parts = listOfNotNull(
         acts.takeIf { it.isNotEmpty() }?.let { "nobody can ${joinedWithOr(it)}" },
         sees.takeIf { it.isNotEmpty() }?.let { "only the client's administrators can ${joinedWithOr(it)}" },
@@ -203,5 +255,14 @@ fun nobodyCarriesWarnings(details: List<UserLabelDetail>): List<String> = detail
     if (parts.isEmpty()) null else "Nobody carries “${d.label}”, so ${parts.joinToString(", and ")}."
 }
 
-/** The uses that let a holder act -- approve, save, or be assigned a task -- which nobody can do when nobody holds it. */
-private val actingKinds = setOf(UserLabelUseKind.approves, UserLabelUseKind.saves, UserLabelUseKind.assigned)
+/**
+ * The uses that let a holder act -- approve, save, or be assigned a task, override a lock, or set a form's type -- which
+ * nobody can do when nobody holds it.
+ */
+private val actingKinds = setOf(
+    UserLabelUseKind.approves, UserLabelUseKind.saves, UserLabelUseKind.assigned, UserLabelUseKind.overrides,
+    UserLabelUseKind.setsType,
+)
+
+/** The uses that let a holder see something, which the client's administrators see whoever holds it. */
+private val seeingKinds = setOf(UserLabelUseKind.sees, UserLabelUseKind.reads)

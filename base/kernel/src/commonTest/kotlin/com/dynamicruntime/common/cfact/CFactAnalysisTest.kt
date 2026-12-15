@@ -67,4 +67,32 @@ class CFactAnalysisTest {
         assertTrue(report.problems.isEmpty() && report.names.isEmpty())
         assertEquals(true, report.value)
     }
+
+    /** What having a fact does to a rule (issue #2082): judged over every case of the others, not by its name being there. */
+    @Test
+    fun aFactsEffectIsWhatItDoesToTheRuleNotThatItIsNamed() {
+        fun effect(expr: String, vararg given: String) =
+            CFactParser.parse(expr, setOf("a", "b", "c")).effectOf(given.toSet()).let { it.helps to it.needed }
+        assertEquals(true to true, effect("a", "a"))
+        assertEquals(true to true, effect("a,b", "a"))
+        assertEquals(true to true, effect("a,(b|c)", "a"))
+        // An alternative: it helps, and something else can do.
+        assertEquals(true to false, effect("a|b", "a"))
+        // Negated, it only ever keeps the rule from holding.
+        assertEquals(false to false, effect("~a", "a"))
+        assertEquals(false to false, effect("b,~a", "a"))
+        // Not named, or named where it decides nothing.
+        assertEquals(false to false, effect("b", "a"))
+        assertEquals(false to false, effect("a|#always", "a"))
+        // Facts that come together are judged together: either alone has another way, and the two have none.
+        assertEquals(true to false, effect("a|b", "b"))
+        assertEquals(true to true, effect("a|b", "a", "b"))
+    }
+
+    @Test
+    fun aRuleOfMoreFactsThanAreTriedIsTakenToBeHelpedAndNotToNeedThem() {
+        val others = (1..11).map { "f$it" }
+        val effect = CFactParser.parse((others + "a").joinToString(","), others.toSet() + "a").effectOf(setOf("a"))
+        assertEquals(true to false, effect.helps to effect.needed)
+    }
 }
