@@ -327,6 +327,8 @@ class AuthFormHandler(
         return if (existing != null) {
             // A lingering row (started-but-unfinished, or recoverably deleted) is re-provisioned in place; its
             // identity is marked verified now, as a fresh one would be.
+            // So a disabled user comes back by registering, deliberately: disabling is the recoverable delete. Deferred: a
+            // state that keeps a person out, see docs/development/deferred-work.md#when-a-customer-needs-to-keep-someone-out
             // A recoverably deleted row coming back counts against its client's plan as a new user does (issue #1109).
             if (!existing.enabled) PlanLimits.requireRoomForUser(cxt, existing.client)
             userService.getOrCreateIdentity(cxt, address, verifiedAt = now)
