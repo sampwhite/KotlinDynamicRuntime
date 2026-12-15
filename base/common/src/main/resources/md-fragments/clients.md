@@ -349,6 +349,7 @@ beside it.
 - **Revert to code** removes the change, and the code's entry comes back. An entry of the code's is never removed: a
   workflow the client does not want is turned off on its page instead.
 
-An entry of the client's own stands over the code's only when it is marked to. One with the same key and no mark is
-flagged **without the mark**, and a save is refused until it is marked. A creation or core details workflow stands
-over the code's of the same kind, whatever its id.
+An entry of the client's own stands over the code's only when it is marked to. A marked entry kept in another of its
+bundles does too, and its line says **replaces** the code's, naming the code's bundle. One with the same key and no
+mark is flagged **without the mark**, and a save is refused until it is marked. A creation or core details workflow
+stands over the code's of the same kind, whatever its id.
