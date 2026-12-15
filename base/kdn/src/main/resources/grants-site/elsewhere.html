@@ -4,6 +4,11 @@
   place of each of the site's pages. The node serves it at whatever page they asked for, so its sign-out reloads that
   page, now shown to them as to anyone signed out. Its links are to the site's own folder, where every page is.
 
+  Someone signed in to the deployment's public client, as a guest is, is sent to join the demo rather than to sign out
+  (issue #2110): joining gives them a user here, and a guest has no email address to sign in from the site with. Which of
+  the two a visitor reads waits until the page knows who they are, so neither is drawn first and then replaced.
+  Theme: #GUEST.
+
   Opened by its own address by anyone else, it has nothing to say, and goes to the welcome page.
 -->
 <html lang="en">
@@ -35,7 +40,19 @@
   </section>
 
   <div class="inner narrow">
-    <section class="panel elsewhere">
+    <section class="panel elsewhere" id="toJoin" hidden>
+      <div data-kdr-copy="elsewhere.joinBody">
+        <p>You are signed in, but not yet as one of the fund's applicants. These pages are for them, so join the grants
+          demo first, as an applicant. Then open this website from the demo's home page.</p>
+        <p>If you have joined it already, the same page opens the demo for you.</p>
+      </div>
+      <p class="actions">
+        <a class="button" href="/wa/join/grantsdemo" data-kdr-copy="elsewhere.join">Join the grants demo</a>
+        <a class="button secondary" href="/wa/" data-kdr-copy="elsewhere.back">Back to the application</a>
+      </p>
+    </section>
+
+    <section class="panel elsewhere" id="toSignOut" hidden>
       <div data-kdr-copy="elsewhere.body">
         <p>You are signed in to the fund's application as someone other than an applicant. These pages are for the
           fund's applicants, so they are not shown to you while you are signed in that way.</p>
@@ -60,6 +77,21 @@
 </footer>
 
 <script>
+  /**
+   * Whether the visitor can join the demo from where they are signed in: only from the public client, and only where the
+   * deployment offers it, which the call refuses anyone else.
+   */
+  async function canJoin(me, client) {
+    if (!me || me.client !== "public") return false;
+    try {
+      const answer = await fetch("/kda/user/self/joinable", { credentials: "same-origin" });
+      if (!answer.ok) return false;
+      return ((await answer.json()).items || []).some(demo => demo.client === client);
+    } catch (e) {
+      return false;
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
     const { $, client, showError } = grantsSite;
     let me = null;
@@ -76,6 +108,7 @@
     // Who they are signed in as, by name: a user with none is left unnamed rather than shown by an id.
     const name = me && (me.publicName || me.name);
     if (name) $("who").textContent = "Signed in as " + name;
+    $(await canJoin(me, client) ? "toJoin" : "toSignOut").hidden = false;
 
     // Signed out, the page the visitor asked for is theirs to see: reloading asks for it again.
     $("signOut").onclick = async () => {

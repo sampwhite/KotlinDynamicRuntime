@@ -34,8 +34,12 @@ anyone can sign in to and look around. The demo is already there, ready to join.
 3. Read **Before you join**, check the box that says you understand, check the name the other visitors will see you
    by, and choose **Join as Applicant**.
 
-The home page that opens is the fund's. The demo is shared with everyone who joins it, so you see the applications other
-visitors make, and they see yours. You can also join as a reviewer, from the same card, to score them.
+You can also choose **Continue as a guest** in place of registering, which asks for no email address.
+
+The home page that opens is the fund's. It links to the website the fund's applicants use, which is the demo's too
+([The member site](member-site.md)), and you can visit it now that you have joined. The demo is shared with everyone
+who joins it, so you see the applications other visitors make, and they see yours. You can also join as a reviewer,
+from the same card, to score them.
 
 Neither role can change the demo's words, since a change would be every other visitor's too. To try rewording, make a
 client of your own, from the same home page: its **Copy** panel, on its page under **Clients**, rewords any of the copy

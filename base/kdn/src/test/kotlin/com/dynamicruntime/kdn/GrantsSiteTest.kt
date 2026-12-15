@@ -2,6 +2,7 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.app.EMBED
 import com.dynamicruntime.common.content.UIC
+import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.endpoint.HttpMethod
@@ -10,6 +11,7 @@ import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.JOIN
 import com.dynamicruntime.common.gedra.ListingColumn
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.WFD
@@ -39,6 +41,7 @@ import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.kdn.grantsdemo.GrantsDemo
 import com.dynamicruntime.kdn.grantsdemo.GrantsSite
+import com.dynamicruntime.kdn.grantsdemo.grantsDemoBase
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
@@ -52,7 +55,7 @@ import io.kotest.matchers.string.shouldNotContain
  * The grants demo's member site (issue #2007), as the `reference` flavor serves it: its pages under `/cp`, pinned to this
  * node's `embed.js` or served as written, each revalidated by its `ETag`; the copy its pages fill themselves with; a
  * visitor who signs up from it joining the demo as an applicant; the site's own placeholder for a visitor of another
- * client; and the home page's card pointing to it. On the shared reference instance, which provisions the demo;
+ * client; and the home page's cards pointing to it, with the demo's own description. On the shared reference instance, which provisions the demo;
  * `embed.js` is a placeholder on this module's test classpath.
  */
 class GrantsSiteTest : StringSpec({
@@ -326,6 +329,8 @@ class GrantsSiteTest : StringSpec({
         header(placeholder, "Vary") shouldBe "Cookie"
         val html = placeholder.rptResponseData.orEmpty()
         html shouldContain "data-kdr-copy=\"elsewhere.title\""
+        // With the way on for someone signed in to `public`, who joins the demo rather than signing out (issue #2110).
+        html shouldContain "href=\"/wa/join/${GrantsDemo.client}\" data-kdr-copy=\"elsewhere.join\""
         html shouldNotContain "data-kdr-copy=\"forms.title\""
         // It is one of the site's pages, so pinned as the rest are, and in the site's look.
         html shouldContain "src=\"${script.src}\""
@@ -353,5 +358,30 @@ class GrantsSiteTest : StringSpec({
         cardIds(member) shouldContain GrantsSite.clientHomeCard
         cardIds(member) shouldNotContain GrantsSite.homeCard
         cardIds(TestUser.create(cxt, "home@public2022.test")) shouldNotContain GrantsSite.clientHomeCard
+    }
+
+    "a visitor signed in to public is shown the site, and told to join the demo to visit it, where they can" {
+        fun cards(user: TestUser): List<Map<String, Any?>> =
+            user.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps()
+        fun cardIds(user: TestUser): List<Any?> = cards(user).map { it[HFLD.id] }
+        fun description(user: TestUser): String =
+            user.getItems(JOIN.joinablePath).single { it[JOIN.client] == GrantsDemo.client }[JOIN.description].toString()
+        val visitor = TestUser.create(cxt, "visitor@public2110.test", userClient = CL.public)
+        val feature = cards(visitor).single { it[HFLD.id] == GrantsSite.featureCard }
+        // It leads to the Join page, not to the site, which would show this visitor its placeholder.
+        feature[HCARD.text].toString() shouldContain "(/wa/join/${GrantsDemo.client})"
+        feature[HCARD.text].toString() shouldNotContain "(/cp/"
+        feature[HCARD.text].toString() shouldContain "img:${GrantsSite.featureImage}"
+        description(visitor) shouldContain "website of its own"
+        // Only a visitor signed in to `public` is sent it: the demo's own people and a signed-out visitor have their own cards.
+        cardIds(TestUser.create(cxt, "member@grantssite2110.test", userClient = GrantsDemo.client)) shouldNotContain GrantsSite.featureCard
+        results(browser().sendGetRequest(HEP.homeUiConfig))[UIC.state].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps()
+            .map { it[HFLD.id] } shouldNotContain GrantsSite.featureCard
+        // Nor is anyone where the site is not served.
+        val elsewhere = TestInstances.default("grantsSiteElsewhere")
+        cardIds(TestUser.create(elsewhere, "visitor@public2110.test", userClient = CL.public)) shouldNotContain GrantsSite.featureCard
+        grantsDemoBase(elsewhere).client.shouldNotBeNull().description shouldNotContain "website of its own"
+        // And a fresh copy of the demo has no site.
+        grantsDemoBase(cxt, "${GrantsDemo.client}2").client.shouldNotBeNull().description shouldNotContain "website of its own"
     }
 })

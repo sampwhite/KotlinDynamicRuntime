@@ -16,7 +16,6 @@ import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.home.HCFG
 import com.dynamicruntime.common.naming.OWNR
 import com.dynamicruntime.common.schema.SCT
-import com.dynamicruntime.common.site.MemberSites
 import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.startup.ComponentDefinition
@@ -38,6 +37,7 @@ import com.dynamicruntime.kdn.grantsdemo.GrantsSite
 import com.dynamicruntime.kdn.grantsdemo.grantsSite
 import com.dynamicruntime.kdn.grantsdemo.grantsSiteCard
 import com.dynamicruntime.kdn.grantsdemo.grantsSiteClientCard
+import com.dynamicruntime.kdn.grantsdemo.grantsSiteFeatureCard
 import com.dynamicruntime.kdn.grantsdemo.grantsDemoDocs
 import com.dynamicruntime.kdn.grantsdemo.grantsDemoSimulationSchema
 import com.dynamicruntime.kdn.confdemo.ConfDemoBootService
@@ -88,7 +88,7 @@ class KdnComponent : ComponentDefinition {
         confDemoDocs() + grantsDemoDocs() + claimsDemoDocs() + WalkThrough.doc + SitePolicies.declared(cxt)
 
     /** The walk-through's banners, one opening each part (issues #1429, #1463). */
-    override fun images(cxt: KdrCxt): List<ComponentImageDef> = WalkThrough.images + ConfDemo.images
+    override fun images(cxt: KdrCxt): List<ComponentImageDef> = WalkThrough.images + ConfDemo.images + GrantsSite.images
 
     /**
      * The conference demo's copy (issue #1139): a fragment file its logistics layout pulls a heading and a description
@@ -112,13 +112,16 @@ class KdnComponent : ComponentDefinition {
 
     /**
      * The home page's cards pointing to the grants demo's member site, where it is live: a signed-out visitor's (#2007),
-     * and the demo client's own (#2022).
+     * the demo client's own (#2022), and, where a visitor can join the demo, the one featuring it on the public home page
+     * (#2110).
      */
     override fun uiBlocks(cxt: KdrCxt): List<UiBlockSource> =
-        if (GrantsSite.name in MemberSites.liveNames(cxt.instanceConfig)) {
-            listOf(grantsSiteCard(providerName), grantsSiteClientCard(providerName))
-        } else {
-            emptyList()
+        buildList {
+            if (GrantsSite.isLive(cxt)) {
+                add(grantsSiteCard(providerName))
+                add(grantsSiteClientCard(providerName))
+            }
+            if (GrantsSite.isReachedByJoining(cxt)) add(grantsSiteFeatureCard(providerName))
         }
 
     /**

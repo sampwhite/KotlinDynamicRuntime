@@ -181,7 +181,8 @@ review.
 and saves nothing.
 
 /- The site's own placeholder (issue #2023): what a visitor signed in to the application in another client sees in place
-   of each page. -/
+   of each page. Someone signed in to the deployment's public client, as a guest is, is shown `joinBody` and `join`
+   instead of `body` and `signOut` where the demo can be joined (issue #2110): joining is their way to these pages. -/
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/
 # @elsewhere
 # +title You are signed in elsewhere
@@ -193,6 +194,12 @@ Sign out to apply for a grant, or to follow the applications you have made.
 
 
 # +signOut Sign out
+# +joinBody
+You are signed in, but not yet as one of the fund's applicants. These pages are for them, so join the grants demo first,
+as an applicant. Then open this website from the demo's home page.
+
+If you have joined it already, the same page opens the demo for you.
+# +join Join the grants demo
 # +back Back to the application
 
 /-where none: the grants demo's member site, a demo of its own; its words are the fund's already. -/

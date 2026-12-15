@@ -1,10 +1,15 @@
 package com.dynamicruntime.kdn.grantsdemo
 
 import com.dynamicruntime.common.cfact.CFACTS
+import com.dynamicruntime.common.content.ComponentImageDef
+import com.dynamicruntime.common.content.componentImage
+import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.gedra.ClientJoin
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.homeCard
+import com.dynamicruntime.common.site.MemberSites
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.site.SiteMember
 import com.dynamicruntime.common.site.StaticSitePages
@@ -46,6 +51,24 @@ object GrantsSite {
 
     /** The grants demo's own home page's card (issue #2022), pointing its people to the site their applicants use. */
     const val clientHomeCard = "grantsSiteOwn"
+
+    /** The public home page's card featuring the site (issue #2110), for a visitor signed in to `public`. */
+    const val featureCard = "grantsSiteFeature"
+
+    /** The picture on [featureCard]: the site's own riverbank. */
+    const val featureImage = "kdr:riverbend"
+
+    /** The images the site's cards show. */
+    val images: List<ComponentImageDef> = listOf(componentImage(featureImage, "riverbend.svg"))
+
+    /** Whether this deployment runs the site, by the names `KDR_SITES` gives. */
+    fun isLive(cxt: KdrCxt): Boolean = name in MemberSites.liveNames(cxt.instanceConfig)
+
+    /**
+     * Whether a visitor signed in to `public` can get to the site (issue #2110): it is live, and the deployment offers
+     * joining its client, which is their way in, since the site is not shown to them as they are.
+     */
+    fun isReachedByJoining(cxt: KdrCxt): Boolean = isLive(cxt) && ClientJoin.isOffered(cxt)
 }
 
 /**
@@ -85,6 +108,39 @@ fun grantsSiteCard(origin: String): UiBlockSource = uiBlockOverlay(HCARD.block, 
             cfactExpression = "${CFACTS.anonymous},${CFACTS.app}",
             // Just after the invitation to register (an order of a twentieth of a step), which is what a visitor here is
             // most likely to want.
+            displayOrder = UIB.orderStep * 3 / 40,
+        )
+    }
+}
+
+/**
+ * The public home page's card featuring the site (issue #2110), for a visitor signed in to `public`, a guest among them,
+ * who no longer sees [grantsSiteCard]. Its picture and its place above the walk-through's note make it the first thing
+ * offered there. It sends them to the demo's Join page rather than to the site, which shows a person signed in to another
+ * client only its placeholder; the home page joining lands them on has [grantsSiteClientCard]. Contributed only where
+ * [GrantsSite.isReachedByJoining].
+ *
+ * Theme: #GUEST.
+ */
+fun grantsSiteFeatureCard(origin: String): UiBlockSource = uiBlockOverlay(HCARD.block, origin = origin) {
+    items(HCARD.cards) {
+        homeCard(
+            GrantsSite.featureCard, "See an example website: the Riverbend Community Fund",
+            """
+            ![A river town drawn in flat colors: a garden, a mural, a shaded bench, and a repair café](img:${GrantsSite.featureImage})
+
+            The grants demo comes with a website of its own, as a business using this deployment might have for its
+            customers. People apply for a grant there, add a budget, and follow their application to a decision.
+
+            The website is for the demo's own people, so **join the demo first**, as an applicant. The home page you
+            land on links to the website.
+
+            **[Join the grants demo](/wa/join/${GrantsDemo.client})**. If you have joined it already, the same page
+            opens the demo for you.
+            """.trimIndent(),
+            jumpLabel = "An example website",
+            cfactExpression = "${CFACTS.publicMember},${CFACTS.app}",
+            // Where the signed-out visitor's card is, ahead of the assistant's.
             displayOrder = UIB.orderStep * 3 / 40,
         )
     }
