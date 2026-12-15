@@ -608,7 +608,10 @@ val Profile = FC<Props> {
             // Shown when there is more than one user, or a `public` one to remove; a person with one ordinary user has
             // nothing to choose, and the account panel says where they are.
             if (usersShown) {
-                panel(PRFP.users, titles.getValue(PRFP.users), copy.explanation("users"), PanelKind.live) {
+                // A guest signs in by its guest ID, with no address or password, so it is told the concept in those terms
+                // (issue #2102). Theme: #GUEST.
+                val usersNs = if (guestIdOfAddress(cfg.loginId) != null) "guestUsers" else "users"
+                panel(PRFP.users, titles.getValue(PRFP.users), copy.explanation(usersNs), PanelKind.live) {
                     usersTable(roles)
                 }
             }

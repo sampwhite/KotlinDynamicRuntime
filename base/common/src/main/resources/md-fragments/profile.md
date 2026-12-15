@@ -115,6 +115,24 @@ Switching moves you from one to another without signing in again.
 # +useForNextSignIn Use for next sign-in
 # +nextSignInSet Your next sign-in now takes you to that user.
 
+/- In place of `users.whatIsThis` for a guest (issue #2102), who signs in with a guest ID and has no email address or
+   password to speak of. -/
+/-where none: the Profile page, the same for every client. -/
+# @guestUsers
+# +whatIsThis
+Your guest ID can reach more than one user, each with its own data and profile. You sign in once, with your guest
+ID, but that sign-in can reach **several users**. Each is a separate account:
+
+- **In a client.** A client is an organization's own space in the app, with its own forms and workflows. A client
+  you create has a user of its own for you, its administrator.
+- **With a persona**, such as Member or Admin, which names which of your users it is there.
+- **Owning its own content.** Forms belong to the user that made them.
+- **With its own profile.** The name on this page belongs to the user you are acting as now, so each can be named
+  differently.
+
+Switching moves you from one to another without signing in again. When the guest account ends, none of them can be
+signed in to again.
+
 /- The public placeholder (issue #752): a person may remove their public users, down to nothing -- they
    registered themselves, so they can register again. `helpOnly` is for their last user. -/
 /-where none: the Profile page, the same for every client. -/

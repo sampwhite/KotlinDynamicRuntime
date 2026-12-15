@@ -364,7 +364,7 @@ val DesignInspector = FC<DesignInspectorProps> { props ->
                     val edit = scoped.design.layoutEdit(owner.typeName, selected.name)
                     div {
                         className = ClassName("dv-edit")
-                        overrideFacts(edit, pageCopy.explanation(PFRAG.ownCopyNs), scoped.overrideWords)
+                        overrideFacts(edit, pageCopy.explanation(scoped.overrideWords.explanationNs), scoped.overrideWords)
                         edit?.let {
                             val pulled = pulledCopyOf(definition?.response, owner.typeName, selected.name)
                             sharedCopyFacts(it.inherited, pulled, editableCopyKeys(selected.prop, it.entry[SL.listAs].toOptStr()))
@@ -792,7 +792,7 @@ private val WorkflowCopyEditor = FC<WorkflowCopyEditorProps> { props ->
 
     div {
         className = ClassName("dv-edit")
-        overrideFacts(edit, pageCopy.explanation(PFRAG.ownCopyNs), session.overrideWords)
+        overrideFacts(edit, pageCopy.explanation(session.overrideWords.explanationNs), session.overrideWords)
         if (!editing) {
             div {
                 className = ClassName("dv-actions")
@@ -1622,7 +1622,7 @@ private val HeadingSection = FC<HeadingSectionProps> { props ->
         WhatIsThis {
             heading = "Heading for ${words.owner}"
             headingLevel = 3
-            text = pageCopy.explanation(PFRAG.ownCopyNs)
+            text = pageCopy.explanation(words.explanationNs)
         }
         fact("Shown", trait.fieldLayout?.label?.let(::headingLine) ?: fallback.text.orEmpty())
         fact("Introduction", trait.fieldLayout?.description?.takeIf { it.isNotBlank() } ?: "None")

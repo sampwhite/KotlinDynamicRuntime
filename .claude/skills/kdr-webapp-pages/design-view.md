@@ -141,7 +141,8 @@ by `DesignSession.forTrait`), and the inspector scopes its session to it (`Desig
 task in place of the workflow's edits, and their saves name it (`taskId` on `/clientAdmin/design/layoutEntry`,
 `/heading`, and `/shownFields`; the backend applies the same edit to the approval's map, `withinApproval`). What they
 override is the workflow's copy, not the shared one, so their words say so (`OverrideWords`: "Copy for this approval",
-**Reset to the workflow's**). The shared definition and shared wording are edited as for any field.
+**Reset to the workflow's**), and so does their "What is this?": the `design` file's `approvalCopy` namespace, in place
+of the workflow's `ownCopy` (`OverrideWords.explanationNs`, issue #2102). The shared definition and shared wording are edited as for any field.
 
 - **The backend explains; the page does not work it out.** The switch is a `sessionStorage` flag that rides every
   request as `X-Kdr-View: design` (see `applyRequestHeaders`); the backend honors it only for a client
@@ -168,9 +169,10 @@ override is the workflow's copy, not the shared one, so their words say so (`Ove
   designer, without it, sees that step as someone else's ("A reviewer approves the plan").
 
 **Its copy file** (`design.md`, `PFRAG.design`, issue #1337) holds the inspector's explanation of a workflow's own copy
-(`ownCopy`). It links [the form layouts reference](../../../docs/reference/form-layouts.md) and
-[the schema dialect reference](../../../docs/reference/schema-dialect.md) (issue #1633), each by its `/docs/...` path,
-which the copy's link resolver opens in the app. `HomeUiConfigEndpointTest` holds both links to served documents.
+(`ownCopy`), and of an approval's own copy (`approvalCopy`, issue #2102). They link
+[the form layouts reference](../../../docs/reference/form-layouts.md), and `ownCopy`
+[the schema dialect reference](../../../docs/reference/schema-dialect.md) too (issue #1633), each by its `/docs/...`
+path, which the copy's link resolver opens in the app. `HomeUiConfigEndpointTest` holds each link to a served document.
 
 **A trait shown only once it has a value** (issue #2071, `onlyWithValue` on the task's trait entry) is drawn read-only,
 and the inspector says so: under **Only shows** on the task, and in the trait's own "In this task" (`taskTraitWords`).

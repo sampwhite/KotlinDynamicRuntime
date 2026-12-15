@@ -40,6 +40,11 @@ class PageSideMenuTest {
         assertTrue(pageNeedsSideMenu(panelCount = 3, pageHeight = 1801.0, viewportHeight = 900.0))
         assertFalse(pageNeedsSideMenu(panelCount = 3, pageHeight = 1800.0, viewportHeight = 900.0))
         assertFalse(pageNeedsSideMenu(panelCount = 2, pageHeight = 5000.0, viewportHeight = 900.0))
+        // Once shown, it stays down to 1.75 screens (issue #2102): the links it hides and the card it narrows change the
+        // page's height, and a page on the line would otherwise show and hide it every frame.
+        assertTrue(pageNeedsSideMenu(panelCount = 3, pageHeight = 1700.0, viewportHeight = 900.0, shown = true))
+        assertFalse(pageNeedsSideMenu(panelCount = 3, pageHeight = 1575.0, viewportHeight = 900.0, shown = true))
+        assertFalse(pageNeedsSideMenu(panelCount = 3, pageHeight = 1700.0, viewportHeight = 900.0))
     }
 
     @Test

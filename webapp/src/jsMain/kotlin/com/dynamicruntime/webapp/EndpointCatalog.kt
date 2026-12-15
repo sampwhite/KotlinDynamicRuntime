@@ -224,7 +224,7 @@ val EndpointCatalog = FC<Props> {
             }
             p {
                 className = ClassName("subtitle")
-                +"Every registered endpoint, discovered from the runtime's /schema/endpoints catalog. Select one to view and run it."
+                +(catalogScopeText(cat?.filtersAvailable) + " Select one to view and run it.")
             }
             // Drawn only for a caller who can pick (clientChoices is empty otherwise). Clearing it (allowClear)
             // returns to the caller's own surface -- the null the placeholder describes.
@@ -914,4 +914,15 @@ private fun ChildrenBuilder.rawSchemaBlock(document: Map<String, Any?>) {
         className = ClassName("code json-value")
         +document.toJsonStr()
     }
+}
+
+/**
+ * Which endpoints the catalog lists for this caller, under its heading (issue #2102), from the catalog's `filtersAvailable`
+ * (null while it loads): a caller with env auth sees every endpoint they may call, and anyone else the public
+ * API and the endpoints generated for a client they administer, as the server serves them (`SchemaService`). Pure.
+ */
+fun catalogScopeText(filtersAvailable: Boolean?): String = when (filtersAvailable) {
+    false -> "The public API you may call, and the endpoints made for a client you administer, from the runtime's " +
+        "/schema/endpoints catalog."
+    else -> "Every endpoint you may call, from the runtime's /schema/endpoints catalog."
 }

@@ -155,13 +155,14 @@ ID gets the same account, which ends some days after it is made. For an account 
 /-where Forms: what "What is this?" beside the heading explains. -/
 # +whatIsThis
 A **form** is one document: what was entered for one request, report or case, kept together. Its parts are
-**traits**, such as a name, a site visit or an expense report, and the leading columns show the ones this listing
-picks out. **Contains** lists them all.
+**traits**, such as a name, a site visit, or an expense report. The leading columns show values the client picks
+out of them, and **Contains** lists the traits each form holds.
 
 A **workflow** is a process a form goes through, such as a review or a follow-up. It is made of **tasks**, each a
 step that somebody does: filling in part of the form, or approving it. One form can be in several workflows at once,
-since each one works on the parts of the form it needs. Where the listing has a workflow column, it shows where the
-form stands in each.
+since each one works on the parts of the form it needs. Where the listing shows workflows, a column of the steps
+waiting on you comes first, and **Workflows** shows where the form stands in the rest; a client may show them all in
+one **Workflows** column.
 
 /- What the client calls a form (issue #1940): the word, its plural, and with its article. The app's sentences about
    forms use them -- the keys after them, a count ("1 form", "12 forms"), a confirmation, an error -- so a client whose

@@ -10,6 +10,7 @@ import com.dynamicruntime.common.gedra.DesignOrigin
 import com.dynamicruntime.common.gedra.GedraConfigOrigin
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.home.PFRAG
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SL
@@ -536,13 +537,17 @@ class DesignSession(
 /**
  * Whose override the inspector edits, in its words (issue #1875): a workflow's own, over the shared copy every workflow
  * draws, or an approval's own, over its workflow's. [owner] names it ("this workflow"), [over] what it replaces
- * ("the shared"), [others] who goes on showing that, and [reset] its reset button.
+ * ("the shared"), [others] who goes on showing that, [reset] its reset button, and [explanationNs] the `design` copy
+ * file's namespace whose "What is this?" explains it (issue #2102).
  */
-class OverrideWords(val owner: String, val over: String, val others: String, val reset: String) {
+class OverrideWords(val owner: String, val over: String, val others: String, val reset: String, val explanationNs: String) {
     companion object {
-        val workflow = OverrideWords("this workflow", "the shared", "every other workflow shows the shared", "Reset to shared")
+        val workflow = OverrideWords(
+            "this workflow", "the shared", "every other workflow shows the shared", "Reset to shared", PFRAG.ownCopyNs,
+        )
         val approval = OverrideWords(
             "this approval", "the workflow's", "the workflow's other steps show the workflow's", "Reset to the workflow's",
+            PFRAG.approvalCopyNs,
         )
     }
 }

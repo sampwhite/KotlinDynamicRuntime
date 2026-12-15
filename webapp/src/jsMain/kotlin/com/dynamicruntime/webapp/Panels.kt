@@ -202,6 +202,14 @@ object SMENU {
     /** How many screens tall a page is before it has a side menu: a shorter one is read by scrolling. */
     const val minScreens = 2.0
 
+    /**
+     * How many screens tall a page with its side menu shown stays before the menu goes (issue #2102): less than
+     * [minScreens], since showing the menu changes the page's height -- the links at its top hidden, the card narrowed --
+     * and a page just past the line with the menu, and just short of it without, would otherwise show and hide it every
+     * frame.
+     */
+    const val keepScreens = 1.75
+
     /** Where a screen has room for the column: `app.css` repeats it in its media query, so change the two together. */
     const val wideQuery = "(min-width: 1200px)"
 
@@ -211,10 +219,12 @@ object SMENU {
 
 /**
  * Whether a page of [panelCount] panels, [pageHeight] tall in a window [viewportHeight] tall, has a side menu (issue
- * #1919): enough panels to need finding, and tall enough to lose the reader. Pure; `jsNodeTest`.
+ * #1919): enough panels to need finding, and tall enough to lose the reader -- past [SMENU.minScreens], or, while the
+ * menu is [shown], past [SMENU.keepScreens], so the height its own showing changes cannot flip it (issue #2102). Pure;
+ * `jsNodeTest`.
  */
-fun pageNeedsSideMenu(panelCount: Int, pageHeight: Double, viewportHeight: Double): Boolean =
-    panelCount >= SMENU.minPanels && pageHeight > viewportHeight * SMENU.minScreens
+fun pageNeedsSideMenu(panelCount: Int, pageHeight: Double, viewportHeight: Double, shown: Boolean = false): Boolean =
+    panelCount >= SMENU.minPanels && pageHeight > viewportHeight * (if (shown) SMENU.keepScreens else SMENU.minScreens)
 
 /**
  * How far a scroll box [boxTop] to [boxBottom] scrolls to show an item [itemTop] to [itemBottom] (all against the window),
@@ -314,11 +324,14 @@ val PageSideMenu = FC<PageSideMenuProps> { props ->
         // read once, and again on a resize; null until the menu shows.
         var scroller: dynamic = null
         var landing = 0.0
+        // Whether the last measure showed the menu: the state's own value is this effect's first render's.
+        var shownNow = long
         fun measure() {
             // The page it sits beside, drawn just before it ([panelPage]): long enough for a menu, or not.
             val page = menu.current?.asDynamic()?.previousElementSibling
             val pageHeight = (page?.getBoundingClientRect()?.height as Double?) ?: 0.0
-            val isLong = pageNeedsSideMenu(props.panels.size, pageHeight, window.innerHeight.toDouble())
+            val isLong = pageNeedsSideMenu(props.panels.size, pageHeight, window.innerHeight.toDouble(), shown = shownNow)
+            shownNow = isLong
             long = isLong
             // Hidden -- a short page, or a narrow screen: nothing to mark, and nothing more read.
             if (!isLong || !window.matchMedia(SMENU.wideQuery).matches) {

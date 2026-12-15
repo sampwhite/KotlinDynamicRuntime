@@ -289,9 +289,9 @@ class ClientsPageTest {
         assertEquals("local, unit", across["Enabled in"])
         assertEquals("acme (prefix)", across["Domain"])
         assertEquals("\u2014", across["Extends"])
-        assertEquals("acmeSiteAudit", across["Traits"])
-        // What the page shows elsewhere is not repeated (issue #1397): the workflows have a panel, the counts are
-        // the header's links, and the load is its chip.
+        // What the page shows elsewhere is not repeated (issue #1397): the traits and workflows are Forms and data's
+        // (issue #2102), the counts are the header's links, and the load is its chip.
+        assertEquals(null, across["Traits"])
         assertEquals(null, across["Workflows"])
         assertEquals(null, across["Users"])
         assertEquals(null, across["Load"])

@@ -34,13 +34,28 @@ class ClientDetailLayoutTest {
                 FDSEC.traits to "Traits", FDSEC.listing to "Listing columns",
                 FDSEC.workflows to "Workflows", FDSEC.formStates to "Form states",
             ),
-            formsDataSections(configEditable = true, hasOverview = true),
+            formsDataSections(workflowsShown = true, hasOverview = true),
         )
-        // A client whose configuration is not edited here: no Traits, its listing's own heading, and no Form states without a row.
+        // Traits and Listing columns on every client's page (issue #2102): no Form states without a row, and neither
+        // Workflows nor Form states for a client this node does not run.
         assertEquals(
-            listOf(FDSEC.listing to "Forms listing", FDSEC.workflows to "Workflows"),
-            formsDataSections(configEditable = false, hasOverview = false),
+            listOf(FDSEC.traits to "Traits", FDSEC.listing to "Listing columns", FDSEC.workflows to "Workflows"),
+            formsDataSections(workflowsShown = true, hasOverview = false),
         )
+        assertEquals(
+            listOf(FDSEC.traits to "Traits", FDSEC.listing to "Listing columns"),
+            formsDataSections(workflowsShown = false, hasOverview = true),
+        )
+    }
+
+    @Test
+    fun traitsAndColumnsNotEditedHereAreListed() {
+        // Issue #2102: what they are, a dash for none, and where they are changed.
+        assertEquals("acmeSiteAudit", includedTraitsText(definition()))
+        assertEquals("—", listingColumnsText(definition()))
+        assertEquals("Changed in its sandbox.", formsDataReadOnlyNote(changedInSandbox = true, stored = true))
+        assertEquals("Set in its code.", formsDataReadOnlyNote(changedInSandbox = false, stored = false))
+        assertNull(formsDataReadOnlyNote(changedInSandbox = false, stored = true))
     }
 
     @Test
@@ -51,10 +66,9 @@ class ClientDetailLayoutTest {
         assertEquals(listOf("Client id", "Name", "Description"), groups[0].rows.map { it.first })
         assertEquals("customer", groups[2].rows.toMap()["Audience"])
         assertEquals("Configured", groups[3].rows.toMap()["Definition"])
-        // The traits are listed only where their own section is not drawn.
-        assertEquals("acmeSiteAudit", groups[1].rows.toMap()["Traits"])
-        val withPanel = clientSummaryGroups("acme", row(), definition(), canSeeAllClients = true, traitsShownBelow = true)
-        assertNull(withPanel[1].rows.toMap()["Traits"])
+        // The traits and listing columns are Forms and data's, never a row here (issue #2102).
+        assertNull(groups[1].rows.toMap()["Traits"])
+        assertNull(groups[1].rows.toMap()["Listing columns"])
         // With no definition (a client this node does not carry), only what the listing knows; an empty group goes.
         assertEquals(listOf("About", runsGroupHeading), clientSummaryGroups("acme", row(), null, canSeeAllClients = true).map { it.heading })
         assertEquals(listOf("About"), clientSummaryGroups("acme", null, null, canSeeAllClients = true).map { it.heading })
