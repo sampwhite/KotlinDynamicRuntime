@@ -157,3 +157,51 @@ fun CFactPredicate.referencedNames(): Set<String> = when (this) {
     is CFactAny -> parts.flatMapTo(LinkedHashSet()) { it.referencedNames() }
     else -> emptySet()
 }
+
+/**
+ * What somebody's having one thing that gives facts -- a user label, say -- does to whether an expression holds
+ * ([effectOf], issue #2082):
+ *  - [helps]: there is a case it holds in only because of them. A negated fact (`~isReviewer`) does not help.
+ *  - [hinders]: there is a case it would hold in, and does not because of them.
+ *  - [otherWays]: it can hold for somebody with none of the things that give facts (`isReviewer|decided`).
+ *  - [otherGivers]: when it has no [otherWays], the other things that can help it hold without this one: each of two
+ *    labels when either will do, or when both give the same fact. Empty when nothing can.
+ */
+class CFactEffect(val helps: Boolean, val hinders: Boolean, val otherWays: Boolean, val otherGivers: List<String>) {
+    companion object {
+        /** The effect of facts an expression does not name. */
+        val none = CFactEffect(helps = false, hinders = false, otherWays = false, otherGivers = emptyList())
+    }
+}
+
+/**
+ * What having [giver] does to whether this holds (issue #2082), [givers] being each thing that gives facts with the facts
+ * it gives, which come and go together. Judged over every combination of the other givers, and of the facts no giver gives.
+ * One naming more of those than anyone writes is taken to be helped, and to have other ways, rather than tried every way.
+ */
+fun CFactPredicate.effectOf(giver: String, givers: Map<String, Set<String>>): CFactEffect {
+    val names = referencedNames()
+    val given = givers[giver].orEmpty()
+    if (names.none { it in given }) return CFactEffect.none
+    val others = givers.filter { (other, facts) -> other != giver && names.any { it in facts } }
+    val ungiven = names.filter { name -> givers.values.none { name in it } }
+    // What may each be there or not: the other givers first, so a combination's low bits say which of them it has.
+    val switches = others.values + ungiven.map { setOf(it) }
+    if (switches.size > maxSwitches) return CFactEffect(helps = true, hinders = false, otherWays = true, otherGivers = emptyList())
+    val present = List(1 shl switches.size) { bits -> switches.filterIndexed { i, _ -> bits and (1 shl i) != 0 }.flatten().toSet() }
+    val holds = present.map { matches(it) }
+    val holdsGiven = present.map { matches(it + given) }
+    val noGiver = (1 shl others.size) - 1
+    val otherWays = holds.indices.any { it and noGiver == 0 && holds[it] }
+    return CFactEffect(
+        helps = holds.indices.any { !holds[it] && holdsGiven[it] },
+        hinders = holds.indices.any { holds[it] && !holdsGiven[it] },
+        otherWays = otherWays,
+        otherGivers = if (otherWays) emptyList() else others.keys.filterIndexed { i, _ ->
+            holds.indices.any { it and (1 shl i) == 0 && !holds[it] && holds[it or (1 shl i)] }
+        },
+    )
+}
+
+/** The most other givers and facts [effectOf] tries every combination of. */
+private const val maxSwitches = 10

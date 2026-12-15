@@ -947,6 +947,43 @@ class UserLabelChoicesTest {
         assertEquals(emptyList(), missingLabelsPrompt(listOf(details[1]), emptyList()))
     }
 
+    /** What a client's own fact from a label does (issue #2082): said in its row, and as missing only when nothing else will do. */
+    @Test
+    fun aLabelFactsUsesAreInItsRowAndOnlyThoseThatNeedItAreMissed() {
+        val detail = UserLabelDetail(
+            "judge",
+            listOf(
+                UserLabelUse(UserLabelUseKind.setsType, cfact = "isJudge", subject = "Audit"),
+                UserLabelUse(UserLabelUseKind.reads, cfact = "isJudge", subject = "Score", otherWays = true),
+                UserLabelUse(UserLabelUseKind.gives, cfact = "isJudge"),
+            ),
+            carriers = 0,
+        )
+        assertEquals(
+            listOf(
+                "Sets a form's type to “Audit”", "Sees “Score” on a form",
+                "Gives the fact “isJudge”, which the client's rules can test",
+            ),
+            labelRows(listOf(detail), emptyList()).single().uses,
+        )
+        assertEquals(
+            listOf("Without “judge”, this user can't set a form's type to “Audit”."),
+            missingLabelsPrompt(listOf(detail), emptyList()),
+        )
+    }
+
+    /** Work another label allows too says which (issue #2082), so the prompt does not claim this one is the only way. */
+    @Test
+    fun workAnotherLabelAllowsNamesItInThePrompt() {
+        val use = UserLabelUse(
+            UserLabelUseKind.approves, "plan", "Plan", "decide", "Decide", cfact = "isJudge", otherLabels = listOf("legal", "senior"),
+        )
+        assertEquals(
+            listOf("Without “judge”, this user can't approve “Decide” in “Plan” (“legal” or “senior” would do too)."),
+            missingLabelsPrompt(listOf(UserLabelDetail("judge", listOf(use), carriers = 0)), emptyList()),
+        )
+    }
+
     @Test
     fun aListIsJoinedAsASentenceListsIt() {
         assertEquals("a", joinedWithOr(listOf("a")))

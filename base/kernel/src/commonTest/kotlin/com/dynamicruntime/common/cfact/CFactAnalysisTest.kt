@@ -57,7 +57,7 @@ class CFactAnalysisTest {
     fun theThrowingFormRaisesTheFirstProblemAsBadInput() {
         val e = assertFailsWith<KdrException> { CFactParser.parse("admn,(edge", allowed) }
         assertTrue("'admn' is not a registered cfact" in e.message.orEmpty())
-        assertEquals<Any?>(CFactError.unknownName, e.extraData[KdrException.errorCodeKey])
+        assertEquals(CFactError.unknownName, e.extraData[KdrException.errorCodeKey])
     }
 
     @Test
@@ -66,5 +66,42 @@ class CFactAnalysisTest {
         assertEquals(CFACT.alwaysName, report.predicate?.render())
         assertTrue(report.problems.isEmpty() && report.names.isEmpty())
         assertEquals(true, report.value)
+    }
+
+    /** What having a label does to a rule, by the facts each label gives (issue #2082): judged, not searched for names. */
+    @Test
+    fun aGiversEffectIsWhatItsFactsDoToTheRule() {
+        val givers = mapOf("A" to setOf("a"), "B" to setOf("b"), "AB" to setOf("a", "b"))
+        fun effect(expr: String, giver: String = "A", among: Set<String> = setOf("A", "B")) =
+            CFactParser.parse(expr, setOf("a", "b", "c", "d")).effectOf(giver, givers.filterKeys { it in among })
+        fun check(effect: CFactEffect, helps: Boolean, hinders: Boolean, otherWays: Boolean, otherGivers: List<String> = emptyList()) =
+            assertEquals(
+                listOf(helps, hinders, otherWays, otherGivers),
+                listOf(effect.helps, effect.hinders, effect.otherWays, effect.otherGivers),
+            )
+        check(effect("a"), helps = true, hinders = false, otherWays = false)
+        check(effect("a,(b|c)"), helps = true, hinders = false, otherWays = false)
+        // A fact no label gives can do instead, so somebody with no label may be let through.
+        check(effect("a|c"), helps = true, hinders = false, otherWays = true)
+        // Another label can, which is no help to somebody with none.
+        check(effect("a|b"), helps = true, hinders = false, otherWays = false, otherGivers = listOf("B"))
+        check(effect("a|(b,c)"), helps = true, hinders = false, otherWays = false, otherGivers = listOf("B"))
+        // One giving the same fact is another that can.
+        check(effect("a", among = setOf("A", "AB")), helps = true, hinders = false, otherWays = false, otherGivers = listOf("AB"))
+        // The facts of one label come together, so neither is the other's alternative.
+        check(effect("a|b", "AB", setOf("AB")), helps = true, hinders = false, otherWays = false)
+        // Negated, it only ever keeps the rule from holding.
+        check(effect("~a"), helps = false, hinders = true, otherWays = true)
+        check(effect("b,~a"), helps = false, hinders = true, otherWays = false, otherGivers = listOf("B"))
+        // Not named, or named where it decides nothing.
+        check(effect("c"), helps = false, hinders = false, otherWays = false)
+        check(effect("a|#always"), helps = false, hinders = false, otherWays = true)
+    }
+
+    @Test
+    fun aRuleOfMoreFactsThanAreTriedIsTakenToBeHelpedAndToHaveOtherWays() {
+        val others = (1..11).map { "f$it" }
+        val effect = CFactParser.parse((others + "a").joinToString(","), others.toSet() + "a").effectOf("A", mapOf("A" to setOf("a")))
+        assertEquals(listOf(true, false, true), listOf(effect.helps, effect.hinders, effect.otherWays))
     }
 }

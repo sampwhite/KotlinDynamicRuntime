@@ -150,16 +150,25 @@ account is, not what it may do:
 One more is neither authority nor identity:
 
 - **Labels** (issue #786) — free-form words an administrator puts on a user (`reviewer`) for a workflow's
-  `userHasLabel` function to test. They **grant nothing**, which is why they sit apart from the access level
-  rather than beside it -- but they are **in plain view**, not under More options (issue #1659): an administrator
+  `userHasLabel` function to test, or to give them one of the client's own facts (`CFactDef.userLabel`, issue #2076).
+  They **grant nothing**, which is why they sit apart from the access level rather than beside it -- but they are **in
+  plain view**, not under More options (issue #1659): an administrator
   making a reviewer should not have to know to look. The group (`userLabelsGroup` in `Users.kt`, its pure half in
   `UserLabelChoices.kt`, covered by `UserLabelChoicesTest`) draws a **checkbox per label the client suggests**
   (`labelRows`), each with the client's own note on it (`CLD.userLabelNotes`, issue #1660), what the client's
-  workflows do with it -- "Approves “Approve the plan” in “Plan the logistics”", the kernel's `UserLabelUse.sentence`,
+  configuration does with it -- "Approves “Approve the plan” in “Plan the logistics”", the kernel's `UserLabelUse.sentence`,
   from the label-suggestions read's `details` (issue #1658: a task's `userHasLabel` whose fact its approval rule or
   its rule for who may save names, or that only changes what it shows; a restricted workflow's visibility; a task's
   `ctaFilterByUser` whose user field requires it, issue #1937, a templated label's use saying the forms it holds for,
   "Can be assigned “Assess the claim” in “Settlement” while Region is Southwest") -- and how many users carry it.
+  **A label that gives a fact** (issue #2082) is also said to do what the rules testing the fact let a holder do: save or
+  approve a task, override a lock, set a form's type, see a trait, or be offered a menu entry. The fact itself is
+  listed last, since it can be tested where the reader does not look (a field's `g-visibleWhen`, a Home card). Each rule
+  is judged, not searched for the name (`effectOf`): a task's rule with `~isReviewer` says the label can keep its holder
+  from saving or approving, and a rule somebody with no label can meet (`isReviewer|decided`) marks the use `otherWays`,
+  which the sentences about lacking the label leave out. A rule another label can meet instead (`isReviewer|isLegal`, or
+  two labels giving one fact) names it in `otherLabels`: the prompt adds "(“legal” would do too)", and "Nobody carries"
+  is said only when nobody carries any of them.
   Under the rows, **Other labels**: free entry for any label the client does not suggest. Its hint
   (`otherLabelsHint`) says what such a label is for -- grouping users and finding them in a search, which matches
   labels -- and that no workflow uses it, since a workflow may name only a suggested label. While

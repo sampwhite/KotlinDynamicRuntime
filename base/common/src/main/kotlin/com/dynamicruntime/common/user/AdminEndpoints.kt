@@ -585,7 +585,7 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         val def = ClientService.get(c).present(client)
         val suggested = def?.userLabels ?: emptyList()
         val scope = ReadScopeRules.forUserAdmin(c)
-        // What each suggested label does (issue #1658): the client's workflows' uses of it, and who carries it.
+        // What each suggested label does (issue #1658): the client's configuration's uses of it, and who carries it.
         val uses = UserLabelUseReader.usesByLabel(c, client)
         val carriers = userService(c).labelCarriers(c, client, scope)
         mapOf(
@@ -617,8 +617,8 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         }
         property(
             ULU.details,
-            "Each suggested label in the client's order, with what the client's workflows do with it and how many of its " +
-                "active users carry it (issue #1658).",
+            "Each suggested label in the client's order, with what the client's configuration does with it and how many of " +
+                "its active users carry it (issue #1658).",
             required = true,
         ) {
             type = SCT.array
@@ -628,12 +628,13 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
 
     type(ADTY.labelDetail) {
         type = SCT.kObject
-        description = "A label a client suggests: what its workflows do with it, and how many users carry it (issue #1658)."
+        description = "A label a client suggests: what its configuration does with it, and how many users carry it (issue #1658)."
         property(ULU.label, "The label.", required = true)
         property(ULU.note, "The client's own sentence about who should carry it (issue #1660); absent when it wrote none.")
         property(
             ULU.uses,
-            "What the client's turned-on workflows do with it, in workflow and task order; empty when none names it.",
+            "What the client's configuration does with it: its turned-on workflows, in workflow and task order, then its " +
+                "form types, traits, and menu, and the client's facts it gives. Empty when nothing names it.",
             required = true,
         ) {
             type = SCT.array
@@ -648,19 +649,39 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
 
     type(ADTY.labelUse) {
         type = SCT.kObject
-        description = "One thing a client's workflow does with a user label (issue #1658)."
+        description = "One thing a client's configuration does with a user label (issue #1658)."
         property(
             ULU.kind,
-            "`approves`, `saves`, or `tests`: a task's userHasLabel emits a fact its approval rule, its rule for who " +
-                "may save, or only its display names. `sees`: the workflow is restricted to holders of its labels. " +
-                "`assigned`: a task's ctaFilterByUser reads a user field requiring it, so a holder may be assigned the task.",
+            "What a holder can do. `approves` or `saves`: a fact the label gives, by a task's userHasLabel or as the " +
+                "client's own, helps meet the task's approval rule or its rule for who may save; `blocks`: one of those " +
+                "rules holds against it; `tests`: it only changes what the task shows. `sees`: the workflow is restricted to " +
+                "holders of its labels. `assigned`: a task's ctaFilterByUser reads a user field requiring it, so a holder may be " +
+                "assigned the task. And for one of the client's own facts (issue #2082), `overrides`: it helps meet a lock's " +
+                "overrideWhen; `setsType`: a form type's setWhen; `reads`: a trait's readWhen; `menu`: a menu entry's condition; " +
+                "`gives`: the fact itself.",
             required = true,
         ) { options(UserLabelUseKind.entries) }
-        property(ULU.workflowId, "The workflow.", required = true)
-        property(ULU.workflowLabel, "The workflow's label, as the client's page shows it.", required = true)
+        property(ULU.workflowId, "For a workflow's use: the workflow. Absent for `setsType`, `reads`, `menu`, and `gives`.")
+        property(ULU.workflowLabel, "For a workflow's use: its label, as the client's page shows it.")
         property(ULU.taskId, "For a task's use: the task.")
         property(ULU.taskLabel, "For a task's use: the task's label, as the client's page shows it.")
-        property(ULU.cfact, "For a task's use: the fact its userHasLabel emits for a holder.")
+        property(ULU.cfact, "The fact of a holder's the use is made of, for a kind a fact makes.")
+        property(
+            ULU.subject,
+            "What the use is of, as the client's page names it: the trait (`overrides`, `reads`), the form type, or the menu entry.",
+        )
+        property(
+            ULU.otherWays,
+            "True when the same can be allowed to a user with no label, so a user without this one may still be able to. " +
+                "Absent otherwise.",
+        ) { type = SCT.boolean }
+        property(
+            ULU.otherLabels,
+            "The other labels that can allow the same without this one, when a user with no label cannot have it. Absent when none.",
+        ) {
+            type = SCT.array
+            items { type = SCT.string }
+        }
         property(
             ULU.condition,
             "For a use that holds only for some forms, which ones: `Region is Southwest`, for a label a user field's " +
