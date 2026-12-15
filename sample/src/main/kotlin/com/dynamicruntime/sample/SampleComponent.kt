@@ -31,6 +31,7 @@ import com.dynamicruntime.sample.file.SFK
 import com.dynamicruntime.sample.file.SampleFileService
 import com.dynamicruntime.sample.gedra.GedraFixtureEndpoints
 import com.dynamicruntime.sample.gedra.ExpenseReportPrepForSaveFn
+import com.dynamicruntime.sample.gedra.OneExpenseReportPerYear
 import com.dynamicruntime.sample.gedra.TraitPresenceByYearDeriver
 import com.dynamicruntime.sample.gedra.sampleClients
 import com.dynamicruntime.sample.gedra.sampleTraits
@@ -124,6 +125,8 @@ class SampleComponent : ComponentDefinition {
         // A trait save-time validation (issue #728): an expense report's reporting year may not be in the future,
         // refused before the write transaction -- the demonstrating half of the trait-function mechanism.
         collector.addPrepForSaveFn(ExpenseReportPrepForSaveFn)
+        // A create check (issue #2114): one expense report a year for each owner, only where a test client opts in.
+        collector.addCreateCheck(OneExpenseReportPerYear)
     }
 
     /**

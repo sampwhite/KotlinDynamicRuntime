@@ -8,7 +8,11 @@ import com.dynamicruntime.common.filekind.FKIND
 import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.gedra.GedraConfig
+import com.dynamicruntime.common.gedra.GedraCreateCheck
+import com.dynamicruntime.common.gedra.GedraCreation
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
 import com.dynamicruntime.common.gedra.GedraStateContext
@@ -197,6 +201,9 @@ object ST {
     // --- phase D (issue #599): the demo state derivation's opt-in feature, and a demo cfact for the bridge ---
     /** Test/demo feature name a client lists in `testFeatures` to run the `traitPresenceByYear` derivation. */
     const val captureTraitPresenceByYear = "captureTraitPresenceByYear"
+
+    /** Test/demo feature name a client lists in `testFeatures` to hold its owners to one expense report a year (issue #2114). */
+    const val oneExpenseReportPerYear = "oneExpenseReportPerYear"
 
     /** A demo cfact a form's stored state can assert, exercising the state→cfact bridge (issue #599). */
     const val sampleFormReady = "sample:sampleFormReady"
@@ -721,6 +728,34 @@ object ExpenseReportPrepForSaveFn : GedraPrepForSaveFn {
         }
         return data
     }
+}
+
+/**
+ * The sample's create check (issue #2114): an owner files one expense report for a reporting year, so a second one for the
+ * same year is refused at Create, on every path that makes a form, with a message naming the year. It reads the owner's
+ * other forms, which an edit guard could not do for a form that does not exist yet, and an import's earlier documents.
+ *
+ * Gated by [ST.oneExpenseReportPerYear]: it runs only on a test instance for a client that lists that name in
+ * `testFeatures`, so no other client, acme's tests among them, is touched.
+ */
+object OneExpenseReportPerYear : GedraCreateCheck {
+    override val featureName: String = ST.oneExpenseReportPerYear
+
+    override fun check(cxt: KdrCxt, creation: GedraCreation) {
+        if (creation.kind != GedraDataType.formDoc) return
+        val year = yearOf(creation.entries) ?: return
+        val owners = GedraDataService.get(cxt).listGedras(
+            cxt, GedraDataType.formDoc, ReadScope.ofClient(creation.client), Int.MAX_VALUE,
+            rowFilter = { it.userId == creation.userId && yearOf(it.entries) == year },
+        )
+        if (owners.rows.isNotEmpty() || creation.earlierInImport.any { yearOf(it) == year }) {
+            throw KdrException.mkInput("You already have an expense report for $year. Change that one rather than making another.")
+        }
+    }
+
+    /** The reporting year of the expense report among [entries], if they hold one. */
+    fun yearOf(entries: List<Map<String, Any?>>): Long? =
+        entries.firstOrNull { it[GE.traitId] == ST.expenseReport }?.let { it[GE.data].toJsonMapOrEmpty()[ST.year].toOptLong() }
 }
 
 object TraitPresenceByYearDeriver : GedraStateDeriver {

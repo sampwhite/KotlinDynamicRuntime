@@ -101,6 +101,7 @@ trait or workflow names a function, and a component registers the function with 
 | **State deriver** | Computes a form's derived state from its data, in the same transaction as each write. | `addStateDeriver` |
 | **Prep-for-save function** | Adjusts a trait's data before it is saved. | `addPrepForSaveFn` |
 | **Write guard** | Checks a write to an existing form under the form's lock, and may refuse it. Workflow locks are built on this. | `addWriteGuard` |
+| **Create check** | Checks a form about to be made, on every path that makes one (a create, a workflow's creation save, a create on another's behalf, an import), and may refuse it with a message the person sees. It can read the owner's other forms, so it can refuse a second of a kind or a duplicate. | `addCreateCheck` |
 | **Write hook** | Acts after every create, patch, or import, inside the write's transaction. | `addWriteHook` |
 | **Workflow function** | The Kotlin behind a function a workflow definition names, with its own initialization data. | `addWorkflowFunction` |
 | **Cfact** | A named fact about the caller or the client, which expressions in definitions test. | `addCFact` |

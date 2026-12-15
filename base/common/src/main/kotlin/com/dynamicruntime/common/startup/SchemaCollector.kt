@@ -17,6 +17,7 @@ import com.dynamicruntime.common.naming.OwnedNameKind
 import com.dynamicruntime.common.naming.componentNameProblem
 import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
 import com.dynamicruntime.common.gedra.GedraStateDeriver
+import com.dynamicruntime.common.gedra.GedraCreateCheck
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.GedraWriteHook
 import com.dynamicruntime.common.gedra.workflow.WfFunctionCreation
@@ -223,6 +224,14 @@ class SchemaCollector(
     /** Registers a write guard (issue #857); each runs, in registration order, on every patch of an existing gedra. */
     fun addWriteGuard(guard: GedraWriteGuard) {
         writeGuards.add(guard)
+    }
+
+    /** The checks on a gedra about to be created (issue #2114), the counterpart of [writeGuards] for a new gedra. */
+    val createChecks: MutableList<GedraCreateCheck> = mutableListOf()
+
+    /** Registers a create check (issue #2114); each runs, in registration order, on every path that makes a gedra. */
+    fun addCreateCheck(check: GedraCreateCheck) {
+        createChecks.add(check)
     }
 
     /**
