@@ -28,7 +28,6 @@ import com.dynamicruntime.common.schema.byPath
 import com.dynamicruntime.common.schema.childKeyOf
 import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.fieldLabelOf
-import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.schema.isBinaryFormat
 import com.dynamicruntime.common.schema.isDateFormat
 import com.dynamicruntime.common.schema.isPathAtOrBelow

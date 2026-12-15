@@ -70,7 +70,4 @@ class SchCondition(
 
     /** The properties that must be absent, given whether the condition [holds]. */
     fun forbiddenWhen(holds: Boolean): Set<String> = if (holds) thenForbidden else elseForbidden
-
-    /** Every property this rule governs, either way — what a form has to redraw when [property] changes. */
-    val governed: Set<String> get() = thenRequired + thenForbidden + elseRequired + elseForbidden
 }
