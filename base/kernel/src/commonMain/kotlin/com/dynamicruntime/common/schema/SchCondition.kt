@@ -40,13 +40,16 @@ class SchCondition(
     val elseForbidden: Set<String>,
 ) {
     /**
-     * Whether the condition holds for [data]: [property] is present **and** equal to [value].
+     * Whether the condition holds for [data], an object of [type]: [property] has a value **and** it equals [value]. A
+     * property left out that declares a `default` has that value (issue #2087), since it is what a form draws for it and
+     * what a save stores.
      *
-     * Presence is half the test, and the important half. JSON Schema's `if` evaluates a subschema, and a bare
-     * `properties` check passes *vacuously* when the property is absent — so an omitted `hasValue` would
+     * With no default, having a value is half the test, and the important half. JSON Schema's `if` evaluates a subschema,
+     * and a bare `properties` check passes *vacuously* when the property is absent — so an omitted `hasValue` would
      * satisfy `{"hasValue": {"const": true}}` and demand the dependent field from a payload that said nothing.
-     * Requiring presence here is what the emitted `if` also says with its own `required`, so the two agree and
-     * a stock validator reaches the same answer.
+     * The emitted `if` says so too, with its own `required`. A stock validator, which gives a `default` no meaning, reads
+     * an omitted one as no match; it agrees on stored data, where a required property's default is filled in
+     * ([withDefaults]).
      *
      * Equality is [constMatches], the same rule `const` uses: exact, else equal string form, so a value that
      * arrived as `"true"` from a query string is the same answer as `true` to the question being asked.
@@ -55,15 +58,16 @@ class SchCondition(
      * coerced map does not exist in validate-only mode, and a rule that answered differently between the two
      * would be a rule nobody could reason about.
      */
-    fun holds(data: Map<*, *>): Boolean =
-        data.containsKey(property) && constMatches(value, data[property])
+    fun holds(type: SchType, data: Map<*, *>): Boolean {
+        val watched = type.properties[property]?.valueType
+        val default = watched?.default
+        if (default != null && isLeftOut(watched, property, data)) return constMatches(value, default)
+        return data.containsKey(property) && constMatches(value, data[property])
+    }
 
     /** The properties that must be present, given whether the condition [holds]. */
     fun requiredWhen(holds: Boolean): Set<String> = if (holds) thenRequired else elseRequired
 
     /** The properties that must be absent, given whether the condition [holds]. */
     fun forbiddenWhen(holds: Boolean): Set<String> = if (holds) thenForbidden else elseForbidden
-
-    /** Every property this rule governs, either way — what a form has to redraw when [property] changes. */
-    val governed: Set<String> get() = thenRequired + thenForbidden + elseRequired + elseForbidden
 }

@@ -60,7 +60,7 @@ class TrialForm(view: Map<String, Any?>, private val tag: String) {
             if (value == null) skipped.add("$path.$name") else data[name] = value
         }
         // A field the answers given withdraw is not on the page.
-        type.condition?.let { condition -> data.keys.removeAll(condition.forbiddenWhen(condition.holds(data))) }
+        type.condition?.let { condition -> data.keys.removeAll(condition.forbiddenWhen(condition.holds(type, data))) }
         return data
     }
 

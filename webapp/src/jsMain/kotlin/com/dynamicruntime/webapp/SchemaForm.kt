@@ -28,7 +28,6 @@ import com.dynamicruntime.common.schema.byPath
 import com.dynamicruntime.common.schema.childKeyOf
 import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.fieldLabelOf
-import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.schema.isBinaryFormat
 import com.dynamicruntime.common.schema.isDateFormat
 import com.dynamicruntime.common.schema.isPathAtOrBelow
@@ -754,7 +753,7 @@ private fun ChildrenBuilder.renderProperties(
     // A conditional-presence rule decides, from what the watched field currently holds, which properties are
     // required and which may not appear at all.
     val condition = type.condition
-    val holds = condition?.holds(values) ?: false
+    val holds = condition?.holds(type, values) ?: false
     val forbidden = condition?.forbiddenWhen(holds) ?: emptySet()
     val alsoRequired = condition?.requiredWhen(holds) ?: emptySet()
     // Changing the watched field re-decides the rule, so anything it now forbids has to go with it. The same
@@ -762,7 +761,7 @@ private fun ChildrenBuilder.renderProperties(
     // validation refuses, and the form is no longer showing, which is unfixable from the screen.
     fun settle(next: Map<String, Any?>, edited: String): Map<String, Any?> =
         if (condition == null || edited != condition.property) next
-        else next - condition.forbiddenWhen(condition.holds(next))
+        else next - condition.forbiddenWhen(condition.holds(type, next))
 
     // Primary-key promotion (issue #642): when opted in, a keyed object property's key fields are drawn here,
     // at this object's own level -- right under a union's trait choice, drawn just above -- and hidden inside
@@ -777,8 +776,8 @@ private fun ChildrenBuilder.renderProperties(
         // the property loop below applies, evaluated here against that object and its values (issue #642), so
         // the promotion cannot turn a derived or gated key into an editable box the schema says nobody supplies.
         val objCond = objType.condition
-        val objForbidden = objCond?.forbiddenWhen(objCond.holds(subMap)) ?: emptySet()
-        val objAlsoRequired = objCond?.requiredWhen(objCond.holds(subMap)) ?: emptySet()
+        val objForbidden = objCond?.forbiddenWhen(objCond.holds(objType, subMap)) ?: emptySet()
+        val objAlsoRequired = objCond?.requiredWhen(objCond.holds(objType, subMap)) ?: emptySet()
         for (keyName in keyFields) {
             val keyProp = objType.properties[keyName] ?: continue
             val derived = keyProp.valueType.derived

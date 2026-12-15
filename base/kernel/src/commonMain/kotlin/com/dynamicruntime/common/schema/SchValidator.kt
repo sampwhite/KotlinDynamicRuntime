@@ -467,9 +467,9 @@ data class SchOpts(
      * Skip **this** object's completeness checks -- its `required` and its conditional (`if`/`then`/`else`)
      * requiredness -- because it is the value of a property marked [SCH.optionalContents], a fragment whose
      * completeness is settled where it is assembled into a whole, not here (issue #487). Its fields are still
-     * validated, and a schema-supplied `default` is still injected; only the demand that missing fields be
-     * present is waived. A conditional is waived whole rather than by half, because the value it keys on may
-     * live in the stored data the fragment folds into, not in the fragment -- so it cannot be judged here at
+     * validated. A missing field's `default` is not injected either (issue #2087): the field may have a value in the
+     * stored data the fragment folds into, which an injected default would replace. A conditional is waived whole
+     * rather than by half, because the value it keys on may live there too -- so it cannot be judged here at
      * all. Never set directly; [validateObject] turns it on for exactly the one object under such a property
      * and off again for anything nested inside, via [withSkipCompleteness], so the relaxation does not leak
      * down the tree.
@@ -833,13 +833,13 @@ fun validateObject(
         if (opts.forInput && reqType?.counter != null) {
             continue
         }
+        // A fragment's missing field is neither a failure nor given its default (issue #2087): what it folds into may
+        // hold a value for it. Both are settled where it is assembled into a whole (issue #487).
+        if (opts.skipCompleteness) continue
         val default = reqType?.default
-        // A default is injected even for a fragment (issue #487): it is a value the schema *supplies*, not a
-        // demand on the caller, so waiving completeness must not silently drop it. Only the missing-required
-        // *failure* is what a fragment waives -- its completeness is settled where it is assembled into a whole.
         if (default != null) {
             out?.put(req, cloneForInjection(default)) // a default supplies the value, so no failure
-        } else if (!opts.skipCompleteness) {
+        } else {
             // Resolved against the missing property's OWN type, not this object's: the failure is reported by
             // the parent's required loop, but the copy belongs to the field it is about.
             failures.add(
@@ -852,7 +852,7 @@ fun validateObject(
     // the property a condition keys on may live in the stored data the fragment folds into, not in the fragment
     // itself, so "given approved, is rejectionReason required?" cannot be answered here at all (issue #487).
     // It is answered on the assembled whole -- `checkStoredEntries`, whose existence this is the reason for.
-    if (!opts.skipCompleteness) type.condition?.let { checkCondition(type, it, map, dropped, path, failures, opts) }
+    if (!opts.skipCompleteness) type.condition?.let { checkCondition(type, it, map, dropped, out, path, failures, opts) }
     callFields(type, map, path, failures, failuresBefore, opts)
     return out ?: map
 }
@@ -881,6 +881,9 @@ private fun callFields(type: SchType, map: Map<*, *>, path: String, failures: Mu
  * rule while leaving a key on the wire the rule forbids — the two notions of "not supplied" have to be one
  * notion.
  *
+ * A property it requires that is left out takes its `default`, when it declares one, into [out] (the coerced object, null
+ * when only validating), as one the type always requires does (issue #2087).
+ *
  * Both failures sit on the property they are about rather than on the object, so each lands on a field
  * somebody can go and fix.
  */
@@ -890,17 +893,22 @@ fun checkCondition(
     condition: SchCondition,
     map: Map<*, *>,
     dropped: Set<String>,
+    out: MutableMap<String, Any?>?,
     path: String,
     failures: MutableList<SchFailure>,
     opts: SchOpts,
 ) {
-    val holds = condition.holds(map)
+    val holds = condition.holds(type, map)
     fun supplied(name: String) = map.containsKey(name) && name !in dropped
     for (name in condition.requiredWhen(holds)) {
         if (!supplied(name)) {
             val target = type.properties[name]?.valueType
             // A field a counter fills is not asked of a request (issue #1852), as the plain `required` loop has it.
             if (opts.forInput && target?.counter != null) continue
+            target?.default?.let {
+                out?.put(name, cloneForInjection(it))
+                continue
+            }
             val at = childPath(path, name)
             failures.add(
                 target?.failure(at, SchFailCode.missingRequired, requiredMsg)

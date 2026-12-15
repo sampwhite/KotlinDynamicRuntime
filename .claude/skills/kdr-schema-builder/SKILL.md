@@ -926,7 +926,11 @@ validation even when no output is requested:
   for CSV.
 - date-format string → `Instant`; array/object ← JSON string (`[`→`jsonArray`, else comma-split;
   `jsonMap`), then re-validated element/property-wise.
-- Missing required properties with a `default` are injected (deep-cloned), not failed.
+- Missing required properties with a `default` are injected (deep-cloned), not failed, those an `if`/`then`/`else`
+  requires included. A **fragment** (`g-optionalContents`, an edit's data) is given none, since what it is folded into
+  may hold a value. A condition reads any missing property as its `default`, required or not
+  (`SchCondition.holds(type, data)`), and `withDefaults(type, data)` fills them in data that is stored uncoerced; every
+  entry write does (issue #2087).
 - A `binary`-format field is exempt from all of it (see above), though `required` still applies.
 
 A failure's code is a `SchFailCode`; the codes, what raises each, and the parameters a message for it may use are in

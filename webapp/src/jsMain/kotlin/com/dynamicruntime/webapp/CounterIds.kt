@@ -74,7 +74,7 @@ fun drawsField(type: SchType, values: Map<String, Any?>, field: String, opts: Fo
 
 /** What an edited form section of [type] does with each field, as [SchemaForm] plans it at its root. */
 private fun editedFieldPlan(type: SchType, values: Map<String, Any?>, opts: FormOpts): List<PlannedField> =
-    formFieldPlan(type, values, "", true, type.condition?.let { it.forbiddenWhen(it.holds(values)) }.orEmpty(), opts)
+    formFieldPlan(type, values, "", true, type.condition?.let { it.forbiddenWhen(it.holds(type, values)) }.orEmpty(), opts)
 
 /**
  * Whether an edited form section of [type] holding [values] has nothing to show until the form is saved (issue #1852): a

@@ -72,7 +72,7 @@ class DesignViewTest {
 
     private fun plan(values: Map<String, Any?>, editable: Boolean, o: FormOpts): List<PlannedField> {
         val condition = request.condition
-        val forbidden = condition?.forbiddenWhen(condition.holds(values)) ?: emptySet()
+        val forbidden = condition?.forbiddenWhen(condition.holds(request, values)) ?: emptySet()
         return formFieldPlan(request, values, "", editable, forbidden, o)
     }
 

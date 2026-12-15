@@ -41,12 +41,17 @@ fun saveWorkflow(
     declared: WfDeclared,
     taskId: String,
     saveId: String,
-    entries: List<Map<String, Any?>>,
+    sent: List<Map<String, Any?>>,
     gedraId: String? = null,
     /** An edit save's check on the form, run under its lock before the write (issue #856); see [GedraPatchTarget.underLock]. */
     underLock: ((GedraDataRow, List<Map<String, Any?>>) -> Unit)? = null,
 ): Map<String, Any?> {
     // Its steps are timed (issue #1990), under a request's timer when it has one.
+    // Each entry is sent whole, so it has the defaults it leaves out (issue #2087) before anything reads it, whichever
+    // endpoint took it: an edit save finds the stored entry by its key, which may be one.
+    val entries = cxt.timed("workflow.defaults") {
+        GedraDataService.get(cxt).withEntryDefaults(cxt, GedraDataType.formDoc, sent)
+    }
     val (found, ofType) = cxt.timed("workflow.task") { saveTaskOf(cxt, declared, taskId, entries, gedraId) }
     val save = found.save(saveId)
         ?: throw KdrException.mkInput("Task '$taskId' of '${declared.ref}' has no save '$saveId'.")

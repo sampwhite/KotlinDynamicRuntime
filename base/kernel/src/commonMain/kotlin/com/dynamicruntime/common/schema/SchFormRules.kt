@@ -80,7 +80,7 @@ private fun collectFormFailures(
     // What the schema withdraws for the answers given so far; the form asks nothing of it. And what the schema already
     // requires, whose absence is the validator's failure to report, not a second one here.
     val condition = type.condition
-    val holds = condition?.holds(data) == true
+    val holds = condition?.holds(type, data) == true
     val withdrawn = condition?.forbiddenWhen(holds).orEmpty()
     val schemaRequires = type.required + condition?.requiredWhen(holds).orEmpty()
     for ((name, prop) in type.properties) {

@@ -620,8 +620,8 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 longText = true
                 trimmed()
             }
-            // A choice with no default, not a yes or no starting at No: the form asks for the estimate only on an answer
-            // chosen, and a default it sends but does not count would leave the estimate unasked and the save refused.
+            // A choice with no default, not a yes or no starting at No: the inspector has to choose an answer, so a vehicle is
+            // never recorded as a total loss because the question was passed over.
             property(ClaimsDemo.verdict, "A total loss would cost more to repair than the vehicle is worth.", required = true) {
                 title = "Can it be repaired?"
                 option(ClaimsDemo.verdictRepair, "Yes, it can be repaired")

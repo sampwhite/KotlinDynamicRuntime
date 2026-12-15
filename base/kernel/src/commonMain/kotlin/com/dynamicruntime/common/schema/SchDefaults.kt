@@ -1,0 +1,51 @@
+package com.dynamicruntime.common.schema
+
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
+
+/**
+ * Whether [data] leaves [name] out, a property of type [valueType]: it has no such key, or a value that reads as none
+ * ([isAbsentValue]). What [SchCondition.holds] and [withDefaults] ask before they read a `default` in its place.
+ */
+internal fun isLeftOut(valueType: SchType, name: String, data: Map<*, *>): Boolean =
+    !data.containsKey(name) || isAbsentValue(valueType, data[name])
+
+/**
+ * [data], an object of [type], with the `default` of each property it must have and leaves out (issue #2087): the ones
+ * coercing it would inject, those the type requires and those its `if`/`then`/`else` does for this data, in it and in the
+ * objects it holds. Everything else is as given, and a value with nothing to fill is the one passed in.
+ *
+ * For data that is stored without being coerced against its own type -- an entry sent where its trait is not known, or
+ * assembled from a fragment ([SCH.optionalContents]) -- so that it is stored as the same data coerced would be.
+ *
+ * A derived property and a counter's are left out still: the server makes their values, as on a request.
+ */
+fun withDefaults(type: SchType, data: Map<String, Any?>): Map<String, Any?> {
+    val out = LinkedHashMap(data)
+    for ((name, value) in data) {
+        val valueType = type.properties[name]?.valueType ?: type.additionalValueType ?: continue
+        out[name] = defaultsInside(valueType, value)
+    }
+    val condition = type.condition
+    val required = type.required + condition?.requiredWhen(condition.holds(type, data)).orEmpty()
+    for (name in required) {
+        val valueType = type.properties[name]?.valueType ?: continue
+        if (valueType.derived || valueType.counter != null) continue
+        val default = valueType.default ?: continue
+        if (isLeftOut(valueType, name, data)) out[name] = cloneForInjection(default)
+    }
+    return if (out == data) data else out
+}
+
+/** [value] of [type] with the defaults filled in of the object it is, or of the objects it lists ([withDefaults]). */
+private fun defaultsInside(type: SchType, value: Any?): Any? = when (value) {
+    is Map<*, *> -> {
+        val fields = value.toJsonMapOrEmpty()
+        // A union's object is one of its branches; one naming none is of no type to read a default from.
+        val variants = type.variants
+        val objectType = if (variants == null) type else variants.select(fields[variants.discriminator].toOptStr())
+        if (objectType == null) value else withDefaults(objectType, fields)
+    }
+    is List<*> -> type.itemType?.let { itemType -> value.map { defaultsInside(itemType, it) } } ?: value
+    else -> value
+}
