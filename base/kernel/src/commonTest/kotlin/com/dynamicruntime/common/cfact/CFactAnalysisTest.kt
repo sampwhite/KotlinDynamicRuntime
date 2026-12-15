@@ -57,7 +57,7 @@ class CFactAnalysisTest {
     fun theThrowingFormRaisesTheFirstProblemAsBadInput() {
         val e = assertFailsWith<KdrException> { CFactParser.parse("admn,(edge", allowed) }
         assertTrue("'admn' is not a registered cfact" in e.message.orEmpty())
-        assertEquals<Any?>(CFactError.unknownName, e.extraData[KdrException.errorCodeKey])
+        assertEquals(CFactError.unknownName, e.extraData[KdrException.errorCodeKey])
     }
 
     @Test

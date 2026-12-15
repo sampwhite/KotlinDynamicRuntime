@@ -218,7 +218,11 @@ object UserLabelUseReader {
             return FactUse(UserLabelUseKind.approves, (needed ?: approving.first()).cfact, otherWays = needed == null)
         }
         helped(task.saveWhen, facts, cfacts)?.let { return FactUse(UserLabelUseKind.saves, it.cfact, it.otherWays) }
-        val shown = approveWhens + listOfNotNull(task.saveWhen) + task.display?.let(::collectExpressions).orEmpty()
+        val shown = buildList {
+            addAll(approveWhens)
+            addAll(listOfNotNull(task.saveWhen))
+            addAll(task.display?.let(::collectExpressions).orEmpty())
+        }
         val named = shown.firstNotNullOfOrNull { rule -> cfacts.analyze(rule).names.firstOrNull { it in facts } }
         return named?.let { FactUse(UserLabelUseKind.tests, it, otherWays = false) }
     }
