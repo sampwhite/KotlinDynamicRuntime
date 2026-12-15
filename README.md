@@ -11,8 +11,8 @@ and reaches people when it is published. An AI assistant can do the configuring 
 It is open source, under the [MIT license](LICENSE), and written in Kotlin, with one code base for the server and the
 browser, so the same validation runs in both.
 
-**Try it** on [dynamicruntime.org](https://dynamicruntime.org), a public reference site: register, and follow the
-walk-through your home page offers.
+**Try it** on [dynamicruntime.org](https://dynamicruntime.org), a public reference site: register, or continue
+as a guest, and follow the walk-through your home page offers.
 
 **[Start here](docs/start-here.md)** says what to read for what you want to do:
 

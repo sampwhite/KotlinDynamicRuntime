@@ -32,6 +32,17 @@ Every part starts from a user of your own. Choose **Register** on the home page 
 on this site before, choose **Log in** instead. Either way you are signed in as your user in the site's **Public**
 client: the one you start each part from, and the one Part 2 asks you to choose in the bar.
 
+**Or continue as a guest.** Where the site offers it, **Continue as a guest** lets you in with no email address and no
+name. Type a guest ID, or choose **Pick one for me**, and choose **Continue**. Keep the ID, since entering it again is
+the only way back to what you made. Where this page speaks of your email address, a guest has the guest ID instead.
+
+A guest can follow this page almost to the end. Two things differ, and the page says what to do when you reach each:
+
+- **In Part 2, a guest cannot invite anybody.** You make a second user of your own instead, and try the workflow as
+  that user.
+- **In Part 3, a guest cannot have an API key.** You can do everything before the key, and then call the API from the
+  site's own pages.
+
 ## Part 1: The conference demo
 
 ![Part 1: join, submit a talk, core details, abstract, committee, review, organizer, and result](images/walk-part1.svg)
@@ -133,8 +144,8 @@ for:
 
 Choose **Save the review**. The first step is checked, and says *Nothing more is needed on this step*. Then choose
 **Next: Accept the talk**, beside it, to go to the second step. It shows the review you just recorded, and asks you to
-read it and accept the talk: choose its **Accept the talk** button, and confirm. An approval cannot be taken back, which
-is why it asks.
+read it and accept the talk: choose its **Accept the talk** button, and confirm. Only an administrator can reverse an
+approval, which is why it asks.
 
 The step now says *Committee acceptance by* and your name, and that an organizer confirms the talk for the program. A
 talk is accepted in two steps, by two people in turn, and the second is not the committee's.
@@ -152,9 +163,9 @@ review, who accepted it, and a **Confirm for the program** button. Choose it, an
 ### See the result as the speaker
 
 Choose your name in the bar again, and switch to your speaker user. In **My forms**, your talk's status is now
-**Finished**. Open it, and choose **Committee review**: both steps are checked, and the score and notes are there for
-you to read. The speaker cannot change them. Only a committee member may save the review, which is why the speaker's
-page shows it read-only.
+**Finished**. Choose **Committee review** in its **Workflows** column: both steps are checked, and the score and notes
+are there for you to read. The speaker cannot change them. Only a committee member may save the review, which is why
+the speaker's page shows it read-only.
 
 ### What you have seen
 
@@ -167,8 +178,8 @@ page shows it read-only.
   read-only.
 - **Approvals in order.** Accepting the talk took two people in turn: a committee member, then an organizer. The talk
   waited on each of them in their turn.
-- **Several users, one person.** You acted as a speaker, a committee member, and an organizer, with the same email,
-  switching between them from the bar.
+- **Several users, one person.** You acted as a speaker, a committee member, and an organizer, having signed in once,
+  and switched between them from the bar.
 
 Every one of these comes from the demo's configuration. There is no code written just for the conference demo. To see
 how each piece is configured, read [the conference demo's pages](demo-client/README.md), which go through its
@@ -182,7 +193,7 @@ configuration one workflow at a time.
 
 A client is an organization's own corner of the site: its people, its forms, its workflows, and the words its pages
 use. In this part you make one for a small book club, whose members suggest the books it reads next. You build its
-form and its workflow in a sandbox, publish them, and invite somebody to try the workflow before everyone else sees it.
+form and its workflow in a sandbox, publish them, and have one other person try the workflow before everyone else sees it.
 
 A person makes one client of their own. If you have made yours already, use it: the steps are the same, though its
 name and its home page are your own.
@@ -224,7 +235,7 @@ your client may change any of it. Make two changes, one at a time:
 | You have been invited | invitation.subject | You are invited to the Book Club |
 
 For each one, type the words it says now into **Find**, and choose **Edit** on the key the table names: the same
-words may be said by more than one key. Replace the words, and choose **Save** in the bar beneath them. The first is
+words may be said by more than one key. Replace the words, and choose **Save copy** in the bar beneath them. The first is
 the title of your client's home page, and the second is the subject of the mail an invitation sends.
 
 ### Design a trait
@@ -253,7 +264,7 @@ name, `bookSuggestion`, which never changes, even if you rename the trait.
 
 ### Make a workflow
 
-A **workflow** is a process a form goes through, made of steps. Under **Workflows**, find **Make a workflow from a
+A **workflow** is a process a form goes through, made of steps. Under **Workflows**, open **Make a workflow from a
 template**, and choose **Use…** on **Collect information**:
 
 <!-- kdr-walk: newWorkflow -->
@@ -322,8 +333,8 @@ Under **Your users**, each row is a user of yours: your **Member** in **Public**
 the one you are acting as now, your **Admin** in **Book Club (sandbox)**, marked **Active now**. Users from the
 conference demo, if you made them, are listed too.
 
-Before you switch, choose **What is this?** beside **Your users**. It explains how one email address comes to have
-several users: you sign in once, and each user is an account of its own, in one client, with a persona that decides
+Before you switch, choose **What is this?** beside **Your users**. It explains how one person comes to have several
+users: you sign in once, and each user is an account of its own, in one client, with a persona that decides
 what it may do there and forms that belong to it alone.
 
 On the **Book Club** row, choose **Switch to this user**. You stay on your profile, now as your administrator in Book
@@ -331,6 +342,8 @@ Club, and the bar offers **Open sandbox** again. Open your home page: it says **
 you made in the sandbox stays there, with the sandbox's other data.
 
 ### Invite somebody
+
+If you are a guest, go to [Make a second user, as a guest](#make-a-second-user-as-a-guest) instead.
 
 Open **Users** from the menu, and choose **Create user**:
 
@@ -352,7 +365,22 @@ Then choose the new user's row, and give it a label: type it in **Labels**, and 
 | --- | --- |
 | Labels | pilot |
 
-Choose **Save user**. A label grants nothing by itself. Its use is in what a workflow does with it, which is the next step.
+Choose **Save user**. A label grants nothing by itself. Its use is in what a workflow does with it, which you set
+below.
+
+### Make a second user, as a guest
+
+If you sent an invitation, go on to the next step. A guest cannot send one, so the person who tries the workflow is you
+again, as a second user. Open **Users** from the menu, and choose **Create a user for me**. The user has your own guest
+ID, so there is nothing to type but a label: type it in **Labels**, and press Enter.
+
+<!-- kdr-walk: guestUser -->
+| Field | What to enter |
+| --- | --- |
+| Labels | pilot |
+
+Leave the rest as it is, so that the user is a **Member** who administers nothing, and choose **Create user**. The user
+is ready at once, with nothing to accept, and your name in the bar now lists it: **Book Club · Member**.
 
 ### Let only the pilot see the workflow
 
@@ -373,6 +401,8 @@ Choose **Save**. Now the workflow is seen by you, and by anyone with the `pilot`
 Open the invitation in a private window of your browser, so that you stay signed in here. Its link opens a page
 saying what the account is. Choose **Accept and sign in**, and you are signed in as the new user.
 
+As a guest, you have no invitation to open. Choose your name in the bar, and choose **Book Club · Member**.
+
 As that user, open **My forms**, and choose **Create a form**:
 
 <!-- kdr-walk: invitedForm -->
@@ -380,8 +410,8 @@ As that user, open **My forms**, and choose **Create a form**:
 | --- | --- |
 | Name | Our next read |
 
-Choose **Create form**. Then choose **Suggest a book** in its **Workflows** column, then **Start**, and then
-**Edit**:
+Choose **Create form**. Then choose **Suggest a book** in its **Workflows** column, and then **Start**, which opens it
+for editing:
 
 <!-- kdr-walk: invitedSuggestion -->
 | Field | What to enter |
@@ -390,11 +420,12 @@ Choose **Create form**. Then choose **Suggest a book** in its **Workflows** colu
 | Genre | Science fiction |
 
 The title's label is the one you gave it in Design View, and **Genre** does not offer **Biography**. Choose
-**Save**, and close the private window.
+**Save**, and close the private window. As a guest, choose your name in the bar instead, and switch back to **Book Club ·
+Admin**.
 
 ### Open the workflow to everyone
 
-Back in your own window, open **My client**, and choose **Visibility…** on **Suggest a book** again. Choose
+As your administrator again, open **My client**, and choose **Visibility…** on **Suggest a book** again. Choose
 **Everyone** for **Seen by**, and choose **Save**. Everyone in your client now sees the workflow on their forms. Like
 the label before it, this change takes effect at once, with no draft and no publish.
 
@@ -423,7 +454,8 @@ the sandbox is not there: it belongs to the sandbox.
 Every workflow is stored as JSON, and every page you used is built on the site's API. In this part you have the site's
 configuration assistant write the JSON for a workflow in your Book Club, and say what it does, before anything is saved. You
 try the workflow, then have the assistant add a step to it that only an administrator may take. Each change can be made
-by hand instead, from the JSON on this page. Last, you make an API key, and make a third change from a program.
+by hand instead, from the JSON on this page. Last, you make an API key, and make a third change from a program. A guest
+cannot have an API key, so for a guest that last piece is shorter.
 
 All of it is tried in your sandbox. What is saved there is a draft, and the forms made to try the workflow are the
 sandbox's, not your client's people's.
@@ -627,8 +659,8 @@ with the workflow's new JSON, and choose **Save**.
 
 Now open your home page, in the sandbox. Your review waits on an administrator, so a **Waiting on you** card lists
 the form, at its **Approve the review** step. Choose it: the step shows the review above its button. Choose **Approve
-the review**, and **Approve the review** again to confirm, since an approval cannot be taken back. The step now says
-when it was approved.
+the review**, and **Approve the review** again to confirm. The step now says who approved it, and when. It also offers
+**Reverse approval…**, since you are an administrator: nobody else can take an approval back.
 
 ### Publish
 
@@ -637,6 +669,12 @@ When the workflow is right, open **My client**, and under **Publishing**, choose
 publish** brings you here.
 
 ### From a program
+
+**If you are a guest,** you cannot make a key: guest accounts can't have one, and your [profile](/wa/profile) says so
+under **API keys**. You can still see what a program would see. Skip to where this section opens the **Endpoint
+catalog**, find the row it names, and choose **Run**, which needs no key. Then go on to
+[See it in Book Club](#see-it-in-book-club). To try the rest, register with your email address, and make a client again
+as that user.
 
 A key lets a program act as one of your users, without signing in. Still in the sandbox, open your
 [profile](/wa/profile), and under **API keys**:
@@ -700,8 +738,10 @@ If you gave the key to an AI, it is now in that session's transcript, so end the
 still in the sandbox, open your [profile](/wa/profile), and under **API keys**, choose **Revoke** on **Walk-through**,
 and **Revoke** again to confirm. Any request made with it from now on is refused.
 
-Then go back to Book Club, and open a form in your client: **Review the book** is in its **Workflows** column, for
-your client's people too. The forms made in the sandbox are not there: they stayed in the sandbox.
+### See it in Book Club
+
+Go back to Book Club, and find the form in your client, **Our next read**, in **Forms**. **Review the book** is in its
+**Workflows** column, for your client's people too. The forms made in the sandbox are not there: they stayed in the sandbox.
 
 ### What you have seen
 
@@ -716,6 +756,6 @@ your client's people too. The forms made in the sandbox are not there: they stay
   with what each takes and answers, and a key calls them as you. The bundle editor and the assistant save through the
   same call a program makes.
 - **A key is yours, and narrower than you.** It acts as one of your users, never above it, and cannot sign in, make
-  keys, or switch users. A key made in the sandbox stays in the sandbox.
+  keys, or switch users. A key made in the sandbox stays in the sandbox. A guest has none.
 
 ---

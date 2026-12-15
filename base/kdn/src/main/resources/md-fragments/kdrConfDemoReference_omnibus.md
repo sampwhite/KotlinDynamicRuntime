@@ -16,7 +16,9 @@
 # +walkThrough
 New here? [The walk-through](/docs/walk-through.md) shows you the site a step at a time, in three parts:
 
-1. **The conference demo.** Submit a talk as a speaker, then review it and accept it as the committee.
+1. **The conference demo.** Submit a talk as a speaker, review it and accept it as the committee, and confirm it as an
+   organizer.
 2. **A client of your own.** Build a form and a workflow for a book club, try them in a sandbox, publish them, and
-   invite somebody to use them.
-3. **For developers.** Call the API with a key of your own, and have an AI assistant build a workflow through it.
+   have one other person try them first.
+3. **For developers.** Have an AI assistant write a workflow as JSON, or write it by hand, add an approval to it, and
+   call the API.
