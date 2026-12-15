@@ -30,7 +30,8 @@ object WorkflowFormRules {
      * By trait id, the form requirements of [declared] that [entries] -- those whose trait is in [traitIds] and that
      * carry data -- do not meet; a trait with none is absent. Empty when the workflow's layouts ask for nothing more
      * than the schema does. Failure paths start at the entry (`data.venue`), as the validator's do. On a [create] a field
-     * a counter is about to fill (issue #1852) is not asked for.
+     * a counter is about to fill (issue #1852) is not asked for. [written] is false for entries a save was sent, whose
+     * computed values are not worked out yet (issue #2111).
      */
     fun failures(
         cxt: KdrCxt,
@@ -39,6 +40,7 @@ object WorkflowFormRules {
         traitIds: Set<String>,
         entries: List<Map<String, Any?>>,
         create: Boolean = false,
+        written: Boolean = true,
     ): Map<String, List<SchFailure>> {
         val schema = SchemaService.get(cxt)
         val store = workflowSchemaStore(schema.storeFor(client), declared)
@@ -53,7 +55,7 @@ object WorkflowFormRules {
             val typeName = traits[traitId]?.dataSchema?.get(SCH.dRef).toOptStr()?.let { refName(it) } ?: continue
             val type = store.types[typeName] ?: continue
             val given = if (create) counterFieldsOf(type).filterValues { counters?.issues(client, it) == true }.keys else emptySet()
-            val failures = formRequirementFailures(type, layouts, data, GE.data, given)
+            val failures = formRequirementFailures(type, layouts, data, GE.data, given, written)
             if (failures.isNotEmpty()) out.getOrPut(traitId) { mutableListOf() }.addAll(failures)
         }
         return out
@@ -87,7 +89,7 @@ object WorkflowFormRules {
      * are the saving task's traits, and [create] whether the save makes the form.
      */
     fun requireMet(cxt: KdrCxt, declared: WfDeclared, traitIds: Set<String>, entries: List<Map<String, Any?>>, create: Boolean) {
-        val failures = failures(cxt, cxt.client, declared, traitIds, entries, create)
+        val failures = failures(cxt, cxt.client, declared, traitIds, entries, create, written = false)
         if (failures.isEmpty()) return
         throw entryFailuresException(
             "This form asks for more than was given:",

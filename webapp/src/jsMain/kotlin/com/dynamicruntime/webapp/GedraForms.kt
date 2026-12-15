@@ -56,6 +56,7 @@ import com.dynamicruntime.common.schema.PSTAT
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.indexPath
@@ -774,8 +775,9 @@ fun editDataCompletenessFailures(targetType: SchType?, values: Map<String, Any?>
         } else {
             // Present (possibly seeded empty): its fields are on screen, so mark each missing required one. Only
             // the completeness failures checkInput skipped -- `optionalContents` waives `required` alone, so a
-            // wrong type or a bad option is already reported there and adding it here would double it.
-            validate(dataType, supplied.toJsonMapOrEmpty())
+            // wrong type or a bad option is already reported there and adding it here would double it. Read as the request
+            // it is, so nothing is asked for that the server works out, or that waits on it (issue #2111).
+            validate(dataType, supplied.toJsonMapOrEmpty(), SchOpts(forInput = true))
                 .filter { it.code == SchFailCode.missingRequired }
                 .forEach { f -> out += f.copy(path = if (f.path.isEmpty()) prefix else childPath(prefix, f.path)) }
         }

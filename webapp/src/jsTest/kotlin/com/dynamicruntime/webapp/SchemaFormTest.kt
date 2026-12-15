@@ -1095,6 +1095,58 @@ class FieldBoundsTest {
 }
 
 /**
+ * A condition on a computed field (issue #2111): a form being filled in cannot know the answer, so it offers the field the
+ * condition decides, asks for nothing, and leaves it to the save; one being read has the answer, and follows it.
+ */
+class ComputedConditionFormTest {
+    private val spend = parseSchemaTypes(
+        mapOf(
+            "t.Spend" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "amount" to mapOf(SCH.type to SCT.integer),
+                    "large" to mapOf(SCH.type to SCT.boolean, SCH.derived to true),
+                    "why" to mapOf(SCH.type to SCT.string),
+                    "permitNo" to mapOf(SCH.type to SCT.string, SCH.counter to "permit"),
+                ),
+                SCH.kIf to mapOf(SCH.required to listOf("large"), SCH.properties to mapOf("large" to mapOf(SCH.const to true))),
+                SCH.kThen to mapOf(SCH.required to listOf("why", "permitNo")),
+                SCH.kElse to mapOf(SCH.not to mapOf(SCH.required to listOf("why", "permitNo"))),
+            ),
+        ),
+    ).getValue("t.Spend")
+
+    private fun drawn(values: Map<String, Any?>, editable: Boolean = true) =
+        formFieldPlan(spend, values, "", editable, forbiddenOnForm(spend, values, editable), FormOpts(friendly = true))
+            .filter { it.hidden == null }.map { it.name }
+
+    @Test
+    fun aFormBeingFilledInOffersTheFieldWhateverTheStoredAnswer() {
+        // A counter's is left off: nobody types it, and an id asked for may turn out not to belong.
+        val offered = listOf("amount", "why")
+        assertEquals(offered, drawn(emptyMap()))
+        assertEquals(offered, drawn(mapOf("amount" to 5, "large" to false)))
+        assertEquals(offered, drawn(mapOf("amount" to 500, "large" to true)))
+        assertFalse(wantsId(spend, mapOf("large" to true), "permitNo", FormOpts(friendly = true)))
+        // One the form stores is shown.
+        assertEquals(offered + "permitNo", drawn(mapOf("amount" to 500, "large" to true, "permitNo" to "PM-1")))
+    }
+
+    @Test
+    fun aFormBeingReadFollowsTheStoredAnswer() {
+        assertFalse("why" in drawn(mapOf("amount" to 5, "large" to false), editable = false))
+        assertTrue("why" in drawn(mapOf("amount" to 500, "large" to true), editable = false))
+    }
+
+    @Test
+    fun thePageSendsWhatWasGivenAndLeavesTheRestToTheSave() {
+        assertEquals(mapOf<String, Any?>("amount" to 500L), checkInput(spend, mapOf("amount" to 500L, "large" to false)).payload)
+        val whole = mapOf<String, Any?>("amount" to 500L, "why" to "y")
+        assertEquals(whole, checkInput(spend, whole + ("large" to false)).payload)
+    }
+}
+
+/**
  * A condition on a field the form draws as its default (issue #2087): the form asks for what the default does, and what it
  * then sends is what the server takes, with the box left alone.
  */

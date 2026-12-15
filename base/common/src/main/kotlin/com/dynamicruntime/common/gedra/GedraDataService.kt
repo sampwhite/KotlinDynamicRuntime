@@ -2183,6 +2183,9 @@ class GedraDataService : ServiceInitializer {
      * store, and the entry's data as stored before it, or null for a new entry (issue #2032): the functions of the
      * trait's data type in [cxt]'s client -- the data's, as [clientUnion] reads it -- run in order. The data unchanged
      * for a trait whose type declares none, or that this client does not carry.
+     *
+     * Then the defaults a condition on a computed value asks for (issue #2111), which could not be read until now: the
+     * functions do not see those.
      */
     private fun writeFunctionsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>, Map<String, Any?>?) -> Map<String, Any?> {
         val union = clientUnion(cxt, kind)
@@ -2190,7 +2193,8 @@ class GedraDataService : ServiceInitializer {
         return { traitId, data, stored ->
             val dataType = traitDataTypeIn(union, traitId)
             val functions = dataType?.let { schema.writeFunctionsFor(cxt, it) }.orEmpty()
-            if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data, stored)
+            val computed = if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data, stored)
+            if (dataType?.condition?.awaitsWrite(dataType) == true) withDefaults(dataType, computed, written = true) else computed
         }
     }
 

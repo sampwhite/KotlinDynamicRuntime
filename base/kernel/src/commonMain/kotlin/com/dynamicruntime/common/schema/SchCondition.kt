@@ -65,6 +65,28 @@ class SchCondition(
         return data.containsKey(property) && constMatches(value, data[property])
     }
 
+    /**
+     * Whether the condition is on a **computed** property of [type] (`g-derived`, issue #2111), whose value is not known until
+     * the write works it out. Data not yet written answers nothing about it: the value is absent, or the one stored before,
+     * or one the caller made up. The check on what will be stored has it, and settles what the condition asks for.
+     */
+    fun awaitsWrite(type: SchType): Boolean = type.properties[property]?.valueType?.derived == true
+
+    /**
+     * The properties [data], an object of [type], must have by this condition: none while the answer is not known
+     * ([awaitsWrite]), unless the data is [written], with its computed values in it.
+     */
+    fun requiredOf(type: SchType, data: Map<*, *>, written: Boolean = false): Set<String> =
+        if (!written && awaitsWrite(type)) emptySet() else requiredWhen(holds(type, data))
+
+    /** The properties [data], an object of [type], may not have by this condition; see [requiredOf]. */
+    fun forbiddenOf(type: SchType, data: Map<*, *>, written: Boolean = false): Set<String> =
+        if (!written && awaitsWrite(type)) emptySet() else forbiddenWhen(holds(type, data))
+
+    /** The properties whose place in an object of [type] is settled only as it is written ([awaitsWrite]). */
+    fun undecidedOf(type: SchType): Set<String> =
+        if (awaitsWrite(type)) thenRequired + thenForbidden + elseRequired + elseForbidden else emptySet()
+
     /** The properties that must be present, given whether the condition [holds]. */
     fun requiredWhen(holds: Boolean): Set<String> = if (holds) thenRequired else elseRequired
 

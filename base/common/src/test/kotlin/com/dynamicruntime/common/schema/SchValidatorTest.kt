@@ -1118,6 +1118,28 @@ class SchValidatorTest : StringSpec({
         validate(kind, mapOf("other" to "x")).map { it.code } shouldBe listOf(SchFailCode.notAllowed)
     }
 
+    "a condition on a computed field is judged on what is stored, not on a request" {
+        val spend = parseSchemaTypes(
+            schemaDefs(cxt, "core") {
+                type("Spend") {
+                    type = SCT.kObject
+                    property("isLarge", "Whether it is over the limit.") { type = SCT.boolean; derived = true }
+                    property("why", "Why so much.") { default = "agreed" }
+                    presentWhen("why", on = "isLarge", value = true)
+                }
+            },
+        ).getValue("core.Spend")
+        // A request says nothing of it, whatever it sends: nothing is refused, and no default is given.
+        val request = SchOpts(forInput = true)
+        coerceAndValidate(spend, mapOf("why" to "y"), request).let { it.failures.shouldBeEmpty(); it.value shouldBe mapOf("why" to "y") }
+        coerceAndValidate(spend, mapOf("isLarge" to true), request).value shouldBe emptyMap<String, Any?>()
+        withDefaults(spend, mapOf("isLarge" to true)) shouldBe mapOf("isLarge" to true)
+        // Once written it is an answer like any other. The refusal names it as a form does, which could not have known.
+        withDefaults(spend, mapOf("isLarge" to true), written = true) shouldBe mapOf("isLarge" to true, "why" to "agreed")
+        validate(spend, mapOf("isLarge" to false, "why" to "y")).single().message shouldBe
+            "Value is only allowed when 'Is large' is 'true'."
+    }
+
     "a field a condition requires takes its default" {
         val pet = defaultTypes.getValue("core.Pet")
         val owned = coerceAndValidate(pet, mapOf("owner" to true))

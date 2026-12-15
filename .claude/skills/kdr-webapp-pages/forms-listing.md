@@ -487,7 +487,8 @@ save sends the ids' tokens in `counterTokens`, which no page draws (`formCreateO
 - **The raw editor** asks for none: an empty counter field stays empty there.
 
 **An id is asked for only once the form draws its field** (`wantsId`, issue #2112), by the form's own plan: not one the
-current answers rule out (the number only a refund has), the viewer is not offered, or the layout leaves out. An answer
+current answers rule out (the number only a refund has), the viewer is not offered, or the layout leaves out, nor one
+whose place a computed field decides (issue #2111, `forbiddenOnForm`), which only the save can settle. An answer
 that rules the field out takes its id off the form, and the page keeps the id (`KeptId`), so changing the answer back puts
 the same one back. On an edit the id the form stores comes first (`storedIds`), since a stored id never changes.
 

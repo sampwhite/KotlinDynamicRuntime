@@ -43,6 +43,8 @@ fun offeredChoices(vt: SchType, field: SchLayoutField?): List<SchOption>? {
  * [excused] are top-level fields the form asks nothing for though its layout requires them: those a counter is about to
  * fill (issue #1852), on a create or at an edit's Save. A form already stored without one is still held to it.
  *
+ * [written] says [data] is stored data, with its computed values in it, so a condition on one can be read (issue #2111).
+ *
  * [labelOf] is what the form calls a field, for an author's message that gives its label (issue #1918): the layouts' own,
  * with nothing filled in, when the caller does not say.
  *
@@ -55,10 +57,11 @@ fun formRequirementFailures(
     data: Map<*, *>,
     path: String = "",
     excused: Set<String> = emptySet(),
+    written: Boolean = false,
     labelOf: SchLabelSource = plainLabels(layouts),
 ): List<SchFailure> {
     val out = mutableListOf<SchFailure>()
-    collectFormFailures(type, layouts, data, path, out, depth = 0, labelOf, excused)
+    collectFormFailures(type, layouts, data, path, out, depth = 0, labelOf, written, excused)
     return out
 }
 
@@ -73,6 +76,7 @@ private fun collectFormFailures(
     out: MutableList<SchFailure>,
     depth: Int,
     labelOf: SchLabelSource,
+    written: Boolean,
     excused: Set<String> = emptySet(),
 ) {
     if (depth >= maxFormRuleDepth) return
@@ -80,9 +84,10 @@ private fun collectFormFailures(
     // What the schema withdraws for the answers given so far; the form asks nothing of it. And what the schema already
     // requires, whose absence is the validator's failure to report, not a second one here.
     val condition = type.condition
-    val holds = condition?.holds(type, data) == true
-    val withdrawn = condition?.forbiddenWhen(holds).orEmpty()
-    val schemaRequires = type.required + condition?.requiredWhen(holds).orEmpty()
+    val withdrawn = condition?.forbiddenOf(type, data, written).orEmpty()
+    val schemaRequires = type.required + condition?.requiredOf(type, data, written).orEmpty()
+    // One whose place waits for a value the write computes (issue #2111) may turn out not to belong: not asked for.
+    val undecided = if (written) emptySet() else condition?.undecidedOf(type).orEmpty()
     for ((name, prop) in type.properties) {
         if (name in withdrawn) continue
         val vt = prop.valueType
@@ -90,7 +95,8 @@ private fun collectFormFailures(
         val at = childPath(path, name)
         fun called(failure: SchFailure) = failure.called(fieldLabelOf(name, prop, labelOf(type, name, data))).copy(formRequirement = true)
         layout?.fieldFor(name)?.let { entry ->
-            if (entry.required && name !in schemaRequires && name !in excused && isAbsentForForm(value)) {
+            val asked = entry.required && name !in schemaRequires && name !in undecided && name !in excused
+            if (asked && isAbsentForForm(value)) {
                 out.add(called(vt.failure(at, SchFailCode.missingRequired, "A value is required on this form.")))
             }
             // Blank is no answer, which `required` speaks to; only a given value can be one the form does not offer.
@@ -104,13 +110,13 @@ private fun collectFormFailures(
                 }
             }
         }
-        collectNestedFormFailures(vt, layouts, value, at, out, depth, labelOf)
+        collectNestedFormFailures(vt, layouts, value, at, out, depth, labelOf, written)
     }
     // A map's entries (issue #1055): each is a value of the map's value type, judged under that type's layout.
     type.additionalValueType?.let { entryType ->
         for ((key, value) in data) {
             if (key !is String || key in type.properties) continue
-            collectNestedFormFailures(entryType, layouts, value, childPath(path, key), out, depth, labelOf)
+            collectNestedFormFailures(entryType, layouts, value, childPath(path, key), out, depth, labelOf, written)
         }
     }
 }
@@ -124,13 +130,16 @@ private fun collectNestedFormFailures(
     out: MutableList<SchFailure>,
     depth: Int,
     labelOf: SchLabelSource,
+    written: Boolean,
 ) {
     when (value) {
-        is Map<*, *> if vt.holdsFields() -> collectFormFailures(vt, layouts, value, at, out, depth + 1, labelOf)
+        is Map<*, *> if vt.holdsFields() -> collectFormFailures(vt, layouts, value, at, out, depth + 1, labelOf, written)
 
         is List<*> -> vt.itemType?.takeIf { it.holdsFields() }?.let { item ->
             value.forEachIndexed { i, element ->
-                if (element is Map<*, *>) collectFormFailures(item, layouts, element, indexPath(at, i), out, depth + 1, labelOf)
+                if (element is Map<*, *>) {
+                    collectFormFailures(item, layouts, element, indexPath(at, i), out, depth + 1, labelOf, written)
+                }
             }
         }
     }

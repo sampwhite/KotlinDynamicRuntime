@@ -18,16 +18,16 @@ internal fun isLeftOut(valueType: SchType, name: String, data: Map<*, *>): Boole
  * For data that is stored without being coerced against its own type -- an entry sent where its trait is not known, or
  * assembled from a fragment ([SCH.optionalContents]) -- so that it is stored as the same data coerced would be.
  *
- * A derived property and a counter's are left out still: the server makes their values, as on a request.
+ * A derived property and a counter's are left out still: the server makes their values, as on a request. A condition on a
+ * derived one fills nothing in (issue #2111) unless the data is [written], with that value in it.
  */
-fun withDefaults(type: SchType, data: Map<String, Any?>): Map<String, Any?> {
+fun withDefaults(type: SchType, data: Map<String, Any?>, written: Boolean = false): Map<String, Any?> {
     val out = LinkedHashMap(data)
     for ((name, value) in data) {
         val valueType = type.properties[name]?.valueType ?: type.additionalValueType ?: continue
-        out[name] = defaultsInside(valueType, value)
+        out[name] = defaultsInside(valueType, value, written)
     }
-    val condition = type.condition
-    val required = type.required + condition?.requiredWhen(condition.holds(type, data)).orEmpty()
+    val required = type.required + type.condition?.requiredOf(type, data, written).orEmpty()
     for (name in required) {
         val valueType = type.properties[name]?.valueType ?: continue
         if (valueType.derived || valueType.counter != null) continue
@@ -38,14 +38,14 @@ fun withDefaults(type: SchType, data: Map<String, Any?>): Map<String, Any?> {
 }
 
 /** [value] of [type] with the defaults filled in of the object it is, or of the objects it lists ([withDefaults]). */
-private fun defaultsInside(type: SchType, value: Any?): Any? = when (value) {
+private fun defaultsInside(type: SchType, value: Any?, written: Boolean): Any? = when (value) {
     is Map<*, *> -> {
         val fields = value.toJsonMapOrEmpty()
         // A union's object is one of its branches; one naming none is of no type to read a default from.
         val variants = type.variants
         val objectType = if (variants == null) type else variants.select(fields[variants.discriminator].toOptStr())
-        if (objectType == null) value else withDefaults(objectType, fields)
+        if (objectType == null) value else withDefaults(objectType, fields, written)
     }
-    is List<*> -> type.itemType?.let { itemType -> value.map { defaultsInside(itemType, it) } } ?: value
+    is List<*> -> type.itemType?.let { itemType -> value.map { defaultsInside(itemType, it, written) } } ?: value
     else -> value
 }
