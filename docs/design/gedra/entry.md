@@ -449,6 +449,11 @@ shape a trait's data takes. An optional choice, for example:
 The `if` repeats `required` deliberately: without it an absent `hasValue` makes the `const` check pass
 vacuously, `then` fires, and the validator demands a value from a payload that said nothing.
 
+**A watched property with a `default` is judged as that default when it is left out** (#2087), in the form, in the check of
+a request, and in the check of what is stored. A required property's default is also stored, whichever endpoint takes the
+write, so the stored entry says what the condition was judged on. An edit's own data is not given defaults, since the
+entry it changes may hold a value for the property; they are filled in once the edit is folded into the entry.
+
 Two mechanisms, then, not one — a union across traits, and a conditional within a trait. They share only their
 consequence for the form engine, which must re-render when the watched field changes.
 

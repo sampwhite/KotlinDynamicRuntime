@@ -1093,3 +1093,43 @@ class FieldBoundsTest {
         assertEquals("file", typeHint(type(mapOf(SCH.type to SCT.string, SCH.format to SFMT.binary))))
     }
 }
+
+/**
+ * A condition on a field the form draws as its default (issue #2087): the form asks for what the default does, and what it
+ * then sends is what the server takes, with the box left alone.
+ */
+class ConditionDefaultTest {
+    private val refund = parseSchemaTypes(
+        mapOf(
+            "t.Refund" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.required to listOf("declined"),
+                SCH.properties to mapOf(
+                    "declined" to mapOf(SCH.type to SCT.boolean, SCH.description to "Declined?", SCH.default to false),
+                    "amount" to mapOf(SCH.type to SCT.integer, SCH.description to "How much."),
+                ),
+                SCH.kIf to mapOf(
+                    SCH.required to listOf("declined"), SCH.properties to mapOf("declined" to mapOf(SCH.const to false)),
+                ),
+                SCH.kThen to mapOf(SCH.required to listOf("amount")),
+                SCH.kElse to mapOf(SCH.not to mapOf(SCH.required to listOf("amount"))),
+            ),
+        ),
+    ).getValue("t.Refund")
+
+    private fun asksAmount(values: Map<String, Any?>) = drawsField(refund, values, "amount", FormOpts(friendly = true))
+
+    @Test
+    fun theFormAsksForWhatTheDrawnDefaultDoes() {
+        assertEquals(CheckDraw.off, checkboxDraw(refund.properties.getValue("declined").valueType, null))
+        assertTrue(asksAmount(emptyMap()))
+        assertTrue(asksAmount(mapOf("declined" to false)))
+        assertFalse(asksAmount(mapOf("declined" to true)))
+    }
+
+    @Test
+    fun theBoxLeftAloneIsSavedAsDrawn() {
+        assertEquals(listOf("amount" to SchFailCode.missingRequired), checkInput(refund, emptyMap()).failures.map { it.path to it.code })
+        assertEquals(mapOf<String, Any?>("amount" to 5L, "declined" to false), checkInput(refund, mapOf("amount" to 5L)).payload)
+    }
+}

@@ -18,6 +18,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import kotlin.time.Instant
 
 class SchValidatorTest : StringSpec({
@@ -1056,14 +1057,94 @@ class SchValidatorTest : StringSpec({
         },
     )
 
-    "a fragment waives its conditional requiredness but still injects a default" {
+    "a fragment waives its conditional requiredness and is given no default" {
         val wrap = conditionalTypes().getValue("core.Wrap")
         // `approved: false` makes `reason` conditionally required, and `status` is required -- but this is a
-        // fragment, so neither is demanded. `status`'s default is still supplied, because a default is a value
-        // the schema gives, not a field the caller must send.
+        // fragment, so neither is demanded. Nor is `status`'s default supplied (issue #2087): the data the fragment
+        // folds into may hold a status, which the default would replace.
         val result = coerceAndValidate(wrap, mapOf("frag" to mapOf("approved" to false)))
         result.failures.shouldBeEmpty()
-        result.value.toJsonMapOrEmpty()["frag"].toJsonMapOrEmpty()["status"] shouldBe "open"
+        result.value.toJsonMapOrEmpty()["frag"] shouldBe mapOf("approved" to false)
+    }
+
+    // A condition on a field with a default (issue #2087): `amount` is asked for unless `declined`, which starts at No;
+    // `tame`, which starts at Yes, is required only for an owner, whose box does not.
+    val defaultTypes: Map<String, SchType> = parseSchemaTypes(
+        schemaDefs(cxt, "core") {
+            type("Refund") {
+                type = SCT.kObject
+                property("declined", "Whether it was declined.", required = true) { type = SCT.boolean; default = false }
+                property("amount", "How much.") { type = SCT.integer }
+                presentWhen("amount", on = "declined", value = false)
+            }
+            type("Pet") {
+                type = SCT.kObject
+                property("owner", "Whether they have one.", required = true) { type = SCT.boolean }
+                property("tame", "Whether it is tame.") { type = SCT.boolean; default = true }
+                presentWhen("tame", on = "owner", value = true)
+            }
+            type("Kind") {
+                type = SCT.kObject
+                property("kind", "Its kind, which need not be given.") { default = "plain" }
+                property("other", "What it is, if not plain.")
+                presentWhen("other", on = "kind", value = "other")
+            }
+            type("Holder") {
+                type = SCT.kObject
+                property("one", "One of them.") { ref("Refund") }
+                property("many", "Several.") {
+                    type = SCT.array
+                    items { ref("Refund") }
+                }
+            }
+        },
+    )
+
+    "a condition reads a field left out as its default" {
+        val refund = defaultTypes.getValue("core.Refund")
+        fun codes(data: Map<String, Any?>) = validate(refund, data).map { it.path to it.code }
+        codes(emptyMap()) shouldBe listOf("amount" to SchFailCode.missingRequired)
+        codes(mapOf("amount" to 5)).shouldBeEmpty()
+        // Null and blank are left out too, as they are for `required`.
+        codes(mapOf("declined" to null, "amount" to 5)).shouldBeEmpty()
+        codes(mapOf("declined" to "", "amount" to 5)).shouldBeEmpty()
+        codes(mapOf("declined" to true, "amount" to 5)) shouldBe listOf("amount" to SchFailCode.notAllowed)
+        codes(mapOf("declined" to true)).shouldBeEmpty()
+        coerceAndValidate(refund, mapOf("amount" to 5)).value shouldBe mapOf("amount" to 5L, "declined" to false)
+
+        // A default that does not match keeps the condition from holding, and the field need not be a required one.
+        val kind = defaultTypes.getValue("core.Kind")
+        validate(kind, emptyMap<String, Any?>()).shouldBeEmpty()
+        validate(kind, mapOf("other" to "x")).map { it.code } shouldBe listOf(SchFailCode.notAllowed)
+    }
+
+    "a field a condition requires takes its default" {
+        val pet = defaultTypes.getValue("core.Pet")
+        val owned = coerceAndValidate(pet, mapOf("owner" to true))
+        owned.failures.shouldBeEmpty()
+        owned.value shouldBe mapOf("owner" to true, "tame" to true)
+        // Not one it forbids.
+        coerceAndValidate(pet, mapOf("owner" to false)).value shouldBe mapOf("owner" to false)
+    }
+
+    "withDefaults fills in what coercing would, and changes nothing else" {
+        val refund = defaultTypes.getValue("core.Refund")
+        withDefaults(refund, mapOf("amount" to "5")) shouldBe mapOf("amount" to "5", "declined" to false)
+        withDefaults(refund, mapOf("declined" to null)) shouldBe mapOf("declined" to false)
+        val whole = mapOf("declined" to true)
+        withDefaults(refund, whole) shouldBeSameInstanceAs whole
+        val pet = defaultTypes.getValue("core.Pet")
+        withDefaults(pet, mapOf("owner" to true)) shouldBe mapOf("owner" to true, "tame" to true)
+        withDefaults(pet, mapOf("owner" to false)) shouldBe mapOf("owner" to false)
+        // A field that need not be given is left as it is, as coercing leaves it.
+        withDefaults(defaultTypes.getValue("core.Kind"), emptyMap()) shouldBe emptyMap()
+        // And inside an object, and a list of them.
+        withDefaults(
+            defaultTypes.getValue("core.Holder"), mapOf("one" to mapOf("amount" to 1), "many" to listOf(mapOf("amount" to 2), whole)),
+        ) shouldBe mapOf(
+            "one" to mapOf("amount" to 1, "declined" to false),
+            "many" to listOf(mapOf("amount" to 2, "declined" to false), whole),
+        )
     }
 
     "without the fragment flag the conditional is enforced, and the default still injected" {

@@ -107,8 +107,8 @@ object SchStdKeywords {
             "plain string, and on a date or binary format.",
         SCH.const to "The one value allowed. Most often on a union branch's discriminator property, saying which " +
             "branch it is. Refused on a date or binary format, which is never compared against it.",
-        SCH.default to "The value a required property takes when it is missing, so a missing one passes. A null is " +
-            "no default.",
+        SCH.default to "The value a required property takes when it is missing, so a missing one passes and is stored " +
+            "with it. An '${SCH.kIf}' reads any missing property as its default. A null is no default.",
         SCH.uniqueItems to "On an array, whether no two items may be equal, compared as JSON values: 1 equals 1.0, " +
             "and two objects are equal whatever the order of their keys.",
         SCH.exclusiveMinimum to "On a number, the bound a value must be above, not equal to. The bound itself, as " +
@@ -119,7 +119,8 @@ object SchStdKeywords {
             "'${SCH.maximum}', the stricter of the two applies. Read on a number or an integer only.",
         SCH.kIf to "Makes '${SCH.kThen}' or '${SCH.kElse}' apply by one property's value: " +
             "'{\"${SCH.properties}\": {\"kind\": {\"${SCH.const}\": \"talk\"}}}'. Only that shape is read, one " +
-            "property compared with a '${SCH.const}'; anything more general is refused rather than half-applied.",
+            "property compared with a '${SCH.const}'; anything more general is refused rather than half-applied. A " +
+            "property that is missing is compared by its '${SCH.default}', and with none it does not match.",
         SCH.kThen to "What applies when the '${SCH.kIf}' holds: '${SCH.required}' names properties that must be " +
             "present, and '${SCH.not}': {'${SCH.required}': [...]} names properties that must be absent. Nothing " +
             "else may be in it. '${SCH.kThen}' and '${SCH.kElse}' are the only places '${SCH.not}' is read.",

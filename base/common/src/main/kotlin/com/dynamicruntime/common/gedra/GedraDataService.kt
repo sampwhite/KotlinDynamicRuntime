@@ -27,6 +27,7 @@ import com.dynamicruntime.common.schema.holdsGatedValue
 import com.dynamicruntime.common.schema.keepGatedFields
 import com.dynamicruntime.common.schema.runWriteFunctions
 import com.dynamicruntime.common.schema.validate
+import com.dynamicruntime.common.schema.withDefaults
 import com.dynamicruntime.common.sql.KdrTable
 import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.sql.SqlCxt
@@ -575,6 +576,8 @@ class GedraDataService : ServiceInitializer {
         // new entry has no stored value to keep, so any value in a field whose gate they fail is refused, before
         // anything is minted.
         val gate = cxt.timed("create.gate") { gatedWrite(cxt, kind) }
+        // Then the defaults of what the entry must have and leaves out (issue #2087).
+        val defaults = defaultsOf(cxt, kind)
         // Then the trait's `g-onWrite` functions (issue #1501), on the data as it will be stored, as on every write.
         val onWrite = cxt.timed("create.writeFunctions") { writeFunctionsOf(cxt, kind) }
         // And its lists of who wrote it (`g-writers`, issue #1937): on a new entry, the person creating it.
@@ -583,7 +586,7 @@ class GedraDataService : ServiceInitializer {
             entries.map { entry ->
                 val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
                 val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
-                entry + (GE.data to writers(traitId, null, onWrite(traitId, gate.write(traitId, null, data), null)))
+                entry + (GE.data to writers(traitId, null, onWrite(traitId, defaults(traitId, gate.write(traitId, null, data)), null)))
             }
         }
         // Interned as it is minted, so every later reader of this gedra shares one instance. The cache does
@@ -658,7 +661,7 @@ class GedraDataService : ServiceInitializer {
         return entries.flatMapIndexed { i, entry ->
             val type = entry[GE.traitId].toOptStr()?.let { traitDataTypeIn(union, it) } ?: return@flatMapIndexed emptyList()
             val data = entry[GE.data].toJsonMapOrEmpty()
-            val forbidden = type.condition?.let { it.forbiddenWhen(it.holds(data)) }.orEmpty()
+            val forbidden = type.condition?.let { it.forbiddenWhen(it.holds(type, data)) }.orEmpty()
             counterFieldsOf(type).filter { (field, counterId) ->
                 data[field].toOptStr().isNullOrBlank() && field !in forbidden &&
                     type.properties[field]?.visibleWhen?.let(gate::offers) != false && counters.issues(cxt.client, counterId)
@@ -1225,6 +1228,7 @@ class GedraDataService : ServiceInitializer {
         val union = clientUnion(cxt, kind)
         val variants = union?.variants
         val gate = gatedWrite(cxt, kind)
+        val defaults = defaultsOf(cxt, kind)
         val onWrite = writeFunctionsOf(cxt, kind)
         val now = cxt.instanceNow()
         val actor = cxt.userProfile.userId
@@ -1315,8 +1319,9 @@ class GedraDataService : ServiceInitializer {
                 }
                 // The caller's `g-visibleWhen` gates (issue #830), on the prepared data as on a create: an import makes
                 // new forms, so a gated value from someone the gate refuses refuses the whole import -- outside the
-                // forgiving `try` above, since it is a permission rather than a malformed entry.
-                slim[GE.data] = gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty())
+                // forgiving `try` above, since it is a permission rather than a malformed entry. Then the defaults of what it
+                // must have and leaves out (issue #2087), as on a create.
+                slim[GE.data] = defaults(traitId, gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty()))
                 // The trait's `g-onWrite` functions (issue #1501), so an import stores what a create would.
                 slim[GE.data] = onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null)
                 val entryId = if (opts.preserveEntryIds) {
@@ -1794,11 +1799,15 @@ class GedraDataService : ServiceInitializer {
             }
             // The caller's `g-visibleWhen` gates (issue #830), judged per edit against the entry as stored under this lock.
             val gate = gatedWrite(txCxt, kind)
+            val defaults = defaultsOf(txCxt, kind)
             val onWrite = writeFunctionsOf(txCxt, kind)
             val writers = writersOf(txCxt, kind)
             for (edit in target.edits) {
                 outcomes.add(
-                    GedraEditOutcome(edit.traitId, applyEdit(txCxt, edit, byKey, pkFieldsOf(edit.traitId), now, gate, onWrite, writers)),
+                    GedraEditOutcome(
+                        edit.traitId,
+                        applyEdit(txCxt, edit, byKey, pkFieldsOf(edit.traitId), now, gate, defaults, onWrite, writers),
+                    ),
                 )
             }
             keepHeldAsStored(txCxt, row, byKey, pkFieldsOf, outcomes) { statesNow }
@@ -1919,6 +1928,8 @@ class GedraDataService : ServiceInitializer {
         now: Instant,
         /** The caller's `g-visibleWhen` gates over the entry's data (issue #830); see [gatedWrite]. */
         gate: GatedWrite,
+        /** The defaults the merged data leaves out (issue #2087); see [defaultsOf]. */
+        defaults: (traitId: String, data: Map<String, Any?>) -> Map<String, Any?>,
         /** The trait's `g-onWrite` functions over the merged data (issue #1501); see [writeFunctionsOf]. */
         onWrite: (traitId: String, data: Map<String, Any?>, stored: Map<String, Any?>?) -> Map<String, Any?>,
         /** The trait's lists of who wrote it (`g-writers`, issue #1937); see [writersOf]. */
@@ -1970,11 +1981,14 @@ class GedraDataService : ServiceInitializer {
         // A field the caller's gate hides keeps its stored value (issue #830): left out by a replace from a form that
         // hid it, or sent back unchanged, it stays as it was; a change to it refuses the patch. Before the diff, so an
         // edit that differs only there reads as no change.
+        // Then the defaults of what the merged result must have and leaves out (issue #2087), which an edit's own data, a
+        // fragment, cannot be given: the entry may hold a value for it.
         // Then the trait's `g-onWrite` functions (issue #1501), on the merged result -- which only exists here, under the
         // lock -- and before the diff, so an edit whose computed values come out as stored still changes nothing.
         // Last, who wrote it (issue #1937): judged on everything else, so an edit changing nothing adds nobody.
         val data = writers(
-            edit.traitId, existingData, onWrite(edit.traitId, gate.write(edit.traitId, existingData, assembled), existingData),
+            edit.traitId, existingData,
+            onWrite(edit.traitId, defaults(edit.traitId, gate.write(edit.traitId, existingData, assembled)), existingData),
         )
         // Diff before stamp (issue #626): an update whose data equals what is stored changes nothing, so the
         // entry -- and its `updated` stamps -- is left as it is, and the edit reports not-applied. Covers a
@@ -2100,6 +2114,18 @@ class GedraDataService : ServiceInitializer {
     fun offersField(cxt: KdrCxt, kind: GedraDataType, traitId: String, field: String): Boolean {
         val gate = traitDataTypeIn(clientUnion(cxt, kind), traitId)?.properties?.get(field)?.visibleWhen ?: return true
         return gatedWrite(cxt, kind).offers(gate)
+    }
+
+    /**
+     * Trait data of [kind] with the defaults of the properties it must have and leaves out (issue #2087), given the trait
+     * and the data, by the trait's data type in [cxt]'s client, as [clientUnion] reads it ([withDefaults]). A client's own
+     * endpoint fills them in an entry it is sent whole, as it coerces it; the shared one takes a client's trait as plain
+     * JSON, and neither can in an edit. Filling them here is what has every write store the same data. The data unchanged
+     * for a trait this client does not have.
+     */
+    private fun defaultsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>) -> Map<String, Any?> {
+        val union = clientUnion(cxt, kind)
+        return { traitId, data -> traitDataTypeIn(union, traitId)?.let { withDefaults(it, data) } ?: data }
     }
 
     /**
