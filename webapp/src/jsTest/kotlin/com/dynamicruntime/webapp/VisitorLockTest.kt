@@ -46,6 +46,9 @@ class VisitorLockTest {
             "$why Its configuration is shown here, and not changed.",
             clientSaveEffectLine(locked, pageEditing(locked.clientId, locked, defSandbox = false)),
         )
+        // Nor a workflow's parameters, with a sandbox or without one.
+        assertFalse(pageEditing(locked.clientId, locked, defSandbox = false).paramsEditable)
+        assertFalse(pageEditing(locked.clientId, locked, defSandbox = true).paramsEditable)
     }
 
     @Test

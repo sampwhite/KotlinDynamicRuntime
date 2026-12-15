@@ -109,6 +109,11 @@ class ClientDetailLayoutTest {
             assertEquals(true, clientSaveEffectLine(null, it)?.contains("changed in its sandbox"))
         }
         assertTrue(pageEditing("acme", null, defSandbox = false).editable)
+        // Its workflows' parameters are its own, not its sandbox's, so they are still set on its own page.
+        pageEditing("acme", row(hasSandbox = true), defSandbox = true).let {
+            assertFalse(it.editable)
+            assertTrue(it.paramsEditable)
+        }
         // The sandbox's own page edits, as drafts.
         pageEditing("acme:sandbox", row(sandboxOf = "acme"), defSandbox = false).let {
             assertTrue(it.editable)

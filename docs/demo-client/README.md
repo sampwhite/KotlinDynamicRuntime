@@ -36,7 +36,8 @@ A public reference site, such as [dynamicruntime.org](https://dynamicruntime.org
 anyone can sign in to and look around. The demo is already there, ready to join.
 
 1. Choose **Register** from the menu, and create an account with your email address. (If you already have one,
-   choose **Log in** instead.)
+   choose **Log in** instead. If you would rather not give an address, choose **Continue as a guest**, where the site
+   offers it.)
 2. On the home page, under **Try a demo**, choose **Join…** on the **Conference demo** card.
 3. Read **Before you join**, check the box that says you understand, check the name the other visitors will see you
    by, and choose **Join as Speaker**.

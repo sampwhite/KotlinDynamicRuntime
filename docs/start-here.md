@@ -11,10 +11,10 @@ application is a **client**: one organization's forms, workflows, people, and wo
 which the client's administrators change while the site runs, with no code to write or deploy.
 
 The easiest way to see it is to try it. [dynamicruntime.org](https://dynamicruntime.org) is a public reference site,
-where you can register with your email address, join a demo as one of its people or as the person who runs it, and
-make a client of your own. Its database is cleared from time to time, so nothing you do there lasts, and nothing can
-break anything for long. Register first: [the walk-through](walk-through.md), and the demos it takes you through,
-start from being signed in.
+where you can register with your email address, or continue as a guest without one, join a demo as one of its people or
+as the person who runs it, and make a client of your own. Its database is cleared from time to time, so nothing you do
+there lasts, and nothing can break anything for long. Register or continue as a guest first:
+[the walk-through](walk-through.md), and the demos it takes you through, start from being signed in.
 
 The rest of this page says what to read for what you want to do.
 
@@ -45,7 +45,7 @@ For a person who sets up a client and looks after it: its forms and workflows, i
 1. **[The walk-through, part 2](walk-through.md#part-2-a-client-of-your-own).** On a reference site, you create a
    client of your own and open its sandbox, where changes are tried before anyone else sees them. Then you change its
    words, design the information a form collects, make a workflow, try it, change its form in Design View, and publish
-   it. Last, you invite somebody, choose who sees the workflow, and read its report.
+   it. Last, you add a person, choose who sees the workflow, and read its report.
 2. **The Getting started checklist,** on a new client's home page, which lists the first things a client needs before
    its people use it, and checks each one off once it is done.
 3. **The Clients page's "What is this?" links.** Each panel of the page explains itself: the sandbox and publishing,

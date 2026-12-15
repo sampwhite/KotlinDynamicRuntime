@@ -7,6 +7,7 @@ import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
+import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.CCT
 import com.dynamicruntime.common.gedra.ConfigCodeLayer
 import com.dynamicruntime.common.gedra.CFEP
@@ -64,6 +65,7 @@ import com.dynamicruntime.common.user.AKEY
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UCF
 import com.dynamicruntime.common.user.UADEP
+import com.dynamicruntime.common.user.guestAddressOf
 import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.resolveDocLink
@@ -102,6 +104,9 @@ import java.io.File
  * in the sandbox, change the form in Design View, publish, invite somebody and label them, restrict the workflow to the
  * label, have the invited person suggest a book on the changed form, open the workflow to everyone, and run the report
  * a new client starts with.
+ *
+ * A guest, who may invite nobody and have no API key, has steps of its own in both parts, followed apart: the second user
+ * it makes at its own address, with the label the page gives it.
  *
  * Part 3, for developers, builds a workflow from the JSON the page shows (issue #1487), each entry marked on the line
  * before its block (`<!-- kdr-walk: entry=kdr:traitDef -->`), and then changes it twice (issue #1747). The workflow
@@ -465,6 +470,25 @@ class PublicWalkThroughTest : StringSpec({
         rows.map { it[RRUN.values].toJsonMapOrEmpty()["name"] } shouldBe listOf(cell("invitedForm", "Name"))
     }
 
+    "a guest makes a second user to try the workflow as, and is refused the invitation and the API key, as the page says" {
+        val guestAddress = guestAddressOf("walker1429")
+        val guest = TestUser.create(cxt, guestAddress)
+        val client = guest.postData(AEP.createOwnClient, mapOf(CLD.name to "Guest Book Club"))[CLD.client].toOptStr().shouldNotBeNull()
+        guest.selfClient() shouldBe client
+        guest.expectError(EXC.notAuthorized, UADEP.userCreate, mapOf(ADF.primaryId to "pilot@walk1429.test"))
+        guest.expectError(EXC.notAuthorized, AKEY.selfCreate, mapOf(AKEY.name to cell("apiKey", "New key")))
+
+        // The page gives the user a label and nothing else: at the guest's own address, it is a member, and ready to act as.
+        val label = cell("guestUser", "Labels")
+        label shouldBe cell("visibility", "Labels")
+        val made = guest.postData(UADEP.userCreate, mapOf(ADF.primaryId to guestAddress, ADF.labels to listOf(label)))[ADF.userId]
+            .toOptLong().shouldNotBeNull()
+        guest.postData(AEP.switchUser, mapOf(AFLD.userId to made))
+        val info = guest.getData(AEP.selfInfo)
+        guest.selfClient() shouldBe client
+        info[UPF.userId].toOptLong() shouldBe made
+        info[UPF.roles].toJsonListOfStrings() shouldNotContain ROLE.admin
+    }
 
     // Part 3 (issue #1429, phase 3; reorganized in #1747): the workflow's JSON saved as the bundle editor saves it, its
     // approval step added, and an API key made in the sandbox that reads the catalog and the sandbox's forms and makes the
@@ -659,7 +683,7 @@ private fun walkWorkflowKey(workflow: String) = "workflow=$workflow"
 /** The tables of part 2, the reader's own client, by their markers. */
 private val ownClientKeys = setOf(
     "client", "copy", "trait", "fields", "newWorkflow", "sandboxForm", "sandboxSuggestion", "design", "invite", "userLabels",
-    "visibility", "invitedForm", "invitedSuggestion", "apiKey", "catalog", "reviewForm",
+    "guestUser", "visibility", "invitedForm", "invitedSuggestion", "apiKey", "catalog", "reviewForm",
 )
 
 /** Part 3's heading, after which every `/kda/...` path the page names is one the key is shown in the catalog. */

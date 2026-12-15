@@ -653,7 +653,7 @@ private fun ChildrenBuilder.clientDetail(
                             this.clientId = clientId
                             this.savesDraft = savesDraft
                             this.configEditable = configEditable
-                            paramsEditable = editing.editable
+                            paramsEditable = editing.paramsEditable
                             formsOpenable = impactFormsOpenable(acrossClients, onSandboxPage = row?.sandboxOf != null)
                             // How a workflow made restricted is opened to people (issue #1384): empty as shipped, said by a
                             // flavor.
