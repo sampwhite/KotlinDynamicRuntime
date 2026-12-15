@@ -338,6 +338,14 @@ none of its own.
   `reference` flavor does), so it needs no cfact of its own. A copy link to `/cp/...` is put under the live content root
   (`docContentRoot` in `HomeApi.docLinkResolver`, `contentRootPrefix()`), like `/wa/...` under the app's, rather than
   read as a repository path and sent to GitHub.
+- **The same site, featured to a visitor signed in to `public`** (`grantsSiteFeature`, issue #2110), since the card above
+  goes away on signing in, for a guest too, and the demo's own card is fourth of five. It has a picture
+  (`kdr:riverbend`, the site's own scene), sits above the walk-through's note, and leads to the demo's **Join page**,
+  not to `/cp/`: the site shows a person in another client only its placeholder, so joining is their way in, and the
+  demo's home page links on to the site (`grantsSiteOwn`). It is contributed where the site is live *and* joining is
+  offered (`GrantsSite.isReachedByJoining`), as is the sentence about the website the demo's description gains, on its
+  card under Try a demo. One demo is featured, not several, and there is no "What's new" list: nearly everyone here is
+  new to all of it, and a list goes stale.
 - **The Register page says what the address is for, where it is typed** (issue #1698): the auth file's `register.intro`,
   empty in core, drawn above the form as the Log in page draws `login.intro`.
 - **The deployment's promise about an address** (issue #2040): the auth file's `privacy.promise` (`AUTHP`), empty in

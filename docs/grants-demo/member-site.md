@@ -62,9 +62,14 @@ your own, sign in as the demo's administrator, open **My client** from the menu,
 panel, or type some of the site's words into its **Find** box. The next visitor to the site reads the new words.
 
 **The site links to the application, and the application to the site.** Every page's footer sends the fund's staff and
-reviewers to the application at `/wa/`. The application's home page has a card pointing to the site, on a deployment
-that serves it. A visitor who is not signed in sees one, and so does everyone in the demo itself (its staff, its
-reviewers, and an applicant who joined through the application), whose card invites them to see what an applicant sees.
+reviewers to the application at `/wa/`. The application's home page has a card about the site, on a deployment that
+serves it, and what the card says depends on who reads it:
+
+| Who sees the card | What it says |
+| --- | --- |
+| A visitor who is not signed in | **A member site: the grants demo**, with a link to the site, where they can sign up. |
+| A visitor who registered, or continued as a guest, and is not signed in to a client | **See an example website: the Riverbend Community Fund**, with a picture of it, and a link to join the demo first, since the site is not shown to them until they do. For this one, the deployment has to offer joining a demo, as a public reference site does. |
+| Everyone in the demo itself: its staff, its reviewers, and an applicant who joined through the application | **The applicants' site**, which invites them to see what an applicant sees. |
 
 ## The budget
 
@@ -134,6 +139,12 @@ pages they open, the node shows them `elsewhere.html` in its place, which says *
 **Sign out** button and a link back to the application. Once they sign out, the page reloads, and shows them the page
 they asked for, as it shows anyone not signed in.
 
+<!-- Theme: #GUEST -->
+A visitor who registered on a public reference site, or who continued there as a guest, has a better way in than signing
+out: they can join the demo. So the page shows them **Join the grants demo** in place of **Sign out**. A guest could not
+sign in from the site in any case, since it signs visitors in with a code mailed to them, and a guest has no email
+address.
+
 The site names the page as its placeholder when kdn declares it, so it has the site's look and the fund's words (the
 copy's `elsewhere` namespace). A site that names none gets a plain page in its client's words, as the [member sites
 page](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/member-sites.md#who-is-shown-its-pages) explains.
@@ -165,6 +176,9 @@ Then join as a reviewer, from the card on the application's home page, and open 
 
 - **On a public reference site,** the card is on the home page of anyone not signed in. If you already joined the demo
   from the application, choose **I have applied before** on the sign-in page instead.
+- **Signed in to a public reference site already, as a guest or with your email address,** choose **Join the grants
+  demo** on the card **See an example website: the Riverbend Community Fund**. Join as an applicant, and choose
+  **Riverbend Community Fund grants** on the home page that opens. The site opens with you signed in.
 - **Signed in to the application in another client,** open the site: its pages say **You are signed in elsewhere**.
   Choose **Sign out**, and the page opens.
 - **On a test instance of your own,** start it with `KDR_SITES=grants`, run the **grants-demo** simulation, and log out.

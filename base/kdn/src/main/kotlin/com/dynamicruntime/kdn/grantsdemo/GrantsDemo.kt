@@ -225,6 +225,17 @@ private fun grantsDemoDoc(name: String, label: String, description: String, list
         order = if (listed) DOCORDER.grantsDemo else 0,
     )
 
+/**
+ * What the demo's description adds where a visitor can join it to reach its website (issue #2110): the home page's demo
+ * card shows the description to a visitor signed in to `public`, whom the site is not shown to until they join.
+ */
+private const val grantsSiteNote =
+    " It also has a website of its own, where its applicants apply: join the demo, then open the website from the demo's home page."
+
+/** Whether [client] is the one the website belongs to, a fresh copy of the demo having none, and joining it leads there. */
+private fun offersSite(cxt: KdrCxtBase, client: String): Boolean =
+    client == GrantsDemo.client && cxt is KdrCxt && GrantsSite.isReachedByJoining(cxt)
+
 /** The `base` bundle: the client, the traits its forms hold, and its forms list's columns. */
 fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.client): GedraConfig =
     gedraConfig(cxt, GrantsDemo.baseConfig, clientNamespace(client), client) {
@@ -234,7 +245,8 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                 name = "Grants demo",
                 // Shown to visitors on the home page's demo card and the Join page, so it says what the demo is.
                 description = "A small community fund's grant program, in the fund's own words: its home page, its forms " +
-                    "list, and its mails all speak the fund's language rather than the platform's.",
+                    "list, and its mails all speak the fund's language rather than the platform's." +
+                    if (offersSite(cxt, client)) grantsSiteNote else "",
                 usageType = ClientUsageType.demo,
                 audience = ClientAudience.internal,
                 enabledEnvironments = setOf(ENV.unit, ENV.local, ENV.dev),
