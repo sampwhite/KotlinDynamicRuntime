@@ -135,6 +135,37 @@ class UserLabelUsesTest {
             UserLabelUse(UserLabelUseKind.reads, cfact = "isReviewer", subject = "Score", otherWays = true),
             "Sees “Score” on a form", null,
         )
+        // Another label can: it is still withheld from somebody with none.
+        check(either("legal"), "Approves “Decide” in “Plan”", "approve “Decide” in “Plan”")
+        assertEquals(listOf("legal"), UserLabelUse.fromJson(either("legal").toJsonMap())!!.otherLabels)
+        check(
+            UserLabelUse(UserLabelUseKind.blocks, "plan", "Plan", "decide", "Decide", cfact = "isAuditor"),
+            "Can keep a holder from saving or approving “Decide” in “Plan”", null,
+        )
+    }
+
+    /** An approval either of two labels allows, as one's use naming the [other]. */
+    private fun either(other: String) =
+        UserLabelUse(UserLabelUseKind.approves, "plan", "Plan", "decide", "Decide", cfact = "isReviewer", otherLabels = listOf(other))
+
+    @Test
+    fun workEitherOfTwoLabelsAllowsGoesUndoneOnlyWhenNobodyCarriesEither() {
+        fun warnings(legalCarriers: Int) = nobodyCarriesWarnings(
+            listOf(
+                UserLabelDetail("reviewer", listOf(either("legal")), carriers = 0),
+                UserLabelDetail("legal", listOf(either("reviewer")), carriers = legalCarriers),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Nobody carries “reviewer”, so nobody can approve “Decide” in “Plan”.",
+                "Nobody carries “legal”, so nobody can approve “Decide” in “Plan”.",
+            ),
+            warnings(legalCarriers = 0),
+        )
+        assertEquals(emptyList(), warnings(legalCarriers = 1))
+        // One the answer does not list: whether anybody carries it is not known, so nothing is claimed.
+        assertEquals(emptyList(), nobodyCarriesWarnings(listOf(UserLabelDetail("reviewer", listOf(either("legal")), carriers = 0))))
     }
 
     @Test

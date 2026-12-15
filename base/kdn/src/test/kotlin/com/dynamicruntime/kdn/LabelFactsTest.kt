@@ -29,6 +29,7 @@ import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WfDefBuilder
+import com.dynamicruntime.common.gedra.workflow.WfApprovalStep
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
@@ -63,9 +64,9 @@ class LabelFactsTest : StringSpec({
     val cxt = TestInstances.default("labelFacts2076")
     val client = "labelfacts2076"
 
-    fun clientDef(id: String) = ClientDef(
+    fun clientDef(id: String, labels: List<String> = listOf("auditor", "reviewer")) = ClientDef(
         clientId = id, name = id, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
-        enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("auditor", "reviewer"),
+        enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = labels,
     )
 
     /**
@@ -307,6 +308,67 @@ class LabelFactsTest : StringSpec({
         // A settled form shows the score to anyone, so only what needs the label is said to be missing without it.
         reviewing.mapNotNull { it.withheld } shouldContainExactly
             listOf("save “Give a score” in “scoring”", "see “Memo” on a form")
+    }
+
+    "a use says which other labels would do, and which rules a label keeps its holder from meeting" {
+        val id = "labelalts2082"
+        write(cxt, id) {
+            val labels = listOf("auditor", "legal", "reviewer", "senior")
+            defineClient(clientDef(id, labels))
+            for (label in labels - "senior") {
+                val fact = "is${label.replaceFirstChar { it.uppercase() }}"
+                cfact(fact, "People", "True when the caller holds the $label label.", userLabel = label, scope = CScope.caller)
+            }
+            for (given in listOf("either", "same", "steps")) {
+                cfact("${given}Decided", "Deciding", "The $given decision was made.", scope = CScope.engagement)
+            }
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.") { property("text", "The note.") }
+            workflow("deciding", WfEntry.normal) {
+                task("write", "Write it") {
+                    trait("note")
+                    save("save", "Save", WfSaveKind.edit)
+                    saveWhen("~isAuditor")
+                }
+                task("either", "Either decides") { approval("eitherDecided", "Decide.", "Decide", approveWhen = "isReviewer|isLegal") }
+                // Two labels giving the one fact the default rule tests.
+                task("same", "Same fact") {
+                    approval("sameDecided", "Decide.", "Decide")
+                    function(userHasLabel { label = "legal" })
+                    function(userHasLabel { label = "senior" })
+                }
+                // Either gives the first step, and only a reviewer who is no auditor the second.
+                task("steps", "In steps") {
+                    approvalSteps(
+                        "stepsDecided",
+                        listOf(
+                            WfApprovalStep("first", "First", "Look.", "Looked", "isLegal|isAuditor", null, null),
+                            WfApprovalStep("second", "Second", "Sign.", "Sign", "isReviewer,~isAuditor", null, null),
+                        ),
+                    )
+                }
+                lock("note", writableVia = "write")
+            }
+        }
+        GedraConfigReload.reloadClient(cxt, id)
+        val chief = TestUser.create(cxt, "chief@$id.test", level = ROLE.admin, userClient = id)
+        fun usesOf(label: String) = UserLabelDetail.listFrom(chief.getData(UADEP.userLabelSuggestions)).single { it.label == label }.uses
+            .filter { it.kind != UserLabelUseKind.gives }.map { Triple(it.taskId, it.kind, it.otherLabels) }
+        usesOf("reviewer") shouldContainExactly listOf(
+            Triple("either", UserLabelUseKind.approves, listOf("legal")),
+            Triple("steps", UserLabelUseKind.approves, emptyList()),
+        )
+        usesOf("legal") shouldContainExactly listOf(
+            Triple("either", UserLabelUseKind.approves, listOf("reviewer")),
+            Triple("same", UserLabelUseKind.approves, listOf("senior")),
+            Triple("steps", UserLabelUseKind.approves, listOf("auditor")),
+        )
+        usesOf("senior") shouldContainExactly listOf(Triple("same", UserLabelUseKind.approves, listOf("legal")))
+        // One step needs an auditor or a legal reviewer, and another holds against an auditor: both are said.
+        usesOf("auditor") shouldContainExactly listOf(
+            Triple("write", UserLabelUseKind.blocks, emptyList()),
+            Triple("steps", UserLabelUseKind.approves, listOf("legal")),
+            Triple("steps", UserLabelUseKind.blocks, emptyList()),
+        )
     }
 
     "a label fact's declaration round-trips through its stored slot" {

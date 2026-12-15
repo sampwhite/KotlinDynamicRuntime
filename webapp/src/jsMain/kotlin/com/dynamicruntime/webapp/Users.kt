@@ -1104,8 +1104,8 @@ val Users = FC<Props> {
                 }
             }
 
-            // Labels in plain view (issue #1659), not under More options: what a label does is the client's workflows'
-            // to say, and an administrator making a reviewer should not have to know to look for one.
+            // Labels in plain view (issue #1659), not under More options: what a label does is the client's
+            // configuration's to say, and an administrator making a reviewer should not have to know to look for one.
             userLabelsGroup(
                 suggestions = labelSuggestions[editorLabelClient] ?: LabelSuggestions.none,
                 draft = draftLabels,
@@ -1969,7 +1969,7 @@ private fun otherLabelsHint(hasSuggested: Boolean): String = if (hasSuggested) {
 
 /**
  * The Users editor's Labels group (issue #1659), in plain view in the User panel: a checkbox per label the client
- * suggests, each saying what the client's workflows do with it ([labelRows]), then a free-entry box for any other
+ * suggests, each saying what the client's configuration does with it ([labelRows]), then a free-entry box for any other
  * label, and -- while the draft holds none -- what this user will not be able to do ([missingLabelsPrompt]). Part of
  * the User draft, so Save user (or Create user) writes it with the rest.
  */

@@ -972,6 +972,18 @@ class UserLabelChoicesTest {
         )
     }
 
+    /** Work another label allows too says which (issue #2082), so the prompt does not claim this one is the only way. */
+    @Test
+    fun workAnotherLabelAllowsNamesItInThePrompt() {
+        val use = UserLabelUse(
+            UserLabelUseKind.approves, "plan", "Plan", "decide", "Decide", cfact = "isJudge", otherLabels = listOf("legal", "senior"),
+        )
+        assertEquals(
+            listOf("Without “judge”, this user can't approve “Decide” in “Plan” (“legal” or “senior” would do too)."),
+            missingLabelsPrompt(listOf(UserLabelDetail("judge", listOf(use), carriers = 0)), emptyList()),
+        )
+    }
+
     @Test
     fun aListIsJoinedAsASentenceListsIt() {
         assertEquals("a", joinedWithOr(listOf("a")))

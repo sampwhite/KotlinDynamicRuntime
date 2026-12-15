@@ -290,7 +290,7 @@ object AdminApi {
     /**
      * The labels a label control offers for [client] (issue #786): the client's own suggestions in its order, then the
      * labels its users already carry (issue #1481), so a label typed for one user is offered for the next -- and each
-     * suggested label with what the client's workflows do with it (issue #1658). The caller's own client when null;
+     * suggested label with what the client's configuration does with it (issue #1658). The caller's own client when null;
      * naming another takes `allClients`, which is the only caller who edits users outside their own.
      */
     suspend fun labelSuggestions(client: String?): LabelSuggestions {

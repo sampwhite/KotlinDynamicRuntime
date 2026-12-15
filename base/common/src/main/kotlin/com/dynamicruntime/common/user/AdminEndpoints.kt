@@ -653,11 +653,12 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         property(
             ULU.kind,
             "What a holder can do. `approves` or `saves`: a fact the label gives, by a task's userHasLabel or as the " +
-                "client's own, helps meet the task's approval rule or its rule for who may save; `tests`: it only changes " +
-                "what the task shows. `sees`: the workflow is restricted to holders of its labels. `assigned`: a task's " +
-                "ctaFilterByUser reads a user field requiring it, so a holder may be assigned the task. And for one of the " +
-                "client's own facts (issue #2082), `overrides`: it helps meet a lock's overrideWhen; `setsType`: a form " +
-                "type's setWhen; `reads`: a trait's readWhen; `menu`: a menu entry's condition; `gives`: the fact itself.",
+                "client's own, helps meet the task's approval rule or its rule for who may save; `blocks`: one of those " +
+                "rules holds against it; `tests`: it only changes what the task shows. `sees`: the workflow is restricted to " +
+                "holders of its labels. `assigned`: a task's ctaFilterByUser reads a user field requiring it, so a holder may be " +
+                "assigned the task. And for one of the client's own facts (issue #2082), `overrides`: it helps meet a lock's " +
+                "overrideWhen; `setsType`: a form type's setWhen; `reads`: a trait's readWhen; `menu`: a menu entry's condition; " +
+                "`gives`: the fact itself.",
             required = true,
         ) { options(UserLabelUseKind.entries) }
         property(ULU.workflowId, "For a workflow's use: the workflow. Absent for `setsType`, `reads`, `menu`, and `gives`.")
@@ -671,9 +672,16 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         )
         property(
             ULU.otherWays,
-            "True when something other than the label can allow the same, so a user without it may still be able to. " +
+            "True when the same can be allowed to a user with no label, so a user without this one may still be able to. " +
                 "Absent otherwise.",
         ) { type = SCT.boolean }
+        property(
+            ULU.otherLabels,
+            "The other labels that can allow the same without this one, when a user with no label cannot have it. Absent when none.",
+        ) {
+            type = SCT.array
+            items { type = SCT.string }
+        }
         property(
             ULU.condition,
             "For a use that holds only for some forms, which ones: `Region is Southwest`, for a label a user field's " +

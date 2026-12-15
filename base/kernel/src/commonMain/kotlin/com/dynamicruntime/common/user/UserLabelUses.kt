@@ -2,6 +2,7 @@ package com.dynamicruntime.common.user
 
 import com.dynamicruntime.common.schema.JsonMappable
 import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 
@@ -39,8 +40,11 @@ object ULU {
     /** What the use is of, as the client's page names it, when that is not a task: a trait, a form type, a menu entry. */
     const val subject = "subject"
 
-    /** Whether something other than the label can allow the same (issue #2082), so lacking it rules nothing out. */
+    /** Whether the same can be allowed to somebody with no label at all (issue #2082), so lacking it rules nothing out. */
     const val otherWays = "otherWays"
+
+    /** The other labels that can allow the same without this one (issue #2082). */
+    const val otherLabels = "otherLabels"
 
     /** When the use holds only for some forms (issue #1937), what they are, as a sentence ends: "Region is Southwest". */
     const val condition = "condition"
@@ -62,8 +66,11 @@ enum class UserLabelUseKind {
     /** A fact the label gives helps meet a task's rule for who may save it: a holder may save the task. */
     saves,
 
-    /** A fact the label gives is one that only the task's display or other rules test, or that a rule of it holds against. */
+    /** A fact the label gives only changes what a task shows. */
     tests,
+
+    /** A task's approval rule, or its rule for who may save it, holds against a fact the label gives (`~isAuditor`). */
+    blocks,
 
     /** The workflow is restricted to the holders of some labels, this one among them, and its administrators. */
     sees,
@@ -98,8 +105,9 @@ enum class UserLabelUseKind {
  * One thing a client's configuration does with a user label (issue #1658): the workflow, for a workflow's use, and for a
  * task's the task; the fact of a holder's it is made of; and for a use of something else -- a trait, a form type, a menu
  * entry -- that thing's name as its [subject] (issue #2082). The labels are as the client's page shows them, fragment
- * pulls resolved. A use that holds only for some forms says which in [condition]: "Region is Southwest". One that another
- * fact can allow too, such as a trait read by a reviewer or once it is decided, has [otherWays].
+ * pulls resolved. A use that holds only for some forms says which in [condition]: "Region is Southwest". One that can be
+ * allowed to somebody with no label, such as a trait read by a reviewer or once it is decided, has [otherWays]; one another
+ * label can allow instead names it in [otherLabels].
  */
 class UserLabelUse(
     val kind: UserLabelUseKind,
@@ -111,6 +119,7 @@ class UserLabelUse(
     val condition: String? = null,
     val subject: String? = null,
     val otherWays: Boolean = false,
+    val otherLabels: List<String> = emptyList(),
 ) : JsonMappable {
     override fun toJsonMap(): Map<String, Any?> = buildMap {
         put(ULU.kind, kind.name)
@@ -122,6 +131,7 @@ class UserLabelUse(
         condition?.let { put(ULU.condition, it) }
         subject?.let { put(ULU.subject, it) }
         if (otherWays) put(ULU.otherWays, true)
+        if (otherLabels.isNotEmpty()) put(ULU.otherLabels, otherLabels)
     }
 
     /** The [condition] as the end of a sentence: " while Region is Southwest", or nothing. */
@@ -145,6 +155,7 @@ class UserLabelUse(
             UserLabelUseKind.approves -> "Approves $taskName in $workflowName"
             UserLabelUseKind.saves -> "Saves $taskName in $workflowName"
             UserLabelUseKind.tests -> "Changes what $taskName in $workflowName shows"
+            UserLabelUseKind.blocks -> "Can keep a holder from saving or approving $taskName in $workflowName"
             UserLabelUseKind.sees -> "Sees $workflowName, which is restricted to the holders of its labels"
             UserLabelUseKind.assigned -> "Can be assigned $taskName in $workflowName$whileCondition"
             UserLabelUseKind.overrides -> "Overrides the lock on $subjectName in $workflowName"
@@ -157,7 +168,8 @@ class UserLabelUse(
     /**
      * What somebody without the label cannot do, as a verb phrase completing "can't …": "approve “Approve the plan” in
      * “Plan the logistics”". Null for a kind that withholds nothing a person would miss -- what a task shows, a menu entry,
-     * which is an offer and not a permission, and a fact itself -- and for a use something else can allow ([otherWays]).
+     * which is an offer and not a permission, and a fact itself -- and for a use somebody with no label can have
+     * ([otherWays]). One of the [otherLabels] may still allow it, which whoever says this has to allow for.
      */
     val withheld: String?
         get() = if (otherWays) null else when (kind) {
@@ -168,7 +180,7 @@ class UserLabelUse(
             UserLabelUseKind.overrides -> "override the lock on $subjectName in $workflowName"
             UserLabelUseKind.setsType -> "set a form's type to $subjectName"
             UserLabelUseKind.reads -> "see $subjectName on a form"
-            UserLabelUseKind.tests, UserLabelUseKind.menu, UserLabelUseKind.gives -> null
+            UserLabelUseKind.tests, UserLabelUseKind.blocks, UserLabelUseKind.menu, UserLabelUseKind.gives -> null
         }
 
     companion object {
@@ -185,6 +197,7 @@ class UserLabelUse(
                 condition = m[ULU.condition].toOptStr(),
                 subject = m[ULU.subject].toOptStr(),
                 otherWays = m[ULU.otherWays] == true,
+                otherLabels = m[ULU.otherLabels].toJsonListOfStrings(),
             )
         }
     }
@@ -239,20 +252,23 @@ private fun joinedWith(items: List<String>, conjunction: String): String = when 
  * What goes undone for want of a label nobody carries (issue #1661), a sentence per such label: "Nobody carries
  * “reviewer”, so nobody can approve “Approve the plan” in “Plan the logistics”." A restricted workflow, and a trait
  * with a read rule, is still seen by the client's administrators, which the sentence says. A label whose uses withhold
- * nothing, or that somebody carries, says nothing. The count is of the users the caller sees, so an administrator
- * confined to an organization is told about their own. A notice, never a refusal: a new client starts with nobody
- * labeled.
+ * nothing, or that somebody carries, says nothing, and nor does a use another label allows while somebody carries that one
+ * ([UserLabelUse.otherLabels]), or when its carriers are not known here. The count is of the users the caller sees, so an
+ * administrator confined to an organization is told about their own. A notice, never a refusal: a new client starts with
+ * nobody labeled.
  */
-fun nobodyCarriesWarnings(details: List<UserLabelDetail>): List<String> = details.mapNotNull { d ->
-    if (d.carriers > 0) return@mapNotNull null
-    val acts = d.uses.filter { it.kind in actingKinds }
-        .mapNotNull { it.withheld }.distinct()
-    val sees = d.uses.filter { it.kind in seeingKinds }.mapNotNull { it.withheld }.distinct()
-    val parts = listOfNotNull(
-        acts.takeIf { it.isNotEmpty() }?.let { "nobody can ${joinedWithOr(it)}" },
-        sees.takeIf { it.isNotEmpty() }?.let { "only the client's administrators can ${joinedWithOr(it)}" },
-    )
-    if (parts.isEmpty()) null else "Nobody carries “${d.label}”, so ${parts.joinToString(", and ")}."
+fun nobodyCarriesWarnings(details: List<UserLabelDetail>): List<String> {
+    val uncarried = details.filter { it.carriers <= 0 }.mapTo(HashSet()) { it.label }
+    return details.filter { it.label in uncarried }.mapNotNull { d ->
+        val undone = d.uses.filter { use -> use.otherLabels.all { it in uncarried } }
+        val acts = undone.filter { it.kind in actingKinds }.mapNotNull { it.withheld }.distinct()
+        val sees = undone.filter { it.kind in seeingKinds }.mapNotNull { it.withheld }.distinct()
+        val parts = listOfNotNull(
+            acts.takeIf { it.isNotEmpty() }?.let { "nobody can ${joinedWithOr(it)}" },
+            sees.takeIf { it.isNotEmpty() }?.let { "only the client's administrators can ${joinedWithOr(it)}" },
+        )
+        if (parts.isEmpty()) null else "Nobody carries “${d.label}”, so ${parts.joinToString(", and ")}."
+    }
 }
 
 /**
