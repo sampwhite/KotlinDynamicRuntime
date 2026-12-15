@@ -271,7 +271,9 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
     /** The id for each of [slots]: the one this form stores there, which never changes, else one kept, else the next. */
     suspend fun counterIdsFor(slots: List<CounterSlot>): List<KeptId> =
-        idsFor(slots, storedIds(slots, stored, props.client) + keptIds, client = props.client)
+        idsFor(slots, storedIds(slots, stored, props.client) + keptIds, client = props.client) { id ->
+            updateKeptIds { keptWith(it, listOf(id)) }
+        }
 
     useEffect(counterSlots.joinToString { "${it.traitId}.${it.field}" }) {
         counterError = null
@@ -286,7 +288,6 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                     if (wanted) acc + (id.slot.traitId to (values + (id.slot.field to id.value))) else acc
                 }
             }
-            updateKeptIds { keptWith(it, ids) }
         } catch (e: CancellationException) {
             throw e // the answers changed while it was asking, or the page was left
         } catch (e: Throwable) {
@@ -536,7 +537,6 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 if (given.isNotEmpty()) {
                     sent = withGiven(sent)
                     updateValues { withGiven(it) }
-                    updateKeptIds { keptWith(it, given) }
                 }
                 val body = workflowSaveBody(
                     wf.workflowId, task.id, save.id, given.fold(entries) { acc, id -> withCounterId(acc, id.slot, id.value) },

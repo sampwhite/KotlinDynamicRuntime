@@ -9,6 +9,9 @@ import com.dynamicruntime.common.schema.SL
 import com.dynamicruntime.common.schema.SchLayoutMode
 import com.dynamicruntime.common.schema.parseSchLayout
 import com.dynamicruntime.common.schema.parseSchemaTypes
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.promise
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -185,6 +188,29 @@ class CounterIdsTest {
         assertEquals(listOf("RF-0"), stored.map { it.value })
         assertEquals("RF-0", keptIdsFor(listOf(slot), stored + kept).single()?.value)
         assertEquals(listOf("t1", "t2"), keptWith(stored + kept, kept).mapNotNull { it.token })
+    }
+
+    /** A counter that fails takes no other's id with it: each is kept as it is issued, and not asked for again. */
+    @OptIn(DelicateCoroutinesApi::class)
+    @Test
+    fun anIdIsKeptThoughALaterCounterFails() = GlobalScope.promise {
+        val slots = listOf(CounterSlot("refund", "refundNo", "refund"), CounterSlot("ticket", "ticketNo", "ticket"))
+        var kept = emptyList<KeptId>()
+        val asked = mutableListOf<String>()
+        var failing = true
+        suspend fun ask() = idsFor(
+            slots, kept,
+            issue = { counterId, _ ->
+                asked.add(counterId)
+                if (failing && counterId == "ticket") throw IllegalStateException("No such counter.")
+                IssuedId("$counterId-${asked.size}", "t${asked.size}")
+            },
+        ) { kept = keptWith(kept, listOf(it)) }
+        assertTrue(runCatching { ask() }.isFailure)
+        assertEquals(listOf("refund-1"), kept.map { it.value })
+        failing = false
+        assertEquals(listOf("refund-1", "ticket-3"), ask().map { it.value })
+        assertEquals(listOf("refund", "ticket", "ticket"), asked)
     }
 
     /** The ids such counters gave a stored form, which the listing names. */

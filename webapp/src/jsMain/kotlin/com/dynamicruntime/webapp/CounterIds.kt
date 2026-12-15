@@ -55,10 +55,21 @@ fun keptIdsFor(slots: List<CounterSlot>, kept: List<KeptId>, inUse: Set<String> 
     }
 }
 
-/** An id for each of [slots]: the one [kept] for it ([keptIdsFor]), else the next [client]'s counter issues. */
-suspend fun idsFor(slots: List<CounterSlot>, kept: List<KeptId>, inUse: Set<String> = emptySet(), client: String? = null): List<KeptId> =
+/**
+ * An id for each of [slots]: the one [kept] for it ([keptIdsFor]), else the next [client]'s counter issues. [onIssued] is
+ * given each as it is issued, to keep: should a later counter fail, or the ask be given up, the ones already used are there
+ * for the next ask. [issue] asks a counter, and is a test's to replace.
+ */
+suspend fun idsFor(
+    slots: List<CounterSlot>,
+    kept: List<KeptId>,
+    inUse: Set<String> = emptySet(),
+    client: String? = null,
+    issue: suspend (counterId: String, client: String?) -> IssuedId = { counterId, of -> CounterApi.issue(counterId, of) },
+    onIssued: (KeptId) -> Unit,
+): List<KeptId> =
     slots.zip(keptIdsFor(slots, kept, inUse, client)).map { (slot, had) ->
-        had ?: CounterApi.issue(slot.counterId, client).let { KeptId(slot, it.value, it.token, client) }
+        had ?: issue(slot.counterId, client).let { KeptId(slot, it.value, it.token, client) }.also(onIssued)
     }
 
 /**
@@ -219,14 +230,13 @@ fun useCounterIds(
             val inUse = slots.flatMap { slot ->
                 entries.filter { it[GE.traitId] == slot.traitId }.mapNotNull { it[GE.data].toJsonMapOrEmpty()[slot.field].toOptStr() }
             }.toSet()
-            val ids = idsFor(slots, kept, inUse, client)
+            val ids = idsFor(slots, kept, inUse, client) { id -> updateKept { keptWith(it, listOf(id)) } }
             updateValues { current ->
                 current + (GDF.entries to ids.fold(current[GDF.entries].toJsonListOfMaps()) { acc, id ->
                     val type = dataTypeOf(id.slot.traitId)
                     withCounterId(acc, id.slot, id.value) { data -> type != null && wantsId(type, data, id.slot.field, opts) }
                 })
             }
-            updateKept { keptWith(it, ids) }
         } catch (e: CancellationException) {
             throw e // the answers changed while it was asking, or the page was left
         } catch (e: Throwable) {
