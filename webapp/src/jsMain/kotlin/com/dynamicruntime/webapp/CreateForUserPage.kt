@@ -73,11 +73,12 @@ val CreateForUserPage = FC<Props> {
         uniqueAskInEntries(values, path) { s -> entryDataType(catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, GDF.entries, s) }
     }
 
-    // A counter's field (issue #1849): given its id, from the picked user's client, as its section is added -- unless its
-    // counter gives ids when the form is saved (issue #1852), when the field is left to the server and not drawn.
+    // A counter's field (issue #1849): given its id, from the picked user's client, once the form draws it -- as its section
+    // is added, or as an answer asks for it (issue #2112) -- unless its counter gives ids when the form is saved (issue
+    // #1852), when the field is left to the server and not drawn.
     val counterIds = useCounterIds(
-        catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, values, updateValues, picked?.client,
-        onSave = catalog?.countersOnSave.orEmpty(),
+        catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, values, updateValues,
+        catalog?.formOpts(entryLabel) ?: FormOpts(), picked?.client,
     )
 
     useEffect(picked?.userId) {

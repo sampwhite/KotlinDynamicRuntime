@@ -27,13 +27,15 @@ class CounterIdsTest {
         ),
     ).getValue("c.Receipt")
 
+    private val form = FormOpts(friendly = true)
+
     @Test
     fun aFieldWithNoIdIsAskedForOnceATrait() {
         val traits = listOf("receipt" to receipt, "receipt" to receipt)
-        assertEquals(listOf(CounterSlot("receipt", "number", "receipt")), counterSlotsToFill(traits) { emptyMap() })
+        assertEquals(listOf(CounterSlot("receipt", "number", "receipt")), counterSlotsToFill(traits, form) { emptyMap() })
         // One that holds an id already, or a trait the page has no values for, asks nothing.
-        assertTrue(counterSlotsToFill(traits) { mapOf("number" to "R-0001") }.isEmpty())
-        assertTrue(counterSlotsToFill(traits) { null }.isEmpty())
+        assertTrue(counterSlotsToFill(traits, form) { mapOf("number" to "R-0001") }.isEmpty())
+        assertTrue(counterSlotsToFill(traits, form) { null }.isEmpty())
     }
 
     @Test
@@ -44,7 +46,7 @@ class CounterIdsTest {
             mapOf(GE.traitId to "receipt", GE.data to emptyMap<String, Any?>()),
             mapOf(GE.traitId to "other", GE.data to emptyMap<String, Any?>()),
         )
-        val slots = counterSlotsInEntries(entries) { if (it == "receipt") receipt else null }
+        val slots = counterSlotsInEntries(entries, form) { if (it == "receipt") receipt else null }
         assertEquals(2, slots.size)
         // Filled in order: each id to the first entry of its trait still without one.
         val once = withCounterId(entries, slots[0], "R-0002")
@@ -76,9 +78,10 @@ class CounterIdsTest {
         assertEquals(setOf("ticket"), onSave)
         assertTrue(countersOnSaveOf(null).isEmpty())
         val traits = listOf("receipt" to receipt, "ticket" to ticket)
-        assertEquals(listOf("receipt"), counterSlotsToFill(traits, onSave) { emptyMap() }.map { it.counterId })
+        val opts = FormOpts(friendly = true, countersOnSave = onSave)
+        assertEquals(listOf("receipt"), counterSlotsToFill(traits, opts) { emptyMap() }.map { it.counterId })
         val entries = listOf(mapOf(GE.traitId to "ticket", GE.data to emptyMap<String, Any?>()))
-        assertTrue(counterSlotsInEntries(entries, onSave) { ticket }.isEmpty())
+        assertTrue(counterSlotsInEntries(entries, opts) { ticket }.isEmpty())
     }
 
     /** A section whose only field such a counter fills is not drawn until it holds the id; a derived field does not count. */
@@ -93,24 +96,28 @@ class CounterIdsTest {
         assertEquals(setOf("number"), fieldsGivenAtSave(receipt, emptyMap(), opts))
     }
 
+    /** A receipt whose `refundNo` is given to a refund only, and whose `auditNo` only an administrator is shown. */
+    private fun refundType(kind: Map<String, Any?>): SchType = parseSchemaTypes(
+        mapOf(
+            "c.Refund" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "kind" to mapOf(SCH.type to SCT.string) + kind,
+                    "refundNo" to mapOf(SCH.type to SCT.string, SCH.counter to "refund"),
+                    "auditNo" to mapOf(SCH.type to SCT.string, SCH.counter to "refund", SCH.visibleWhen to "kdr:hasAdminLevel"),
+                ),
+                SCH.kIf to mapOf(SCH.required to listOf("kind"), SCH.properties to mapOf("kind" to mapOf(SCH.const to "refund"))),
+                SCH.kThen to mapOf(SCH.required to listOf("refundNo")),
+                SCH.kElse to mapOf(SCH.not to mapOf(SCH.required to listOf("refundNo"))),
+            ),
+        ),
+    ).getValue("c.Refund")
+
+    private val refund: SchType = refundType(emptyMap())
+
     /** A field the form does not show for another reason is given no id: the save would be refused it. */
     @Test
     fun aFieldTheFormDoesNotOfferIsGivenNoId() {
-        val refund = parseSchemaTypes(
-            mapOf(
-                "c.Refund" to mapOf(
-                    SCH.type to SCT.kObject,
-                    SCH.properties to mapOf(
-                        "kind" to mapOf(SCH.type to SCT.string),
-                        "refundNo" to mapOf(SCH.type to SCT.string, SCH.counter to "refund"),
-                        "auditNo" to mapOf(SCH.type to SCT.string, SCH.counter to "refund", SCH.visibleWhen to "kdr:hasAdminLevel"),
-                    ),
-                    SCH.kIf to mapOf(SCH.required to listOf("kind"), SCH.properties to mapOf("kind" to mapOf(SCH.const to "refund"))),
-                    SCH.kThen to mapOf(SCH.required to listOf("refundNo")),
-                    SCH.kElse to mapOf(SCH.not to mapOf(SCH.required to listOf("refundNo"))),
-                ),
-            ),
-        ).getValue("c.Refund")
         val opts = FormOpts(friendly = true, gateAllows = { false }, countersOnSave = setOf("refund"))
         assertEquals(setOf("refundNo"), fieldsGivenAtSave(refund, mapOf("kind" to "refund"), opts))
         assertTrue(fieldsGivenAtSave(refund, mapOf("kind" to "sale"), opts).isEmpty())
@@ -122,6 +129,62 @@ class CounterIdsTest {
         assertTrue(fieldsGivenAtSave(refund, mapOf("kind" to "refund"), laidOut).isEmpty())
         // The client's check asks nothing for a field about to be given its id.
         assertTrue(checkFormInput(refund, mapOf("kind" to "refund"), emptyMap()).isValid)
+    }
+
+    /** A counter is asked for an id only where the form draws its field (issue #2112). */
+    @Test
+    fun anIdIsAskedForOnlyWhereTheFormDrawsItsField() {
+        fun asked(type: SchType, values: Map<String, Any?>, opts: FormOpts) =
+            counterSlotsToFill(listOf("refund" to type), opts) { values }.map { it.field }
+        val person = FormOpts(friendly = true, gateAllows = { false })
+        assertEquals(emptyList(), asked(refund, emptyMap(), person))
+        assertEquals(emptyList(), asked(refund, mapOf("kind" to "sale"), person))
+        assertEquals(listOf("refundNo"), asked(refund, mapOf("kind" to "refund"), person))
+        // What the viewer is not offered is asked for only where it is, and what the layout leaves out, never.
+        assertEquals(listOf("auditNo"), asked(refund, mapOf("kind" to "sale"), form))
+        val layout = parseSchLayout(
+            "Refund", mapOf(SL.mode to SchLayoutMode.authoritative.name, SL.schemaFields to listOf(mapOf(SL.field to "kind"))),
+        )
+        val laidOut = FormOpts(friendly = true, fieldLayouts = mapOf("c.Refund" to layout))
+        assertEquals(emptyList(), asked(refund, mapOf("kind" to "refund"), laidOut))
+        // Left alone, an answer with a default is its default (issue #2087).
+        assertEquals(listOf("refundNo"), asked(refundType(mapOf(SCH.default to "refund")), emptyMap(), person))
+        assertEquals(emptyList(), asked(refundType(mapOf(SCH.default to "sale")), emptyMap(), person))
+    }
+
+    /** An id goes to the entry that asks for one, past one of the same trait that may not have it. */
+    @Test
+    fun anIdGoesToTheEntryThatAsksForIt() {
+        val person = FormOpts(friendly = true, gateAllows = { false })
+        fun entry(kind: String) = mapOf(GE.traitId to "refund", GE.data to mapOf("kind" to kind))
+        val entries = listOf(entry("sale"), entry("refund"))
+        val slot = counterSlotsInEntries(entries, person) { refund }.single()
+        val filled = withCounterId(entries, slot, "RF-1") { wantsId(refund, it, slot.field, person) }
+        assertEquals(listOf(null, "RF-1"), filled.map { (it[GE.data] as Map<*, *>)["refundNo"] })
+        // With the answer changed while it was on its way, it goes nowhere.
+        val changed = listOf(entry("sale"), entry("sale"))
+        assertEquals(changed, withCounterId(changed, slot, "RF-1") { wantsId(refund, it, slot.field, person) })
+    }
+
+    /** An id taken off a form is put back where it was, and no other is asked for. */
+    @Test
+    fun anIdOnceIssuedIsKeptForItsField() {
+        val slot = CounterSlot("refund", "refundNo", "refund")
+        val other = CounterSlot("other", "refundNo", "refund")
+        val kept = listOf(KeptId(slot, "RF-1", "t1"), KeptId(slot, "RF-2", "t2"))
+        fun given(slots: List<CounterSlot>, inUse: Set<String> = emptySet(), client: String? = null) =
+            keptIdsFor(slots, kept, inUse, client).map { it?.value }
+        assertEquals(listOf<String?>("RF-1"), given(listOf(slot)))
+        // Two entries of a trait, each its own; one another entry shows, and one for another field or client, is not it.
+        assertEquals(listOf("RF-1", "RF-2", null), given(listOf(slot, slot, slot)))
+        assertEquals(listOf<String?>("RF-2"), given(listOf(slot), inUse = setOf("RF-1")))
+        assertEquals(listOf<String?>(null), given(listOf(other)))
+        assertEquals(listOf<String?>(null), given(listOf(slot), client = "acme"))
+        // The one a form stores comes first, as it never changes, and is sent with no token.
+        val stored = storedIds(listOf(slot, other), mapOf("refund" to mapOf("refundNo" to "RF-0"), "other" to mapOf("refundNo" to "")))
+        assertEquals(listOf("RF-0"), stored.map { it.value })
+        assertEquals("RF-0", keptIdsFor(listOf(slot), stored + kept).single()?.value)
+        assertEquals(listOf("t1", "t2"), keptWith(stored + kept, kept).mapNotNull { it.token })
     }
 
     /** The ids such counters gave a stored form, which the listing names. */
