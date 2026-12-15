@@ -40,6 +40,7 @@ import com.dynamicruntime.common.endpoint.ETAG
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.endpoint.SchModule
 import com.dynamicruntime.common.endpoint.schemaModule
+import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.formLayoutsMarkdown
 import com.dynamicruntime.common.user.rolesAndAccessMarkdown
@@ -59,6 +60,8 @@ import com.dynamicruntime.common.webasset.ClientWebAssetService
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.util.genericZoneLabel
 import com.dynamicruntime.common.util.parseMarkdownFragments
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 
 /**
@@ -109,6 +112,10 @@ fun homeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.home") {
         property(HFLD.id, "Stable id for this item (see HMENU); the frontend keys behavior off it.", required = true)
         property(HFLD.label, "Display label.", required = true)
         property(UIB.parentId, "The parent item this drills down under (issue #517); absent for a top-level item.")
+        property(
+            HFLD.inBar,
+            "Whether the app bar shows the item too, beside the brand (issue #2117): the first item with it, and no other.",
+        ) { type = SCT.boolean }
         property(
             UIB.action,
             "What the item does when chosen: a **string** is a frontend page id to navigate to, an **array** " +
@@ -559,6 +566,43 @@ fun homeMenuBlock(): UiBlockSource = uiBlock(
         menuItem(HMENU.becomeUser, "Become a user…", UiRoute(HMENU.pageBecomeUser),
             cfactExpression = "${CFACTS.hasTestAccess},${CFACTS.app}", parentId = HMENU.account)
 
+        // Forms are login-gated only (the `gedra` section), so every signed-in caller is offered the list; how
+        // far it reaches is a scope question the endpoints answer, not a menu one (issue #408). Only "My forms"
+        // is an entry: the list is the hub for the whole lifecycle, so creating a form is reached by its
+        // "New form" button rather than a second, redundant nav item (issue #417).
+        //
+        // Two entries for the one page, mutually exclusive by cfact (issue #1091): the listing is named for whose
+        // forms it shows. A caller who reads every form of a client -- an administrator of it, or an editor (issue
+        // #1432) -- lists them all: "Forms". Everyone else lists their own -- "My forms" -- which is written by
+        // exclusion on purpose: whatever kind of caller is invented later reads their own forms until something says
+        // they read more.
+        //
+        // Just after Account, ahead of every administration page (issue #2117): what people come to the app to do, and the
+        // page most of them open most. In the bar too, for the same reason.
+        menuItem(
+            HMENU.forms, "My forms", UiRoute(HMENU.pageForms),
+            cfactExpression = "${CFACTS.loggedIn},~${CFACTS.seesClientForms},${CFACTS.app}", inBar = true,
+        )
+        menuItem(
+            HMENU.clientForms, "Forms", UiRoute(HMENU.pageForms),
+            cfactExpression = "${CFACTS.seesClientForms},${CFACTS.app}", inBar = true,
+        )
+        // The Files page (issue #1863), beside the forms whose fields hold the files, and named the same way: a caller who
+        // reads every form of a client reads every file of it too (the `files` section's read scope), "Files"; everyone
+        // else reads their own, "My files". Only for a client whose forms can hold files, since for any other the page
+        // could only say there are none; app-only, since an edge keeps no files.
+        menuItem(
+            HMENU.files, "My files", UiRoute(HMENU.pageFiles),
+            cfactExpression = "${CFACTS.loggedIn},~${CFACTS.seesClientForms},${CFACTS.clientHoldsFiles},${CFACTS.app}",
+        )
+        menuItem(
+            HMENU.clientFiles, "Files", UiRoute(HMENU.pageFiles),
+            cfactExpression = "${CFACTS.seesClientForms},${CFACTS.clientHoldsFiles},${CFACTS.app}",
+        )
+        // The workflow pages (issue #792): off by default -- a client with normal workflows turns it on by overlaying
+        // this item with a real condition (the sample's acme does), the way an overlay turns an item off.
+        menuItem(HMENU.workflows, "Workflows", UiRoute(HMENU.pageWorkflows), cfactExpression = CFACT.neverName)
+
         // An editor (issue #1432) is offered the page too, which it reads without the controls that change a user.
         menuItem(
             HMENU.users, "Users", UiRoute(HMENU.pageUsers),
@@ -633,39 +677,6 @@ fun homeMenuBlock(): UiBlockSource = uiBlock(
             HMENU.fileStore, "File store", UiRoute(HMENU.pageFileStore),
             cfactExpression = "${CFACTS.isDeploymentOperator},${CFACTS.app}", parentId = HMENU.operator,
         )
-        // Forms are login-gated only (the `gedra` section), so every signed-in caller is offered the list; how
-        // far it reaches is a scope question the endpoints answer, not a menu one (issue #408). Only "My forms"
-        // is an entry: the list is the hub for the whole lifecycle, so creating a form is reached by its
-        // "New form" button rather than a second, redundant nav item (issue #417).
-        //
-        // Two entries for the one page, mutually exclusive by cfact (issue #1091): the listing is named for whose
-        // forms it shows. A caller who reads every form of a client -- an administrator of it, or an editor (issue
-        // #1432) -- lists them all: "Forms". Everyone else lists their own -- "My forms" -- which is written by
-        // exclusion on purpose: whatever kind of caller is invented later reads their own forms until something says
-        // they read more.
-        menuItem(
-            HMENU.forms, "My forms", UiRoute(HMENU.pageForms),
-            cfactExpression = "${CFACTS.loggedIn},~${CFACTS.seesClientForms},${CFACTS.app}",
-        )
-        menuItem(
-            HMENU.clientForms, "Forms", UiRoute(HMENU.pageForms),
-            cfactExpression = "${CFACTS.seesClientForms},${CFACTS.app}",
-        )
-        // The Files page (issue #1863), beside the forms whose fields hold the files, and named the same way: a caller who
-        // reads every form of a client reads every file of it too (the `files` section's read scope), "Files"; everyone
-        // else reads their own, "My files". Only for a client whose forms can hold files, since for any other the page
-        // could only say there are none; app-only, since an edge keeps no files.
-        menuItem(
-            HMENU.files, "My files", UiRoute(HMENU.pageFiles),
-            cfactExpression = "${CFACTS.loggedIn},~${CFACTS.seesClientForms},${CFACTS.clientHoldsFiles},${CFACTS.app}",
-        )
-        menuItem(
-            HMENU.clientFiles, "Files", UiRoute(HMENU.pageFiles),
-            cfactExpression = "${CFACTS.seesClientForms},${CFACTS.clientHoldsFiles},${CFACTS.app}",
-        )
-        // The workflow pages (issue #792): off by default -- a client with normal workflows turns it on by overlaying
-        // this item with a real condition (the sample's acme does), the way an overlay turns an item off.
-        menuItem(HMENU.workflows, "Workflows", UiRoute(HMENU.pageWorkflows), cfactExpression = CFACT.neverName)
 
         // The Reference group: pages read to learn something, visited far less than the daily ones above, so a
         // level down. Grouped by how often they are visited, not by who sees them -- each child keeps its own
@@ -700,6 +711,20 @@ fun homeMenuBlock(): UiBlockSource = uiBlock(
         menuItem(HMENU.debugOff, "Turn off debug", UiCall(HACT.setEnvDebug, listOf("false")),
             cfactExpression = "${CFACTS.isEnvDebug},${CFACTS.app}", parentId = HMENU.debug)
     }
+}
+
+/**
+ * A place in the menu right after the core item [itemId], for an item an overlay adds: halfway to the item after it. Read
+ * from [homeMenuBlock], so the added item stays beside its neighbor however the core's items are numbered -- a number
+ * written out goes stale when an item is added or moved ahead of it, and says nothing when it does (issue #2117).
+ */
+fun homeMenuOrderAfter(itemId: String): Int {
+    val orders = homeMenuBlock().content[HFLD.menu].toJsonListOfMaps()
+        .map { it[HFLD.id].toString() to (it[UIB.displayOrder].toOptLong()?.toInt() ?: 0) }
+    val at = orders.firstOrNull { it.first == itemId }?.second
+        ?: throw KdrException("The menu has no item '$itemId' to place another after.")
+    val next = orders.map { it.second }.filter { it > at }.minOrNull() ?: (at + UIB.orderStep)
+    return at + (next - at) / 2
 }
 
 /** A layout toggle from the deployment's instance config, or [default] when it is not configured. */

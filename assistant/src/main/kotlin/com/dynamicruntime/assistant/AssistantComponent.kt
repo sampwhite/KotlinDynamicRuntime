@@ -1,6 +1,5 @@
 package com.dynamicruntime.assistant
 
-import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.cfact.CFGRP
@@ -8,13 +7,12 @@ import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.KdrCxt
-import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.home.HPART
 import com.dynamicruntime.common.home.homeCard
-import com.dynamicruntime.common.home.homeMenuBlock
+import com.dynamicruntime.common.home.homeMenuOrderAfter
 import com.dynamicruntime.common.home.menuItem
 import com.dynamicruntime.common.page.PGW
 import com.dynamicruntime.common.startup.ComponentDefinition
@@ -26,8 +24,6 @@ import com.dynamicruntime.common.uiblock.UIB
 import com.dynamicruntime.common.uiblock.UiBlockSource
 import com.dynamicruntime.common.uiblock.UiRoute
 import com.dynamicruntime.common.uiblock.uiBlockOverlay
-import com.dynamicruntime.common.util.toJsonListOfMaps
-import com.dynamicruntime.common.util.toOptLong
 
 /**
  * The configuration assistant (issues #1524-#1527): a client administrator says in words what they want of
@@ -101,12 +97,12 @@ class AssistantComponent : ComponentDefinition {
                 menuItem(
                     ASST.menuItem, "Configuration assistant", UiRoute(ASST.page),
                     cfactExpression = "${CFACTS.administersClient},${ASST.usableCFact},${CFACTS.app}",
-                    displayOrder = orderAfter(HMENU.reports),
+                    displayOrder = homeMenuOrderAfter(HMENU.reports),
                 )
                 menuItem(
                     ASST.operatorMenuItem, "Configuration assistant", UiRoute(ASST.operatorPage),
                     cfactExpression = "${CFACTS.isDeploymentOperator},${CFACTS.app}",
-                    displayOrder = orderAfter(HMENU.fileStore), parentId = HMENU.operator,
+                    displayOrder = homeMenuOrderAfter(HMENU.fileStore), parentId = HMENU.operator,
                 )
             }
         },
@@ -142,18 +138,4 @@ class AssistantComponent : ComponentDefinition {
             }
         },
     )
-
-    /**
-     * A place in the menu right after the base's item [itemId]: halfway to the item after it. Read from the base, so the
-     * entry stays beside its neighbor however the base's items are numbered.
-     */
-    @KdrPrivate
-    fun orderAfter(itemId: String): Int {
-        val orders = homeMenuBlock().content[HFLD.menu].toJsonListOfMaps()
-            .map { it[HFLD.id].toString() to (it[UIB.displayOrder].toOptLong()?.toInt() ?: 0) }
-        val at = orders.firstOrNull { it.first == itemId }?.second
-            ?: throw KdrException("The menu has no item '$itemId' to place the assistant's entry after.")
-        val next = orders.map { it.second }.filter { it > at }.minOrNull() ?: (at + UIB.orderStep)
-        return at + (next - at) / 2
-    }
 }

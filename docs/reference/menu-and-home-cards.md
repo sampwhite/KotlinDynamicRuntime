@@ -42,6 +42,7 @@ block and, in its content, each item it changes. The menu's block is `homeMenu` 
 | `action` | What choosing it does: a string opens the page it names, one of [the pages an action opens](#the-pages-an-action-opens), and an array calls a function, then its arguments. `["openPage", "<key>"]` opens a [page of the client's own](page-widgets.md#pages-of-your-own), which the client must have. |
 | `parentId` | The item it sits under, for one level of nesting. A parent is drawn as a group header and has no action of its own. |
 | `displayOrder` | Where it sorts. The platform's items are spaced 100 apart, so an item can land between two. |
+| `inBar` | `true` to show it in the bar along the top too, [one click away on every page](#the-item-in-the-bar). |
 
 **Turning one on.** The platform ships the **Workflows** item withdrawn, since only a client with normal workflows has
 anything to show there. The conference demo turns it on for everyone signed in, with one entry in its `base` bundle
@@ -77,9 +78,37 @@ So the shipped item stays in the list, and why it is gone can be read from the i
 is offered to everyone, on every node. An item that is chosen needs an action too. A group header for items of the
 client's own has none, since a header is only drawn over the items naming it in their `parentId`.
 
+### The item in the bar
+
+One item of the menu is also a link in the bar along the top, beside the brand, so its page is one click away wherever a
+person is. As shipped it is **My forms** (`forms`) or **Forms** (`clientForms`), whichever the person is offered.
+The link has the item's own label, so renaming the item renames the link, and hiding the item takes the link away.
+
+The bar shows the first item, in the menu's order, that has `"inBar": true` and is offered to the person, and
+never more than one. To show another, take the mark off the shipped items and give it to that one:
+
+```json
+{
+  "blockId": "homeMenu",
+  "content": {
+    "menu": [
+      { "id": "forms", "inBar": false },
+      { "id": "clientForms", "inBar": false },
+      { "id": "workflows", "inBar": true, "cfactExpression": "kdr:loggedIn,kdr:app" }
+    ]
+  }
+}
+```
+
+The item has to open one of [the application's pages](#the-pages-an-action-opens), not a page of the client's own. On a
+narrow screen, such as a phone's, the bar has no room for the link, and the item is found in the menu.
+
+### What is checked
+
 An overlay is checked when its configuration is written, and refused for a block nobody registered, a fact that is not
-declared, a call to a function the application does not have, or nesting that is not one level under a header with no
-action. In a client with a sandbox, the write is made from the sandbox, and is a draft until it is published.
+declared, a call to a function the application does not have, nesting that is not one level under a header with no
+action, or an item marked for the bar that opens no page. In a client with a sandbox, the write is made from the
+sandbox, and is a draft until it is published.
 
 ## The pages an action opens
 
@@ -219,16 +248,16 @@ session, never to a client's people.
 | `login` | Log in | Account (`account`) | Opens `login` | Signed-out visitors: `kdr:anonymous,kdr:signInOpenToSome,kdr:app` |
 | `register` | Register | Account (`account`) | Opens `register` | Signed-out visitors: `kdr:anonymous,kdr:signInOpenToSome,kdr:app` |
 | `guestSignIn` | Continue as a guest | Account (`account`) | Opens `guest` | Signed-out visitors, where guests are offered: `kdr:anonymous,kdr:guestSignInOffered,kdr:app` |
-| `users` | Users |  | Opens `users` | Anyone at the administrator level, and editors: `(kdr:hasAdminLevel\|kdr:isEditor),kdr:app` |
-| `myClient` | My client |  | Opens `clients` | Administrators of this client alone: `kdr:administersClient,~kdr:isDeploymentAdmin,kdr:app` |
-| `myCustomer` | My customer |  | Opens `customers` | Administrators of a customer's root client: `kdr:administersCustomer,~kdr:isDeploymentAdmin,kdr:app` |
-| `reports` | Reports |  | Opens `reports` | Administrators: `kdr:administersClient,kdr:app` |
-| `apiKeys` | API keys |  | Opens `apiKeys` | Administrators who are not guests: `kdr:administersClient,~kdr:guest,kdr:app` |
 | `forms` | My forms |  | Opens `forms` | Signed-in people who are neither administrators nor editors: `kdr:loggedIn,~kdr:seesClientForms,kdr:app` |
 | `clientForms` | Forms |  | Opens `forms` | Administrators and editors: `kdr:seesClientForms,kdr:app` |
 | `files` | My files |  | Opens `files` | Signed-in people who are neither administrators nor editors, where forms hold files: `kdr:loggedIn,~kdr:seesClientForms,kdr:clientHoldsFiles,kdr:app` |
 | `clientFiles` | Files |  | Opens `files` | Administrators and editors, where forms hold files: `kdr:seesClientForms,kdr:clientHoldsFiles,kdr:app` |
 | `workflows` | Workflows |  | Opens `workflows` | Nobody until a client turns it on (`#never`) |
+| `users` | Users |  | Opens `users` | Anyone at the administrator level, and editors: `(kdr:hasAdminLevel\|kdr:isEditor),kdr:app` |
+| `myClient` | My client |  | Opens `clients` | Administrators of this client alone: `kdr:administersClient,~kdr:isDeploymentAdmin,kdr:app` |
+| `myCustomer` | My customer |  | Opens `customers` | Administrators of a customer's root client: `kdr:administersCustomer,~kdr:isDeploymentAdmin,kdr:app` |
+| `reports` | Reports |  | Opens `reports` | Administrators: `kdr:administersClient,kdr:app` |
+| `apiKeys` | API keys |  | Opens `apiKeys` | Administrators who are not guests: `kdr:administersClient,~kdr:guest,kdr:app` |
 | `reference` | Reference |  | Group header | Everyone, on every node |
 | `docs` | Documents | Reference (`reference`) | Opens `docs` | Everyone: `kdr:app` |
 | `catalog` | Endpoint catalog | Reference (`reference`) | Opens `catalog` | Everyone, on every node |
@@ -246,8 +275,8 @@ menu above does. A component's cards, such as the configuration assistant's, are
 | `waiting` | Waiting on you | `kdr:loggedIn,kdr:clientHasWaitingWorkflows,kdr:app` |
 | `drafts` | Unpublished drafts | `kdr:administersClient,kdr:clientHasSandbox,kdr:app` |
 | `checklist` | Getting started | `kdr:administersClient,kdr:selfServeClient,~kdr:inSandbox,kdr:app` |
+| `edit` | Forms | Administrators and editors: `kdr:seesClientForms,kdr:app` |
 | `administer` | Your client | Administrators of this client alone: `kdr:administersClient,~kdr:isDeploymentAdmin,kdr:app` |
-| `edit` | Your client's forms | `kdr:isEditor,kdr:app` |
 <!-- kdr-generated: end -->
 
 ## About this file

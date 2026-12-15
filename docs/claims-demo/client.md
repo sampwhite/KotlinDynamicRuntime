@@ -168,9 +168,9 @@ Each page is headed by the label of the item that opens it, so a policyholder's 
 their files page **My evidence**. Every file in the demo is evidence for a claim, which is why its items say so.
 
 Home's cards are the second entry, `homeCards`. The shipped cards that name forms are **Waiting on you**, which anyone
-with a step to take sees, and the card an adjuster or a claims manager has, which leads to every claim. The entry
-rewords both, naming each card by its `id`. As with the menu, an entry changes only the keys it gives, except `links`,
-which it replaces whole, so the second card lists both of its links.
+with a step to take sees, and **Forms**, which leads an adjuster, a claims manager, or an administrator to every claim.
+The entry rewords both, naming each card by its `id`. As with the menu, an entry changes only the keys it gives, except
+`links`, which it replaces whole, so the second card lists both of its links.
 
 The rest of the demo's words are in the `kdr:fragmentDef` slot, which changes the platform's words one key at a time,
 as the conference demo's [home page](../demo-client/client.md#home-page) explains:

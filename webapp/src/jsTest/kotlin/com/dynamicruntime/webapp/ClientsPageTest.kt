@@ -413,6 +413,11 @@ class ClientsPageTest {
         assertEquals("hidden, renamed", menuChangeText(renamedAndHidden))
         val other = BlockOverrideView("m", "items", "x", added = false, hidden = false, baseLabel = "A", fields = listOf(BlockFieldView("icon", "a", "b", "c", "source")))
         assertEquals("changed", menuChangeText(other))
+        // Put in the app bar or taken off it (issue #2117), which its words say, so there is no value to read.
+        fun bar(value: String) = BlockOverrideView("m", "items", "x", added = false, hidden = false, baseLabel = "A",
+            fields = listOf(BlockFieldView(HFLD.inBar, null, value, "c", "source")))
+        assertEquals("in the app bar" to "", menuChangeText(bar("true")) to blockValueText(bar("true")))
+        assertEquals("not in the app bar" to "", menuChangeText(bar("false")) to blockValueText(bar("false")))
         // A condition that neither hides nor un-hides -- narrowed, or `#never` on an item the base already withdraws
         // (which #916 does not call hidden) -- is a change to the condition, not "shown".
         fun condition(base: String?, value: String) = BlockOverrideView("m", "items", "x", added = false, hidden = false, baseLabel = "A",

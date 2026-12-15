@@ -543,8 +543,8 @@ private fun labelField(row: BlockOverrideView): BlockFieldView? = row.fields.fir
 /**
  * What the client did to an interface item, in a word each (issue #917): added; hidden; shown (a condition that was
  * `#never` and no longer is); "condition changed" for any other condition the client set; renamed (a label);
- * reordered (a display order); and "changed" for anything else -- joined when several apply, so a rename beside a
- * hide reads "hidden, renamed". Pure, and covered under `jsNodeTest`.
+ * reordered (a display order); put in the app bar or taken off it (issue #2117); and "changed" for anything else --
+ * joined when several apply, so a rename beside a hide reads "hidden, renamed". Pure, and covered under `jsNodeTest`.
  */
 fun menuChangeText(row: BlockOverrideView): String {
     val fields = row.fields.associateBy { it.field }
@@ -557,6 +557,7 @@ fun menuChangeText(row: BlockOverrideView): String {
         }
         if (!row.added && HFLD.label in fields) add("renamed")
         if (!row.added && UIB.displayOrder in fields) add("reordered")
+        fields[HFLD.inBar]?.let { add(if (it.value == "true") "in the app bar" else "not in the app bar") }
         if (isEmpty() && fields.isNotEmpty()) add("changed")
     }
     return words.joinToString(", ")
@@ -572,6 +573,7 @@ fun blockValueText(row: BlockOverrideView): String {
     val words = menuChangeText(row)
     if (words == "hidden" || words == "shown") return ""
     val single = row.fields.singleOrNull()
+    if (single?.field == HFLD.inBar) return ""
     if (single != null) return single.value.orEmpty()
     return row.fields.joinToString(", ") { "${it.field}: ${it.value.orEmpty()}" }
 }

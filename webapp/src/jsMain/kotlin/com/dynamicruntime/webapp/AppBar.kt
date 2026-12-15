@@ -222,7 +222,8 @@ external interface AppBarProps : Props {
 }
 
 /**
- * The persistent top app bar: a brand on the left, and a hamburger menu on the right.
+ * The persistent top app bar: a brand on the left with a link to one page of the menu's, and a hamburger menu on the
+ * right, after what describes the session.
  *
  * **The menu is data.** Its items come whole from the home/shell UI-config (`state.menu`), which the backend
  * composes for the *current caller* -- so what a user may reach is decided once, on the side that knows. The
@@ -478,35 +479,47 @@ val AppBar = FC<AppBarProps> { props ->
 
     header {
         className = ClassName(if (elevated) "app-bar admin" else "app-bar")
-        a {
-            className = ClassName("app-bar-brand")
-            href = routeHref(emptyList())
-            img {
-                className = ClassName("app-bar-logo")
-                // The client's own mark where it has set one (issue #1130), else the deployment's.
-                src = markUrlFor(config)
-                // Decorative: the wordmark beside it already carries the name, so alt text here would only
-                // make a screen reader announce the brand twice.
-                alt = ""
-            }
-            // Copy, not a literal (issue #456): the same `home.brand` the hero renders, so a client that
-            // overlays it is renamed in both places at once and neither knows the client exists. The mark
-            // (above) always carries the bar; what follows it is the wordmark's three-state (issue #469).
-            //
-            // A literal fallback ("KDR") is deliberately avoided -- it would be *wrong* for a moment for anybody
-            // whose brand differs, and flicker on every load, the same reasoning as `identityLabel`.
-            when (val b = brandState) {
-                // Loaded: the wordmark, or nothing when the deployment names no brand (the mark stands alone).
-                is ShellBrand.Ready -> b.label?.let { +it }
-                // Failed: mark alone. The chrome is the wrong place to explain an outage -- the page body does,
-                // through its error boundary; a blank bar here reads as "loading", which this exists to stop.
-                ShellBrand.Failed -> {}
-                // Loading: a quiet cue beside the mark, but only after a short hold so a fast load never flashes it.
-                ShellBrand.Loading -> if (brandLoadingShown) {
-                    span {
-                        className = ClassName("app-bar-brand-loading")
-                        +"…"
+        // The left of the bar is where you can go, as the right is what describes the session: the brand, which is Home,
+        // and one page of the menu's (issue #2117).
+        div {
+            className = ClassName("app-bar-left")
+            a {
+                className = ClassName("app-bar-brand")
+                href = routeHref(emptyList())
+                img {
+                    className = ClassName("app-bar-logo")
+                    // The client's own mark where it has set one (issue #1130), else the deployment's.
+                    src = markUrlFor(config)
+                    // Decorative: the wordmark beside it already carries the name, so alt text here would only
+                    // make a screen reader announce the brand twice.
+                    alt = ""
+                }
+                // Copy, not a literal (issue #456): the same `home.brand` the hero renders, so a client that
+                // overlays it is renamed in both places at once and neither knows the client exists. The mark
+                // (above) always carries the bar; what follows it is the wordmark's three-state (issue #469).
+                //
+                // A literal fallback ("KDR") is deliberately avoided -- it would be *wrong* for a moment for anybody
+                // whose brand differs, and flicker on every load, the same reasoning as `identityLabel`.
+                when (val b = brandState) {
+                    // Loaded: the wordmark, or nothing when the deployment names no brand (the mark stands alone).
+                    is ShellBrand.Ready -> b.label?.let { +it }
+                    // Failed: mark alone. The chrome is the wrong place to explain an outage -- the page body does,
+                    // through its error boundary; a blank bar here reads as "loading", which this exists to stop.
+                    ShellBrand.Failed -> {}
+                    // Loading: a quiet cue beside the mark, but only after a short hold so a fast load never flashes it.
+                    ShellBrand.Loading -> if (brandLoadingShown) {
+                        span {
+                            className = ClassName("app-bar-brand-loading")
+                            +"…"
+                        }
                     }
+                }
+            }
+            // The menu's own item, so its words, its page, and who is offered it are decided where the menu's are.
+            barLinkItem(config?.menu.orEmpty())?.let { item ->
+                menuItemView(item, frontendActions, props.currentPage, props.onRevisit, inBar = true) {
+                    open = false
+                    userMenuOpen = false
                 }
             }
         }
@@ -938,10 +951,14 @@ private fun ChildrenBuilder.userMenu(users: List<UserChoice>, roles: Collection<
     }
 }
 
-/** One anchor menu item; a plain click navigates (see `followAppLink`), which the router and this bar react to. */
-private fun ChildrenBuilder.menuLink(href: String, label: String, current: Boolean, onClick: () -> Unit) {
+/**
+ * One anchor menu item; a plain click navigates (see `followAppLink`), which the router and this bar react to. Drawn as a
+ * row of the menu, or [inBar], as the bar's own link.
+ */
+private fun ChildrenBuilder.menuLink(href: String, label: String, current: Boolean, inBar: Boolean, onClick: () -> Unit) {
     a {
-        className = ClassName(if (current) "app-menu-item is-current" else "app-menu-item")
+        val look = if (inBar) "app-bar-link" else "app-menu-item"
+        className = ClassName(if (current) "$look is-current" else look)
         // The page on screen (issue #554): stated for assistive tech, not only by colour.
         if (current) asDynamic()["aria-current"] = "page"
         this.href = href
@@ -984,6 +1001,14 @@ fun currentMenuItem(items: List<MenuItem>, page: String): MenuItem? =
 /** The id of the drill-down group whose child is the page on screen, or null when the current item is
  *  top-level or the menu offers no route to [page]. What the bar opens on arrival (issue #554). */
 fun currentGroupId(items: List<MenuItem>, page: String): String? = currentMenuItem(items, page)?.parentId
+
+/**
+ * The menu item the bar shows beside the brand (issue #2117), one click away on every page: the first the menu draws that
+ * is marked for it and opens a page, or null for a menu with none -- a signed-out visitor's, or a client's that hides the
+ * item. One and no more, so the bar never becomes a second menu. Pure, covered under `jsNodeTest`.
+ */
+fun barLinkItem(items: List<MenuItem>): MenuItem? =
+    menuTree(items).flatMap { listOf(it.item) + it.children }.firstOrNull { it.inBar && it.action is UiRoute }
 
 /** The element id of the navigation menu, and of a group's header within it. */
 private const val navMenuId = "app-nav-menu"
@@ -1046,14 +1071,16 @@ fun openPathHref(action: UiAction?): String? =
  *  nothing (a parent's label is drawn by the drill-down, not here). An `openPath` call goes somewhere rather than does
  *  something, so it is a link too (issue #2109), which opens in a new tab when asked, like any other. A route is
  *  *current* when it names [currentPage]. [onNavigate] closes the menu; [onRevisit] fires when the route chosen is the
- *  one already on screen, since the address cannot announce that (issue #565). */
+ *  one already on screen, since the address cannot announce that (issue #565). [inBar] draws a route as the bar's own
+ *  link ([barLinkItem], always a route). */
 private fun ChildrenBuilder.menuItemView(
-    item: MenuItem, actions: FrontendActions, currentPage: String, onRevisit: () -> Unit, onNavigate: () -> Unit,
+    item: MenuItem, actions: FrontendActions, currentPage: String, onRevisit: () -> Unit, inBar: Boolean = false,
+    onNavigate: () -> Unit,
 ) {
     when (val action = item.action) {
         is UiRoute -> {
             val current = action.page == currentPage
-            menuLink(routeHref(listOf(HP.page to action.page)), item.label, current) {
+            menuLink(routeHref(listOf(HP.page to action.page)), item.label, current, inBar) {
                 onNavigate()
                 // The same address moves nothing: this is the only signal the router gets that the page was re-chosen.
                 if (current) onRevisit()

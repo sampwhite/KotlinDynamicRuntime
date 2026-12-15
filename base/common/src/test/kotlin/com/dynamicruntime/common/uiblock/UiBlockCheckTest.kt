@@ -4,6 +4,7 @@ import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.cfact.CFACT
 import com.dynamicruntime.common.home.HACT
 import com.dynamicruntime.common.home.HCARD
+import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HMENU
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -188,5 +189,29 @@ class UiBlockCheckTest : StringSpec({
             listOf(parented(Triple("reports", null, HMENU.pageReports), Triple("weekly", "reports", HMENU.pageForms))),
             everywhere(emptySet()),
         ).single() shouldContain "has children and its own action"
+    }
+
+    "an item marked for the app bar must open a page" {
+        fun marked(action: Any?, mark: Any?) = uiBlockProblems(
+            listOf(
+                uiBlock(menu, origin = "core", arrayKeys = mapOf("items" to "id")) {
+                    items("items") {
+                        item {
+                            set("id", "work")
+                            set(HFLD.inBar, mark)
+                            if (action != null) set(UIB.action, action)
+                        }
+                    }
+                },
+            ),
+            everywhere(emptySet()),
+        )
+        marked(HMENU.pageForms, true).shouldBeEmpty()
+        // The bar would leave each of these out without a word: a group header, and a call.
+        marked(null, true).single() shouldContain "its action opens no page"
+        marked(listOf(HACT.logout.name), true).single() shouldContain "its action opens no page"
+        // Taken off the bar, it may be anything.
+        marked(null, false).shouldBeEmpty()
+        marked(HMENU.pageForms, "yes").single() shouldContain "it is true or false"
     }
 })

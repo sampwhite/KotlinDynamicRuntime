@@ -558,7 +558,10 @@ private fun workflowPagesTests() = stringSpec {
     "the menu item is off by default, and acme turns it on" {
         fun menuIds(user: TestUser) =
             user.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()[HFLD.menu].toJsonListOfMaps().map { it[HFLD.id] }
-        menuIds(TestUser.create(cxt, "pages-menu@acme.test", userClient = SC.acme)) shouldContain HMENU.workflows
+        val acme = menuIds(TestUser.create(cxt, "pages-menu@acme.test", userClient = SC.acme))
+        acme shouldContain HMENU.workflows
+        // Acme's own page follows it, however the core's items are numbered (issue #2117).
+        acme[acme.indexOf(HMENU.workflows) + 1] shouldBe SF.siteVisitsPage
         menuIds(TestUser.create(cxt, "pages-menu@globex.test", userClient = SC.globex)) shouldNotContain HMENU.workflows
     }
 }

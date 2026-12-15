@@ -2,8 +2,9 @@
 
 An administrator's switch turns the workflow pages into an annotated view. The switch (`designSwitch`, issue #1577) is
 a chip at the end of the workflow form's header, labeled "Design", or "Design on" while on. It sits there, not in the
-app bar, because that form (New form, and View/Edit form) is the only surface it changes, and the bar holds only what
-describes the session. It is offered only where `designSwitchOffered` says so: to a caller who administers a client
+app bar, because that form (New form, and View/Edit form) is the only surface it changes, and what only some pages use
+stays off the bar (`webapp/CLAUDE.md`, "The app bar"). It is offered only where `designSwitchOffered` says so: to a
+caller who administers a client
 (the shell's `administersClient`, which is the backend's `isClientAdministrator`, the same check `DesignView.isOn`
 makes), so a `public` administrator or an editor is never handed a switch the server ignores. The raw editor and raw
 view do not draw it. The setting stays in `sessionStorage` from one form to the next. The app bar clears it on any

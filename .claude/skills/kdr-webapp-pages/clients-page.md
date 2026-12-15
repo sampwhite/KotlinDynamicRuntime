@@ -255,7 +255,7 @@ origin worded by `originWord`), or `config (template <id>)` for a value the clie
 extends, issue #945 -- the shipped value, and, for a configured change over a value the client's code sets, that code
 value;
 an orphan is a key no shipped file declares, so its value is never read. The copy is drawn by the file view below;
-the interface items the client changes are a table (`menuChangeText`: added, hidden, shown, renamed, reordered;
+the interface items the client changes are a table (`menuChangeText`: added, hidden, shown, renamed, reordered, in or not in the app bar;
 `blockValueText`; the shipped label rides on the row as `baseLabel`, so a row that only hides an item still names it;
 "Set by" names every config that set a field, a configured one first -- `blockSetByText`), each value rendered with
 `MarkdownInline` and clamped to one line by `.cell-clamp` with the whole on hover -- clamped after rendering, never

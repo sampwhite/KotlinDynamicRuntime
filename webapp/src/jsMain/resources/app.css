@@ -236,6 +236,53 @@ html { scroll-padding-top: 72px; }
     box-shadow: 0 2px 12px rgba(0, 0, 0, .35);
 }
 
+/* Where you can go: the brand, then the one page of the menu's that the bar shows (issue #2117). */
+.app-bar-left { display: flex; align-items: center; gap: 21px; }
+/* A link among the bar's words, not a chip: the chips on the right describe the session. Medium weight, between the
+   bold brand and the bar's plain text, so it reads as somewhere to go. */
+.app-bar-link {
+    position: relative;
+    padding: 4px 8px;
+    border-radius: 8px;
+    color: var(--text);
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+}
+/* The rule between the brand and the link, halfway between their words: the brand is a mark, the link a page. Drawn by
+   the link, so a bar with no link has none. Text color let through faintly, so it suits the administrator's bar too. */
+.app-bar-link::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -7px;
+    width: 1px;
+    height: 20px;
+    transform: translateY(-50%);
+    background: var(--text);
+    opacity: .3;
+}
+/* Let through, as the rule is, where the menu's slate would sit oddly on the administrator's bar. */
+.app-bar-link:hover { background: rgba(226, 232, 240, .12); }
+/* The page on screen, as the menu marks it: the accent, and a rail of it, here under the word. */
+.app-bar-link.is-current { color: var(--accent-bright); }
+.app-bar-link.is-current::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent-bright);
+}
+/* A narrow bar has no room for it beside the session's chips; there the menu has it, near the top. */
+@media (max-width: 640px) { .app-bar-link { display: none; } }
+/* With the link shown, the left keeps its width and the identity badge gives up its own, as it is made to, rather than
+   the brand breaking onto a second line; a brand too long for its share of the bar still does. The margin keeps the link
+   off the session's chips when the bar is full. */
+@media (min-width: 641px) { .app-bar-left { flex-shrink: 0; max-width: 45%; margin-right: 14px; } }
+
 /* The brand lockup: mark + wordmark, sitting on one baseline. */
 .app-bar-brand {
     display: inline-flex;

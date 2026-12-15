@@ -37,6 +37,8 @@ fun UiBlockItemsBuilder.menuItem(
     displayOrder: Int? = null,
     /** The parent item this drills down under (issue #517); absent for a top-level item. See [UIB.parentId]. */
     parentId: String? = null,
+    /** Whether the app bar shows the item too ([HFLD.inBar]); an overlay takes one off the bar with false. */
+    inBar: Boolean? = null,
 ) {
     item {
         set(HFLD.id, id)
@@ -45,5 +47,6 @@ fun UiBlockItemsBuilder.menuItem(
         if (cfactExpression != null) set(UIB.cfactExpression, cfactExpression)
         if (displayOrder != null) set(UIB.displayOrder, displayOrder)
         if (parentId != null) set(UIB.parentId, parentId)
+        if (inBar != null) set(HFLD.inBar, inBar)
     }
 }
