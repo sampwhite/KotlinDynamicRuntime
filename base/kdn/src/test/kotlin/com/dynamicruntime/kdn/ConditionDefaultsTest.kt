@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
@@ -17,12 +18,15 @@ import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.computeValue
+import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -64,10 +68,33 @@ class ConditionDefaultsTest : StringSpec({
             }
             presentWhen("tame", on = "has", value = true)
         }
+        // Keyed by a field with a default.
+        trait("SlotEntry", "slot2087", setOf(GedraDataType.formDoc), "A slot.") {
+            primaryKey("place")
+            property("place", "Which slot.", required = true) { default = "main" }
+            property("note", "A note.")
+        }
+        // Its number is a counter's, given exactly to a refund, which is what it is unless said otherwise.
+        counter("receipt", "RC-", digits = 2)
+        trait("ReceiptEntry", "receipt", setOf(GedraDataType.formDoc), "A receipt.") {
+            property("kind", "Sale or refund.", required = true) { default = "refund" }
+            property("number", "The refund's number.") { counter = "receipt" }
+            property("label", "Computed.") { derived = true }
+            presentWhen("number", on = "kind", value = "refund")
+            onWrite(computeValue("label", "kind ~ ' ' ~ (number ?: 'unnumbered')"))
+        }
+        workflow("details", WfEntry.coreDetails) {
+            task("edit", "Edit") {
+                trait("slot2087", required = false)
+                save("save", "Save", WfSaveKind.edit)
+            }
+        }
         workflow("make", WfEntry.creation) {
             task("start", "Start") {
                 trait("refund", required = false)
                 trait("pet", required = false)
+                trait("slot2087", required = false)
+                trait("receipt", required = false)
                 save("create", "Create", WfSaveKind.create)
             }
         }
@@ -129,6 +156,49 @@ class ConditionDefaultsTest : StringSpec({
             edit(path, declined, "refund", mapOf("amount" to 7), GedraEditAction.addOrReplace)
             stored(declined) shouldBe mapOf("amount" to 7L, "flag" to false)
         }
+    }
+
+    "a key left out is its default, on a create and on a save of the form" {
+        for (path in savePaths) withClue(path) {
+            val form = save(path, "slot2087", mapOf("note" to "First."))
+            stored(form) shouldBe mapOf("place" to "main", "note" to "First.")
+            user.postData(
+                path,
+                mapOf(
+                    GDF.workflowId to "details", GDF.taskId to "edit", GDF.saveId to "save", GDF.gedraId to form,
+                    GDF.entries to listOf(mapOf(GE.traitId to "slot2087", GE.data to mapOf("note" to "Second."))),
+                ),
+            )
+            stored(form) shouldBe mapOf("place" to "main", "note" to "Second.")
+        }
+    }
+
+    "a save-time function sees the default" {
+        val seen = mutableListOf<Map<String, Any?>>()
+        // Bound to this client's trait alone, so no other test on the shared instance meets it.
+        SchemaService.get(cxt).collector!!.addPrepForSaveFn(
+            object : GedraPrepForSaveFn {
+                override val appliesTo = setOf(GedraDataType.formDoc)
+                override val traitId = "slot2087"
+
+                override fun prepForSave(cxt: KdrCxt, data: Map<String, Any?>): Map<String, Any?> = data.also { seen.add(it) }
+            },
+        )
+        for (path in savePaths) save(path, "slot2087", emptyMap())
+        seen shouldBe listOf(mapOf("place" to "main"), mapOf("place" to "main"))
+    }
+
+    "a counter numbers what a default asks it to, and no default is given to its field" {
+        val numbers = savePaths.map { path ->
+            val receipt = stored(save(path, "receipt", emptyMap()))
+            receipt["label"] shouldBe "refund ${receipt["number"]}"
+            receipt["number"]
+        }
+        // A sale has none, and uses none up.
+        for (path in savePaths) {
+            stored(save(path, "receipt", mapOf("kind" to "sale"))) shouldBe mapOf("kind" to "sale", "label" to "sale unnumbered")
+        }
+        (numbers + stored(save(GEP.workflowSave, "receipt", emptyMap()))["number"]) shouldBe listOf("RC-01", "RC-02", "RC-03")
     }
 
     "an import stores the default too" {

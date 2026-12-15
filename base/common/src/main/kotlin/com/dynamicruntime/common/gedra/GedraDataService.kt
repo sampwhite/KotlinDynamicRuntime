@@ -532,7 +532,7 @@ class GedraDataService : ServiceInitializer {
     private val kindApplyOrder: List<GedraDataType> = GedraDataType.entries
 
     /**
-     * Creates a gedra of [kind] owned by the calling context, carrying [entries], and returns it as stored.
+     * Creates a gedra of [kind] owned by the calling context, with the entries [sent], and returns it as stored.
      *
      * The two tiers are written inside one topic transaction: the root row is what the lock is taken on, and
      * the content row is inserted under it. The root never exists beforehand -- the id was minted a line
@@ -546,7 +546,7 @@ class GedraDataService : ServiceInitializer {
     fun createGedra(
         cxt: KdrCxt,
         kind: GedraDataType,
-        entries: List<Map<String, Any?>>,
+        sent: List<Map<String, Any?>>,
         allowAdditionalTraits: Boolean = false,
         /**
          * The creation workflow that made this gedra, when one did (issue #535): stamped once under
@@ -557,6 +557,9 @@ class GedraDataService : ServiceInitializer {
         ServicePrincipals.refuseWrite(cxt, "create a form") // a principal only reads (issue #2033)
         requireEntryKind(kind)
         // Its steps are timed (issue #1990), under a request's timer when it has one.
+        // Each entry with the defaults it leaves out before anything reads it (issue #2087): its key may be one, and a
+        // save-time function is to see what will be stored.
+        val entries = cxt.timed("create.defaults") { withEntryDefaults(cxt, kind, sent) }
         // At most one entry per trait -- or per primary-key value, for a keyed trait (issue #487) -- refused
         // before anything is minted (issue #337). This was not checked when create was written, so a caller
         // could store two entries nothing could address, which is how the patch, and the form, address them. An entry
@@ -576,8 +579,6 @@ class GedraDataService : ServiceInitializer {
         // new entry has no stored value to keep, so any value in a field whose gate they fail is refused, before
         // anything is minted.
         val gate = cxt.timed("create.gate") { gatedWrite(cxt, kind) }
-        // Then the defaults of what the entry must have and leaves out (issue #2087).
-        val defaults = defaultsOf(cxt, kind)
         // Then the trait's `g-onWrite` functions (issue #1501), on the data as it will be stored, as on every write.
         val onWrite = cxt.timed("create.writeFunctions") { writeFunctionsOf(cxt, kind) }
         // And its lists of who wrote it (`g-writers`, issue #1937): on a new entry, the person creating it.
@@ -586,7 +587,7 @@ class GedraDataService : ServiceInitializer {
             entries.map { entry ->
                 val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
                 val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
-                entry + (GE.data to writers(traitId, null, onWrite(traitId, defaults(traitId, gate.write(traitId, null, data)), null)))
+                entry + (GE.data to writers(traitId, null, onWrite(traitId, gate.write(traitId, null, data), null)))
             }
         }
         // Interned as it is minted, so every later reader of this gedra shares one instance. The cache does
@@ -1286,7 +1287,8 @@ class GedraDataService : ServiceInitializer {
                 // it is given none, and a counter's field it is required to have fails the entry as any missing field does.
                 val counted = traitDataTypeIn(union, traitId)?.let(::counterFieldsOf).orEmpty()
                 val kept = entryData - counted.keys
-                val slim = linkedMapOf<String, Any?>(GE.traitId to traitId, GE.data to kept)
+                // With the defaults of what it must have and leaves out (issue #2087), as on a create.
+                val slim = linkedMapOf<String, Any?>(GE.traitId to traitId, GE.data to defaults(traitId, kept))
                 // The files its fields name stay behind (issue #1838): they are another client's, or another deployment's,
                 // and do not travel with an export, so the rest of the entry is kept and the entry is counted. One that
                 // cannot stand without them -- a file field it requires -- is left out under the same count, whatever
@@ -1319,9 +1321,8 @@ class GedraDataService : ServiceInitializer {
                 }
                 // The caller's `g-visibleWhen` gates (issue #830), on the prepared data as on a create: an import makes
                 // new forms, so a gated value from someone the gate refuses refuses the whole import -- outside the
-                // forgiving `try` above, since it is a permission rather than a malformed entry. Then the defaults of what it
-                // must have and leaves out (issue #2087), as on a create.
-                slim[GE.data] = defaults(traitId, gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty()))
+                // forgiving `try` above, since it is a permission rather than a malformed entry.
+                slim[GE.data] = gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty())
                 // The trait's `g-onWrite` functions (issue #1501), so an import stores what a create would.
                 slim[GE.data] = onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null)
                 val entryId = if (opts.preserveEntryIds) {
@@ -2126,6 +2127,19 @@ class GedraDataService : ServiceInitializer {
     private fun defaultsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>) -> Map<String, Any?> {
         val union = clientUnion(cxt, kind)
         return { traitId, data -> traitDataTypeIn(union, traitId)?.let { withDefaults(it, data) } ?: data }
+    }
+
+    /**
+     * [entries] of [kind], each sent whole, with the defaults they leave out filled in ([defaultsOf]). One with no data is
+     * as it was sent, for whoever reads it to refuse. Never for a patch's edits, whose data may be a fragment.
+     */
+    internal fun withEntryDefaults(cxt: KdrCxt, kind: GedraDataType, entries: List<Map<String, Any?>>): List<Map<String, Any?>> {
+        val defaults = defaultsOf(cxt, kind)
+        return entries.map { entry ->
+            val traitId = entry[GE.traitId].toOptStr()
+            val data = entry[GE.data] as? Map<*, *>
+            if (traitId == null || data == null) entry else entry + (GE.data to defaults(traitId, data.toJsonMapOrEmpty()))
+        }
     }
 
     /**
