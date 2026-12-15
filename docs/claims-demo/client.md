@@ -35,6 +35,7 @@ page](../demo-client/client.md) explains each of its keys.
       "label": "Adjuster, Northwest",
       "userLabels": ["adjuster", "region-northwest"],
       "persona": "editor",
+      "nameSuffix": "Adjuster NW",
       "summary": "Assess the Northwest's claims, and approve payments up to $5,000."
     },
     {
@@ -43,12 +44,14 @@ page](../demo-client/client.md) explains each of its keys.
       "userLabels": ["adjuster", "region-southwest"],
       "persona": "editor",
       "personaSuffix": "sw",
+      "nameSuffix": "Adjuster SW",
       "summary": "Assess the Southwest's claims, and approve payments up to $5,000."
     },
     {
       "name": "manager",
       "label": "Claims manager",
       "persona": "admin",
+      "nameSuffix": "Manager",
       "summary": "See every claim, approve the payments over $5,000, and run the claims register."
     }
   ]
@@ -65,6 +68,11 @@ region's label decides which claims are theirs to assess (see [Settlement](settl
 a role to join as for each region. Two roles of one persona are told apart by a `personaSuffix`, so a person who joins
 as both is a different user in each, with the labels of one region each. A claims manager is an administrator
 (`admin`). It takes no label, since what it approves asks for an administrator.
+
+**A name that says the role.** One person may try several of these roles, and a claim shows its adjuster by name alone.
+So each role but the policyholder's has a `nameSuffix`, which is added to the person's name: Pat is **Pat (Adjuster NW)**
+in one and **Pat (Manager)** in another. The policyholder's role has none, because the report's **Your name** field starts
+with the name from their profile.
 
 ## Columns in the forms list
 

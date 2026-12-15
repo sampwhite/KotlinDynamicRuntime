@@ -62,7 +62,8 @@ class JoinRoleFaultsTest : StringSpec({
     }
 
     "join roles round-trip through a stored definition" {
-        val def = client(roles = listOf(admin, ClientJoinRole("committee", "Committee", PERSONA.admin, "Reviews.", "review", listOf("committee"))))
+        val committee = ClientJoinRole("committee", "Committee", PERSONA.admin, "Reviews.", "review", listOf("committee"), "Committee")
+        val def = client(roles = listOf(admin, committee))
         ClientDef.fromInfo(def.toInfo()).joinRoles shouldBe def.joinRoles
         // And a definition written as data is held to their shape.
         readClientDef(com.dynamicruntime.common.context.LiteCxt(), def.toInfo()).failures.shouldBeEmpty()

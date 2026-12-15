@@ -306,6 +306,26 @@ class ClientJoinTest : StringSpec({
         VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", CL.hub), CL.hub, hubUser) shouldBe "root@vpriv2039.test"
     }
 
+    "a join sent no name takes the person's own, as the role shows it, and one sent is kept as it is (issue #2125)" {
+        val users = UserService.get(reference)
+        val address = "pat@names2125.test"
+        fun nameAfterJoining(role: String, given: String?): String? {
+            val inPublic = TestUser.create(reference, address, userClient = CL.public, name = "Pat")
+            val userId = join(inPublic, ConfDemo.client, role, given)[JOIN.userId].toOptLong().shouldNotBeNull()
+            return users.queryByUserId(reference, userId).shouldNotBeNull().name
+        }
+        // A speaker fills in forms, so the role adds nothing.
+        nameAfterJoining(ConfDemo.speakerRole, null) shouldBe "Pat"
+        nameAfterJoining(ConfDemo.committeeRole, null) shouldBe "Pat (Committee)"
+        nameAfterJoining(ConfDemo.organizerRole, "Olive") shouldBe "Olive"
+        // A user that has a name keeps it when joined again with none.
+        nameAfterJoining(ConfDemo.organizerRole, null) shouldBe "Olive"
+        // The Join page is told what each role adds.
+        val rows = joinable(TestUser.create(reference, address, userClient = CL.public))
+        roleOf(rows, ConfDemo.client, ConfDemo.committeeRole)[JOIN.nameSuffix] shouldBe "Committee"
+        roleOf(rows, ConfDemo.client, ConfDemo.speakerRole)[JOIN.nameSuffix] shouldBe null
+    }
+
     "a visitor is shown by a name, never an address: a join needs one, and none at all reads as a visitor (issue #2039)" {
         val nameless = TestUser.create(reference, "nameless@vpriv2039.test")
         // Refused before anything was made: still in public.

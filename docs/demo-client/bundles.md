@@ -35,12 +35,13 @@ and its menu entry. Explained on the [client](client.md), [talk core details](ta
       "userLabelNotes": { "committee": "Give this to the people who review talks and accept them for the program." },
       "joinRoles": [
         {"name": "speaker", "label": "Speaker", "persona": "member", "summary": "Submit a talk, and follow it through the committee's review."},
-        {"name": "organizer", "label": "Organizer", "persona": "admin", "summary": "See every talk submitted, confirm the talks the committee accepts, and run the conference's workflows."},
+        {"name": "organizer", "label": "Organizer", "persona": "admin", "nameSuffix": "Organizer", "summary": "See every talk submitted, confirm the talks the committee accepts, and run the conference's workflows."},
         {
           "name": "committee",
           "label": "Committee member",
           "persona": "editor",
           "userLabels": ["committee"],
+          "nameSuffix": "Committee",
           "summary": "Review the talks whose core details are complete, and accept them."
         }
       ]

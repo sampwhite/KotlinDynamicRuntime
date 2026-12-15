@@ -34,8 +34,9 @@ import com.dynamicruntime.common.util.toOptStr
  *   -- unless the visitor has joined the client before ([Joinable.joined]), and so acknowledged it then: the disclosure
  *   is the client's, the same whichever role is chosen (issue #1410).
  * - **The same person, by name and role.** A joined user with no name takes the name of the user the person joined
- *   from, and the switcher names it by the role it was joined as ([UserChoice.roleLabel], issue #1689), so the bar
- *   reads `Pat Visitor [Conference demo · Speaker]` rather than an address.
+ *   from, with what the role adds to it ([joinedName], issue #2125), and the switcher names it by the role it was joined
+ *   as ([UserChoice.roleLabel], issue #1689), so the bar reads `Pat Visitor [Conference demo · Speaker]` rather than an
+ *   address.
  */
 object ClientJoin {
     /** Whether this deployment offers joining a demo client (issue #1248). */
@@ -67,6 +68,7 @@ object ClientJoin {
                     put(JOIN.label, held.role.label)
                     put(JOIN.persona, held.role.persona)
                     put(JOIN.summary, held.role.summary)
+                    if (held.role.nameSuffix.isNotEmpty()) put(JOIN.nameSuffix, held.role.nameSuffix)
                     held.userId?.let { put(JOIN.userId, it) }
                     if (held.removed) put(JOIN.removed, true)
                 }
@@ -94,8 +96,8 @@ object ClientJoin {
      * labels. The endpoint then moves the session to it.
      *
      * The joined user has a name the other visitors see it by (issue #2039): [givenName] when given, else the one it has,
-     * else the name of the user the person joined from. With none of them, the join is refused, since a visitor is never
-     * shown to strangers by an address.
+     * else the name of the user the person joined from, as the role shows it ([joinedName]). With none of them, the join
+     * is refused, since a visitor is never shown to strangers by an address.
      */
     fun join(cxt: KdrCxt, client: String, roleName: String, acknowledged: Boolean, givenName: String? = null): AuthUserRow {
         val identity = joiner(cxt)
@@ -129,7 +131,7 @@ object ClientJoin {
         val joinedFrom = cxt.userProfile.userId
         val named = AuthUserRow.normalizeName(givenName)
         val existingName = mine.firstOrNull { it.holds(client, role) && it.isActive }?.name?.trim()?.ifEmpty { null }
-        val fromName = users.queryByUserId(cxt, joinedFrom)?.name?.trim()?.ifEmpty { null }
+        val fromName = joinedName(users.queryByUserId(cxt, joinedFrom)?.name, role.nameSuffix)
         if (named == null && existingName == null && fromName == null) {
             throw KdrException.mkInput(
                 "Give the name the other visitors of ${def.name.ifEmpty { client }} will see you by. A visitor is never " +
@@ -147,7 +149,7 @@ object ClientJoin {
         // Stamped as a visitor's (issue #1668), so a deployment can tell them from the client's own users.
         val stamp = row.joinedAs != role.name
         // The person's name: the one they gave (issue #2039), else, for a user that has none, the user they joined from's
-        // (issue #1689) -- a joined user is the same person, and the other visitors see it by its name. A name the user
+        // (issue #1689), with the role's suffix -- a joined user is the same person, seen by its name. A name the user
         // already has stays unless they gave another.
         val name = when {
             named != null -> named.takeIf { it != row.name }
@@ -237,6 +239,17 @@ object ClientJoin {
             ?: throw KdrException("This session has no identity to join with; log in again.", code = EXC.authNeeded)
     }
 
+    /**
+     * The name of the person whose user [row] is, without what the role it was joined as added to it ([ownNameOf], issue
+     * #2125): what another user of theirs is named from.
+     */
+    fun ownNameOfPerson(cxt: KdrCxt, row: AuthUserRow): String? {
+        val role = row.joinedAs?.let { joined ->
+            ClientService.getOrNull(cxt)?.known(row.client)?.joinRoles?.firstOrNull { it.name == joined }
+        }
+        return ownNameOf(row.name, role?.nameSuffix.orEmpty())
+    }
+
     private fun AuthUserRow.holds(client: String, role: ClientJoinRole): Boolean =
         this.client == client && persona == role.persona && personaSuffix == role.personaSuffix
 
@@ -256,6 +269,7 @@ fun clientJoinSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, JOIN.namespace)
         property(JOIN.label, "The role as the Join page names it.", required = true)
         property(JOIN.persona, "The persona joining as the role gives (member, editor or admin).", required = true)
         property(JOIN.summary, "A sentence on what the role does.", required = true)
+        property(JOIN.nameSuffix, "What the role adds, in parentheses, to the name the joined user is shown by; absent when nothing.")
         property(JOIN.userId, "The caller's user holding the role, when they have joined as it.") { type = SCT.integer }
         property(
             JOIN.removed,
@@ -316,7 +330,8 @@ fun clientJoinSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, JOIN.namespace)
             ) { type = SCT.boolean }
             field(
                 JOIN.shownName,
-                "The name the other visitors see the joined user by (issue #2039); needed when the person has none.",
+                "The name the other visitors see the joined user by (issue #2039), used as sent; needed when the person has " +
+                    "none. Without it, a user with no name takes the person's own, with the role's suffix.",
             )
         },
         sessionOnly = true,

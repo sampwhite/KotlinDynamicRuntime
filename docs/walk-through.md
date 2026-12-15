@@ -119,8 +119,8 @@ acknowledged that the demo is shared when you joined as a speaker, so you are no
 
 That gives you a second user in the conference demo, an editor with the committee's label, so it may review talks.
 An editor sees and edits everyone's forms in the demo, but administers nothing. Both of your demo users have your
-email address and your name, and the bar tells them apart by the role you joined as: it now says **[Conference demo ·
-Committee member]**.
+email address. This one also has **(Committee)** after your name, so that anyone reading a review can tell which of your
+users gave it, and the bar says the role you joined as: it now says **[Conference demo · Committee member]**.
 
 ### Review your talk
 
@@ -147,8 +147,8 @@ Choose **Save the review**. The first step is checked, and says *Nothing more is
 read it and accept the talk: choose its **Accept the talk** button, and confirm. Only an administrator can reverse an
 approval, which is why it asks.
 
-The step now says *Committee acceptance by* and your name, and that an organizer confirms the talk for the program. A
-talk is accepted in two steps, by two people in turn, and the second is not the committee's.
+The step now says *Committee acceptance by* and your name, with **(Committee)** after it, and that an organizer confirms
+the talk for the program. A talk is accepted in two steps, by two people in turn, and the second is not the committee's.
 
 ### Confirm as an organizer
 

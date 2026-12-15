@@ -1,5 +1,6 @@
 package com.dynamicruntime.webapp
 
+import com.dynamicruntime.common.gedra.joinedName
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import react.ChildrenBuilder
@@ -13,6 +14,7 @@ import react.dom.html.ReactHTML.label
 import react.dom.html.ReactHTML.li
 import react.dom.html.ReactHTML.p
 import react.dom.html.ReactHTML.span
+import react.dom.html.ReactHTML.strong
 import react.dom.html.ReactHTML.ul
 import react.useEffect
 import react.useState
@@ -121,7 +123,7 @@ val JoinPage = FC<Props> {
                 // the joined user's name. Theme: #VPRIV.
                 if (view.roles.any { it.userId == null && !it.removed }) {
                     textField("Your name in ${view.name}", name.orEmpty(), disabled = busy, maxLength = 100) { name = it }
-                    p { className = ClassName("type-hint"); +joinNameHint }
+                    p { className = ClassName("type-hint"); +joinNameHint(view) }
                 }
                 h2 { +"Join as" }
                 for (role in view.roles) {
@@ -142,10 +144,22 @@ val JoinPage = FC<Props> {
                                 +"Open as ${role.label}"
                             }
                         } else {
+                            // The same person may play several roles, so a role may add to the name (issue #2125). Theme: #VPRIV.
+                            joinedNameShown(role, name)?.let { shown ->
+                                p {
+                                    className = ClassName("subtitle")
+                                    +"The others will see you as "
+                                    strong { +shown }
+                                    +"."
+                                }
+                            }
                             Button {
                                 type = "primary"
                                 disabled = busy || !canJoin(view, acknowledged) || name.isNullOrBlank()
-                                onClick = { act { JoinApi.join(view.client, role.name, acknowledged, name.orEmpty()) } }
+                                onClick = {
+                                    val shownName = joinedName(name, role.nameSuffix).orEmpty()
+                                    act { JoinApi.join(view.client, role.name, acknowledged, shownName) }
+                                }
                                 +"Join as ${role.label}"
                             }
                         }

@@ -341,6 +341,7 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                         persona = PERSONA.editor,
                         userLabels = listOf(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionNorthwest),
                         summary = "Assess the Northwest's claims, and approve payments up to $5,000.",
+                        nameSuffix = "Adjuster NW",
                     ),
                     // The same, for the other region: a person may hold both, each a user of their own.
                     ClientJoinRole(
@@ -350,12 +351,14 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                         personaSuffix = "sw",
                         userLabels = listOf(ClaimsDemo.adjusterLabel, ClaimsDemo.regionLabelPrefix + ClaimsDemo.regionSouthwest),
                         summary = "Assess the Southwest's claims, and approve payments up to $5,000.",
+                        nameSuffix = "Adjuster SW",
                     ),
                     ClientJoinRole(
                         name = ClaimsDemo.managerRole,
                         label = "Claims manager",
                         persona = PERSONA.admin,
                         summary = "See every claim, approve the payments over $5,000, and run the claims register.",
+                        nameSuffix = "Manager",
                     ),
                 ),
             ),
