@@ -45,6 +45,7 @@
   <button id="readCode" type="button">Read the code from the test mail</button>
   <button id="register" type="button">Register</button>
   <button id="signIn" type="button">Sign in</button>
+  <button id="signInOrRegister" type="button">Sign in or register</button>
   <button id="signOut" type="button">Sign out</button>
   <button id="becomeAcme" type="button">Become a user in acme</button>
   <p>Signed in: <span id="who">(not yet asked)</span></p>
@@ -103,6 +104,11 @@
   $("sendSignInCode").onclick = () => run("sendSignInCode", () => kdr.sendSignInCode(email()));
   $("register").onclick = async () => { await run("register", () => kdr.register(email(), $("code").value)); showWho(); };
   $("signIn").onclick = async () => { await run("signIn", () => kdr.signIn(email(), $("code").value)); showWho(); };
+  // With the registration code, whether or not the address has an account (issue #2120).
+  $("signInOrRegister").onclick = async () => {
+    await run("signInOrRegister", () => kdr.signInOrRegister(email(), $("code").value));
+    showWho();
+  };
   $("signOut").onclick = async () => { await run("signOut", () => kdr.signOut()); showWho(); };
   // The test fixture keeps the mail a test instance would have sent, newest first. It answers only a caller with env access.
   $("readCode").onclick = () => run("readCode", async () => {

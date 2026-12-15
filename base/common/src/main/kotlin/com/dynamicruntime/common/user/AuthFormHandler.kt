@@ -19,6 +19,7 @@ import com.dynamicruntime.common.mail.MCOPY
 import com.dynamicruntime.common.mail.MailService
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.site.MemberSites
+import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.util.checkPassword
 import com.dynamicruntime.common.util.isEmailAddress
 import com.dynamicruntime.common.util.mkRndString
@@ -125,8 +126,12 @@ class AuthFormHandler(
 
     // --- sending verification codes -----------------------------------------
 
-    /** Emails a verification code to a new email [contactAddress] (registration). */
-    fun sendVerifyToContact(cxt: KdrCxt, contactAddress: String, formAuthToken: String) {
+    /**
+     * Emails a verification code to an email [contactAddress], for registering it or for [loginOrRegister]. Nothing here asks
+     * whether the address has an account, and the mail says nothing of it. From a member site's page, the live [site] is
+     * named (issue #2120), and the mail is in its client's words.
+     */
+    fun sendVerifyToContact(cxt: KdrCxt, contactAddress: String, formAuthToken: String, site: String? = null) {
         requireValidToken(cxt, formAuthToken)
         // Normalized before anything reads it (issue #743): the code is computed from the address, and the row
         // is keyed by it, so the send and the registration that follows must agree on one spelling. The shape
@@ -134,21 +139,28 @@ class AuthFormHandler(
         // not that the address is well-formed, and mailing a code to `ada@localhost` helps nobody.
         val address = contactAddress.normalizeEmail()
         if (!address.isEmailAddress()) throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.emailInvalid))
+        // Before the send is counted, so a page naming a site that is not live spends none of the address's sends.
+        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
         requireSendAllowed(cxt, address)
-        // No user yet, so no client the mail is about: the caller's own, which for a registration is none.
-        sendVerifyEmail(cxt, address, node.computeVerifyCode(formAuthToken, address), addPassword = false, client = cxt.client)
+        // The site's client (issue #2120), or, with no user yet and so no client the mail is about, the caller's own, which
+        // for a registration is none.
+        val client = memberSite?.client ?: cxt.client
+        sendVerifyEmail(cxt, address, node.computeVerifyCode(formAuthToken, address), addPassword = false, client = client)
     }
 
     /**
      * Emails a verification code to an existing user (by [loginId] -- username or email) at their primary
      * contact. When [addPassword] is set, the email is framed for setting/changing a password -- kept
-     * deliberately ambiguous about whether the user already has one.
+     * deliberately ambiguous about whether the user already has one. The mail is in the words of the user's client, or,
+     * from a member site's page, of the client of the live [site] it names (issue #2120).
      */
-    fun sendVerifyToUser(cxt: KdrCxt, loginId: String, formAuthToken: String, addPassword: Boolean = false) {
+    fun sendVerifyToUser(cxt: KdrCxt, loginId: String, formAuthToken: String, addPassword: Boolean = false, site: String? = null) {
         requireValidToken(cxt, formAuthToken)
         // Refused by the login id as typed, before it is looked up (issue #1150): a refusal for known users alone
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
         requireSignInOpen(cxt, loginId)
+        // Before the lookup too, so the refusal says nothing of whether the login id has a user.
+        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
         val user = userService.queryByLoginId(cxt, loginId)
         // A username whose user is at example.com, asked for by a caller who may not use that domain (issue #1992), is
         // answered as an unknown one: refusing it here, after the lookup, would say which usernames are developers'.
@@ -171,7 +183,8 @@ class AuthFormHandler(
             return
         }
         requireSendAllowed(cxt, user.primaryId)
-        sendVerifyEmail(cxt, user.primaryId, node.computeVerifyCode(formAuthToken, user.primaryId), addPassword, client = user.client)
+        val client = memberSite?.client ?: user.client
+        sendVerifyEmail(cxt, user.primaryId, node.computeVerifyCode(formAuthToken, user.primaryId), addPassword, client)
     }
 
     /**
@@ -311,13 +324,6 @@ class AuthFormHandler(
                 verifiedAt = now, registered = true,
             )
         }
-        // A self-registration lands in the default client for its roles -- the deployment's registration client when it
-        // names one (issue #1867), else `hub` for an allClients user (the auto-admin domain's first admin, issue #799)
-        // and the placeholder `public` for everyone else -- with the default persona;
-        // the `+client%persona` tag that could once say otherwise is retired (issue #750).
-        // In `public` every user administers their own users (issue #805), so the role is added once the client
-        // is known -- after, so it never moves a registrant out of `public`. The persona stays the one asked for:
-        // `member`, since in `public` the admin role marks no different kind of user.
         return if (existing != null) {
             // A lingering row (started-but-unfinished, or recoverably deleted) is re-provisioned in place; its
             // identity is marked verified now, as a fresh one would be.
@@ -334,14 +340,29 @@ class AuthFormHandler(
             userService.updateUser(cxt, existing)
             existing.userId
         } else {
-            // The registration client, when the deployment names one (issue #1867), with its registration role.
-            val landsIn = AddressRules.defaultClient(cxt, initialRoles)
-            userService.provisionUser(
-                cxt, address, landsIn,
-                AdminRules.rolesInClient(landsIn, RegistrationClient.withRegistrationRole(cxt, landsIn, initialRoles)),
-                createdAt = now, verifiedAt = now, registered = true, persona = PERSONA.defaultFor(initialRoles),
-            )
+            provisionRegistrant(cxt, address, initialRoles)
         }
+    }
+
+    /**
+     * Makes the user of a person registering themselves at a proven [address] that has none, returning its `userId`.
+     *
+     * A self-registration lands in the default client for its [initialRoles] -- the deployment's registration client when it
+     * names one (issue #1867), with its registration role, else `hub` for an allClients user (the auto-admin domain's first
+     * admin, issue #799) and the placeholder `public` for everyone else -- with the default persona; the `+client%persona`
+     * tag that could once say otherwise is retired (issue #750). In `public` every user administers their own users (issue
+     * #805), so the role is added once the client is known -- after, so it never moves a registrant out of `public`. The
+     * persona stays the one the initial roles imply: `member`, since in `public` the admin role marks no different kind of
+     * user.
+     */
+    private fun provisionRegistrant(cxt: KdrCxt, address: String, initialRoles: List<String>): Long {
+        val now = cxt.now()
+        val landsIn = AddressRules.defaultClient(cxt, initialRoles)
+        return userService.provisionUser(
+            cxt, address, landsIn,
+            AdminRules.rolesInClient(landsIn, RegistrationClient.withRegistrationRole(cxt, landsIn, initialRoles)),
+            createdAt = now, verifiedAt = now, registered = true, persona = PERSONA.defaultFor(initialRoles),
+        )
     }
 
     // --- login --------------------------------------------------------------
@@ -402,11 +423,59 @@ class AuthFormHandler(
         val row = userService.queryByLoginId(cxt, loginId)
             ?: refuseUnknownLogin(cxt, loginId, formAuthToken, verifyCode)
         verifyCodeOrThrow(cxt, row.primaryId, formAuthToken, verifyCode, attemptKey = loginId)
+        return completeCodeLogin(cxt, row, memberSite, acknowledged)
+    }
+
+    /** Signs in as [row], whose code has been checked, or, through a [memberSite], as the person's user in its client. */
+    private fun completeCodeLogin(cxt: KdrCxt, row: AuthUserRow, memberSite: SiteDef?, acknowledged: Boolean): Map<String, Any?> {
         if (memberSite == null) return completeLogin(cxt, row, byCode = true)
-        // The user the login id named must be one that may sign in, before it vouches for a user elsewhere.
+        // The user the code was for must be one that may sign in, before it vouches for a user elsewhere.
         if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
         val member = MemberSites.memberFor(cxt, memberSite, userService.identityOfUser(cxt, row), acknowledged, joinedFrom = row)
         return completeLogin(cxt, member, byCode = true)
+    }
+
+    /**
+     * Signs in the person at [contactAddress] with the code [sendVerifyToContact] mailed there, registering them first when
+     * the address has no account (issue #2120): for a page that takes an address and a code without asking the visitor
+     * whether they have been here before.
+     *
+     * **The code is checked before anything is looked up**, so a wrong one is answered alike, and counted alike, for an
+     * address with an account and one without: until the address is proven, nothing here says which it is. Once it is
+     * proven there is nothing to hide from its owner.
+     *
+     * - **An address with an account** is signed in as [loginByCode] does, its own user untouched. A disabled one is
+     *   refused: unlike [createInitialUser], this never brings a disabled user back, since the person asked to sign in.
+     * - **One with none** is registered as [createInitialUser] does, and takes [name] when given. The name is for the new
+     *   user alone, so a person who has an account keeps the name they have.
+     *
+     * From a member site's page, the live [site] is named, and either lands in its client ([MemberSites.memberFor], which also
+     * says when they must have [acknowledged] a shared demo space). **A failed call may be repeated with the same code**: a
+     * code is not spent by its use, and whoever the first call registered is signed in by the second.
+     */
+    fun loginOrRegister(
+        cxt: KdrCxt, contactAddress: String, formAuthToken: String, verifyCode: String, name: String? = null,
+        site: String? = null, acknowledged: Boolean = false,
+    ): Map<String, Any?> {
+        val address = contactAddress.normalizeEmail()
+        requireValidToken(cxt, formAuthToken)
+        if (!address.isEmailAddress()) throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.emailInvalid))
+        requireSignInOpen(cxt, address)
+        // Before the code is checked, so a visitor of a site that is not live keeps their attempts for the right page.
+        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
+        verifyCodeOrThrow(cxt, address, formAuthToken, verifyCode)
+        userService.queryByPrimaryId(cxt, address)?.let { return completeCodeLogin(cxt, it, memberSite, acknowledged) }
+        val row = if (memberSite != null) {
+            val identity = userService.getOrCreateIdentity(cxt, address, verifiedAt = cxt.now())
+            MemberSites.memberFor(cxt, memberSite, identity, acknowledged, joinedFrom = null)
+        } else {
+            // The auto-admin rule reaches this registration as it does any other that comes through no site (AdminRules).
+            val userId = provisionRegistrant(cxt, address, AdminRules.initialRoles(cxt, address, PERSONA.member))
+            userService.queryByUserId(cxt, userId)
+                ?: throw KdrException("Could not load the just-registered user '$address'.", code = EXC.internalError)
+        }
+        if (name != null) row.name = name // the row normalizes: trimmed, blank means none; completeLogin writes it
+        return completeLogin(cxt, row, byCode = true)
     }
 
     /**

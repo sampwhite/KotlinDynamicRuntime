@@ -30,7 +30,8 @@
    `testDeploymentNote` follows that on a public test deployment only (issue #1150). `fromName` is who every mail is
    from, the From header's name beside the deployment's address (issue #1804): plain words, Markdown reduced to text;
    a client names itself with `${clientName}`, and empty sends the address alone. The registration code has no client,
-   so it is always the deployment's. `panelStyle`, `accentStyle`, and `mutedStyle` (issue #1800) are the inline
+   so it is the deployment's, unless it was sent from a member site's page, which has its client's words (issue #2120).
+   `panelStyle`, `accentStyle`, and `mutedStyle` (issue #1800) are the inline
    styles of a panel (`::: {.panel}`, the blocks, then `:::`) and of the `[text]{.accent}` and `[text]{.muted}` roles,
    which a client sets beside its body's; a `::: {.center}` block, a centered closing line say, needs no style. All
    four styles are checked when a client saves them: nothing that loads or hides something, so no `url(`, `display`,

@@ -74,6 +74,7 @@ the site's calls. The calls below use these:
 | `register` | `PUT /auth/user/createInitial`, `PUT /auth/user/setLoginData`, `GET /auth/self/info` |
 | `sendSignInCode` | `GET /auth/form/createToken`, `POST /auth/user/sendVerify` |
 | `signIn` | `POST /auth/login/byCode`, `GET /auth/self/info` |
+| `signInOrRegister` | `POST /auth/login/orRegister`, `GET /auth/self/info` |
 | `me` | `GET /auth/self/info` |
 | `signOut` | `GET /logout` |
 | `createForm` | `POST /gedra/<client>/workflow/save` |
@@ -94,20 +95,25 @@ A visitor who registers from the page then joins the site's client, as the site'
 signed in as their user there, which they get the first time if they have none. Without `data-kdr-site`, a new visitor
 registers into the deployment's default client, and signing in signs them in as the user they already have.
 
+The mail with the visitor's code is in the words of the site's client, and from the sender's name the client gives its
+mails, so a visitor hears from the business whose page they are on. It reads the same whether or not the address has an
+account.
+
 When the site's client is a shared demo space, where other visitors see what they do, the visitor must say they
 understand that the first time they join it. Your page asks them, and passes their answer as `acknowledged`:
 
 ```js
 await kdr.register(email, code, { name, acknowledged: true });
 await kdr.signIn(email, code, { acknowledged: true });
+await kdr.signInOrRegister(email, code, { name, acknowledged: true });
 ```
 
 Without it, joining such a client is refused with a message saying why.
 
 On a node behind the env gate, a live site's registering and signing in calls are open to its visitors, and so are its
 copy (below) and the calls the site declares. A page that makes any other call still needs it on the allow list. A site
-whose `takesMembers` is false opens no registering or signing in calls, `kdr.me()` among them, and registering or signing
-in through it is refused on any node.
+whose `takesMembers` is false opens no registering or signing in calls, `kdr.me()` among them, and registering, signing
+in, or having a code mailed through it is refused on any node.
 
 A visitor signed in to the application in another client is not the site's visitor. A page the node serves under `/cp`
 is not shown to them, and they see a placeholder instead ([Member sites](member-sites.md#who-is-shown-its-pages)),
@@ -303,7 +309,8 @@ connection (no status), and quote the trace when it asks for help.
 
 | Call | What it does |
 |---|---|
-| `kdr.sendCode(email)` | Emails a code to an address that is new here, for `register`. |
+| `kdr.sendCode(email)` | Emails a code to an address: to one that is new here, for `register`, or to any, for `signInOrRegister`. |
+| `kdr.signInOrRegister(email, code, { name, acknowledged })` | Signs the visitor in with the code `sendCode` mailed, registering the address first when it has no account, so your page need not ask which it is ([below](#when-your-page-does-not-ask)). Takes what `register` takes, and resolves as `me` does. `name` is for an address that is registered: one that has an account keeps the name it has. |
 | `kdr.register(email, code, { name, acknowledged })` | Registers the address with the code `sendCode` mailed, which also signs the visitor in. `name` is optional. Resolves with who is now signed in, as `me` does. The deployment decides which client a new user belongs to, or, on a [member site's page](#a-page-of-a-member-site), the site does; `acknowledged` is for a site whose client is a shared demo space. |
 | `kdr.sendSignInCode(email)` | Emails a sign-in code to an address already registered here, for `signIn`. |
 | `kdr.signIn(email, code, { acknowledged })` | Signs the visitor in with the code `sendSignInCode` mailed. Resolves as `me` does. On a [member site's page](#a-page-of-a-member-site), signs them in as their user in the site's client, which they get when they have none. |
@@ -318,12 +325,24 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.loadForm(form)` | Fills a form that edits one that exists (its `data-kdr-id`, [above](#a-form-that-edits-one-that-exists)) from that form's data, after dispatching `kdr:loaded`. Resolves with the data, each trait's by trait id. |
 | `kdr.attachForms()` | Picks up the forms with `data-kdr-form` your page added since the script loaded. |
 
-A visitor's whole journey, from a new address to a form:
+### When your page does not ask
+
+`register` is for a new address and `signIn` for a known one, which suits a page about signing up or signing in: it asks
+the visitor which they want. A page that signs the visitor in on the way to something else, such as a form they came to
+send, can leave the question out. It takes an address, sends it a code, and calls `signInOrRegister`, which works for a
+visitor who is new and for one who sent the form last month.
+
+The page is not told which the visitor is until the code has proven the address is theirs, and a wrong code gets the
+same answer either way. An address whose user an administrator disabled is refused.
+
+### A whole journey
+
+From an address to a form:
 
 ```js
 await kdr.sendCode(email);
 // The visitor types the code they were mailed.
-await kdr.register(email, code, { name });
+await kdr.signInOrRegister(email, code, { name });
 const result = await kdr.createForm({
     client: "acme", workflow: "create", task: "start", save: "create",
     traits: {

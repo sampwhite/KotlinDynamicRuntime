@@ -25,6 +25,12 @@ private fun acknowledgedIn(options: Map<String, Any?>, call: String): Boolean {
     return value as? Boolean ?: error("$call's '${EMBED.acknowledgedOption}' is true or false; it was given $value.")
 }
 
+/** The `name` option of [call]'s options, the visitor's name, or null when not given. */
+private fun nameIn(options: Map<String, Any?>, call: String): String? {
+    val value = options["name"] ?: return null
+    return value as? String ?: error("$call's 'name' is text, the visitor's name; it was given $value.")
+}
+
 /** The whole number option [key] of [call]'s options, or null when not given. */
 private fun countIn(options: Map<String, Any?>, key: String, call: String): Int? {
     val value = options[key] ?: return null
@@ -38,7 +44,7 @@ private fun countIn(options: Map<String, Any?>, key: String, call: String): Int?
  *
  * ```js
  * await kdr.sendCode("pat@example.com");
- * const me = await kdr.register("pat@example.com", codeTheyTyped, { name: "Pat Lee", acknowledged: true });
+ * const me = await kdr.signInOrRegister("pat@example.com", codeTheyTyped, { name: "Pat Lee", acknowledged: true });
  * await kdr.createForm({ client: "acme", workflow: "create", task: "start", save: "create",
  *     traits: { "kdr:name": { name: "Our grant program" }, inquiry: { useCase: "..." } } });
  * const page = await kdr.myForms({ client: "acme" });
@@ -54,9 +60,13 @@ private fun facade(): dynamic {
     kdr.register = { email: String, code: String, options: dynamic ->
         call {
             val opts = EmbedJs.optionsOf(options)
-            val name = opts["name"]
-            if (name != null && name !is String) error("register's 'name' is text, the visitor's name; it was given $name.")
-            EmbedApi.register(email, code, name, acknowledgedIn(opts, "register"))
+            EmbedApi.register(email, code, nameIn(opts, "register"), acknowledgedIn(opts, "register"))
+        }
+    }
+    kdr.signInOrRegister = { email: String, code: String, options: dynamic ->
+        call {
+            val opts = EmbedJs.optionsOf(options)
+            EmbedApi.signInOrRegister(email, code, nameIn(opts, "signInOrRegister"), acknowledgedIn(opts, "signInOrRegister"))
         }
     }
     kdr.sendSignInCode = { loginId: String -> call { EmbedApi.sendSignInCode(loginId) } }

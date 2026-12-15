@@ -106,22 +106,36 @@ object AuthApi {
         Http.getApi(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken] as? String
             ?: error("The server did not return a form token.")
 
-    /** Emails a verification code to a new [email] contact (registration). */
-    suspend fun sendVerifyNewContact(email: String, token: String) {
+    /**
+     * Emails a verification code to an [email] contact, for [createInitial] or [loginOrRegister]. A member site's page names
+     * its [site] (issue #2120), and the mail is then in its client's words.
+     */
+    suspend fun sendVerifyNewContact(email: String, token: String, site: String? = null) {
         Http.sendApi(
             "POST", AEP.newContactSendVerify,
-            mapOf(AFLD.contactAddress to email, AFLD.contactType to emailContactType, AFLD.formAuthToken to token),
+            buildMap {
+                put(AFLD.contactAddress, email)
+                put(AFLD.contactType, emailContactType)
+                put(AFLD.formAuthToken, token)
+                putSite(site)
+            },
         )
     }
 
     /**
      * Emails a verification code to an existing user (by [loginId] -- email or username). [addPassword] frames
-     * the emailed copy for setting a password, so the caller has to decide before the code is sent.
+     * the emailed copy for setting a password, so the caller has to decide before the code is sent. A member site's page
+     * names its [site] (issue #2120), and the mail is then in its client's words rather than the user's client's.
      */
-    suspend fun sendVerifyUser(loginId: String, token: String, addPassword: Boolean = false) {
+    suspend fun sendVerifyUser(loginId: String, token: String, addPassword: Boolean = false, site: String? = null) {
         Http.sendApi(
             "POST", AEP.userSendVerify,
-            mapOf(AFLD.loginId to loginId, AFLD.formAuthToken to token, AFLD.addPassword to addPassword),
+            buildMap {
+                put(AFLD.loginId, loginId)
+                put(AFLD.formAuthToken, token)
+                put(AFLD.addPassword, addPassword)
+                putSite(site)
+            },
         )
     }
 
@@ -227,8 +241,29 @@ object AuthApi {
             ),
         )
 
+    /**
+     * Logs in with [email] and the [code] [sendVerifyNewContact] mailed, registering the address first, with [name] as the
+     * person's, when it has no account (issue #2120). A member site's page names its [site], whose client the person lands in
+     * either way, with [acknowledged] for a shared demo space.
+     */
+    suspend fun loginOrRegister(
+        email: String, token: String, code: String, name: String? = null, site: String? = null, acknowledged: Boolean = false,
+    ): UserProfile =
+        userFrom(
+            Http.sendApi(
+                "POST", AEP.loginOrRegister,
+                buildMap {
+                    put(AFLD.contactAddress, email)
+                    put(AFLD.formAuthToken, token)
+                    put(AFLD.verifyCode, code)
+                    if (!name.isNullOrEmpty()) put(AFLD.name, name)
+                    putSite(site, acknowledged)
+                },
+            ),
+        )
+
     /** A member site's fields, sent only when a [site] is named. */
-    private fun MutableMap<String, Any?>.putSite(site: String?, acknowledged: Boolean) {
+    private fun MutableMap<String, Any?>.putSite(site: String?, acknowledged: Boolean = false) {
         val name = site?.trim()?.takeIf { it.isNotEmpty() } ?: return
         put(AFLD.site, name)
         if (acknowledged) put(AFLD.acknowledged, true)

@@ -33,7 +33,10 @@ object EMBED {
      */
     const val siteAttribute = "data-kdr-site"
 
-    /** The option of `register` and `signIn` saying the visitor acknowledged a shared demo space, as a site's page asks. */
+    /**
+     * The option of `register`, `signIn`, and `signInOrRegister` saying the visitor acknowledged a shared demo space, as a
+     * site's page asks.
+     */
     const val acknowledgedOption = "acknowledged"
 
     /**

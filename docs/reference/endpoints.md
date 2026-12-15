@@ -83,7 +83,8 @@ Anyone may call these, signed in or not.
 | POST | `/auth/login/byCode` | session only | Logs a user in with a username/email and verification code. |
 | POST | `/auth/login/byPassword` | session only | Logs a user in by password (familiar devices only). |
 | POST | `/auth/login/google` | session only | Logs a user in from a Google ID token (linking the account on first use). |
-| POST | `/auth/newContact/sendVerify` | session only | Emails a verification code to a new email contact. |
+| POST | `/auth/login/orRegister` | session only | Logs in with an email address and the code mailed to it, registering the address first when it has no account. |
+| POST | `/auth/newContact/sendVerify` | session only | Emails a verification code to an email contact, to register it or sign it in. |
 | GET | `/auth/self/info` | published | Returns the caller's user info (anonymous when not logged in). |
 | POST | `/auth/self/leaveSandbox` | session only | Switches a session in a sandbox to another of the person's users (a fresh session). |
 | POST | `/auth/token` | published | Exchanges the API key sent as 'Authorization: Bearer kdr_…' for an access token: a signed JWT acting as the key would, lasting a day by default and never past the key's expiry. Asked again with the key for a new one. Form-encoded, as an OAuth client library sends it, or JSON. |

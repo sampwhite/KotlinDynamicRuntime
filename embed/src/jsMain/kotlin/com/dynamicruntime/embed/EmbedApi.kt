@@ -14,11 +14,11 @@ import com.dynamicruntime.webapp.Http
 import com.dynamicruntime.webapp.queryString
 
 /**
- * What `window.kdr` does (issue #1977), in Kotlin: registering and signing in a site's visitor by an emailed code, who is
- * signed in, signing out, creating a form through a client's creation workflow, and, from issue #2007, the visitor's own
- * forms and a member site's copy. Every call goes through the web app's
- * own HTTP layer and auth calls (`webapp:core`), so the embed and the web app talk to the backend one way, and a call's
- * failure is the web app's: the server's message, with its status.
+ * What `window.kdr` does (issue #1977), in Kotlin: registering and signing in a site's visitor by an emailed code, with one
+ * call that does either (issue #2120), who is signed in, signing out, creating a form through a client's creation workflow,
+ * and, from issue #2007, the visitor's own forms and a member site's copy. Every call goes through the web app's own HTTP
+ * layer and auth calls (`webapp:core`), so the embed and the web app talk to the backend one way, and a call's failure is
+ * the web app's: the server's message, with its status.
  *
  * **The site reaches KDR on its own host name**, by proxying KDR's context roots, so the session is an ordinary
  * first-party cookie and nothing here is cross-origin. Sign-in on KDR's own pages, and CORS, wait for a site that cannot
@@ -34,7 +34,7 @@ object EmbedApi {
     /**
      * The member site the page belongs to (issue #2006), from its script element's `data-kdr-site` (`EMBED.siteAttribute`),
      * read once as the script loads; null for a page that names none. Registering and signing in name it, so the visitor
-     * joins its client.
+     * joins its client, and so does having a code mailed, so the mail is in its client's words (issue #2120).
      */
     var site: String? = null
 
@@ -43,10 +43,10 @@ object EmbedApi {
     private fun tokenFor(address: String, sentBy: String): String =
         tokens[keyOf(address)] ?: error("No code has been sent to $address yet: call $sentBy first.")
 
-    /** Emails a code to [email], an address that is new here, for [register]. */
+    /** Emails a code to [email]: one that is new here, for [register], or any address, for [signInOrRegister]. */
     suspend fun sendCode(email: String) {
         val token = AuthApi.createToken()
-        AuthApi.sendVerifyNewContact(email.trim(), token)
+        AuthApi.sendVerifyNewContact(email.trim(), token, site = site)
         tokens[keyOf(email)] = token
     }
 
@@ -68,10 +68,27 @@ object EmbedApi {
         return me()
     }
 
+    /**
+     * Signs in [email] with the [code] [sendCode] mailed, registering it first, with [name] as the visitor's, when it has no
+     * account (issue #2120): for a page that does not ask the visitor whether they have been here before. Returns who is now
+     * signed in ([me]). On a member site's page ([site]) that is the person's user in the site's client either way, having
+     * [acknowledged] a shared demo space.
+     *
+     * One request to the backend, which decides once the code is checked. A failed call may be retried with the same code.
+     */
+    suspend fun signInOrRegister(email: String, code: String, name: String?, acknowledged: Boolean = false): Map<String, Any?> {
+        val token = tokenFor(email, "sendCode")
+        AuthApi.loginOrRegister(
+            email.trim(), token, code.trim(), name = name?.trim()?.ifEmpty { null }, site = site, acknowledged = acknowledged,
+        )
+        tokens.remove(keyOf(email))
+        return me()
+    }
+
     /** Emails a sign-in code to [loginId], an address already registered here, for [signIn]. */
     suspend fun sendSignInCode(loginId: String) {
         val token = AuthApi.createToken()
-        AuthApi.sendVerifyUser(loginId.trim(), token)
+        AuthApi.sendVerifyUser(loginId.trim(), token, site = site)
         tokens[keyOf(loginId)] = token
     }
 
