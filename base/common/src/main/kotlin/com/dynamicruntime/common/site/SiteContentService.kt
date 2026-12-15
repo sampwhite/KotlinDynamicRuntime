@@ -14,8 +14,9 @@ import com.dynamicruntime.common.startup.ServiceInitializer
  * the web application, and anything under it is not found.
  *
  * A page of the site is shown only to a visitor who is anonymous or signed in to the site's client, and anyone else is
- * shown a placeholder instead ([SitePlaceholder], issue #2023). Decided here, where every site's pages pass, so a site
- * serving its pages with a content server of its own is held to it too.
+ * shown a placeholder instead ([SitePlaceholder], issue #2023), unless the site is shown to everyone
+ * ([SiteDef.shownToEveryone], issue #2094). Decided here, where every site's pages pass, so a site serving its pages
+ * with a content server of its own is held to it too.
  *
  * Serving a site's pages here is for local development and small deployments. A large one serves its member app from
  * the business's own web server or behind its edge, and the site is declared all the same, for the client its visitors

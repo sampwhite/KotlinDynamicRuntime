@@ -44,9 +44,9 @@ object SITE {
     val namePattern = Regex("[a-z][A-Za-z0-9]*")
 
     /**
-     * The calls a site's pages make to register and sign a visitor in, to say who is signed in, and to read the site's
-     * copy (issue #2007), as `embed.js` makes them: what every live site opens on a node behind the env gate, besides its
-     * own [SiteDef.publicCalls].
+     * The calls a site's pages make to register and sign a visitor in, and to say who is signed in, as `embed.js` makes
+     * them: what a live site that takes members ([SiteDef.takesMembers]) opens on a node behind the env gate, besides
+     * [copyCall] and its own [SiteDef.publicCalls].
      */
     val authCalls: List<String> = listOf(
         "GET ${AEP.createToken}",
@@ -57,8 +57,10 @@ object SITE {
         "POST ${AEP.loginByCode}",
         "GET ${AEP.selfInfo}",
         "GET ${AEP.logout}",
-        "GET ${EMBED.siteCopyPath}",
     )
+
+    /** The call reading the site's copy in its client's words (issue #2007), which every live site opens there. */
+    const val copyCall = "GET ${EMBED.siteCopyPath}"
 }
 
 /**
@@ -92,7 +94,7 @@ class SiteDef(
     val client: String,
     /** What the site is for, for the boot's log and the operator. */
     val description: String,
-    /** The user a visitor gets in [client]. */
+    /** The user a visitor gets in [client]. Not used by a site that takes no members ([takesMembers]). */
     val member: SiteMember = SiteMember(),
     /**
      * The calls the site's pages make, beyond registering and signing in ([SITE.authCalls]), that a node behind the env
@@ -111,6 +113,22 @@ class SiteDef(
      * default placeholder ([SitePlaceholder]), in the words of the site's client. Only for [pages] that are [SitePages].
      */
     val placeholderPage: String? = null,
+    /**
+     * Whether every visitor is shown the site's pages, whatever client they are signed in to (issue #2094), rather than
+     * a placeholder ([SitePlaceholder]). For a site of plain public pages that read nothing per visitor, such as a
+     * business's own pages and what they read through a service principal: a placeholder would only hide pages that
+     * work for anyone. Registering or signing in from one of its pages still joins [client], unless the site takes no
+     * members ([takesMembers]), so such a page checks who is signed in itself. Only for a site with [pages], and not
+     * with [placeholderPage], which it would never show.
+     */
+    val shownToEveryone: Boolean = false,
+    /**
+     * Whether visitors register and sign in through the site, joining [client] (issue #2094). False for a site whose
+     * pages only show things: it opens none of [SITE.authCalls] on a node behind the env gate, so making it live does
+     * not let strangers make users there, or have the node mail codes to an address they type, and registering or
+     * signing in through it is refused on any node. Its copy ([SITE.copyCall]) and its [publicCalls] are open all the same.
+     */
+    val takesMembers: Boolean = true,
 )
 
 /**
@@ -150,13 +168,14 @@ object MemberSites {
 
     /**
      * The calls a node behind the env gate passes for its live sites, as `<METHOD> <path>` under the API root, each
-     * with the site that opens it: [SITE.authCalls] for every live site, and each one's [SiteDef.publicCalls]. Empty
-     * when no site is live.
+     * with the site that opens it: [SITE.copyCall] for every live site, [SITE.authCalls] for each that takes members
+     * ([SiteDef.takesMembers]), and each one's [SiteDef.publicCalls]. Empty when no site is live.
      */
     fun publicCalls(config: KdrInstanceConfig): Map<String, List<String>> {
         val out = LinkedHashMap<String, MutableList<String>>()
         for (site in live(config)) {
-            for (call in SITE.authCalls + site.def.publicCalls) {
+            val joining = if (site.def.takesMembers) SITE.authCalls else emptyList()
+            for (call in joining + SITE.copyCall + site.def.publicCalls) {
                 out.getOrPut(EnvGate.normalizeEntry(call)) { mutableListOf() }.add(site.def.name)
             }
         }
@@ -167,9 +186,10 @@ object MemberSites {
      * Refuses sites the components declared badly, and resolves the live ones from `KDR_SITES` (issue #2006): a name
      * not one word or declared twice; a client that is `public`, `hub`, or a sandbox; a member whose persona is unknown
      * or above an ordinary user, or whose role is privileged; a public call that is not `<METHOD> <path>`; a live name
-     * no component declared; a placeholder page that is not a page's path, or of pages that cannot serve one; and more
-     * than one live site serving pages. Called once the components' declarations are collected. Whether a site's client
-     * is on the node is asked when a visitor uses it, since a demo's client may be provisioned after the boot.
+     * no component declared; a placeholder page that is not a page's path, or of pages that cannot serve one; a site
+     * shown to everyone that serves no pages, or also names a placeholder page; and more than one live site serving
+     * pages. Called once the components' declarations are collected. Whether a site's client is on the node is asked
+     * when a visitor uses it, since a demo's client may be provisioned after the boot.
      */
     fun checkBoot(config: KdrInstanceConfig, declared: List<DeclaredSite>) {
         fun refuse(why: String): Nothing = throw KdrException("Member sites: $why")
@@ -196,7 +216,16 @@ object MemberSites {
                 if (!RegistrationClient.isRoleName(role)) refuse("$who: its member's role '$role' is not a role's name.")
                 if (RegistrationClient.isPrivileged(role)) refuse("$who: its member's role '$role' is one no visitor may give themselves.")
             }
+            if (def.shownToEveryone && def.pages == null) {
+                refuse(
+                    "$who: it is shown to everyone, but serves no pages. A site whose pages are served elsewhere decides " +
+                        "who sees them itself.",
+                )
+            }
             def.placeholderPage?.let { page ->
+                if (def.shownToEveryone) {
+                    refuse("$who: it is shown to everyone, so it never shows its placeholder page, '$page'. Name one or the other.")
+                }
                 if (def.pages !is SitePages) refuse("$who: it names a placeholder page, '$page', but serves no pages it can name one of.")
                 if (!page.startsWith("/") || !page.endsWith(".html")) {
                     refuse(
@@ -230,12 +259,24 @@ object MemberSites {
     }
 
     /**
-     * The live site [name] names, for a visitor registering or signing in through it, with its client on this node:
-     * refused when no live site has that name, or its client is not here.
+     * The live site [name] names, for a visitor registering or signing in through it: as [forVisitor], and refused too
+     * when the site takes no members ([SiteDef.takesMembers], issue #2094).
+     */
+    fun toJoin(cxt: KdrCxt, name: String): SiteDef {
+        if (!liveNamed(cxt, name).takesMembers) throw KdrException.mkInput("Nobody registers or signs in through the site '$name'.")
+        return forVisitor(cxt, name)
+    }
+
+    private fun liveNamed(cxt: KdrCxt, name: String): SiteDef =
+        live(cxt.instanceConfig).firstOrNull { it.def.name == name }?.def
+            ?: throw KdrException.mkInput("'$name' is not a site of this deployment.")
+
+    /**
+     * The live site [name] names, for a visitor to one of its pages, with its client on this node: refused when no live
+     * site has that name, or its client is not here.
      */
     fun forVisitor(cxt: KdrCxt, name: String): SiteDef {
-        val site = live(cxt.instanceConfig).firstOrNull { it.def.name == name }?.def
-            ?: throw KdrException.mkInput("'$name' is not a site of this deployment.")
+        val site = liveNamed(cxt, name)
         if (ClientService.get(cxt).present(site.client) == null) {
             throw KdrException("The site '$name' is for '${site.client}', which is not on this node.", code = EXC.notFound)
         }

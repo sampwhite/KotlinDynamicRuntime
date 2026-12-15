@@ -35,6 +35,7 @@ import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
 import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.user.PERSONA
+import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.toJsonMap
@@ -75,6 +76,7 @@ class MemberSitesTest : StringSpec({
     )
     val sharedSite = SiteDef("shared", sharedClient, "A shared demo space.")
     val idleSite = SiteDef("idle", "msidle2006", "Declared, never made live here.")
+    val readingSite = SiteDef("reading", grantsClient, "Pages only to read.", takesMembers = false)
 
     fun boot(instance: String, sites: List<SiteDef>, live: String?): KdrCxt = Startup.mkTestBootCxt(
         instance, instance, live?.let { mapOf(SITE.liveEnvVar.name to it) } ?: emptyMap(),
@@ -83,7 +85,7 @@ class MemberSitesTest : StringSpec({
 
     // One instance for the visitor cases, each with its own addresses; the sites' clients are made once, after the boot,
     // as a demo's client is.
-    val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite), "applicants, shared")
+    val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite, readingSite), "applicants, shared, reading")
 
     fun createClient(client: String, joinRoles: List<ClientJoinRole> = emptyList(), copy: Map<String, Map<String, String>>? = null) {
         val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
@@ -155,7 +157,7 @@ class MemberSitesTest : StringSpec({
 
     "the live sites are the ones KDR_SITES names, among those the components declare" {
         val live = MemberSites.live(cxt.instanceConfig).map { it.def.name }
-        live shouldBe listOf("applicants", "shared")
+        live shouldBe listOf("applicants", "shared", "reading")
         MemberSites.pagesSite(cxt.instanceConfig)?.name shouldBe "applicants"
     }
 
@@ -178,6 +180,12 @@ class MemberSitesTest : StringSpec({
         refusal("msPlainPlaceholder2023", listOf(placeholderOfPlain)) shouldContain "serves no pages it can name one of"
         val notAPage = SiteDef("x", "msx2006", "x", pages = StaticSitePages("ms2023"), placeholderPage = "elsewhere")
         refusal("msNotAPage2023", listOf(notAPage)) shouldContain "not a page's path"
+        val both = SiteDef(
+            "x", "msx2006", "x", pages = StaticSitePages("ms2023"), placeholderPage = "/elsewhere.html", shownToEveryone = true,
+        )
+        refusal("msEveryonePlaceholder2094", listOf(both)) shouldContain "it is shown to everyone, so it never shows its placeholder"
+        refusal("msEveryoneNoPages2094", listOf(SiteDef("x", "msx2006", "x", shownToEveryone = true))) shouldContain
+            "it is shown to everyone, but serves no pages"
     }
 
     // --- the content root and the landing ----------------------------------------------------------------------------
@@ -261,6 +269,29 @@ class MemberSitesTest : StringSpec({
             it.bindToUserProfile(UserProfile(authId = "7", client = CL.public, isRowBacked = true))
         }
         SitePlaceholder.admits(signedIn, grantsSite) shouldBe false
+    }
+
+    "a site shown to everyone shows its pages to a visitor signed in to another client (issue #2094)" {
+        val elsewhere = cxt.mkSubContext("elsewhere").also {
+            it.bindToUserProfile(UserProfile(authId = "8", client = CL.public, isRowBacked = true))
+        }
+        SitePlaceholder.admits(elsewhere, grantsSite) shouldBe false
+        val everyone = SiteDef(
+            "open", "msopen2094", "Plain public pages.", publicCalls = listOf("GET /health"), pages = pages,
+            shownToEveryone = true, takesMembers = false,
+        )
+        SitePlaceholder.admits(elsewhere, everyone) shouldBe true
+
+        // An instance of its own, since a node serves one site's pages, and the shared one serves the applicants'.
+        val open = boot("msOpen2094", listOf(everyone), "open")
+        val visitor = TestUser.create(open, "elsewhere@ms2094.test", userClient = CL.public)
+        results(visitor.client.sendGetRequest(AEP.selfInfo))["client"] shouldBe CL.public
+        val page = visitor.client.sendGetRequestRaw("/cp/about.html")
+        page.rptStatusCode shouldBe 200
+        page.rptResponseData.orEmpty() shouldContain "Member page /about.html"
+        TestHttpClient(open.instanceConfig).sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "Member page /"
+        // Taking no members, it opens only its copy and its own calls behind the env gate, none of the sign-in ones.
+        MemberSites.publicCalls(open.instanceConfig).keys shouldBe setOf(SITE.copyCall, "GET /health")
     }
 
     "a landingFocus naming neither the application nor the content root refuses the start" {
@@ -347,6 +378,22 @@ class MemberSitesTest : StringSpec({
         refused.rptStatusCode shouldBe EXC.badInput
         message(refused) shouldContain "not a site of this deployment"
         register(browser(), "idlereg@ms2006.test", "nosuch").rptStatusCode shouldBe EXC.badInput
+    }
+
+    "nobody registers or signs in through a site that takes no members, though it is live (issue #2094)" {
+        val client = browser()
+        val registering = register(client, "read@ms2094.test", "reading")
+        registering.rptStatusCode shouldBe EXC.badInput
+        message(registering) shouldContain "Nobody registers or signs in through the site 'reading'"
+        register(client, "read@ms2094.test", null).rptStatusCode shouldBe 200
+        client.sendGetRequest(AEP.logout)
+        val signingIn = signIn(client, "read@ms2094.test", "reading")
+        signingIn.rptStatusCode shouldBe EXC.badInput
+        message(signingIn) shouldContain "Nobody registers or signs in through the site 'reading'"
+        // Beside sites that take members, the sign-in calls stay open, and not on its account.
+        val calls = MemberSites.publicCalls(cxt.instanceConfig)
+        SITE.authCalls.forEach { calls[it].shouldNotBeNull() shouldNotContain "reading" }
+        calls[SITE.copyCall].shouldNotBeNull() shouldContain "reading"
     }
 })
 
