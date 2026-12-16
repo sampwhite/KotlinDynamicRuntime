@@ -7,6 +7,8 @@
 //
 // The toolchain pin and the multiplatform Kotlin Gradle plugin come from the
 // `kdr.kotlin-multiplatform-conventions` convention plugin in `build-logic`.
+import org.jetbrains.kotlin.gradle.targets.js.ir.DefaultIncrementalSyncTask
+import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
 
 plugins {
@@ -155,3 +157,45 @@ kotlin {
 // `docs/development/deferred-work.md#when-a-frontend-change-breaks-a-page-its-author-did-not-open`. (#161 delivered the
 // pure-logic `jsTest` layer and is closed; it does not track the browser half.)
 tasks.named("jsBrowserTest") { enabled = false }
+
+// A development build no longer forces a production one (issue #2133). The Kotlin/JS plugin gives both executable modes
+// one package directory, `build/js/packages/<package>`, and two things in it differ per mode: the compiled output it
+// syncs into `kotlin/`, and the webpack configuration it writes to `webpack.config.js`. So the development build the dev
+// server makes (`jsBrowserDevelopmentRun`) and the production one `appui` embeds (`jsBrowserDistribution`) each overwrote
+// what the other had made, and every start of the server after the dev server had compiled reran the production compile
+// sync and webpack -- about half a minute, with no source changed. Measured: 33 s, against 1 s with nothing between.
+//
+// - The production compile sync writes to `kotlin-production/` beside `kotlin/`, and its webpack reads from there. The
+//   development build, which the dev server and the readable bundle (`-Pwebapp.dev=true`) share, keeps `kotlin/`.
+// - The webpack configuration's place is the plugin's, and not one it lets a build set. So the production webpack keeps a
+//   copy of the configuration it wrote, and a task before it puts that copy back: Gradle then finds the file as the
+//   production build left it. A real change still reruns it, since its inputs are the compiled output and the build's
+//   settings, not the file.
+val productionSync = tasks.named<DefaultIncrementalSyncTask>("jsProductionExecutableCompileSync")
+productionSync.configure {
+    // Read once, as the plugin set it, so the directory moves beside the plugin's rather than to a path named here.
+    val pluginDir = destinationDirectory.get()
+    destinationDirectory.set(pluginDir.resolveSibling("kotlin-production"))
+}
+val productionWebpackConfigKept = layout.buildDirectory.file("webpackConfig/production.webpack.config.js")
+val productionWebpack = tasks.named<KotlinWebpack>("jsBrowserProductionWebpack")
+val restoreProductionWebpackConfig = tasks.register("jsBrowserProductionWebpackConfigRestore") {
+    description = "Puts back the production webpack configuration a development build overwrote (issue #2133)."
+    val kept = productionWebpackConfigKept
+    val target = productionWebpack.flatMap { it.configFile }
+    // The file's place is worked out from the compile sync's output, so that runs first.
+    dependsOn(productionSync)
+    mustRunAfter("jsBrowserDevelopmentWebpack", "jsBrowserDevelopmentRun")
+    doLast {
+        val from = kept.get().asFile
+        val to = target.get()
+        if (from.isFile && (!to.isFile || !from.readBytes().contentEquals(to.readBytes()))) from.copyTo(to, overwrite = true)
+    }
+}
+productionWebpack.configure {
+    dependsOn(productionSync, restoreProductionWebpackConfig)
+    inputFilesDirectory.fileProvider(productionSync.flatMap { it.destinationDirectory })
+    val kept = productionWebpackConfigKept
+    val written = configFile
+    doLast { written.get().copyTo(kept.get().asFile, overwrite = true) }
+}

@@ -1028,9 +1028,17 @@ IllegalStateException: Deliberate fault from the debug page (issue #227).
 naming the Kotlin declaration rather than an offset. Combined with the debug fault routes above, that is the
 difference between a diagnosis and a guess.
 
-It is a **troubleshooting** build: ~24 MB instead of ~2 MB, and a slower first load. And it is one *or* the
-other per build — Kotlin/JS runs both executable modes through a single compile-sync directory whose contents
-differ per mode, so one invocation cannot honestly produce both. Separate invocations are fine.
+It is a **troubleshooting** build: ~24 MB instead of ~2 MB, and a slower first load. A build embeds one *or* the
+other, as the property says.
+
+**The two modes no longer undo each other** (issue #2133). Kotlin/JS gives both one package directory
+(`build/js/packages/<package>` under the build root), and two things in it differ per mode: the compiled output it
+syncs, and the webpack configuration it writes. So a development build -- the dev server's, or this one -- made the
+next production build start over (about half a minute: a server's start after the dev server had compiled). The
+production compile sync now writes to `kotlin-production/` beside `kotlin/`, and its webpack reads from there; and the
+production webpack keeps a copy of its configuration and puts it back before it next runs
+(`jsBrowserProductionWebpackConfigRestore`), since the file's place is the plugin's. Both are in `webapp/build.gradle.kts`.
+Measured: a production build right after a development one went from 33 s to 1 s.
 
 ## Debug pages (issue #227)
 <!-- Theme: #ENVAT -->
