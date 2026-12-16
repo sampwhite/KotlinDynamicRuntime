@@ -154,7 +154,7 @@ data class FeedLink(val label: String, val link: String) : JsonMappable {
 
     /** What is wrong with this link, or null. */
     fun problem(): String? = when {
-        label.isBlank() -> "a link of its, to '$link', has no ${FEED.label}"
+        label.isBlank() -> "one of its links, to '$link', has no ${FEED.label}"
         !isFeedLink(link) -> "its link '$label', to '$link', is neither https nor a page under ${FEED.linkRoots.joinToString(" or ")}"
         else -> null
     }
