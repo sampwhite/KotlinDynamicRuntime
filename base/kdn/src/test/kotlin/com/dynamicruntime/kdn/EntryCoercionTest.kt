@@ -158,7 +158,7 @@ class EntryCoercionTest : StringSpec({
             mapOf("day" to "2021-06-01T10:00:00Z") to mapOf("day" to "2021-06-01"),
             mapOf("at" to "2021-06-01") to mapOf("at" to "2021-06-01T08:00:00.000Z"),
             // What only the server sets, and a note in the JSON, are dropped.
-            mapOf("note" to "x", "stage" to "final", "large" to true, "\$note" to "Mine.") to mapOf("note" to "x"),
+            mapOf("note" to "x", "stage" to "final", "large" to true, $$"$note" to "Mine.") to mapOf("note" to "x"),
         )
         for ((sent, expected) in cases) withClue(sent) {
             val byEach = storedByEach(sent)
