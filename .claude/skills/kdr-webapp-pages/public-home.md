@@ -274,8 +274,15 @@ component registers a `PageFeedSource` (`SchemaCollector.addFeedSource`), named 
   of theirs names it, so a feed that is one client's answers everybody else with an empty list. Nobody signed out is
   drawn one.
 - **Entries have one shape** (`FeedEntry`), drawn alike for every feed (`PageFeed.kt`): a picture, a title, labels, a
-  line, and a date, under the headings they are grouped by (`feedGroups`). A `date` that is a day is shown as it is, and
-  a moment as a table shows one (`RelativeTime`).
+  line, further links, and a date, under the headings they are grouped by (`feedGroups`). A `date` that is a day is shown
+  as it is, and a moment as a table shows one (`RelativeTime`).
+- **An entry may lead to more than one place** (issue #2115): beside its title's link, up to `FEED.maxLinks` (three)
+  further links (`FeedLink`, a label and a link), drawn small under its line in the order given (`feedFurtherLinks`), so
+  an entry whose title leads to where a thing is may also lead to the form behind it. Each is held to the title's rule;
+  one with no label, a link the title could not have, or one too many make the entry unsound. A link leaving the
+  application opens in a new tab, as the title's does (`feedLinkLeavesApp`). The sample's Hill Depot leads to the
+  forms and, further, to a new one. A link to the page the feed is drawn on takes its reader nowhere: the app follows
+  its own links in place.
 - **Addresses are `https`, or here**: a link a page under `/wa/` or `/cp/` (`isFeedLink`), a picture any path on the
   host (`isFeedUrl`), since a feed often passes on what another service says. The server leaves out an entry that is not
   sound and logs it, rather than failing the list. An optional field given blank is one not given.

@@ -45,6 +45,19 @@ fun feedGroups(entries: List<FeedEntry>, limit: Int): List<Pair<String?, List<Fe
 /** Whether an entry's [date] is a day alone, shown as it is, rather than a moment read in the client's time zone. Pure. */
 fun isFeedDay(date: String): Boolean = 'T' !in date
 
+/** Whether a feed's [link] leaves the application, and so opens in a new tab: any but a path on this host. Pure. */
+fun feedLinkLeavesApp(link: String): Boolean = !link.startsWith("/")
+
+/** A further link of an entry's as drawn: its [label], the [link] as the feed gave it, and the [address] the page writes. */
+data class FeedFurtherLink(val label: String, val link: String, val address: String)
+
+/**
+ * The further links of [entry] to draw (issue #2115), in the feed's order: each with the address the page's copy links
+ * resolve it to, and none that resolves to nothing. Pure, covered under `jsNodeTest`.
+ */
+fun feedFurtherLinks(entry: FeedEntry, copyLinks: (String) -> String): List<FeedFurtherLink> =
+    entry.links.mapNotNull { link -> copyLinks(link.link).ifEmpty { null }?.let { FeedFurtherLink(link.label, link.link, it) } }
+
 /**
  * What a feed's last read gave (issue #2093), and the user it was made as: its [entries], or the [error] that stands in
  * for them. A page that stays open through a switch of user still holds the earlier user's read, which is not the next
@@ -123,7 +136,19 @@ val PageFeed = FC<PageFeedProps> { props ->
     }
 }
 
-/** One entry of a feed: its picture, its title (a link where it has one) and labels, its line, and its date. */
+/** A link of a feed's, to [address] as the page writes [link]: one leaving the application opens in a new tab. */
+private fun ChildrenBuilder.feedAnchor(link: String, address: String, text: String) {
+    a {
+        href = address
+        if (feedLinkLeavesApp(link)) {
+            target = WindowTarget._blank
+            asDynamic()["rel"] = "noopener noreferrer"
+        }
+        +text
+    }
+}
+
+/** One entry of a feed: its picture, its title (a link where it has one) and labels, its line, its further links, and its date. */
 private fun ChildrenBuilder.feedEntry(entry: FeedEntry, now: Instant, copyLinks: (String) -> String) {
     entry.imageUrl?.let { address ->
         img {
@@ -144,18 +169,19 @@ private fun ChildrenBuilder.feedEntry(entry: FeedEntry, now: Instant, copyLinks:
             if (address == null) {
                 span { +entry.title }
             } else {
-                a {
-                    href = address
-                    if (entry.link?.startsWith("/") == false) {
-                        target = WindowTarget._blank
-                        asDynamic()["rel"] = "noopener noreferrer"
-                    }
-                    +entry.title
-                }
+                feedAnchor(entry.link.orEmpty(), address, entry.title)
             }
             for (badge in entry.badges) span { className = ClassName("page-feed-badge"); +badge }
         }
         entry.subtitle?.let { p { className = ClassName("page-feed-subtitle"); +it } }
+        // Its further links (issue #2115), in the order given.
+        val further = feedFurtherLinks(entry, copyLinks)
+        if (further.isNotEmpty()) {
+            div {
+                className = ClassName("page-feed-links")
+                for (link in further) feedAnchor(link.link, link.address, link.label)
+            }
+        }
     }
     entry.date?.let { date ->
         div {

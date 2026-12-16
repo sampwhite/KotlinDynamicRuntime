@@ -107,7 +107,7 @@ trait or workflow names a function, and a component registers the function with 
 | **Cfact** | A named fact about the caller or the client, which expressions in definitions test. | `addCFact` |
 | **Job** | Scheduled work, divided by client and then into tasks. | `addJob` |
 | **File bucket** | A named place in the file store. | `addFileBucket` |
-| **Page feed** | Supplies a list that a page draws with a `feed` widget, as each signed-in caller sees it. | `addFeedSource` |
+| **Page feed** | Supplies a list that a page draws with a `feed` widget, as each signed-in caller sees it. An entry's title may lead somewhere, and up to three further links elsewhere, such as to the form behind it. | `addFeedSource` |
 
 Each hook's contract is in its KDoc. A guide to writing a component, covering these hooks and how a component is
 shipped as a deployment's own module, has not been written yet.

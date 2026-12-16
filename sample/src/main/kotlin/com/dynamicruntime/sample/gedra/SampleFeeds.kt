@@ -2,6 +2,7 @@ package com.dynamicruntime.sample.gedra
 
 import com.dynamicruntime.common.content.PageFeedSource
 import com.dynamicruntime.common.page.FeedEntry
+import com.dynamicruntime.common.page.FeedLink
 import com.dynamicruntime.common.util.addDays
 import com.dynamicruntime.common.util.formatDayPart
 
@@ -18,9 +19,11 @@ fun plannedVisitsFeed(): PageFeedSource = PageFeedSource(
     listOf(
         FeedEntry("north-yard", "North Yard", "Roof and drainage", date = inDays(2), badges = listOf("Audit"), group = "Soon"),
         FeedEntry("river-plant", "River Plant", "Follow-up on the loading dock", date = inDays(5), group = "Soon"),
+        // Its title leads to the forms, and a further link to a new one (issue #2115): another page, since a link to the
+        // page the feed is drawn on would take its reader nowhere.
         FeedEntry(
             "hill-depot", "Hill Depot", "First visit", date = inDays(16), link = "/wa/forms", badges = listOf("New site"),
-            group = "Later",
+            group = "Later", links = listOf(FeedLink("New form", "/wa/forms/new")),
         ),
     )
 }

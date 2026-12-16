@@ -2,6 +2,7 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.page.FEED
 import com.dynamicruntime.common.page.FeedEntry
+import com.dynamicruntime.common.page.FeedLink
 import com.dynamicruntime.common.page.PGW
 import com.dynamicruntime.common.page.PageFenceSource
 import com.dynamicruntime.common.page.readPageFence
@@ -52,5 +53,20 @@ class PageFeedTest {
     fun aDayIsShownAsItIsAndAMomentInTheClientsZone() {
         assertTrue(isFeedDay("2026-12-19"))
         assertFalse(isFeedDay("2026-12-19T17:00:00Z"))
+    }
+
+    @Test
+    fun furtherLinksAreDrawnInOrderAndOneLeavingTheAppOpensANewTab() {
+        val entry = FeedEntry(
+            "a", "Title",
+            links = listOf(FeedLink("Edit", "/wa/forms/1/edit"), FeedLink("Gone", "/wa/gone"), FeedLink("Watch", "https://example.com/w")),
+        )
+        // The page's copy links resolve an address, and one resolving to nothing is not drawn.
+        val drawn = feedFurtherLinks(entry) { if (it == "/wa/gone") "" else it }
+        assertEquals(listOf("Edit", "Watch"), drawn.map { it.label })
+        assertEquals(FeedFurtherLink("Watch", "https://example.com/w", "https://example.com/w"), drawn.last())
+        assertTrue(feedFurtherLinks(entry("b")) { it }.isEmpty())
+        assertFalse(feedLinkLeavesApp("/wa/forms"))
+        assertTrue(feedLinkLeavesApp("https://example.com/w"))
     }
 }
