@@ -730,21 +730,43 @@ class FormsCountTest {
         // One row is asked for, and the client named only where the listing would otherwise read them all.
         assertEquals(mapOf<String, Any?>(EP.limit to 1), formsCountQuery(null))
         assertEquals(mapOf(EP.limit to 1, EI.client to "acme"), formsCountQuery(acme))
-        assertEquals(listOf(HP.page to HMENU.pageForms, EI.client to "acme"), clientFormsRoute(acme))
     }
 
+    /** What [formsCountLinks] makes of a card's [links], as each one's words and the parts of its address beside the page. */
+    private fun linksWith(
+        total: Int?, client: ConfinedClient? = null, words: FormWords = FormWords(),
+        links: List<HomeCardLinkView> = listOf(HomeCardLinkView("Applications", HMENU.pageForms)),
+    ): List<Pair<String, List<Pair<String, String>>>> =
+        formsCountLinks(links, total?.let { FormsCount(it, client, words) }).map { it.label to it.params }
+
     @Test
-    fun theCountIsInTheClientsWordsAndNamesTheClientItIsOf() {
-        val shipped = FormWords()
-        assertEquals("24 forms", formsCountText(24, null, shipped))
-        assertEquals("1 form", formsCountText(1, null, shipped))
-        assertEquals("3 forms in Acme Books", formsCountText(3, acme, shipped))
-        assertEquals("12 applications", formsCountText(12, null, FormWords(form = "application", forms = "applications")))
-        // None is nothing to say, wherever it was counted.
-        assertNull(formsCountText(0, null, shipped))
-        assertNull(formsCountText(0, acme, shipped))
+    fun theCountIsInTheWordsOfTheLinkToTheForms() {
+        val none = emptyList<Pair<String, String>>()
+        assertEquals(listOf("Applications (24)" to none), linksWith(24))
+        assertEquals(listOf("Applications (1)" to none), linksWith(1))
+        // Nothing to say: not read, or no forms.
+        assertEquals(listOf("Applications" to none), linksWith(null))
+        assertEquals(listOf("Applications" to none), linksWith(0))
+        // Only the link to the forms says it, and a card an overlay left without one says nothing.
+        val users = HomeCardLinkView("Users", HMENU.pageUsers)
+        assertEquals(
+            listOf("Forms (3)" to none, "Users" to none), linksWith(3, links = listOf(HomeCardLinkView("Forms", HMENU.pageForms), users)),
+        )
+        assertEquals(listOf("Users" to none), linksWith(3, links = listOf(users)))
+        assertEquals(listOf("Users" to none), linksWith(3, acme, links = listOf(users)))
         assertEquals(24, parseFormsCount(mapOf(EP.numAvailable to 24, EP.items to listOf(emptyMap<String, Any?>()))))
         assertNull(parseFormsCount(emptyMap()))
+    }
+
+    /** The card's own link opens every client's forms for such a caller, so it says no number that is one client's. */
+    @Test
+    fun aCountOfOneClientIsALinkOfItsOwnToThatClientsForms() {
+        val own = "Applications" to emptyList<Pair<String, String>>()
+        val toAcme = listOf(EI.client to "acme")
+        assertEquals(listOf(own, "3 forms in Acme Books" to toAcme), linksWith(3, acme))
+        val words = FormWords(form = "application", forms = "applications")
+        assertEquals(listOf(own, "1 application in Acme Books" to toAcme), linksWith(1, acme, words))
+        assertEquals(listOf(own), linksWith(0, acme))
     }
 
     /** Unlike the cards that are only what their read finds, it is drawn before the read answers, and when it fails. */

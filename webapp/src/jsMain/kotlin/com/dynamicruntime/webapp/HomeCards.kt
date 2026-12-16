@@ -24,8 +24,8 @@ import web.cssom.ClassName
 
 private val homeCardsScope = MainScope()
 
-/** One link on a home card: its words, and the page it opens. */
-class HomeCardLinkView(val label: String, val page: String)
+/** One link on a home card: its words, the page it opens, and what its address says of it beside the page ([params]). */
+class HomeCardLinkView(val label: String, val page: String, val params: List<Pair<String, String>> = emptyList())
 
 /**
  * One home card as the backend sent it (issue #1636): what Home shows this caller beyond its copy. The backend decided
@@ -101,8 +101,8 @@ fun homeCardsFrom(raw: Any?): List<HomeCard> = raw.toJsonListOfMaps().mapNotNull
  * What Home read for the cards whose [HomeCard.kind] draws a live body (issues #1636, #1637, #1638): the workflow
  * assistant's status, what waits on the caller, the client's unpublished drafts, and how many forms there are, each null
  * until its read answers (or when it cannot be read, or no card asks for it). **A kind is added here alone**: its read in
- * [useHomeLiveReads], whether it has something to say in [shows], its button's words in [actionLabel], and its body in
- * [drawBody] -- so a new kind cannot be read and then forgotten by the page that draws it.
+ * [useHomeLiveReads], whether it has something to say in [shows], its button's words in [actionLabel], its links in
+ * [links], and its body in [drawBody] -- so a new kind cannot be read and then forgotten by the page that draws it.
  */
 class HomeLiveReads(
     val assistantView: AssistantView?,
@@ -110,8 +110,7 @@ class HomeLiveReads(
     /** The client the reads of forms were confined to, for a caller who sees across clients; null otherwise. */
     val confinedTo: ConfinedClient?,
     val drafts: DraftsRead?,
-    /** How many forms there are, in words ([formsCountText]); null for none too. */
-    val formsCount: String?,
+    val formsCount: FormsCount?,
     /** The new client's checklist's steps, the assistant's among them ([checklistSteps]); empty until read. */
     val checklist: List<ChecklistStep>,
     /** Whether this browser put the checklist away -- hidden, or done ([checklistHiddenHere]) -- or it is no one's here. */
@@ -138,16 +137,20 @@ class HomeLiveReads(
         else -> card.actionLabel
     }
 
+    /** [card]'s links: the Forms card's with how many forms there are ([formsCountLinks]), others their own. */
+    fun links(card: HomeCard): List<HomeCardLinkView> = when (card.kind) {
+        HCARD.kindClientForms -> formsCountLinks(card.links, formsCount)
+        else -> card.links
+    }
+
     /** What [card]'s kind draws under its words, into [builder]; nothing for a kind of words alone, or before its read. */
     fun drawBody(builder: ChildrenBuilder, card: HomeCard) {
         val waiting = waiting
         val drafts = drafts
-        val formsCount = formsCount
         with(builder) {
             when {
                 card.kind == HCARD.kindWaitingOnYou && waiting != null -> waitingCardBody(waiting, confinedTo?.id)
                 card.kind == HCARD.kindUnpublishedDrafts && drafts != null -> draftsCardBody(drafts)
-                card.kind == HCARD.kindClientForms && formsCount != null -> formsCountBody(formsCount, confinedTo)
                 card.kind == HCARD.kindNewClientChecklist && checklist.isNotEmpty() -> checklistCardBody(checklist, hideChecklist)
             }
         }
@@ -312,8 +315,8 @@ val HomeCards = FC<HomeCardsProps> { props ->
     div {
         className = ClassName("home-cards")
         for (card in props.cards) {
-            // What the card's kind reads, under its words, and its button's words from it.
-            homeCardPanel(card, homeCardBody(card, props.copy), copyLinks, props.reads.actionLabel(card)) {
+            // What the card's kind reads, under its words, and its links and its button's words from it.
+            homeCardPanel(card, homeCardBody(card, props.copy), copyLinks, props.reads.links(card), props.reads.actionLabel(card)) {
                 props.reads.drawBody(this, card)
             }
         }
@@ -321,7 +324,7 @@ val HomeCards = FC<HomeCardsProps> { props ->
 }
 
 /**
- * One card's panel: [card]'s title, its [body] ([homeCardBody]), what its kind draws ([live]), its links, and its primary
+ * One card's panel: [card]'s title, its [body] ([homeCardBody]), what its kind draws ([live]), its [links], and its primary
  * button reading [actionLabel] -- the button and links first, before the words, for the page's call to action
  * ([HomeCard.actionFirst], issue #1698).
  */
@@ -329,23 +332,29 @@ private fun ChildrenBuilder.homeCardPanel(
     card: HomeCard,
     body: String,
     copyLinks: (String) -> String,
+    links: List<HomeCardLinkView>,
     actionLabel: String?,
     live: ChildrenBuilder.() -> Unit = {},
 ) {
     panel(homeCardElementId(card.id), card.title) {
-        if (card.actionFirst) homeCardActions(card, actionLabel, first = true)
+        if (card.actionFirst) homeCardActions(card, links, actionLabel, first = true)
         if (body.isNotBlank()) Markdown { source = body; linkResolver = copyLinks }
         live()
-        if (!card.actionFirst) homeCardActions(card, actionLabel, first = false)
+        if (!card.actionFirst) homeCardActions(card, links, actionLabel, first = false)
     }
 }
 
 /**
- * [card]'s links and its primary button reading [actionLabel]. After its words ([first] false), the links and then the
+ * [card]'s [cardLinks] and its primary button reading [actionLabel]. After its words ([first] false), the links and then the
  * button beneath them, as cards have always drawn. Before its words, one row led by the button, the links beside it
  * (`home-card-lead`), so the card's purpose is the first thing in it.
  */
-private fun ChildrenBuilder.homeCardActions(card: HomeCard, actionLabel: String?, first: Boolean) {
+private fun ChildrenBuilder.homeCardActions(
+    card: HomeCard,
+    cardLinks: List<HomeCardLinkView>,
+    actionLabel: String?,
+    first: Boolean,
+) {
     val page = card.actionPage
     val button: ChildrenBuilder.() -> Unit = {
         if (page != null && actionLabel != null) {
@@ -359,10 +368,10 @@ private fun ChildrenBuilder.homeCardActions(card: HomeCard, actionLabel: String?
     // An in-app link each: a plain click is followed without a reload, a ctrl-click opens a tab. Keyed by place: two links
     // may open the same page, and the list is only ever replaced whole.
     val links: ChildrenBuilder.() -> Unit = {
-        for ((index, link) in card.links.withIndex()) {
+        for ((index, link) in cardLinks.withIndex()) {
             a {
                 key = index.toString().unsafeCast<Key>()
-                href = routeHref(listOf(HP.page to link.page))
+                href = routeHref(listOf(HP.page to link.page) + link.params)
                 +link.label
             }
         }
@@ -375,7 +384,7 @@ private fun ChildrenBuilder.homeCardActions(card: HomeCard, actionLabel: String?
         }
         return
     }
-    if (card.links.isNotEmpty()) {
+    if (cardLinks.isNotEmpty()) {
         nav {
             className = ClassName("home-card-links")
             links()

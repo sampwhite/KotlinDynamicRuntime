@@ -95,8 +95,8 @@ object HCARD {
     const val kindNewClientChecklist = "newClientChecklist"
 
     /**
-     * The live body of [edit] (issue #2131): how many forms the caller may see, read from the forms listing. Unlike the
-     * kinds above, its card is drawn whatever the read finds, and says nothing of a count there is none of.
+     * What [edit] reads (issue #2131): how many forms the caller may see, from the forms listing, said in the words of its
+     * link to them. Unlike the kinds above, its card is drawn whatever the read finds, its links as written until then.
      */
     const val kindClientForms = "clientForms"
 

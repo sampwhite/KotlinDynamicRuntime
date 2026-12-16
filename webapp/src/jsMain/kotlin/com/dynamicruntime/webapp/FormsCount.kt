@@ -5,9 +5,6 @@ import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HMENU
-import react.ChildrenBuilder
-import react.dom.html.ReactHTML.a
-import react.dom.html.ReactHTML.p
 
 /**
  * The client a card's read is confined to, for a caller who sees across clients: Home asks about where they are, never
@@ -32,39 +29,35 @@ fun formsCountQuery(client: ConfinedClient?): Map<String, Any?> =
 fun parseFormsCount(resp: Map<String, Any?>): Int? = (resp[EP.numAvailable] as? Number)?.toInt()
 
 /**
- * What the Forms card says of [count] (issue #2131), in the client's [words] for a form: "24 forms", or "3 forms in Acme"
- * where the count is of [client] alone. Null for none, which is nothing to say. Pure, and covered under `jsNodeTest`.
+ * How many forms there are ([total]), for the Forms card's links ([formsCountLinks]): in [client] alone when the read was
+ * confined to it, with the client's [words] for a form.
  */
-fun formsCountText(count: Int, client: ConfinedClient?, words: FormWords): String? =
-    if (count <= 0) null else words.count(count) + client?.let { " in ${it.name}" }.orEmpty()
-
-/** The forms listing narrowed to [client]: the forms a count confined to it is of. Pure. */
-fun clientFormsRoute(client: ConfinedClient): List<Pair<String, String>> =
-    listOf(HP.page to HMENU.pageForms, EI.client to client.id)
+class FormsCount(val total: Int, val client: ConfinedClient?, val words: FormWords)
 
 /**
- * How many forms the caller may see, as Home's Forms card says it ([formsCountText]), or null while it is read, when it
- * cannot be, when there are none, or when no card in [cards] asks for it -- then nothing is read ([useCardRead], which
- * says what [decidedAt] is). [client] confines it for a caller who sees across clients.
+ * The Forms card's [links] with [count] in them (issue #2131): in the words of the link that opens the forms listing,
+ * "Forms (24)", as the listing's own toggle says what waits. That link opens every client's forms for a caller who sees
+ * across clients, so a count confined to one client is a link of its own beside it, "3 forms in Acme", to that client's.
+ * Unchanged with no count to say -- none read, or no forms -- and where the card has no link to the listing. Pure, and
+ * covered under `jsNodeTest`.
  */
-fun useFormsCount(cards: List<HomeCard>, decidedAt: Int, client: ConfinedClient?): String? {
-    val words = useShellFacts().formWords
-    val count = useCardRead(cards.any { it.kind == HCARD.kindClientForms }, decidedAt, client?.id, "how many forms there are") {
-        parseFormsCount(Http.getApi(GEP.formDocs + queryString(formsCountQuery(client))))
-    }
-    return count?.let { formsCountText(it, client, words) }
+fun formsCountLinks(links: List<HomeCardLinkView>, count: FormsCount?): List<HomeCardLinkView> {
+    if (count == null || count.total <= 0 || links.none { it.page == HMENU.pageForms }) return links
+    val client = count.client
+        ?: return links.map { if (it.page == HMENU.pageForms) HomeCardLinkView("${it.label} (${count.total})", it.page, it.params) else it }
+    val label = "${count.words.count(count.total)} in ${client.name}"
+    return links + HomeCardLinkView(label, HMENU.pageForms, listOf(EI.client to client.id))
 }
 
 /**
- * The Forms card's count (issue #2131). Words alone for the caller's one client, whose forms the card's own link opens;
- * for a count confined to [client], a link to that client's, since the card's opens every client's.
+ * How many forms the caller may see, for Home's Forms card, or null while it is read, when it cannot be, or when no card in
+ * [cards] asks for it -- then nothing is read ([useCardRead], which says what [decidedAt] is). [client] confines it for a
+ * caller who sees across clients.
  */
-fun ChildrenBuilder.formsCountBody(text: String, client: ConfinedClient?) {
-    p {
-        if (client == null) {
-            +text
-        } else {
-            a { href = routeHref(clientFormsRoute(client)); +text }
-        }
+fun useFormsCount(cards: List<HomeCard>, decidedAt: Int, client: ConfinedClient?): FormsCount? {
+    val words = useShellFacts().formWords
+    val total = useCardRead(cards.any { it.kind == HCARD.kindClientForms }, decidedAt, client?.id, "how many forms there are") {
+        parseFormsCount(Http.getApi(GEP.formDocs + queryString(formsCountQuery(client))))
     }
+    return total?.let { FormsCount(it, client, words) }
 }

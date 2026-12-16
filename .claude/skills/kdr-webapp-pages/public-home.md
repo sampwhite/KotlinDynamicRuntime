@@ -431,13 +431,14 @@ page's file).
   editor has the menu's); **Your client** for an administrator of one client (My client, Users,
   Reports), **Clients and customers** for every client's administrator, and **Operating this deployment** for a
   deployment operator. A member has no forms card: their listing is **My forms**, in the menu and the bar.
-- **The Forms card says how many forms there are** (`HCARD.kindClientForms`, issue #2131): "24 forms", in the client's
-  own words for one (`FormWords.count`), under the card's text (`FormsCount.kt`). It is the forms listing's
+- **The Forms card says how many forms there are** (`HCARD.kindClientForms`, issue #2131) in the words of its link,
+  "Forms (24)" (`formsCountLinks`, `FormsCount.kt`), as the listing's own toggle says what waits. It is the forms listing's
   `numAvailable`, asked with a limit of one, so it counts what the caller may see. One who sees across clients is
   counted in **their own client alone** (`confinedClientOf`, which "Waiting on you" shares), since the listing with no
-  client named reads every client's forms from the database: "3 forms in Acme", a link to that client's, because the
-  card's **Forms** opens every client's. The card is drawn whatever the read finds, and only its count is left out: at
-  none, before the read answers, and when it fails.
+  client named reads every client's forms from the database. Since the card's **Forms** opens every client's for them,
+  the count is a link of its own beside it, "3 forms in Acme", to that client's, in its words for a form.
+  The card is drawn whatever the read finds, and only its count is left out: at none, before the read answers, and when
+  it fails.
 - **The assistant module's cards** (`ASST.homeCard`, `ASST.createHomeCard`): the configuration assistant, for whoever its
   menu entry is offered to, and "Design your own forms" for a person signed in to `public` where the deployment offers
   the assistant to self-serve clients, until they have made their client (`kdr:madeOwnClient`, issue #1743), when the
@@ -450,7 +451,7 @@ page's file).
   the rest; until the read answers, or if it fails, the card's own words stand. A kind the page does not know draws
   the card's words alone. **A new kind is added in `HomeLiveReads` alone** (`HomeCards.kt`): its read in
   `useHomeLiveReads`, whether it has something to say (`shows`, which `visibleHomeCards` applies), its button's words,
-  and its body. Each read goes through `useCardRead`, where only the latest read lands, so a slow answer from before a
+  its links, and its body. Each read goes through `useCardRead`, where only the latest read lands, so a slow answer from before a
   refresh never replaces a newer one. It re-reads when Home's config is read again (`decidedAt`, the generation that
   config was read at), not on the bump itself: a switch of user bumps while Home still holds the old user's cards, and a
   read made then, as the new user, from the old one's cards is refused (an administrator's drafts, read as the editor

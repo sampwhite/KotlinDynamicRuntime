@@ -177,8 +177,8 @@ with a step to take sees, and **Forms**, which leads an adjuster, a claims manag
 The entry rewords both, naming each card by its `id`. As with the menu, an entry changes only the keys it gives, except
 `links`, which it replaces whole.
 
-The second card also says how many claims there are, such as "12 claims". Nothing in the entry asks for that: the shipped
-card counts the forms the person may see each time it is drawn, and uses the client's own word for them.
+The second card's link also says how many claims there are, as in **Claims (12)**. Nothing in the entry asks for that: the
+shipped card counts the forms the person may see each time it is drawn, and adds the number to the link's label.
 
 The rest of the demo's words are in the `kdr:fragmentDef` slot, which changes the platform's words one key at a time,
 as the conference demo's [home page](../demo-client/client.md#home-page) explains:
