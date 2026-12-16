@@ -11,12 +11,19 @@ internal fun isLeftOut(valueType: SchType, name: String, data: Map<*, *>): Boole
     !data.containsKey(name) || isAbsentValue(valueType, data[name])
 
 /**
+ * [data], an object of [type], without the fields a merge has cleared (issue #2113): those that are null, where the type reads
+ * that as no value ([isAbsentValue]). Everything else is as given.
+ */
+fun withoutCleared(type: SchType, data: Map<String, Any?>): Map<String, Any?> =
+    data.filterNot { (name, value) -> value == null && type.properties[name]?.let { isAbsentValue(it.valueType, null) } == true }
+
+/**
  * [data], an object of [type], with the `default` of each property it must have and leaves out (issue #2087): the ones
  * coercing it would inject, those the type requires and those its `if`/`then`/`else` does for this data, in it and in the
  * objects it holds. Everything else is as given, and a value with nothing to fill is the one passed in.
  *
- * For data that is stored without being coerced against its own type -- an entry sent where its trait is not known, or
- * assembled from a fragment ([SCH.optionalContents]) -- so that it is stored as the same data coerced would be.
+ * For data that is not as it was when it was coerced against its own type -- one a gate changed, or one assembled from a
+ * fragment ([SCH.optionalContents]) -- so that it is stored as the same data coerced would be.
  *
  * A derived property and a counter's are left out still: the server makes their values, as on a request. A condition on a
  * derived one fills nothing in (issue #2111) unless the data is [written], with that value in it.

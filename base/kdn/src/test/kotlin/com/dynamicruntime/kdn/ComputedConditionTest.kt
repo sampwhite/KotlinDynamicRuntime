@@ -167,9 +167,9 @@ class ComputedConditionTest : StringSpec({
             stored(id) shouldBe mapOf("amount" to 500L, "why" to "y", "large" to true)
             user.expectError(EXC.badInput, path, editBody(id, "spend", mapOf("amount" to 5, "why" to "y"))).toString() shouldContain
                 "data.why"
-            // The page sends a box that was cleared as blank. The shared endpoint stores it so (issue #2113).
+            // The page sends a box that was cleared as blank.
             user.postData(path, editBody(id, "spend", mapOf("amount" to 5, "why" to "")))
-            stored(id).filterValues { it != "" } shouldBe mapOf("amount" to 5L, "large" to false)
+            stored(id) shouldBe mapOf("amount" to 5L, "large" to false)
         }
     }
 

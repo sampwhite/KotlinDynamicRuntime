@@ -691,13 +691,13 @@ client, answers everything the page draws in one call:
   beside the trait rather than inside an entry, because an action is not a property of a value.
 - **The entry an edit names is its address**: the trait, plus the key values carried in the edit's own `data` for a
   keyed trait. So a delete of a keyed entry sends its key and nothing else.
-- **`data` is validated as a fragment** on the way in (`g-optionalContents`), and the assembled entry is validated
+- **`data` is coerced and validated as a fragment** on the way in (`g-optionalContents`), and the assembled entry is validated
   in full, `required` included, once the edit has been folded over what is stored.
 
 | `action` | entry present | entry absent |
 |---|---|---|
 | `deleteOrNoOp` | removed | nothing; not an error |
-| `addOrMerge` | the supplied keys replace those stored; the others are kept | created from the supplied data |
+| `addOrMerge` | the supplied keys replace those stored, an empty one clearing its field; the others are kept | created from the supplied data |
 | `addOrReplace` | replaced whole | created |
 
 `action` is required, with no default. `data` may be absent only for a delete, and absent data never means delete:

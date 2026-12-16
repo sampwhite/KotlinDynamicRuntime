@@ -20,14 +20,17 @@ import com.dynamicruntime.common.gedra.workflow.WorkflowRegistry
 import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.childPath
+import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.holdsGatedValue
 import com.dynamicruntime.common.schema.keepGatedFields
 import com.dynamicruntime.common.schema.runWriteFunctions
 import com.dynamicruntime.common.schema.validate
 import com.dynamicruntime.common.schema.withDefaults
+import com.dynamicruntime.common.schema.withoutCleared
 import com.dynamicruntime.common.schema.awaitsWriteWithin
 import com.dynamicruntime.common.sql.KdrTable
 import com.dynamicruntime.common.sql.PF
@@ -581,9 +584,9 @@ class GedraDataService : ServiceInitializer {
         ServicePrincipals.refuseWrite(cxt, "create a form") // a principal only reads (issue #2033)
         requireEntryKind(kind)
         // Its steps are timed (issue #1990), under a request's timer when it has one.
-        // Each entry with the defaults it leaves out before anything reads it (issue #2087): its key may be one, and a
-        // save-time function is to see what will be stored.
-        val entries = cxt.timed("create.defaults") { withEntryDefaults(cxt, kind, sent) }
+        // Each entry as its trait's type takes it (issue #2113), with the defaults it leaves out (issue #2087), before anything
+        // reads it: its key may be one, and a save-time function is to see what will be stored.
+        val entries = cxt.timed("create.coerce") { coerceEntries(cxt, kind, sent) }
         // At most one entry per trait -- or per primary-key value, for a keyed trait (issue #487) -- refused
         // before anything is minted (issue #337). This was not checked when create was written, so a caller
         // could store two entries nothing could address, which is how the patch, and the form, address them. An entry
@@ -1270,8 +1273,10 @@ class GedraDataService : ServiceInitializer {
         val union = clientUnion(cxt, kind)
         val variants = union?.variants
         val gate = gatedWrite(cxt, kind)
+        val coerced = coercionOf(cxt, kind)
         val defaults = defaultsOf(cxt, kind)
         val onWrite = writeFunctionsOf(cxt, kind)
+        val writers = writersOf(cxt, kind)
         val now = cxt.instanceNow()
         val actor = cxt.userProfile.userId
         // Aggregated across every document, since the result reports one count per (category, trait).
@@ -1341,9 +1346,10 @@ class GedraDataService : ServiceInitializer {
                         strippedFiles = true
                     }
                 }
-                // With the defaults of what it must have and leaves out (issue #2087), as on a create; once the files are
-                // out, so that what is left has them (issue #2122).
-                slim[GE.data] = defaults(traitId, slim[GE.data].toJsonMapOrEmpty())
+                // As its trait's type takes it (issue #2113), with the defaults of what it must have and leaves out (issue
+                // #2087), as on a create; once the files are out, so that what is left has them (issue #2122). What cannot be
+                // taken stays as it was sent, for the check below to find.
+                slim[GE.data] = coerced(traitId, slim[GE.data].toJsonMapOrEmpty(), false)
                 // Trait save-time functions (issue #728) run on an import too, so it cannot store what a create
                 // or a patch would refuse. A rejection is treated exactly like the schema failure below --
                 // forgiven and counted when `forgiveInvalidEntries` is set, fatal to the whole import otherwise
@@ -1367,8 +1373,9 @@ class GedraDataService : ServiceInitializer {
                 // forgiving `try` above, since it is a permission rather than a malformed entry.
                 // Then the defaults the gate left out, as on a create (issue #2122).
                 slim[GE.data] = defaults(traitId, gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty()))
-                // The trait's `g-onWrite` functions (issue #1501), so an import stores what a create would.
-                slim[GE.data] = onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null)
+                // The trait's `g-onWrite` functions (issue #1501), so an import stores what a create would, and its lists of who
+                // wrote it (`g-writers`, issue #1937): the person importing, never whoever the copy says.
+                slim[GE.data] = writers(traitId, null, onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null))
                 val entryId = if (opts.preserveEntryIds) {
                     (entry[GE.entryId] as? String)?.ifBlank { null } ?: cxt.mkUniqueId()
                 } else {
@@ -1674,20 +1681,22 @@ class GedraDataService : ServiceInitializer {
     }
 
     /**
-     * Runs the trait save-time functions (issue #728) over each of [target]'s non-delete edits, returning the
+     * Takes the data of each of [target]'s edits as its trait's type does ([coercionOf], issue #2113), a delete's too, since it
+     * names its entry by key, and runs the trait save-time functions (issue #728) over each non-delete one, returning the
      * target with their data prepared -- validated (a throw rejects the patch) or transformed (a calculation).
      * Runs in the admit phase, before any lock, so a merge edit sees only its own fragment, not the merged
-     * result (see [GedraPrepForSaveFn]); a delete carries no data and is left untouched. [cxt] is the patch's
-     * one-client sub-context, so its client is the gedra's.
+     * result (see [GedraPrepForSaveFn]). [cxt] is the patch's one-client sub-context, so its client is the gedra's.
      */
     private fun prepTargetForSave(cxt: KdrCxt, kind: GedraDataType, target: GedraPatchTarget): GedraPatchTarget {
+        val coerced = coercionOf(cxt, kind)
         val edits = target.edits.map { edit ->
-            val data = edit.data
-            if (edit.action == GedraEditAction.deleteOrNoOp || data == null) {
-                edit
-            } else {
-                edit.withData(prepForSaveData(cxt, kind, edit.traitId, data, cxt.client))
-            }
+            // A replacement is the whole entry. A merge is a fragment, since the stored entry may hold what it leaves out, and
+            // a delete is the key alone.
+            val fragment = edit.action != GedraEditAction.addOrReplace
+            val data = edit.data?.let { coerced(edit.traitId, it, fragment) } ?: return@map edit
+            edit.withData(
+                if (edit.action == GedraEditAction.deleteOrNoOp) data else prepForSaveData(cxt, kind, edit.traitId, data, cxt.client),
+            )
         }
         return GedraPatchTarget(target.gedraId, edits, target.underLock, target.checkWritten, target.overrideReason, target.grant)
     }
@@ -2171,27 +2180,49 @@ class GedraDataService : ServiceInitializer {
     }
 
     /**
-     * Trait data of [kind] with the defaults of the properties it must have and leaves out (issue #2087), given the trait
-     * and the data, by the trait's data type in [cxt]'s client, as [clientUnion] reads it ([withDefaults]). A client's own
-     * endpoint fills them in an entry it is sent whole, as it coerces it; the shared one takes a client's trait as plain
-     * JSON, and neither can in an edit. Filling them here is what has every write store the same data. The data unchanged
-     * for a trait this client does not have.
+     * Trait data of [kind] as a client's own endpoint takes it from a request (issue #2113), given the trait, the data sent,
+     * and whether that is a fragment, a merge's, rather than the whole: coerced by the trait's data type in [cxt]'s client, as
+     * [clientUnion] reads it. Text is trimmed, a blank is left out, `"5"` is a number where the type says so, a day or a moment
+     * has its one form, what only the server sets is dropped, and the defaults of what the data must have are filled in. A
+     * fragment is given no defaults, and a blank in it stays, as null, since the entry may hold a value for either.
+     *
+     * The shared endpoint and an import take a client's trait as plain JSON, so it is done here, where every write passes, and
+     * each stores the same data. Done again to data an endpoint coerced, it changes nothing. A value the type cannot take is
+     * left as it was sent, and [checkStoredEntries] refuses it. The data unchanged for a trait this client does not have.
      */
-    private fun defaultsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>) -> Map<String, Any?> {
+    private fun coercionOf(
+        cxt: KdrCxt,
+        kind: GedraDataType,
+    ): (traitId: String, data: Map<String, Any?>, fragment: Boolean) -> Map<String, Any?> {
         val union = clientUnion(cxt, kind)
-        return { traitId, data -> traitDataTypeIn(union, traitId)?.let { withDefaults(it, data) } ?: data }
+        val whole = SchOpts(forInput = true, keepAdditionalProperties = true, zone = cxt.clientTimeZone)
+        return { traitId, data, fragment ->
+            traitDataTypeIn(union, traitId)
+                ?.let { coerceAndValidate(it, data, whole.withSkipCompleteness(fragment)).value.toJsonMapOrEmpty() } ?: data
+        }
     }
 
     /**
-     * [entries] of [kind], each sent whole, with the defaults they leave out filled in ([defaultsOf]). One with no data is
-     * as it was sent, for whoever reads it to refuse. Never for a patch's edits, whose data may be a fragment.
+     * Trait data of [kind] with the defaults of the properties it must have and leaves out (issue #2087), given the trait
+     * and the data, by the trait's data type in [cxt]'s client, as [clientUnion] reads it ([withDefaults]), and without what a
+     * merge cleared ([withoutCleared]). For data that is already coerced ([coercionOf]) and has changed since: gated, or merged
+     * from an edit. The data unchanged for a trait this client does not have.
      */
-    internal fun withEntryDefaults(cxt: KdrCxt, kind: GedraDataType, entries: List<Map<String, Any?>>): List<Map<String, Any?>> {
-        val defaults = defaultsOf(cxt, kind)
+    private fun defaultsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>) -> Map<String, Any?> {
+        val union = clientUnion(cxt, kind)
+        return { traitId, data -> traitDataTypeIn(union, traitId)?.let { withDefaults(it, withoutCleared(it, data)) } ?: data }
+    }
+
+    /**
+     * [entries] of [kind], each sent whole, as their traits' types take them ([coercionOf]). One with no data is as it was
+     * sent, for whoever reads it to refuse. Never for a patch's edits, whose data may be a fragment.
+     */
+    internal fun coerceEntries(cxt: KdrCxt, kind: GedraDataType, entries: List<Map<String, Any?>>): List<Map<String, Any?>> {
+        val coerced = coercionOf(cxt, kind)
         return entries.map { entry ->
             val traitId = entry[GE.traitId].toOptStr()
             val data = entry[GE.data] as? Map<*, *>
-            if (traitId == null || data == null) entry else entry + (GE.data to defaults(traitId, data.toJsonMapOrEmpty()))
+            if (traitId == null || data == null) entry else entry + (GE.data to coerced(traitId, data.toJsonMapOrEmpty(), false))
         }
     }
 
@@ -2275,8 +2306,8 @@ class GedraDataService : ServiceInitializer {
      * This is the strict half of case (a). An endpoint's *published* input type stays global, so the form
      * shows global traits and `RequestService`'s path-keyed type caches stay sound; a client's own trait
      * arrives on the union's default branch as plain JSON and would pass unexamined. Here it is checked
-     * properly, against the definitions its own client declared. Permissive at the edge, strict where it is
-     * stored.
+     * properly, against the definitions its own client declared, having been coerced by them ([coercionOf]).
+     * Permissive at the edge, strict where it is stored.
      *
      * The variant is the **data's**, never the caller's, and the distinction only shows for a caller holding
      * `allClients`: a client narrows a type so that data living there is valid for that client's users, which

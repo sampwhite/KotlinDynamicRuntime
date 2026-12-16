@@ -382,8 +382,9 @@ object SCH {
      * Marks an object-valued **property** whose value is a *fragment* (issue #487): validate it against its
      * type -- field types, options, nested shape -- but do **not** enforce its **completeness**, meaning
      * neither that type's [required] nor its conditional (`if`/`then`/`else`) requiredness, and inject
-     * no missing field's `default` (issue #2087), since what the fragment folds into may hold a value for it. It relaxes
-     * only the immediate object, not objects nested inside it.
+     * no missing field's `default` (issue #2087), since what the fragment folds into may hold a value for it. A field sent
+     * empty is kept as null rather than dropped (issue #2113), for a merge to clear. It relaxes only the immediate object,
+     * not objects nested inside it.
      *
      * On the property rather than the type, because a `$ref` field's target type is shared: a gedra edit and a
      * gedra entry both point at the same trait data type, and only the edit's copy is a fragment. It is what

@@ -208,8 +208,9 @@ common case (ordinary free text) is already covered. Reach for `preserveWhitespa
 input field whose edge whitespace is content -- a **password** is the canonical case, so its exact bytes are
 stored and matched; `noOuterWhitespace()` (`"reject"`) on a code or identifier where surfacing a paste error
 beats silently cleaning it; `trimmed()` (`"trim"`) only to force the strip on output/stored values too, since
-input already trims. This default is part of the codebase's relaxed-coercion posture (see
-`docs/development/code-guide.md`).
+input already trims. A form's entry is input whichever write takes it, a client's trait on the shared endpoints and an
+import included (issue #2113): `GedraDataService` coerces each one by its trait's type, `forInput`, before anything
+reads it. This default is part of the codebase's relaxed-coercion posture (see `docs/development/code-guide.md`).
 
 ## Standard constraints: `pattern`, exclusive bounds, `uniqueItems` (issue #823)
 
@@ -973,8 +974,10 @@ validation even when no output is requested:
 - Missing required properties with a `default` are injected (deep-cloned), not failed, those an `if`/`then`/`else`
   requires included. A **fragment** (`g-optionalContents`, an edit's data) is given none, since what it is folded into
   may hold a value. A condition reads any missing property as its `default`, required or not
-  (`SchCondition.holds(type, data)`), and `withDefaults(type, data)` fills them in data that is stored uncoerced; every
-  entry write does (issue #2087).
+  (`SchCondition.holds(type, data)`), and `withDefaults(type, data)` fills them in data that has changed since it was
+  coerced, such as an entry an edit was merged into; every entry write does (issue #2087).
+- A blank value that reads as absent is dropped from a whole object, and kept as null in a fragment (issue #2113): a merge
+  that sends a field empty clears it, and one that leaves it out keeps the stored value.
 - A `binary`-format field is exempt from all of it (see above), though `required` still applies.
 
 A failure's code is a `SchFailCode`; the codes, what raises each, and the parameters a message for it may use are in

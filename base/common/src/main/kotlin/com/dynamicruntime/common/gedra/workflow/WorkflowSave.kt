@@ -47,10 +47,10 @@ fun saveWorkflow(
     underLock: ((GedraDataRow, List<Map<String, Any?>>) -> Unit)? = null,
 ): Map<String, Any?> {
     // Its steps are timed (issue #1990), under a request's timer when it has one.
-    // Each entry is sent whole, so it has the defaults it leaves out (issue #2087) before anything reads it, whichever
-    // endpoint took it: an edit save finds the stored entry by its key, which may be one.
-    val entries = cxt.timed("workflow.defaults") {
-        GedraDataService.get(cxt).withEntryDefaults(cxt, GedraDataType.formDoc, sent)
+    // Each entry is sent whole, so it is as its trait's type takes it (issue #2113), with the defaults it leaves out (issue
+    // #2087), before anything reads it, whichever endpoint took it: an edit save finds the stored entry by its key.
+    val entries = cxt.timed("workflow.coerce") {
+        GedraDataService.get(cxt).coerceEntries(cxt, GedraDataType.formDoc, sent)
     }
     val (found, ofType) = cxt.timed("workflow.task") { saveTaskOf(cxt, declared, taskId, entries, gedraId) }
     val save = found.save(saveId)
