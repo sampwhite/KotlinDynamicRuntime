@@ -70,9 +70,10 @@ object HCARD {
     const val linkLabel = "label"
 
     /**
-     * The live body a card draws (issue #1636): a name the webapp knows, whose body reads what it shows when the card is
-     * drawn -- never in the polled config -- and may draw nothing when it has nothing to say. A kind the webapp does
-     * not know draws the card's own words alone.
+     * What a card reads when it is drawn, never in the polled config (issue #1636): a name the webapp knows, which decides
+     * what is read and where the card says it -- in a body under its words, in its button's words, or in its links -- and
+     * whether the card is drawn at all when there is nothing to say. A kind the webapp does not know draws the card's
+     * own words alone.
      */
     const val kind = "kind"
 

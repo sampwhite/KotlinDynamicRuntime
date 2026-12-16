@@ -769,16 +769,47 @@ class FormsCountTest {
         assertEquals(listOf(own), linksWith(0, acme))
     }
 
+    /** The Forms card, with [links], and a card of words alone with the same link to the forms. */
+    private fun cardsWith(links: List<HomeCardLinkView>): List<HomeCard> = listOf(HCARD.kindClientForms, null).map { kind ->
+        HomeCard(
+            id = kind ?: "words", title = "Forms", text = "", actionPage = null, actionLabel = null, offerLabel = null, links = links,
+            kind = kind,
+        )
+    }
+
+    private fun readsOf(count: FormsCount?) = HomeLiveReads(
+        assistantView = null, waiting = null, confinedTo = null, drafts = null, formsCount = count,
+        checklist = emptyList(), checklistHidden = false, hideChecklist = {},
+    )
+
     /** Unlike the cards that are only what their read finds, it is drawn before the read answers, and when it fails. */
     @Test
-    fun theCardIsDrawnWithNoCount() {
-        val cards = homeCardsFrom(
-            listOf(mapOf(HFLD.id to HCARD.edit, HCARD.title to "Forms", HCARD.kind to HCARD.kindClientForms)),
-        )
-        val reads = HomeLiveReads(
-            assistantView = null, waiting = null, confinedTo = null, drafts = null, formsCount = null,
-            checklist = emptyList(), checklistHidden = false, hideChecklist = {},
-        )
-        assertEquals(listOf(HCARD.edit), visibleHomeCards(cards, reads).map { it.id })
+    fun theFormsCardIsDrawnWithItsCountOrWithout() {
+        val cards = cardsWith(listOf(HomeCardLinkView("Forms", HMENU.pageForms)))
+        fun drawn(count: FormsCount?): List<List<String>> {
+            val reads = readsOf(count)
+            return visibleHomeCards(cards, reads).map { card -> reads.links(card).map { it.label } }
+        }
+        assertEquals(listOf(listOf("Forms"), listOf("Forms")), drawn(null))
+        // Only the card that asks for the count says it.
+        assertEquals(listOf(listOf("Forms (3)"), listOf("Forms")), drawn(FormsCount(3, null, FormWords())))
+    }
+
+    @Test
+    fun theCountIsReadOnlyForACardWithALinkToSayItIn() {
+        val (formsCard, wordsCard) = cardsWith(listOf(HomeCardLinkView("Forms", HMENU.pageForms)))
+        assertTrue(wantsFormsCount(listOf(wordsCard, formsCard)))
+        assertFalse(wantsFormsCount(listOf(wordsCard)))
+        assertFalse(wantsFormsCount(cardsWith(listOf(HomeCardLinkView("Users", HMENU.pageUsers)))))
+    }
+
+    /** After a switch of user, the earlier user's count is not the new one's, even before the new one is read. */
+    @Test
+    fun anAnswerIsOnlyForTheKeyItWasReadFor() {
+        val answer = CardReadAnswer("7", 24)
+        assertEquals(24, answer.valueFor("7"))
+        assertNull(answer.valueFor("8"))
+        assertNull(answer.valueFor(null))
+        assertEquals(24, CardReadAnswer(null, 24).valueFor(null))
     }
 }

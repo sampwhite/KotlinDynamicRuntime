@@ -50,13 +50,21 @@ fun formsCountLinks(links: List<HomeCardLinkView>, count: FormsCount?): List<Hom
 }
 
 /**
- * How many forms the caller may see, for Home's Forms card, or null while it is read, when it cannot be, or when no card in
- * [cards] asks for it -- then nothing is read ([useCardRead], which says what [decidedAt] is). [client] confines it for a
- * caller who sees across clients.
+ * Whether [cards] have somewhere to say how many forms there are: a card that asks for it, with a link to the listing for
+ * [formsCountLinks] to put it in, which an overlay may have left out. Pure, and covered under `jsNodeTest`.
  */
-fun useFormsCount(cards: List<HomeCard>, decidedAt: Int, client: ConfinedClient?): FormsCount? {
+fun wantsFormsCount(cards: List<HomeCard>): Boolean =
+    cards.any { card -> card.kind == HCARD.kindClientForms && card.links.any { it.page == HMENU.pageForms } }
+
+/**
+ * How many forms the caller may see, for Home's Forms card, or null while it is read, when it cannot be, or when [cards]
+ * have nowhere to say it ([wantsFormsCount]) -- then nothing is read ([useCardRead], which says what [decidedAt] is).
+ * [client] confines it for a caller who sees across clients. Read for [userId], the caller: a switch to another user, who
+ * may be in another client or see fewer forms, shows no count until theirs is read.
+ */
+fun useFormsCount(cards: List<HomeCard>, decidedAt: Int, userId: Long?, client: ConfinedClient?): FormsCount? {
     val words = useShellFacts().formWords
-    val total = useCardRead(cards.any { it.kind == HCARD.kindClientForms }, decidedAt, client?.id, "how many forms there are") {
+    val total = useCardRead(wantsFormsCount(cards), decidedAt, userId?.toString(), "how many forms there are") {
         parseFormsCount(Http.getApi(GEP.formDocs + queryString(formsCountQuery(client))))
     }
     return total?.let { FormsCount(it, client, words) }

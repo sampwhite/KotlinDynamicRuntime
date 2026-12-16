@@ -438,7 +438,8 @@ page's file).
   client named reads every client's forms from the database. Since the card's **Forms** opens every client's for them,
   the count is a link of its own beside it, "3 forms in Acme", to that client's, in its words for a form.
   The card is drawn whatever the read finds, and only its count is left out: at none, before the read answers, and when
-  it fails.
+  it fails. Nothing is read when an overlay left the card no link to the listing (`wantsFormsCount`), and the read is keyed
+  on the user, so after a switch the earlier user's count is never shown as the new one's.
 - **The assistant module's cards** (`ASST.homeCard`, `ASST.createHomeCard`): the configuration assistant, for whoever its
   menu entry is offered to, and "Design your own forms" for a person signed in to `public` where the deployment offers
   the assistant to self-serve clients, until they have made their client (`kdr:madeOwnClient`, issue #1743), when the
@@ -451,9 +452,9 @@ page's file).
   the rest; until the read answers, or if it fails, the card's own words stand. A kind the page does not know draws
   the card's words alone. **A new kind is added in `HomeLiveReads` alone** (`HomeCards.kt`): its read in
   `useHomeLiveReads`, whether it has something to say (`shows`, which `visibleHomeCards` applies), its button's words,
-  its links, and its body. Each read goes through `useCardRead`, where only the latest read lands, so a slow answer from before a
-  refresh never replaces a newer one. It re-reads when Home's config is read again (`decidedAt`, the generation that
-  config was read at), not on the bump itself: a switch of user bumps while Home still holds the old user's cards, and a
+  its links, and its body. Each read goes through `useCardRead`, where only the latest read lands, so a slow answer from
+  before a refresh never replaces a newer one, and an answer is shown only for the `key` it was read for. It re-reads
+  when Home's config is read again (`decidedAt`, the generation that config was read at), not on the bump itself: a switch of user bumps while Home still holds the old user's cards, and a
   read made then, as the new user, from the old one's cards is refused (an administrator's drafts, read as the editor
   switched to). The public home's demos (`GET /user/self/joinable`, refused outside `public`) key on the same.
 - **A card's body may be copy** (`HCARD.textCopy`, issue #1652): `namespace.key` of the shell's `home` file, drawn in

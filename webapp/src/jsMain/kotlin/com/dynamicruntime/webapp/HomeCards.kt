@@ -44,7 +44,7 @@ class HomeCard(
     /** The words of a link to the card in the row under Home's title ([HCARD.jumpLabel]); null for none. */
     val jumpLabel: String? = null,
     val links: List<HomeCardLinkView>,
-    /** The live body the card draws ([HCARD.kind]); null for a card of words alone. */
+    /** What the card reads when it is drawn ([HCARD.kind]); null for a card of words alone. */
     val kind: String?,
     /** The body as `home` copy, `namespace.key` ([HCARD.textCopy]), drawn in place of [text]; null for none. */
     val textCopy: String? = null,
@@ -98,7 +98,7 @@ fun homeCardsFrom(raw: Any?): List<HomeCard> = raw.toJsonListOfMaps().mapNotNull
 }
 
 /**
- * What Home read for the cards whose [HomeCard.kind] draws a live body (issues #1636, #1637, #1638): the workflow
+ * What Home read for the cards whose [HomeCard.kind] reads something (issues #1636, #1637, #1638): the workflow
  * assistant's status, what waits on the caller, the client's unpublished drafts, and how many forms there are, each null
  * until its read answers (or when it cannot be read, or no card asks for it). **A kind is added here alone**: its read in
  * [useHomeLiveReads], whether it has something to say in [shows], its button's words in [actionLabel], its links in
@@ -163,7 +163,7 @@ class HomeLiveReads(
  * to the caller's own client, for one who sees across clients. [assistantOffered], whether the menu offers the
  * configuration assistant, adds its step to the checklist (issue #1639) -- and has its status read for that, even with no
  * card of its own. [ownClient] is the caller's client, the one whose checklist is offered: the card is never offered
- * inside a sandbox, so it is the checklist's own.
+ * inside a sandbox, so it is the checklist's own. [userId] is the caller, whom the count of forms is read for.
  *
  * The checklist is put away in this browser once it is hidden or every step is done, and then is not read at all; what
  * this browser remembers is read once per client, not on every draw. Its steps wait for the assistant's status where the
@@ -177,6 +177,7 @@ fun useHomeLiveReads(
     confinedTo: ConfinedClient?,
     assistantOffered: Boolean,
     ownClient: String?,
+    userId: Long?,
 ): HomeLiveReads {
     val hiddenBefore = useMemo(ownClient) { ownClient != null && checklistHiddenHere(ownClient) }
     // What this browser put away since Home was drawn, beside what it remembers from before: a hide redraws at once.
@@ -198,7 +199,7 @@ fun useHomeLiveReads(
         waiting = useWaitingOnYou(cards, decidedAt, confinedTo?.id),
         confinedTo = confinedTo,
         drafts = useUnpublishedDrafts(cards, decidedAt),
-        formsCount = useFormsCount(cards, decidedAt, confinedTo),
+        formsCount = useFormsCount(cards, decidedAt, userId, confinedTo),
         checklist = checklist,
         checklistHidden = checklistHidden,
         hideChecklist = ::putAway,
@@ -212,10 +213,21 @@ fun useHomeLiveReads(
 fun visibleHomeCards(cards: List<HomeCard>, reads: HomeLiveReads): List<HomeCard> = cards.filter(reads::shows)
 
 /**
+ * What one live card's read answered ([value], null when it failed or found nothing), with the [key] it was made for, so
+ * that an answer for one key is never shown as another's ([valueFor]).
+ */
+class CardReadAnswer<T : Any>(val key: String?, val value: T?) {
+    /** The answer when it was read for [current], the key now; null for an earlier key's. Pure, and covered under `jsNodeTest`. */
+    fun valueFor(current: String?): T? = value.takeIf { key == current }
+}
+
+/**
  * One live card's read (issues #1636, #1637, #1638): [read]'s answer when [wanted], read again whenever the config that
- * decided [wanted] is read again ([decidedAt]) and whenever [key] changes, and null when not wanted. A failed read
- * leaves what was there and says so ([what] names it). **Only the latest read lands**: one overtaken -- by a refresh, a
- * changed [key], or the card going -- is dropped when it answers, so a slow earlier answer never replaces a newer one.
+ * decided [wanted] is read again ([decidedAt]) and whenever [key] changes, and null when not wanted. While it is read
+ * again for the same [key] the earlier answer stays; once [key] changes, that answer is another's, so it is null until
+ * the new one ([CardReadAnswer]). A failed read is null too, and says so on the console ([what] names it): the earlier
+ * answer may no longer be true. **Only the latest read lands**: one overtaken -- by a refresh, a changed [key], or the
+ * card going -- is dropped when it answers, so a slow earlier answer never replaces a newer one.
  *
  * [decidedAt] is the refresh generation that config was read at, never the generation now. A session change bumps the
  * generation before the new caller's config arrives, and a read keyed on the bump would be made as the new caller from
@@ -223,22 +235,22 @@ fun visibleHomeCards(cards: List<HomeCard>, reads: HomeLiveReads): List<HomeCard
  * the config, it waits for the cards that are the new caller's.
  */
 fun <T : Any> useCardRead(wanted: Boolean, decidedAt: Int, key: String?, what: String, read: suspend () -> T?): T? {
-    var value by useState<T?>(null)
+    var answer by useState<CardReadAnswer<T>?>(null)
     val latest = useRef(0)
     useEffect(wanted, decidedAt, key) {
         val token = (latest.current ?: 0) + 1
         latest.current = token
         if (!wanted) {
-            value = null
+            answer = null
             return@useEffect
         }
         homeCardsScope.launch {
             val result = apiResult { read() }
             result.failureOrNull()?.let { console.warn("$errorLogPrefix could not read $what for Home: ${it.message}") }
-            if (latest.current == token) value = result.valueOrNull()
+            if (latest.current == token) answer = CardReadAnswer(key, result.valueOrNull())
         }
     }
-    return value
+    return answer?.valueFor(key)
 }
 
 /**

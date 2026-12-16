@@ -145,6 +145,7 @@ val PageScreen = FC<PageScreenProps> { props ->
         // The checklist's step for the configuration assistant (issue #1639), only where the menu offers it.
         assistantOffered = current?.menu.orEmpty().any { it.id == ASST.menuItem },
         ownClient = current?.user?.client,
+        userId = current?.user?.userId,
     )
     val cards = visibleHomeCards(allCards, reads)
 
