@@ -412,7 +412,7 @@ val EditFormPage = FC<Props> {
                     val allFailures = check.failures + completeness
                     failures = allFailures.ifEmpty { null }
                     revalidate = false
-                    val checked = if (completeness.isEmpty()) check.payload else null
+                    val checked = check.payload?.takeIf { completeness.isEmpty() }?.let { withoutEmptyInReplacements(targetType, it) }
                     // Locked sections (issue #857): an untouched one is left out -- the backend would pass it
                     // unchanged anyway, but there is no reason to send it -- and a changed one goes only as an
                     // override, by someone every such lock allows, with a reason, so a refusal is said here.

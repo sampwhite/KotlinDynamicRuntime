@@ -63,6 +63,7 @@ import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.schema.requiredMsg
 import com.dynamicruntime.common.schema.validate
+import com.dynamicruntime.common.schema.withoutCleared
 import com.dynamicruntime.common.util.jsonArrayResult
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOfStrings
@@ -705,6 +706,23 @@ fun formDocPatchBody(target: Map<String, Any?>, allowAdditionalTraits: Boolean =
 fun lockNoteFor(locks: List<TraitLock>, traitId: String?, form: String = "form"): String? {
     if (traitId == null) return null
     return heldLines(locks.filter { it.traitId == traitId }, form).joinToString(" ").ifEmpty { null }
+}
+
+/**
+ * [target], one patch target as [checkInput] coerced it, without the fields its replacements send empty (issue #2113). An edit's
+ * data is a fragment, so a box that was cleared is a null there, which is how a merge clears a field. A replacement is the whole
+ * entry, where a field left empty is one left out: as null it would make a section typed in and cleared again read as changed.
+ * [targetType] is the one-target patch shape ([formDocPatchTargetType]). Pure, and covered under `jsNodeTest`.
+ */
+fun withoutEmptyInReplacements(targetType: SchType?, target: Map<String, Any?>): Map<String, Any?> {
+    val editsUnion = targetType?.properties?.get(GPF.edits)?.valueType?.itemType?.variants ?: return target
+    val edits = target[GPF.edits].toJsonListOfMaps().map { edit ->
+        val data = edit[GE.data] as? Map<*, *>
+        if (data == null || edit[GED.action].toOptStr() != GedraEditAction.addOrReplace.name) return@map edit
+        val dataType = edit[GE.traitId].toOptStr()?.let { editsUnion.select(it) }?.properties?.get(GE.data)?.valueType
+        if (dataType == null) edit else edit + (GE.data to withoutCleared(dataType, data.toJsonMapOrEmpty()))
+    }
+    return target + (GPF.edits to edits)
 }
 
 /** What [splitLockedEdits] makes of a patch target: the [target] to send, and the locked traits the user changed. */

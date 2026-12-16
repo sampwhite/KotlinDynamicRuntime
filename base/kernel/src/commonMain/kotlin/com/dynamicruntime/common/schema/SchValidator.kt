@@ -468,11 +468,12 @@ data class SchOpts(
      * requiredness -- because it is the value of a property marked [SCH.optionalContents], a fragment whose
      * completeness is settled where it is assembled into a whole, not here (issue #487). Its fields are still
      * validated. A missing field's `default` is not injected either (issue #2087): the field may have a value in the
-     * stored data the fragment folds into, which an injected default would replace. A conditional is waived whole
+     * stored data the fragment folds into, which an injected default would replace. For the same reason a field it
+     * says is empty is kept, as null, where a whole object's is dropped (issue #2113). A conditional is waived whole
      * rather than by half, because the value it keys on may live there too -- so it cannot be judged here at
-     * all. Never set directly; [validateObject] turns it on for exactly the one object under such a property
-     * and off again for anything nested inside, via [withSkipCompleteness], so the relaxation does not leak
-     * down the tree.
+     * all. [validateObject] turns it on for exactly the one object under such a property and off again for
+     * anything nested inside, via [withSkipCompleteness], so the relaxation does not leak down the tree. Set by
+     * a caller only to coerce such a fragment by itself, out of the document it came in (issue #2113).
      */
     val skipCompleteness: Boolean = false,
     /**
@@ -774,6 +775,9 @@ fun validateObject(
         // out. Its `required` check is then answered below by `dropped`, not by the input's own key.
         if (isAbsentValue(prop.valueType, v)) {
             dropped.add(key)
+            // But a fragment saying a field is empty is not one leaving it out (issue #2113): what it folds into may hold a
+            // value, which this clears. Null says so, however the blank was sent.
+            if (opts.skipCompleteness) out?.put(key, null)
             continue
         }
         // Call validateValue unconditionally (it collects failures); only store when coercing. Kept on its

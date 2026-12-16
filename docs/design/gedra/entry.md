@@ -691,13 +691,13 @@ client, answers everything the page draws in one call:
   beside the trait rather than inside an entry, because an action is not a property of a value.
 - **The entry an edit names is its address**: the trait, plus the key values carried in the edit's own `data` for a
   keyed trait. So a delete of a keyed entry sends its key and nothing else.
-- **`data` is validated as a fragment** on the way in (`g-optionalContents`), and the assembled entry is validated
+- **`data` is coerced and validated as a fragment** on the way in (`g-optionalContents`), and the assembled entry is validated
   in full, `required` included, once the edit has been folded over what is stored.
 
 | `action` | entry present | entry absent |
 |---|---|---|
 | `deleteOrNoOp` | removed | nothing; not an error |
-| `addOrMerge` | the supplied keys replace those stored; the others are kept | created from the supplied data |
+| `addOrMerge` | the supplied keys replace those stored, an empty one clearing its field; the others are kept | created from the supplied data |
 | `addOrReplace` | replaced whole | created |
 
 `action` is required, with no default. `data` may be absent only for a delete, and absent data never means delete:
@@ -720,11 +720,11 @@ The answer is one result per target: `{"gedraId": …, "outcomes": [{"traitId": 
 
 ### How a patch runs
 
-**First, admit every target before writing any.** For each target: its kind matches its id; no two edits share an
-address; the gedra exists and the caller's read scope reaches it, or the answer is a 404 naming only the id, so
-absent and out of reach look alike; every trait it stores is supported, unless `allowAdditionalTraits` is set; and
-the trait's save-time functions prepare each edit's data (#728). A refusal here refuses the whole call, and nothing
-is written.
+**First, admit every target before writing any.** For each target: its kind matches its id; the gedra exists and the
+caller's read scope reaches it, or the answer is a 404 naming only the id, so absent and out of reach look alike;
+each edit's data is coerced by its trait's type (#2113); no two edits share an address; every trait it stores is
+supported, unless `allowAdditionalTraits` is set; and the trait's save-time functions prepare each edit's data
+(#728). A refusal here refuses the whole call, and nothing is written.
 
 **Then apply each target in its own transaction**, in a kind order the server chooses (`kindApplyOrder`), not the
 request's. Under the gedra's lock:

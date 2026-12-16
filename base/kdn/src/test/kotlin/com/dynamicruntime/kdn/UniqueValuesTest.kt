@@ -140,7 +140,7 @@ class UniqueValuesTest : StringSpec({
         extra[GDF.gedraId] shouldBe held
         extra[EP.failures].toJsonListOfMaps().single() shouldBe mapOf(
             EP.failurePath to "data.title", EP.failureCode to SchFailCode.valueTaken.name, GE.traitId to "budget",
-            UNQ.value to "Q3 budget ",
+            UNQ.value to "Q3 budget",
             EP.failureMessage to "Value 'Q3 budget' is already used by another of your forms, as 'Q3 Budget'. Choose a different one.",
         )
         owner(client, "other").make("Q3 Budget")

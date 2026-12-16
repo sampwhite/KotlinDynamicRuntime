@@ -1022,6 +1022,15 @@ class SchValidatorTest : StringSpec({
             .map { it.path to it.code } shouldContainExactlyInAnyOrder listOf("frag.b" to SchFailCode.badValue)
     }
 
+    "a blank in a fragment is kept as null, to clear what it folds into, and dropped from a whole object" {
+        val sent = mapOf("frag" to mapOf("a" to "x", "b" to " "))
+        fun coerced(fragment: Boolean) =
+            coerceAndValidate(fragmentTypes(fragment).getValue("core.Outer"), sent).also { it.failures.shouldBeEmpty() }
+                .value.toJsonMapOrEmpty()["frag"]
+        coerced(fragment = true) shouldBe mapOf("a" to "x", "b" to null)
+        coerced(fragment = false) shouldBe mapOf("a" to "x")
+    }
+
     "the relaxation covers only the fragment, not an object nested inside it" {
         val outer = fragmentTypes(fragment = true).getValue("core.Outer")
         // `a` (the fragment's own required) is waived, but `deep` is a nested object whose own `required` `c`

@@ -1062,9 +1062,11 @@ becoming per-client endpoints. The two halves sit at different points and do not
 - **At the boundary**, an endpoint's published and resolved input type stays **global**. The form shows global
   traits, a client's own trait arrives on the union's default branch as plain JSON, and the resolved type is the
   same for every caller — which is what keeps the path-keyed type caches sound.
-- **In the service**, the entries about to be stored are validated against the **caller's client** union. So a
-  client trait that arrived as raw JSON is checked properly after all, against the definition its own client
-  declared.
+- **In the service**, the entries about to be stored are coerced by the **data's client** union and then validated
+  against it. So a client trait that arrived as raw JSON is read and checked properly after all, against the
+  definition its own client declared, and what is stored does not depend on which endpoint took it (#2113): the
+  shared ones, the client's own, and an import all trim the same text, leave out the same blanks, and drop the same
+  fields only the server sets.
 
 Permissive at the edge, strict where it is stored. That is what makes "a client's variant schema is applied when
 creating and patching entries" true without pulling per-client generated endpoints forward — those came later

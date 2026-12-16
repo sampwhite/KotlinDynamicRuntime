@@ -97,7 +97,7 @@ private fun refusalFieldsTable(): String = table(
         GE.traitId to "When a write is refused for what its entries would hold: the trait of the entry, which the path starts " +
             "from (`data.title`).",
         EP.failureEntryKey to "The key of that entry, each key field with its value, for a trait that may have several.",
-        UNQ.value to "For a value that is taken (`${SchFailCode.valueTaken.name}`), the value as it was sent.",
+        UNQ.value to "For a value that is taken (`${SchFailCode.valueTaken.name}`), the value as it would be stored.",
         EP.failureOptions to "For a choice refused, the choices there are, each a value and its label.",
         EP.failureFormRequirement to "Present and true when the data is valid but the form asks for more: a field its layout " +
             "requires, or a choice it does not offer.",
