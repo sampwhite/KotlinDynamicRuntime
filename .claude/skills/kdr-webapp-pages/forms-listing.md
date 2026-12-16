@@ -470,6 +470,13 @@ The words are the page's too (`failureWords`): the layout's message, else the sc
 `fieldLabelOf` (kernel) is the one rule for a field's label:
 the layout's, the field's own title, its name in words. The endpoint catalog keeps paths, as it documents the wire.
 
+**A save that did not go through says so in both places** (issue #2111): at each field, and beside Save, since on a long
+form the fields may be scrolled away. A refusal from the server keeps its full words by Save and marks each field it names
+(`RefusedSave`, `refusedInTrait`, `refusedInEntries`), for as long as the entry holds what was sent: any change to the entry
+may be the one that answers it, so a mark needs no clearing. A failure of a field the form does not draw is said by Save
+only. When the page's own check stops a workflow form's Save, it says "See the fields marked above." (`seeMarked`) until
+those are put right; the other form pages have their summary there. A field flagged as it is left says nothing by Save.
+
 ## A counter's id is shown before the form is saved (issue #1849)
 
 A field a client's counter fills (`g-counter`) is drawn read-only on every form page, with no required mark, since

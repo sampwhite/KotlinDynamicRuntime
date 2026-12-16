@@ -74,6 +74,8 @@ val EditFormPage = FC<Props> {
     var focusRequest by useState(0)
     var running by useState(false)
     var runError by useState<DisplayError?>(null)
+    // The save the server refused, whose fields the form marks (issue #2111).
+    var refusedSave by useState<RefusedSave?>(null)
     var loadError by useState<DisplayError?>(null)
     // The open form could not be loaded (absent, or not this caller's) -- a deep link to a form that is not theirs.
     var notFound by useState(false)
@@ -384,7 +386,9 @@ val EditFormPage = FC<Props> {
                             traitsNotOffered = ruled
                             // Let the trait be typed, not only chosen, when this is the cross-client admin surface (#667).
                             this.openTraitEntry = openTraitEntry
-                            this.failures = withTaken(failures, uniqueChecks.failures)
+                            this.failures = withServerFailures(
+                                failures, uniqueChecks.failures, refusedInEntries(refusedSave, targetType, values, GPF.edits),
+                            )
                             onChange = { values = it; saved = false; editedSinceSave.current = true }
                             onFieldCommit = { path -> uniqueChecks.left(path) }
                             onFieldEdit = { path ->
@@ -441,6 +445,7 @@ val EditFormPage = FC<Props> {
                         running = true
                         runError = null
                         uniqueChecks.saving()
+                        refusedSave = null
                         editedSinceSave.current = false
                         editScope.launch {
                             try {
@@ -477,6 +482,7 @@ val EditFormPage = FC<Props> {
                                 runError = if (uniqueChecks.refused(e)) {
                                     null
                                 } else {
+                                    refusedSave = RefusedSave(sending, refusedFailures(e))
                                     saveError(e) { entryFailureText(targetType, sending, GPF.edits, it, cat.formOpts(entryLabel)) }
                                 }
                             } finally {

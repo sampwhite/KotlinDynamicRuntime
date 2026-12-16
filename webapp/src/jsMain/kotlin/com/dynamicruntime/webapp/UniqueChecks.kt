@@ -182,6 +182,11 @@ fun useUniqueChecks(
     return UniqueChecks(::left, takenFailures(answers, owner, askAt), ::saving, ::refused, refusedShown)
 }
 
-/** [failures] with [taken] beside them, for a form; null -- nothing checked yet -- stays so when none is taken. */
-fun withTaken(failures: List<SchFailure>?, taken: List<SchFailure>): List<SchFailure>? =
-    if (taken.isEmpty()) failures else failures.orEmpty() + taken
+/**
+ * [failures], a form's own checks', with what the server said beside them: the values [taken], and what it [refused] a save
+ * for (issue #2111), which may be one of those. Null -- nothing checked yet -- stays so when the server said nothing.
+ */
+fun withServerFailures(failures: List<SchFailure>?, taken: List<SchFailure>, refused: List<SchFailure>): List<SchFailure>? {
+    val said = (taken + refused).distinctBy { it.path to it.code }
+    return if (said.isEmpty()) failures else failures.orEmpty() + said
+}

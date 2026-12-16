@@ -45,7 +45,7 @@ class EntryFailure(
 
 /**
  * A 400 for a write [failures] refuse (issue #1918): [lead], then each failure's text, with the failures themselves under
- * [EP.failures] of its extra data. A page shows each by the label its own form gives the field, or under the field; a
+ * [EP.failures] of its extra data. A page shows each by the label its own form gives the field, and under the field; a
  * program reads the trait and the path.
  */
 fun entryFailuresException(lead: String, failures: List<EntryFailure>): KdrException =

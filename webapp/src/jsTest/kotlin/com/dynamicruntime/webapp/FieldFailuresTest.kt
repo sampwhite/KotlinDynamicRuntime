@@ -227,6 +227,45 @@ class FieldFailuresTest {
     }
 
     @Test
+    fun aRefusedSaveIsMarkedAtItsFieldsWhileTheEntryHoldsWhatWasSent() {
+        val short = failed("talk", "data.code", SchFailCode.belowMinimum, "Too short.") +
+            (EP.failureUserMessage to "The server's label is short.")
+        val keyed = failed("yearly", "data.lines[1].cost", SchFailCode.wrongType, "No.") + (EP.failureEntryKey to mapOf("year" to "2024"))
+        val later = failed("talk", "data.venue", SchFailCode.wrongType, "m") + (EP.failureCode to "later")
+        val refused = RefusedSave(form, refusedFailures(refusal(short, keyed, later)))
+        fun marks(values: Map<String, Any?>) = refusedInEntries(refused, ftype, values, GDF.entries)
+
+        // Each at its entry's path, a keyed trait's by its key; a code this page does not know is left to the words by Save.
+        assertEquals(listOf("${GDF.entries}[2].data.code", "${GDF.entries}[1].data.lines[1].cost"), marks(form).map { it.path })
+        // Worded by the type here, so the frame can call the field what the form does.
+        assertEquals("Ticket is short.", marks(form).first().called("Ticket").userMessage)
+
+        // An entry that moved is marked where it now is, and one changed anywhere is marked no more.
+        val (first, second, third) = form.getValue(GDF.entries)
+        assertEquals(
+            listOf("${GDF.entries}[0].data.code", "${GDF.entries}[1].data.lines[1].cost"),
+            marks(mapOf(GDF.entries to listOf(third, second))).map { it.path },
+        )
+        val edited = third + (GE.data to values + ("talkTitle" to "Another"))
+        assertEquals(
+            listOf("${GDF.entries}[1].data.lines[1].cost"), marks(mapOf(GDF.entries to listOf(first, second, edited))).map { it.path },
+        )
+        assertEquals(emptyList(), refusedInEntries(null, ftype, form, GDF.entries))
+    }
+
+    @Test
+    fun aRefusedSaveIsMarkedOnAFormOfOneTrait() {
+        val refused = RefusedSave(
+            mapOf("talk" to values), refusedFailures(refusal(failed("talk", "data.talkTitle", SchFailCode.missingRequired, "Needed."))),
+        )
+        assertEquals(listOf("talkTitle" to "Needed."), refusedInTrait(refused, "talk", talk, values).map { it.path to it.message })
+        assertEquals(emptyList(), refusedInTrait(refused, "talk", talk, values + ("code" to "other")))
+        assertEquals(emptyList(), refusedInTrait(refused, "venue", talk, values))
+        assertEquals("See the field marked above.", seeMarked(1).text)
+        assertEquals("See the fields marked above.", seeMarked(2).text)
+    }
+
+    @Test
     fun aFieldIsPointedAtOnlyWhereTheFormDrawsIt() {
         fun path(field: String, opts: FormOpts = opts()) = drawnEntryField(ftype, form, GDF.entries, "talk", field, opts)
         assertEquals("${GDF.entries}[2].data.talkTitle", path("talkTitle"))

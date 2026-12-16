@@ -94,9 +94,11 @@ class UniqueChecksTest {
     fun aTakenValueIsShownBesideWhatTheFormHasFound() {
         val taken = listOf(SchFailure("title", SchFailCode.valueTaken, "Taken."))
         val missing = listOf(SchFailure("note", SchFailCode.missingRequired, "Missing."))
-        assertEquals(missing + taken, withTaken(missing, taken))
-        assertEquals(taken, withTaken(null, taken))
+        assertEquals(missing + taken, withServerFailures(missing, taken, emptyList()))
+        assertEquals(taken, withServerFailures(null, taken, emptyList()))
+        // A save refused for that value among others says it once.
+        assertEquals(taken, withServerFailures(null, taken, taken.map { it.copy(message = "Again.") }))
         // A form not checked yet stays unchecked, rather than drawing a clean result.
-        assertNull(withTaken(null, emptyList()))
+        assertNull(withServerFailures(null, emptyList(), emptyList()))
     }
 }
