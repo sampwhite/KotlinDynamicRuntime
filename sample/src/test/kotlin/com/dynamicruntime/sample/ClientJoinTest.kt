@@ -3,13 +3,11 @@ package com.dynamicruntime.sample
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.exception.EXC
-import com.dynamicruntime.common.flavor.FLV
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.JOIN
 import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.simulation.DesignDemo
-import com.dynamicruntime.kdn.Startup
 import com.dynamicruntime.common.user.ADEP
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.gedra.GEP

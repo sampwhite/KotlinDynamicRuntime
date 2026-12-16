@@ -177,7 +177,11 @@ object MemberSites {
         val out = LinkedHashMap<String, MutableList<String>>()
         for (site in live(config)) {
             val joining = if (site.def.takesMembers) SITE.authCalls else emptyList()
-            for (call in joining + SITE.copyCall + site.def.publicCalls) {
+            for (call in buildList {
+                addAll(joining)
+                add(SITE.copyCall)
+                addAll(site.def.publicCalls)
+            }) {
                 out.getOrPut(EnvGate.normalizeEntry(call)) { mutableListOf() }.add(site.def.name)
             }
         }
