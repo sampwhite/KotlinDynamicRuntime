@@ -54,6 +54,8 @@ val NewFormPage = FC<Props> {
     var focusRequest by useState(0)
     var running by useState(false)
     var runError by useState<DisplayError?>(null)
+    // The save the server refused, whose fields the form marks (issue #2111).
+    var refusedSave by useState<RefusedSave?>(null)
     var loadError by useState<DisplayError?>(null)
     // Named to avoid colliding with the `Button { loading = running }` prop below: an unqualified `loading`
     // inside that builder resolves to this local and fires its setter on every render — an infinite loop.
@@ -145,7 +147,14 @@ val NewFormPage = FC<Props> {
                 // chooses whose form it is; the form itself is still built in this client's rules. Blank creates it
                 // for the caller.
                 if (createsForOthers) {
-                    FormUserPicker { onPick = { pickedUser = it } }
+                    FormUserPicker {
+                        onPick = {
+                            pickedUser = it
+                            // What a save was refused for was said of the user before.
+                            runError = null
+                            refusedSave = null
+                        }
+                    }
                 }
 
                 TableDraftsContext.Provider {
@@ -169,7 +178,9 @@ val NewFormPage = FC<Props> {
                         // The fields the page answers itself, not the form (issues #727, #762): the one list both
                         // create pages use; each defaults absent.
                         omit = formCreateOmittedFields
-                        this.failures = withTaken(failures, uniqueChecks.failures)
+                        this.failures = withServerFailures(
+                            failures, uniqueChecks.failures, refusedInEntries(refusedSave, inputType, values, GDF.entries),
+                        )
                         onChange = { values = it }
                         // Clearing on edit rather than re-checking: a field being corrected must not keep showing the
                         // complaint about what it used to hold, and dropping the last failure returns to null (not an
@@ -199,6 +210,7 @@ val NewFormPage = FC<Props> {
                         running = true
                         runError = null
                         uniqueChecks.saving()
+                        refusedSave = null
                         // The address this create was launched under (#758 review): the return carries *this*
                         // listing context home, and only while the user is still here.
                         val launched = routeParams()
@@ -228,6 +240,7 @@ val NewFormPage = FC<Props> {
                                 runError = if (uniqueChecks.refused(e)) {
                                     null
                                 } else {
+                                    refusedSave = RefusedSave(sending, refusedFailures(e))
                                     saveError(e) { entryFailureText(inputType, sending, GDF.entries, it, cat.formOpts(entryLabel)) }
                                 }
                                 running = false

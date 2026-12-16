@@ -753,9 +753,10 @@ private fun ChildrenBuilder.renderProperties(
     // A conditional-presence rule decides, from what the watched field currently holds, which properties are
     // required and which may not appear at all.
     val condition = type.condition
-    val holds = condition?.holds(type, values) ?: false
-    val forbidden = condition?.forbiddenWhen(holds) ?: emptySet()
-    val alsoRequired = condition?.requiredWhen(holds) ?: emptySet()
+    val forbidden = forbiddenOnForm(type, values, editable)
+    val alsoRequired = condition?.requiredOf(type, values, written = !editable) ?: emptySet()
+    // Whose place only the save can settle (issue #2111): drawn, and marked as required by nothing.
+    val undecided = if (editable) condition?.undecidedOf(type).orEmpty() else emptySet()
     // Changing the watched field re-decides the rule, so anything it now forbids has to go with it. The same
     // reasoning as switching a union's branch: leaving the value behind puts a field on the wire that
     // validation refuses, and the form is no longer showing, which is unfixable from the screen.
@@ -775,9 +776,8 @@ private fun ChildrenBuilder.renderProperties(
         // A key is drawn from the nested object, so the nested object's own rules decide it -- the same guards
         // the property loop below applies, evaluated here against that object and its values (issue #642), so
         // the promotion cannot turn a derived or gated key into an editable box the schema says nobody supplies.
-        val objCond = objType.condition
-        val objForbidden = objCond?.forbiddenWhen(objCond.holds(objType, subMap)) ?: emptySet()
-        val objAlsoRequired = objCond?.requiredWhen(objCond.holds(objType, subMap)) ?: emptySet()
+        val objForbidden = forbiddenOnForm(objType, subMap, editable)
+        val objAlsoRequired = objType.condition?.requiredOf(objType, subMap, written = !editable) ?: emptySet()
         for (keyName in keyFields) {
             val keyProp = objType.properties[keyName] ?: continue
             val derived = keyProp.valueType.derived
@@ -859,8 +859,8 @@ private fun ChildrenBuilder.renderProperties(
                 // response demonstrates by carrying it.
                 name, prop,
                 // Or required on this form by its layout (issue #1022): drawn here, so the schema offers it now.
-                (name in type.required || name in alsoRequired || copy?.entry?.required == true) && !prop.valueType.derived &&
-                    prop.valueType.counter == null,
+                (name in type.required || name in alsoRequired || copy?.entry?.required == true && name !in undecided) &&
+                    !prop.valueType.derived && prop.valueType.counter == null,
                 values[name], seen,
                 // A counter's field (issue #1849) holds the id the page asked for, which nobody types: drawn read-only,
                 // and never marked required, for the reason a derived one is not.
@@ -880,6 +880,19 @@ private fun ChildrenBuilder.renderProperties(
             )
         }
     }
+}
+
+/**
+ * The fields of an object of [type] holding [values] its condition keeps off the form: those it forbids for the answers as
+ * they stand. Where the answer is a **computed** one (issue #2111), an [editable] form cannot know it -- the save works it
+ * out, and the value stored before may no longer be it -- so the fields it decides are drawn, and the save says what was
+ * wrong. All but a counter's, which nobody types: asking for an id the save may then refuse would leave the form
+ * unsaveable, and a create is given one by the server where it turns out to belong.
+ */
+fun forbiddenOnForm(type: SchType, values: Map<String, Any?>, editable: Boolean): Set<String> {
+    val condition = type.condition ?: return emptySet()
+    if (!editable || !condition.awaitsWrite(type)) return condition.forbiddenWhen(condition.holds(type, values))
+    return condition.undecidedOf(type).filterTo(mutableSetOf()) { type.properties[it]?.valueType?.counter != null }
 }
 
 /** One field of an object's form, in drawing order, and -- when the form leaves it out -- why (issue #972). */

@@ -328,6 +328,10 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     var unmetTraits by useState<Set<String>>(emptySet())
     var savingTask by useState<String?>(null)
     var runError by useState<DisplayError?>(null)
+    // The save the server refused, whose fields the form marks (issue #2111).
+    var refusedSave by useState<RefusedSave?>(null)
+    // The task whose Save the page's own check stopped, so that Save can say where to look (issue #2111).
+    var stoppedTask by useState<String?>(null)
     // A save that landed but whose re-read of the view failed (issue #827): said beside the save rather than as a failed
     // save, since the data is stored -- only what the page shows of the form's state may be behind.
     var refreshError by useState<DisplayError?>(null)
@@ -479,7 +483,13 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             .associate { it.traitId to checkTrait(it, byTrait[it.traitId] ?: emptyMap()) }
         failuresByTrait = failuresByTrait + checks.mapValues { it.value.failures }
         wholeChecked = wholeChecked + checks.keys
-        if (checks.values.any { it.failures.isNotEmpty() }) return
+        if (checks.values.any { it.failures.isNotEmpty() }) {
+            // Said beside Save as well as at each field, which may be scrolled away. What an earlier save was told is past.
+            runError = null
+            stoppedTask = task.id
+            return
+        }
+        stoppedTask = null
 
         // An edit sends only the fields its form shows (issue #1071): where the layout lists them, the save writes those
         // and refuses any other, so the hidden answers the page was seeded with stay home.
@@ -509,6 +519,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         savingTask = task.id
         runError = null
         uniqueChecks.saving()
+        refusedSave = null
         refreshError = null
         // The address this save was launched under (#758 review): a create returns to the listing only while the
         // user is still on this page, and carries *this* listing context home -- not whatever page a slow
@@ -598,7 +609,12 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                     updateResolved { it + savedTraitIds }
                 }
             } catch (e: Throwable) {
-                runError = if (uniqueChecks.refused(e)) null else saveError(e) { failureText(task, it, sent[it.traitId].orEmpty()) }
+                runError = if (uniqueChecks.refused(e)) {
+                    null
+                } else {
+                    refusedSave = RefusedSave(sent, refusedFailures(e))
+                    saveError(e) { failureText(task, it, sent[it.traitId].orEmpty()) }
+                }
             } finally {
                 if (!leaving) savingTask = null
             }
@@ -658,6 +674,34 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         val traits = wf.tasks.flatMap { it.traits }.filter { it.traitId in pendingChecks }
         failuresByTrait = failuresByTrait + traits.associate { it.traitId to checkTrait(it).failures }
         pendingChecks = emptySet()
+    }
+    /** What the server said of [trait]'s values as they stand: a value taken, or what it refused a save for. */
+    fun serverSaid(trait: WfTraitView): Pair<List<SchFailure>, List<SchFailure>> =
+        takenIn(trait.traitId) to refusedInTrait(refusedSave, trait.traitId, trait.type, valuesOf(trait.traitId))
+
+    // The task whose Save its own check stopped, while it is the one in view and that check still finds something wrong.
+    val stopped = wf.tasks.firstOrNull { it.id == stoppedTask && it.id == (shownTask ?: it).id }
+        ?.takeIf { task -> wf.savedTraits(task).any { failuresByTrait[it.traitId].orEmpty().isNotEmpty() } }
+    // Once it finds nothing, that Save is past: a field flagged later, as it is left, says nothing beside Save.
+    useEffect(stopped == null) { if (stopped == null) stoppedTask = null }
+    // Beside that Save: every field marked above, the server's marks with the check's, and in words what is wrong where the
+    // form draws no field to mark.
+    val stoppedError = stopped?.let { task ->
+        val wrong = wf.savedTraits(task).flatMap { trait ->
+            val (taken, refused) = serverSaid(trait)
+            withServerFailures(failuresByTrait[trait.traitId].orEmpty(), taken, refused).orEmpty()
+                .distinctBy { it.path }.map { trait to it }
+        }
+        val (marked, unseen) = wrong.partition { (trait, f) -> drawsFailure(trait.type, valuesOf(trait.traitId), f, fieldOpts) }
+        stoppedSave(
+            marked.size,
+            unseen.map { (trait, f) ->
+                failureText(
+                    task, RefusedFailure(trait.traitId, f.path, f.code.name, f.message, f.userMessage, f.options),
+                    valuesOf(trait.traitId),
+                )
+            },
+        )
     }
 
     // Leaving a task in the rail checks it as a whole (issue #718): the user is done with it for now, so what
@@ -1004,10 +1048,14 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                                 this.failures = if (!traitEditable) {
                                     emptyList()
                                 } else {
-                                    shownFailures(
-                                        failuresByTrait[trait.traitId].orEmpty(), committedByTrait[trait.traitId].orEmpty(),
-                                        trait.traitId in wholeChecked,
-                                    ) + takenIn(trait.traitId)
+                                    val (taken, refused) = serverSaid(trait)
+                                    withServerFailures(
+                                        shownFailures(
+                                            failuresByTrait[trait.traitId].orEmpty(), committedByTrait[trait.traitId].orEmpty(),
+                                            trait.traitId in wholeChecked,
+                                        ),
+                                        taken, refused,
+                                    )
                                 }
                                 this.prefill = prefillFor(trait.traitId)
                                 onChange = { valuesByTrait = valuesByTrait + (trait.traitId to it) }
@@ -1346,7 +1394,14 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         // Create for another user (issue #727), admin-only and creation-only: the picker chooses whose form
         // it is; the workflow's fields are still this client's. Blank creates it for the caller.
         if (!isEdit && props.allowCreateForUser == true) {
-            FormUserPicker { onPick = { pickedUser = it } }
+            FormUserPicker {
+                onPick = {
+                    pickedUser = it
+                    // What a save was refused for was said of the user before.
+                    runError = null
+                    refusedSave = null
+                }
+            }
         }
 
         // A multi-task core details workflow shows ONE task at a time, picked from the rail (issue #700) -- so there is one
@@ -1387,7 +1442,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             }
         }
         counterError?.let { errorText("Couldn't get this $form's id.", it) }
-        (runError ?: refusedAtField.takeIf { uniqueChecks.refusedShown })
+        (runError ?: stoppedError ?: refusedAtField.takeIf { uniqueChecks.refusedShown })
             ?.let { errorText(if (isEdit) "Couldn't save the $form." else "Couldn't create the $form.", it) }
         refreshError?.let { errorText("Saved, but couldn't reload the $form, so what it shows may be out of date.", it) }
         designSession?.let { session ->

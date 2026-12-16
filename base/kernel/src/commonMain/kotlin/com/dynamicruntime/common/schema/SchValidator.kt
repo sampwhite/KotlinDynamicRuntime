@@ -886,6 +886,9 @@ private fun callFields(type: SchType, map: Map<*, *>, path: String, failures: Mu
  *
  * Both failures sit on the property they are about rather than on the object, so each lands on a field
  * somebody can go and fix.
+ *
+ * A request is not held to a condition on a computed property (issue #2111), whose value the write has yet to work out
+ * ([SchCondition.awaitsWrite]). The check on what will be stored holds it to that.
  */
 @KdrPrivate
 fun checkCondition(
@@ -898,6 +901,7 @@ fun checkCondition(
     failures: MutableList<SchFailure>,
     opts: SchOpts,
 ) {
+    if (opts.forInput && condition.awaitsWrite(type)) return
     val holds = condition.holds(type, map)
     fun supplied(name: String) = map.containsKey(name) && name !in dropped
     for (name in condition.requiredWhen(holds)) {
@@ -932,12 +936,16 @@ fun checkCondition(
             // itself as something nobody wrote.
             //
             // The one message that names a field, the other one (issue #1918), by its schema name: a form withdraws the
-            // field this is about, so a person filling one in does not meet it.
+            // field this is about, so a person filling one in does not meet it. Except where the other is computed (issue
+            // #2111), and the form could not know: that one is named as the form names it.
             val decider = condition.value?.fmt() ?: "empty"
+            val other = condition.property.let {
+                if (condition.awaitsWrite(type)) fieldLabelOf(it, type.properties[it], opts.labelOf?.invoke(type, it, map)) else it
+            }
             val message = if (holds) {
-                "Value is not allowed when '${condition.property}' is '$decider'."
+                "Value is not allowed when '$other' is '$decider'."
             } else {
-                "Value is only allowed when '${condition.property}' is '$decider'."
+                "Value is only allowed when '$other' is '$decider'."
             }
             failures.add(
                 target?.failure(at, SchFailCode.notAllowed, message, value = map[name])

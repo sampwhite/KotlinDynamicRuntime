@@ -1,6 +1,7 @@
 package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.counter.CTR
+import com.dynamicruntime.common.counter.counterFieldsOf
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.gedra.branchDisplayName
 import com.dynamicruntime.common.gedra.workflow.engagedWorkflowIds
@@ -56,9 +57,11 @@ import com.dynamicruntime.common.schema.PSTAT
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.indexPath
+import com.dynamicruntime.common.schema.requiredMsg
 import com.dynamicruntime.common.schema.validate
 import com.dynamicruntime.common.util.jsonArrayResult
 import com.dynamicruntime.common.util.toJsonListOfMaps
@@ -774,10 +777,15 @@ fun editDataCompletenessFailures(targetType: SchType?, values: Map<String, Any?>
         } else {
             // Present (possibly seeded empty): its fields are on screen, so mark each missing required one. Only
             // the completeness failures checkInput skipped -- `optionalContents` waives `required` alone, so a
-            // wrong type or a bad option is already reported there and adding it here would double it.
-            validate(dataType, supplied.toJsonMapOrEmpty())
-                .filter { it.code == SchFailCode.missingRequired }
-                .forEach { f -> out += f.copy(path = if (f.path.isEmpty()) prefix else childPath(prefix, f.path)) }
+            // wrong type or a bad option is already reported there and adding it here would double it. Read as the request
+            // it is, so nothing is asked for that the server works out, or that waits on it (issue #2111).
+            val data = supplied.toJsonMapOrEmpty()
+            val missing = validate(dataType, data, SchOpts(forInput = true)).filter { it.code == SchFailCode.missingRequired }
+            // But for a counter's id, which the server gives on a create alone: an edit must hold the one it has.
+            val required = dataType.required + dataType.condition?.requiredOf(dataType, data).orEmpty()
+            val noId = counterFieldsOf(dataType).keys.filter { it in required && data[it].toOptStr().isNullOrBlank() }
+                .map { SchFailure(it, SchFailCode.missingRequired, requiredMsg) }
+            (missing + noId).forEach { f -> out += f.copy(path = if (f.path.isEmpty()) prefix else childPath(prefix, f.path)) }
         }
     }
     return out

@@ -28,6 +28,7 @@ import com.dynamicruntime.common.schema.keepGatedFields
 import com.dynamicruntime.common.schema.runWriteFunctions
 import com.dynamicruntime.common.schema.validate
 import com.dynamicruntime.common.schema.withDefaults
+import com.dynamicruntime.common.schema.awaitsWriteWithin
 import com.dynamicruntime.common.sql.KdrTable
 import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.sql.SqlCxt
@@ -571,6 +572,11 @@ class GedraDataService : ServiceInitializer {
          * [GD.creationWorkflowId], never rewritten. Configuration lineage, not a trait -- see [GedraDataRow].
          */
         creationWorkflowId: com.dynamicruntime.common.gedra.workflow.WfRef? = null,
+        /**
+         * The caller's own check on the entries as they will be stored, their computed values in them (issue #2111); see
+         * [GedraPatchTarget.checkWritten]. Run before a counter gives any id, so a refusal uses up none.
+         */
+        checkWritten: ((entries: List<Map<String, Any?>>) -> Unit)? = null,
     ): GedraDataRow {
         ServicePrincipals.refuseWrite(cxt, "create a form") // a principal only reads (issue #2033)
         requireEntryKind(kind)
@@ -648,11 +654,15 @@ class GedraDataService : ServiceInitializer {
         // id only when the caller sent it.
         val slots = cxt.timed("create.counterSlots") { leftOutCounterSlots(cxt, kind, stored, gate) }
         if (slots.isEmpty()) {
-            cxt.timed("create.check") { checkStoredEntries(cxt, kind, stored) }
+            cxt.timed("create.check") {
+                checkStoredEntries(cxt, kind, stored)
+                checkWritten?.invoke(stored)
+            }
             return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, stored, creationWorkflowId) }
         }
         cxt.timed("create.check") {
             checkStoredEntries(cxt, kind, stored, excused = slots.map { it.entryIndex to childPath(GE.data, it.field) }.toSet())
+            checkWritten?.invoke(stored)
         }
         if (kind == GedraDataType.formDoc) cxt.timed("create.planLimit") { PlanLimits.requireRoomForForm(cxt, cxt.client) }
         cxt.timed("create.checks") { runCreateChecks(cxt, kind, stored, creationWorkflowId, imported = false) }
@@ -661,7 +671,10 @@ class GedraDataService : ServiceInitializer {
             if (i !in given) return@mapIndexed entry
             entry + (GE.data to onWrite(entry[GE.traitId].toOptStr().orEmpty(), entry[GE.data].toJsonMapOrEmpty(), null))
         }
-        cxt.timed("create.check") { checkStoredEntries(cxt, kind, filled) }
+        cxt.timed("create.check") {
+            checkStoredEntries(cxt, kind, filled)
+            checkWritten?.invoke(filled)
+        }
         return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, filled, creationWorkflowId, checked = true) }
     }
 
@@ -1676,7 +1689,7 @@ class GedraDataService : ServiceInitializer {
                 edit.withData(prepForSaveData(cxt, kind, edit.traitId, data, cxt.client))
             }
         }
-        return GedraPatchTarget(target.gedraId, edits, target.underLock, target.overrideReason, target.grant)
+        return GedraPatchTarget(target.gedraId, edits, target.underLock, target.checkWritten, target.overrideReason, target.grant)
     }
 
     /**
@@ -1870,6 +1883,10 @@ class GedraDataService : ServiceInitializer {
             }
             val entries = byKey.values.toList()
             checkStoredEntries(txCxt, kind, entries)
+            target.checkWritten?.let { check ->
+                fun keyOf(edit: GedraEdit) = entryKey(edit.traitId, pkFieldsOf(edit.traitId).map { edit.data?.get(it) })
+                check(target.edits.mapNotNull { byKey[keyOf(it)] })
+            }
             bind[GD.gedraId] = target.gedraId.fullId
             bind[GD.data] = row.storedData(entries)
             val changed = sqlCxt.sqlDb.executeStatement(txCxt, stmt, bind)
@@ -2183,14 +2200,24 @@ class GedraDataService : ServiceInitializer {
      * store, and the entry's data as stored before it, or null for a new entry (issue #2032): the functions of the
      * trait's data type in [cxt]'s client -- the data's, as [clientUnion] reads it -- run in order. The data unchanged
      * for a trait whose type declares none, or that this client does not carry.
+     *
+     * Then the defaults a condition on a computed value asks for (issue #2111), of the data or of an object in it, which
+     * could not be read until now: the functions do not see those.
      */
     private fun writeFunctionsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>, Map<String, Any?>?) -> Map<String, Any?> {
         val union = clientUnion(cxt, kind)
         val schema = SchemaService.get(cxt)
+        // Worked out once for each trait written, since it walks the whole type.
+        val awaiting = HashMap<String, Boolean>()
         return { traitId, data, stored ->
             val dataType = traitDataTypeIn(union, traitId)
             val functions = dataType?.let { schema.writeFunctionsFor(cxt, it) }.orEmpty()
-            if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data, stored)
+            val computed = if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data, stored)
+            if (dataType != null && awaiting.getOrPut(traitId) { awaitsWriteWithin(dataType) }) {
+                withDefaults(dataType, computed, written = true)
+            } else {
+                computed
+            }
         }
     }
 

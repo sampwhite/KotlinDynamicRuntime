@@ -113,6 +113,27 @@ class SchFormRulesTest : StringSpec({
         formRequirementFailures(event, emptyMap(), mapOf("venue" to "office")).shouldBeEmpty()
     }
 
+    "a field whose place waits for a computed value is asked for only once it is known (issue #2111)" {
+        val spend = parseSchemaTypes(
+            mapOf(
+                "client.demo.Spend" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "large" to mapOf(SCH.type to SCT.boolean, SCH.derived to true),
+                        "note" to mapOf(SCH.type to SCT.string),
+                    ),
+                    // A large one may have no note, and the form wants one of any other.
+                    SCH.kIf to mapOf(SCH.required to listOf("large"), SCH.properties to mapOf("large" to mapOf(SCH.const to true))),
+                    SCH.kThen to mapOf(SCH.not to mapOf(SCH.required to listOf("note"))),
+                ),
+            ),
+        ).getValue("client.demo.Spend")
+        val forms = mapOf("client.demo.Spend" to layout(mapOf(SL.field to "note", SL.required to true)))
+        formRequirementFailures(spend, forms, mapOf("large" to false)).shouldBeEmpty()
+        formRequirementFailures(spend, forms, mapOf("large" to false), written = true).single().path shouldBe "note"
+        formRequirementFailures(spend, forms, mapOf("large" to true), written = true).shouldBeEmpty()
+    }
+
     "a choice the schema allows but the form does not offer is refused, naming the form's choices" {
         val forms = mapOf("client.demo.Event" to layout(mapOf(SL.field to "venue", SL.choices to listOf(choice("park"), choice("office")))))
         val failure = formRequirementFailures(event, forms, mapOf("venue" to "hotel"), "data").single()

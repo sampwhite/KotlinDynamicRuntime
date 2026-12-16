@@ -87,6 +87,11 @@ fun saveWorkflow(
         WorkflowFormRules.requireMet(cxt, declared, declaredTraits, entries, create = save.kind == WfSaveKind.create)
     }
 
+    // And again as it will be stored (issue #2111), for the fields whose place a value the write computes decides.
+    val checkWritten = { written: List<Map<String, Any?>> ->
+        WorkflowFormRules.requireMetAsWritten(cxt, declared, declaredTraits, written, create = save.kind == WfSaveKind.create)
+    }
+
     return when (save.kind) {
         WfSaveKind.create -> {
             // A create makes a new form (issue #817): one named by id is a caller mistake -- a creation workflow
@@ -103,12 +108,12 @@ fun saveWorkflow(
                 return linkedMapOf<String, Any?>(WSF.saved to false, WSF.unmetTraits to unmet)
             }
             val row = GedraDataService.get(cxt)
-                .createGedra(cxt, GedraDataType.formDoc, entries, creationWorkflowId = declared.ref)
+                .createGedra(cxt, GedraDataType.formDoc, entries, creationWorkflowId = declared.ref, checkWritten = checkWritten)
             // What its maker may read of it (issue #2077).
             val item = cxt.timed("workflow.result") { TraitReadRules.shown(cxt, row).toJsonMap() }
             linkedMapOf<String, Any?>(WSF.saved to true, WSF.item to item)
         }
-        WfSaveKind.edit -> editForm(cxt, declared, gedraId, entries, underLock)
+        WfSaveKind.edit -> editForm(cxt, declared, gedraId, entries, underLock, checkWritten)
     }
 }
 
@@ -162,6 +167,7 @@ private fun editForm(
     gedraId: String?,
     entries: List<Map<String, Any?>>,
     underLock: ((GedraDataRow, List<Map<String, Any?>>) -> Unit)?,
+    checkWritten: (List<Map<String, Any?>>) -> Unit,
 ): Map<String, Any?> {
     val fullId = gedraId
         ?: throw KdrException.mkInput("A '${declared.ref}' edit save needs a ${GDF.gedraId}: the form it updates.")
@@ -195,6 +201,6 @@ private fun editForm(
         // every other field is another form's, kept as it is.
         GedraEdit(GedraEditAction.addOrMerge, traitId, data = data, owns = form.fields)
     }
-    svc.patchGedras(cxt, mapOf(GedraDataType.formDoc to listOf(GedraPatchTarget(id, edits, underLock))), scope)
+    svc.patchGedras(cxt, mapOf(GedraDataType.formDoc to listOf(GedraPatchTarget(id, edits, underLock, checkWritten))), scope)
     return linkedMapOf<String, Any?>(WSF.saved to true, GDF.gedraId to id.fullId)
 }

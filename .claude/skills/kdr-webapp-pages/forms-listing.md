@@ -470,6 +470,15 @@ The words are the page's too (`failureWords`): the layout's message, else the sc
 `fieldLabelOf` (kernel) is the one rule for a field's label:
 the layout's, the field's own title, its name in words. The endpoint catalog keeps paths, as it documents the wire.
 
+**A save that did not go through says so in both places** (issue #2111): at each field, and beside Save, since on a long
+form the fields may be scrolled away. A refusal from the server keeps its full words by Save and marks each field it names
+(`RefusedSave`, `refusedInTrait`, `refusedInEntries`), for as long as the entry holds what was sent: any change to the entry
+may be the one that answers it, so a mark needs no clearing. A failure of a field the form does not draw is said by Save
+only. A reset, or another user picked for the form, drops them all. When the page's own check stops a workflow form's
+Save, it says "See the fields marked above." until what the check found is put right, followed by what is wrong with any
+field the form does not draw (`stoppedSave`); the other form pages have their summary there. A field flagged as it is left
+says nothing by Save.
+
 ## A counter's id is shown before the form is saved (issue #1849)
 
 A field a client's counter fills (`g-counter`) is drawn read-only on every form page, with no required mark, since
@@ -487,7 +496,8 @@ save sends the ids' tokens in `counterTokens`, which no page draws (`formCreateO
 - **The raw editor** asks for none: an empty counter field stays empty there.
 
 **An id is asked for only once the form draws its field** (`wantsId`, issue #2112), by the form's own plan: not one the
-current answers rule out (the number only a refund has), the viewer is not offered, or the layout leaves out. An answer
+current answers rule out (the number only a refund has), the viewer is not offered, or the layout leaves out, nor one
+whose place a computed field decides (issue #2111, `forbiddenOnForm`), which only the save can settle. An answer
 that rules the field out takes its id off the form, and the page keeps the id (`KeptId`), so changing the answer back puts
 the same one back. On an edit the id the form stores comes first (`storedIds`), since a stored id never changes.
 

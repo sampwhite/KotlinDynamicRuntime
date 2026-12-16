@@ -170,15 +170,80 @@ fun saveError(e: Throwable, textOf: (RefusedFailure) -> String): DisplayError {
     return DisplayError(refused.joinToString(" ") { textOf(it) } + ref, DisplayError.Kind.message)
 }
 
-/** What a page says beside Save while a refusal is shown under the field it is about ([UniqueChecks.refusedShown]). */
-val refusedAtField: DisplayError = DisplayError.expected("See the field marked above.")
+/** What a page says beside Save when what is wrong is marked at [count] fields of its form, which may be scrolled away. */
+fun seeMarked(count: Int): DisplayError =
+    DisplayError.expected(if (count == 1) "See the field marked above." else "See the fields marked above.")
 
-/** The index, in [values]' [list] of entries, of the one [failure] is about: its trait's, or the one with its key. */
+/**
+ * What a page says beside a Save its own check stopped (issue #2111): to see the [marked] fields, when any are, and then
+ * what is wrong with those its form does not draw, each as [unseen] words it, since nothing above shows it. Null when there
+ * is neither. Pure, and covered under `jsNodeTest`.
+ */
+fun stoppedSave(marked: Int, unseen: List<String>): DisplayError? {
+    val said = listOfNotNull(seeMarked(marked).text.takeIf { marked > 0 }) + unseen
+    return if (said.isEmpty()) null else DisplayError.expected(said.joinToString(" "))
+}
+
+/** Whether a form section of [type] holding [values], drawn with [opts], draws the field [failure] is at or inside. Pure. */
+fun drawsFailure(type: SchType, values: Map<String, Any?>, failure: SchFailure, opts: FormOpts): Boolean =
+    drawsField(type, values, failure.path.substringBefore('.').substringBefore('['), opts)
+
+/** What a page says beside Save while a refusal is shown under the field it is about ([UniqueChecks.refusedShown]). */
+val refusedAtField: DisplayError = seeMarked(1)
+
+/** Whether this failure is about the entry of trait [traitId] holding [data]: of its trait, and with its key if it has one. */
+private fun RefusedFailure.isAbout(traitId: String?, data: Map<String, Any?>): Boolean =
+    traitId == this.traitId && entryKey.all { (k, v) -> data[k].fmt() == v.fmt() }
+
+/** The index, in [values]' [list] of entries, of the one [failure] is about; -1 when it has none. */
 private fun entryIndexOf(values: Map<String, Any?>, list: String, failure: RefusedFailure): Int =
-    values[list].toJsonListOfMaps().indexOfFirst { entry ->
-        val data = entry[GE.data].toJsonMapOrEmpty()
-        entry[GE.traitId] == failure.traitId && failure.entryKey.all { (k, v) -> data[k].fmt() == v.fmt() }
+    values[list].toJsonListOfMaps().indexOfFirst { failure.isAbout(it[GE.traitId].toOptStr(), it[GE.data].toJsonMapOrEmpty()) }
+
+/**
+ * A save the server refused (issue #2111): what it [sent], as the form held it, and the [failures] it was told. The form
+ * marks each field for as long as its entry holds what was sent, so a mark needs no clearing: any change to the entry may be
+ * the one that answers it, such as lowering an amount that needed a reason.
+ */
+class RefusedSave(val sent: Map<String, Any?>, val failures: List<RefusedFailure>)
+
+/** [failure] of a form of [type] holding [values], for the form to draw under the field, worded there as any other. */
+private fun markOf(type: SchType, values: Map<String, Any?>, failure: RefusedFailure): SchFailure? {
+    // A code this page does not know is said beside Save only.
+    val code = SchFailCode.entries.firstOrNull { it.name == failure.code } ?: return null
+    val place = placeOf(type, values, failure.path, FormOpts())
+    // The author's message made again here, so that the field can name itself in it as the form does.
+    val worded = place.type?.failure(failure.path, code, failure.message, failure.options, failure.value ?: place.value)
+        ?.takeIf { f -> f.userMessage?.let { $$"${" !in it } == true }
+    return worded ?: SchFailure(failure.path, code, failure.message, failure.options, userMessage = failure.userMessage)
+}
+
+/**
+ * The failures of [refused], a save whose `sent` is each trait's values, to draw on a form of the trait [traitId] of data type
+ * [type] now holding [data]. Pure, and covered under `jsNodeTest`.
+ */
+fun refusedInTrait(refused: RefusedSave?, traitId: String, type: SchType, data: Map<String, Any?>): List<SchFailure> {
+    if (refused == null || refused.sent[traitId].toJsonMapOrEmpty() != data) return emptyList()
+    return refused.failures.filter { it.isAbout(traitId, data) }.mapNotNull { markOf(type, data, it) }
+}
+
+/**
+ * The failures of [refused] to draw on a form of [inputType] whose [values] hold a [list] of entries, as its `sent` does, each
+ * at the path its entry now has. Pure, and covered under `jsNodeTest`.
+ */
+fun refusedInEntries(refused: RefusedSave?, inputType: SchType?, values: Map<String, Any?>, list: String): List<SchFailure> {
+    if (refused == null) return emptyList()
+    return refused.failures.mapNotNull { failure ->
+        val type = entryDataType(inputType, list, failure.traitId) ?: return@mapNotNull null
+        fun dataIn(from: Map<String, Any?>) =
+            from[list].toJsonListOfMaps().getOrNull(entryIndexOf(from, list, failure))?.get(GE.data).toJsonMapOrEmpty()
+        val at = entryIndexOf(values, list, failure)
+        val data = dataIn(values)
+        if (at < 0 || data != dataIn(refused.sent)) return@mapNotNull null
+        markOf(type, data, failure)?.let { mark ->
+            mark.copy(path = listOf("$list[$at].${GE.data}", mark.path).filter { it.isNotEmpty() }.joinToString("."))
+        }
     }
+}
 
 /**
  * What a form whose [values] hold a [list] of entries says of [failure] (issue #1918): the entry as the form heads its

@@ -57,6 +57,8 @@ val CreateForUserPage = FC<Props> {
     var loadError by useState<DisplayError?>(null)
     var running by useState(false)
     var runError by useState<DisplayError?>(null)
+    // The save the server refused, whose fields the form marks (issue #2111).
+    var refusedSave by useState<RefusedSave?>(null)
 
     // Load the chosen user's client's create schema when a user is picked (issue #714 mechanism: resolve the
     // endpoint on that client's surface). Re-runs when the picked user changes -- including to null (the box was
@@ -89,6 +91,7 @@ val CreateForUserPage = FC<Props> {
         failures = null
         revalidate = false
         runError = null
+        refusedSave = null
         loadError = null
         if (user == null) {
             loadingSchema = false
@@ -167,7 +170,9 @@ val CreateForUserPage = FC<Props> {
                     fieldLayouts = cat.fieldLayouts
                     // The fields the page answers itself, not the form (issue #762): the one list both create pages use.
                     omit = formCreateOmittedFields
-                    this.failures = withTaken(failures, uniqueChecks.failures)
+                    this.failures = withServerFailures(
+                        failures, uniqueChecks.failures, refusedInEntries(refusedSave, inputType, values, GDF.entries),
+                    )
                     onChange = { values = it }
                     onFieldCommit = { path -> uniqueChecks.left(path) }
                     onFieldEdit = { path ->
@@ -194,6 +199,7 @@ val CreateForUserPage = FC<Props> {
                                 running = true
                                 runError = null
                                 uniqueChecks.saving()
+                                refusedSave = null
                                 val launched = routeParams()
                                 createForUserScope.launch {
                                     try {
@@ -215,6 +221,7 @@ val CreateForUserPage = FC<Props> {
                                         runError = if (uniqueChecks.refused(e)) {
                                             null
                                         } else {
+                                            refusedSave = RefusedSave(values, refusedFailures(e))
                                             saveError(e) { entryFailureText(inputType, values, GDF.entries, it, cat.formOpts(entryLabel)) }
                                         }
                                         running = false
