@@ -95,14 +95,17 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
     // `timingFloor` (issue #1299), on every step below whose time could say whether an account exists -- the code
     // mails, the logins, registration, the claim and the invitation: each answers no sooner than the auth floor.
 
-    // Email a verification code to a new contact (registration).
-    generalEndpoint(AEP.newContactSendVerify, "Emails a verification code to a new email contact.",
+    // Email a verification code to a contact, for registering it or for a sign-in that registers (issue #2120).
+    generalEndpoint(AEP.newContactSendVerify, "Emails a verification code to an email contact, to register it or sign it in.",
         HttpMethod.POST, outputRef = ATYPE.authAck, inputFields = {
             field(AFLD.contactAddress, "The email address to verify.", required = true)
             field(AFLD.contactType, "The contact type (currently only 'email').", required = true)
             field(AFLD.formAuthToken, "The form auth token.", required = true) { sensitive = true }
+            mailSiteField()
         }, timingFloor = true, sessionOnly = true) { c, req ->
-        authHandler(c).sendVerifyToContact(c, req.getReqStr(AFLD.contactAddress).normalizeEmail(), req.getReqStr(AFLD.formAuthToken))
+        authHandler(c).sendVerifyToContact(
+            c, req.getReqStr(AFLD.contactAddress).normalizeEmail(), req.getReqStr(AFLD.formAuthToken), site = siteOf(req),
+        )
         emptyMap<String, Any?>()
     }
 
@@ -114,9 +117,11 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
             field(AFLD.addPassword, "When true, the emailed code is framed for setting/changing a password.") {
                 type = SCT.boolean
             }
+            mailSiteField()
         }, timingFloor = true, sessionOnly = true) { c, req ->
         authHandler(c).sendVerifyToUser(
-            c, req.getReqStr(AFLD.loginId).normalizeLoginId(), req.getReqStr(AFLD.formAuthToken), req.getOptBool(AFLD.addPassword) == true,
+            c, req.getReqStr(AFLD.loginId).normalizeLoginId(), req.getReqStr(AFLD.formAuthToken),
+            addPassword = req.getOptBool(AFLD.addPassword) == true, site = siteOf(req),
         )
         emptyMap<String, Any?>()
     }
@@ -222,6 +227,22 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
         authHandler(c).loginByCode(
             c, req.getReqStr(AFLD.loginId).normalizeLoginId(), req.getReqStr(AFLD.formAuthToken), req.getReqStr(AFLD.verifyCode),
             site = siteOf(req), acknowledged = req.getOptBool(AFLD.acknowledged) == true,
+        )
+    }
+
+    // Log in with an address and the code mailed to it, registering the address first when it has no account (issue #2120).
+    generalEndpoint(AEP.loginOrRegister,
+        "Logs in with an email address and the code mailed to it, registering the address first when it has no account.",
+        HttpMethod.POST, outputRef = UserProfile.infoTypeName, inputFields = {
+            field(AFLD.contactAddress, "The email address the code was mailed to.", required = true)
+            field(AFLD.formAuthToken, "The form auth token.", required = true) { sensitive = true }
+            field(AFLD.verifyCode, "The verification code emailed to the address.", required = true) { sensitive = true }
+            field(AFLD.name, "The person's full name, for a user who has none; a person who has a name keeps it.")
+            siteFields()
+        }, timingFloor = true, sessionOnly = true) { c, req ->
+        authHandler(c).loginOrRegister(
+            c, req.getReqStr(AFLD.contactAddress).normalizeEmail(), req.getReqStr(AFLD.formAuthToken), req.getReqStr(AFLD.verifyCode),
+            name = req.getOptStr(AFLD.name), site = siteOf(req), acknowledged = req.getOptBool(AFLD.acknowledged) == true,
         )
     }
 
@@ -396,10 +417,15 @@ private fun InputFieldsBuilder.siteFields() {
     }
 }
 
+/** The field a member site's page adds to having a code mailed (issue #2120): the site, whose client's words the mail is in. */
+private fun InputFieldsBuilder.mailSiteField() {
+    field(AFLD.site, "The live member site the visitor comes from; the mail is in its client's words.") { maxLength = siteNameMaxLength }
+}
+
 /** The longest site name a request may give: more than any name a component would declare. */
 private const val siteNameMaxLength = 64
 
-/** The site a request's [siteFields] name, or null for none. */
+/** The site a request's [siteFields] or [mailSiteField] name, or null for none. */
 private fun siteOf(req: Map<String, Any?>): String? = req.getOptStr(AFLD.site)?.trim()?.ifEmpty { null }
 
 /** Resolves the [AuthFormHandler] (ensuring it is built). Shared with the profile endpoints (same package). */

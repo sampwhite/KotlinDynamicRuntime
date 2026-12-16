@@ -18,6 +18,12 @@ object AEP {
     const val createInitial = "/auth/user/createInitial"
     const val setLoginData = "/auth/user/setLoginData"
     const val loginByCode = "/auth/login/byCode"
+
+    /**
+     * Sign in with an address and the code [newContactSendVerify] mailed to it, whether or not the address has an account
+     * (issue #2120): one that has none is registered first. For a page that does not ask the visitor which they are.
+     */
+    const val loginOrRegister = "/auth/login/orRegister"
     const val loginByPassword = "/auth/login/byPassword"
     const val loginByGoogle = "/auth/login/google"
 

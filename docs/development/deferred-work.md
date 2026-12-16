@@ -339,6 +339,22 @@ site (issue #2006) is a simpler face, not a fence. When a client wants its membe
 - **A client setting that sends its plain users from `/wa` to its site**, leaving administrators and reviewers the full
   application.
 
+## When a customer needs to keep someone out
+
+Disabling a user (the Enabled box on the Users page) and deleting one recoverably are the same state, and registering
+recovers it (`AuthFormHandler.createInitialUser`): a person who registers again at the address gets the same user back, in
+the client it was in, with the roles a registration gives. A first Google sign-in can bring one back too
+(`UserService.claimUser`). A permanent delete does not keep a person out either: it frees the address, so they may
+register a new user. All of that is deliberate for a delete. Signing in by code and `kdr.signInOrRegister` do refuse a
+person whose only user is disabled (issue #2120), and a member site refuses one disabled in its own client. But registering
+through a site (`kdr.register`) admits a person whose only user is disabled in another client, as a new user in the site's.
+When a customer needs somebody to stay out, such as a person who has left:
+
+- **A blocked state beside disabled**, which registering and Google do not undo, only an administrator. It says who
+  blocked the user and when, and the Enabled box's hint then says what disabling alone does not prevent.
+- **Decide what is blocked**: the user in one client, whose administrator it is for, or the address across the
+  deployment, which is the operator's. Blocking the one must not stop the person signing in to their users elsewhere.
+
 ## When an edge fronts a backend that allows anonymous access
 
 Today an edge challenges **every** proxied request (#419), which is right while it fronts internal

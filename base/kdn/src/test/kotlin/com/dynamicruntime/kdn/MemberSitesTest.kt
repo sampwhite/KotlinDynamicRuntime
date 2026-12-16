@@ -22,6 +22,8 @@ import com.dynamicruntime.common.http.request.ContextFocus
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.TestHttpClient
+import com.dynamicruntime.common.mail.MCOPY
+import com.dynamicruntime.common.mail.MailService
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.site.MemberSites
@@ -36,8 +38,10 @@ import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
 import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.user.PERSONA
+import com.dynamicruntime.common.user.RL
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UserService
+import com.dynamicruntime.common.user.verifyCodeInMail
 import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.toJsonMap
 import io.kotest.assertions.throwables.shouldThrow
@@ -46,15 +50,18 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 /**
  * Member sites (issue #2006): which declared sites a deployment makes live, the boot refusing a site declared badly,
  * the content root serving the live site's pages, only to a visitor who is anonymous or of the site's client, with a
  * placeholder for anyone else (issue #2023), and a visitor who registers or signs in through a site joining its client
- * as the site says. Its sites are a fixture's own, named apart from the grants demo's `grants`, which kdn declares
- * on every boot.
+ * as the site says, or by one call that does either (issue #2120). Its sites are a fixture's own, named apart from the
+ * grants demo's `grants`, which kdn declares on every boot.
  */
 class MemberSitesTest : StringSpec({
 
@@ -88,7 +95,10 @@ class MemberSitesTest : StringSpec({
     // as a demo's client is.
     val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite, readingSite), "applicants, shared, reading")
 
-    fun createClient(client: String, joinRoles: List<ClientJoinRole> = emptyList(), copy: Map<String, Map<String, String>>? = null) {
+    fun createClient(
+        client: String, joinRoles: List<ClientJoinRole> = emptyList(), copy: Map<String, Map<String, String>>? = null,
+        mailCopy: Map<String, Map<String, String>>? = null,
+    ) {
         val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
             defineClient(
                 ClientDef(
@@ -98,6 +108,7 @@ class MemberSitesTest : StringSpec({
                 ),
             )
             copy?.let { fragmentOverlay(AFRAG.auth, it) }
+            mailCopy?.let { fragmentOverlay(AFRAG.mail, it) }
         }
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
         GedraConfigReload.reloadClient(cxt, client)
@@ -106,7 +117,12 @@ class MemberSitesTest : StringSpec({
     // its body with a value the page does not supply, whose shipped words are shown instead.
     val placeholderTitle = "For the program's applicants"
     val placeholderCopy = mapOf(SITEPH.title to placeholderTitle, SITEPH.body to $$"Ask ${nosuch} for help.")
-    createClient(grantsClient, copy = mapOf(SITEPH.namespace to placeholderCopy))
+    // And it names itself the sender of its mails, with its own subject for a code's (issue #2120).
+    val codeMailCopy = mapOf(
+        MCOPY.common to mapOf(MCOPY.fromName to $$"${clientName}"),
+        MCOPY.verifyCode to mapOf(MCOPY.subject to "Your code for the grants program"),
+    )
+    createClient(grantsClient, copy = mapOf(SITEPH.namespace to placeholderCopy), mailCopy = codeMailCopy)
     val guideRole = ClientJoinRole("guide", "Guide", PERSONA.editor, "Show others around.", nameSuffix = "Guide")
     createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around."), guideRole))
 
@@ -149,6 +165,31 @@ class MemberSitesTest : StringSpec({
                 siteFields(site, acknowledged),
             HttpMethod.POST,
         )
+    }
+
+    // A browser at an address of its own, so its sends count against no other case's.
+    fun browserAt(ip: String): TestHttpClient = browser().also { it.setHeader("X-Forwarded-For", ip) }
+
+    fun sendCode(client: TestHttpClient, address: String, token: String, site: String?): RequestHandler = client.sendEditRequest(
+        AEP.newContactSendVerify, null,
+        mapOf(AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to token) + siteFields(site, false),
+        HttpMethod.POST,
+    )
+
+    fun loginOrRegister(
+        client: TestHttpClient, address: String, token: String, code: String, site: String?, more: Map<String, Any?> = emptyMap(),
+    ): RequestHandler = client.sendEditRequest(
+        AEP.loginOrRegister, null,
+        mapOf(AFLD.contactAddress to address, AFLD.formAuthToken to token, AFLD.verifyCode to code) + siteFields(site, false) + more,
+        HttpMethod.POST,
+    )
+
+    // The whole of what a page that does not ask does (issue #2120): one address, the code mailed to it, and one call.
+    fun enter(client: TestHttpClient, address: String, site: String?, vararg more: Pair<String, Any?>): RequestHandler {
+        val token = tokenOf(client)
+        sendCode(client, address, token, site).rptStatusCode shouldBe 200
+        val code = verifyCodeInMail(MailService.get(cxt).lastEmailTo(address).shouldNotBeNull().text).shouldNotBeNull()
+        return loginOrRegister(client, address, token, code, site, more.toMap())
     }
 
     fun me(client: TestHttpClient): Map<String, Any?> = results(client.sendGetRequest(AEP.selfInfo))
@@ -410,6 +451,211 @@ class MemberSitesTest : StringSpec({
         val calls = MemberSites.publicCalls(cxt.instanceConfig)
         SITE.authCalls.forEach { calls[it].shouldNotBeNull() shouldNotContain "reading" }
         calls[SITE.copyCall].shouldNotBeNull() shouldContain "reading"
+    }
+
+    // --- one code for a new visitor and a returning one (issue #2120) -----------------------------------------------
+
+    "one call with the mailed code signs in a new visitor and a returning one, in the site's client" {
+        val client = browserAt("10.212.0.1")
+        enter(client, "once@ms2120.test", "applicants", AFLD.name to " Pat Once ").rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe grantsClient
+        val made = userOf(client)
+        made.name shouldBe "Pat Once"
+        made.isRegistered shouldBe true
+        made.labels shouldContain applicantLabel
+        made.roles shouldContain applicantRole
+        client.sendGetRequest(AEP.logout)
+
+        // The same call for the same address, months later say: the same user, whose name the call does not change.
+        enter(client, "once@ms2120.test", "applicants", AFLD.name to "Somebody Else").rptStatusCode shouldBe 200
+        userOf(client).userId shouldBe made.userId
+        userOf(client).name shouldBe "Pat Once"
+
+        // A person whose only user is in another client is joined to the site's, named as they are there.
+        val elsewhere = browserAt("10.212.0.2")
+        enter(elsewhere, "from@ms2120.test", null, AFLD.name to "Jo Elsewhere").rptStatusCode shouldBe 200
+        me(elsewhere)["client"] shouldBe CL.public
+        elsewhere.sendGetRequest(AEP.logout)
+        enter(elsewhere, "from@ms2120.test", "applicants").rptStatusCode shouldBe 200
+        me(elsewhere)["client"] shouldBe grantsClient
+        userOf(elsewhere).name shouldBe "Jo Elsewhere"
+    }
+
+    "with no site, the one call registers into the deployment's default client and then signs in, and may be repeated" {
+        val client = browserAt("10.212.0.3")
+        val address = "plain@ms2120.test"
+        val token = tokenOf(client)
+        val code = codeFor(token, address)
+        loginOrRegister(client, address, token, code, null).rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe CL.public
+        val made = userOf(client)
+        // The answer was lost, say, and the page sends it again: the code is not spent, and no second user is made.
+        loginOrRegister(client, address, token, code, null).rptStatusCode shouldBe 200
+        userOf(client).userId shouldBe made.userId
+        // What an administrator has made of the user since is left alone.
+        val users = UserService.get(cxt)
+        users.updateUser(cxt, userOf(client).also { it.roles += "reviewer" })
+        loginOrRegister(client, address, token, code, null).rptStatusCode shouldBe 200
+        userOf(client).roles shouldContain "reviewer"
+    }
+
+    "a typed name is taken by a returning visitor who has none, and by their new user in the site's client" {
+        val client = browserAt("10.212.0.11")
+        val address = "nameless@ms2120.test"
+        enter(client, address, null).rptStatusCode shouldBe 200
+        val first = userOf(client)
+        first.name shouldBe null
+        // Through the site, the name is the new user's there; the user elsewhere is left as it was.
+        enter(client, address, "applicants", AFLD.name to " Lee Late ").rptStatusCode shouldBe 200
+        userOf(client).userId shouldNotBe first.userId
+        userOf(client).name shouldBe "Lee Late"
+        UserService.get(cxt).queryByUserId(cxt, first.userId).shouldNotBeNull().name shouldBe null
+
+        // With no site, the user they already have takes it, once.
+        val plain = browserAt("10.212.0.12")
+        enter(plain, "nameless-plain@ms2120.test", null).rptStatusCode shouldBe 200
+        val id = userOf(plain).userId
+        enter(plain, "nameless-plain@ms2120.test", null, AFLD.name to "Sam Later").rptStatusCode shouldBe 200
+        enter(plain, "nameless-plain@ms2120.test", null, AFLD.name to "Somebody Else").rptStatusCode shouldBe 200
+        userOf(plain).userId shouldBe id
+        userOf(plain).name shouldBe "Sam Later"
+    }
+
+    "calls at once for a new address, as a double click makes, all sign in as the one user" {
+        val atOnce = 3
+        val pool = Executors.newFixedThreadPool(atOnce)
+        try {
+            for (site in listOf(null, "applicants")) repeat(15) { round ->
+                val address = "twice-${site ?: "plain"}$round@ms2120.test"
+                val clients = List(atOnce) { browserAt("10.212.2.$it") }
+                val token = tokenOf(clients.first())
+                val code = codeFor(token, address)
+                val start = CountDownLatch(1)
+                val calls = clients.map { client ->
+                    pool.submit<Int> {
+                        start.await()
+                        loginOrRegister(client, address, token, code, site, mapOf(AFLD.name to "Dee Double")).rptStatusCode
+                    }
+                }
+                start.countDown()
+                calls.map {
+                    @Suppress("BlockingMethodInNonBlockingContext")
+                    it.get()
+                } shouldBe List(atOnce) { 200 }
+                clients.map { me(it)["userId"] }.toSet().size shouldBe 1
+                userOf(clients.first()).name shouldBe "Dee Double"
+            }
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    "a wrong code gets the same answers, and the same limit, for an address with an account and one without" {
+        val known = "known@ms2120.test"
+        enter(browserAt("10.212.0.4"), known, "applicants").rptStatusCode shouldBe 200
+
+        // Each answer as its status and its message, then the right code's once the limit is reached.
+        fun answers(address: String, ip: String): List<Pair<Int, Any?>> {
+            val client = browserAt(ip)
+            val token = tokenOf(client)
+            val codes = List(RL.verifyMax + 1) { "WRONG$it" } + codeFor(token, address)
+            return codes.map { code ->
+                val h = loginOrRegister(client, address, token, code, "applicants")
+                h.rptStatusCode to h.rptResponseData?.jsonMap()?.get(EP.errorMessage)
+            }
+        }
+        val forKnown = answers(known, "10.212.0.5")
+        forKnown.map { it.first } shouldBe List(RL.verifyMax) { EXC.badInput } + List(2) { EXC.tooManyRequests }
+        answers("unknown@ms2120.test", "10.212.0.6") shouldBe forKnown
+        UserService.get(cxt).queryIdentityByAddress(cxt, "unknown@ms2120.test") shouldBe null
+
+        // The limit is the sign-in's own: attempts at one call count against the other.
+        val client = browserAt("10.212.0.7")
+        signIn(client, known, "applicants").rptStatusCode shouldBe EXC.tooManyRequests
+    }
+
+    "a disabled user is refused by the one call, and stays disabled" {
+        val users = UserService.get(cxt)
+        for ((i, site) in listOf(null, "applicants").withIndex()) {
+            val address = "off$i@ms2120.test"
+            val client = browserAt("10.212.1.$i")
+            enter(client, address, site).rptStatusCode shouldBe 200
+            val row = userOf(client).also { it.enabled = false }
+            users.updateUser(cxt, row)
+            client.sendGetRequest(AEP.logout)
+            val refused = enter(client, address, site)
+            refused.rptStatusCode shouldBe EXC.badInput
+            message(refused) shouldContain "not active"
+            users.queryByUserId(cxt, row.userId).shouldNotBeNull().enabled shouldBe false
+            me(client)["authId"] shouldBe "anonymous"
+        }
+    }
+
+    "the one call, and the code's mail, are refused through a site that takes no members, and one that is not live" {
+        val client = browserAt("10.212.0.8")
+        val address = "reading@ms2120.test"
+        val token = tokenOf(client)
+        val refusals = mapOf(
+            "reading" to "Nobody registers or signs in through the site 'reading'", "idle" to "not a site of this deployment",
+        )
+        for ((site, why) in refusals) {
+            for (refused in listOf(
+                sendCode(client, address, token, site),
+                loginOrRegister(client, address, token, codeFor(token, address), site),
+            )) {
+                refused.rptStatusCode shouldBe EXC.badInput
+                message(refused) shouldContain why
+            }
+        }
+        MailService.get(cxt).lastEmailTo(address) shouldBe null
+        UserService.get(cxt).queryIdentityByAddress(cxt, address) shouldBe null
+        // A site that takes members opens the call on a node behind the env gate.
+        MemberSites.publicCalls(cxt.instanceConfig)["POST ${AEP.loginOrRegister}"].shouldNotBeNull() shouldContain "applicants"
+    }
+
+    "the one call joins a shared demo space only with the visitor's acknowledgment, and the same code then works" {
+        val client = browserAt("10.212.0.9")
+        val address = "demo@ms2120.test"
+        val token = tokenOf(client)
+        val refused = loginOrRegister(client, address, token, codeFor(token, address), "shared")
+        refused.rptStatusCode shouldBe EXC.badInput
+        message(refused) shouldContain "shared demo space"
+        val told = mapOf(AFLD.acknowledged to true)
+        loginOrRegister(client, address, token, codeFor(token, address), "shared", told).rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe sharedClient
+    }
+
+    "a code sent from a site's page is mailed in its client's words, whether or not the address has an account" {
+        val mail = MailService.get(cxt)
+        val client = browserAt("10.212.0.10")
+
+        // The mail [send] leads to, with its code masked, so two can be compared.
+        fun mailed(address: String, send: (String) -> RequestHandler): List<String?> {
+            val token = tokenOf(client)
+            send(token).rptStatusCode shouldBe 200
+            val sent = mail.lastEmailTo(address).shouldNotBeNull()
+            val code = codeFor(token, address)
+            sent.text shouldContain code
+            return listOf(sent.from, sent.subject, sent.text.replace(code, "######"), sent.html?.replace(code, "######"))
+        }
+
+        val known = "mailed@ms2120.test"
+        enter(client, known, null).rptStatusCode shouldBe 200
+        val toKnown = mailed(known) { sendCode(client, known, it, "applicants") }
+        toKnown[0].shouldNotBeNull() shouldContain "\"Client $grantsClient\""
+        toKnown[1] shouldBe "Your code for the grants program"
+        mailed("mailed-new@ms2120.test") { sendCode(client, "mailed-new@ms2120.test", it, "applicants") } shouldBe toKnown
+        // The sign-in's own code too, though the person's user is in another client.
+        fun signInCode(site: String?) = mailed(known) { token ->
+            client.sendEditRequest(
+                AEP.userSendVerify, null,
+                mapOf(AFLD.loginId to known, AFLD.formAuthToken to token) + siteFields(site, false), HttpMethod.POST,
+            )
+        }
+        signInCode("applicants") shouldBe toKnown
+        // With no site named, the words are as they were: the deployment's.
+        signInCode(null)[1] shouldBe "Your verification code"
+        mailed("mailed-plain@ms2120.test") { sendCode(client, "mailed-plain@ms2120.test", it, null) }[1] shouldBe "Your verification code"
     }
 })
 

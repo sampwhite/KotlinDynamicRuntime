@@ -57,6 +57,7 @@ object SITE {
         "PUT ${AEP.setLoginData}",
         "POST ${AEP.userSendVerify}",
         "POST ${AEP.loginByCode}",
+        "POST ${AEP.loginOrRegister}",
         "GET ${AEP.selfInfo}",
         "GET ${AEP.logout}",
     )

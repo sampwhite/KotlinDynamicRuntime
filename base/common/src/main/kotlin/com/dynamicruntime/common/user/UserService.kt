@@ -147,17 +147,20 @@ class UserService : ServiceInitializer {
     /**
      * The identity at [address], created if there is none. [verifiedAt] set says the address has just been
      * proven (a code read from the inbox, or a Google-verified sign-in); it is stamped on a new identity and
-     * onto an existing one that had not been proven ([AuthIdentityRow.markVerified]).
+     * onto an existing one that had not been proven ([AuthIdentityRow.markVerified]). Of two calls at once for a new
+     * address, the second gets the identity the first made.
      */
     fun getOrCreateIdentity(cxt: KdrCxt, address: String, verifiedAt: Instant? = null): AuthIdentityRow {
-        queryIdentityByAddress(cxt, address)?.let { existing ->
-            if (verifiedAt != null && existing.markVerified(verifiedAt)) {
-                updateIdentity(cxt, existing)
-            }
-            return existing
+        fun existing(): AuthIdentityRow? = queryIdentityByAddress(cxt, address)?.also {
+            if (verifiedAt != null && it.markVerified(verifiedAt)) updateIdentity(cxt, it)
         }
+        existing()?.let { return it }
         val id = cxt.mkUniqueId()
-        insertIdentity(cxt, AuthIdentityRow.mkInitialIdentity(id, address, verifiedAt))
+        try {
+            insertIdentity(cxt, AuthIdentityRow.mkInitialIdentity(id, address, verifiedAt))
+        } catch (e: Exception) {
+            return existing() ?: throw e // an address is one identity's, so another call's insert refuses this one
+        }
         return queryIdentityById(cxt, id)
             ?: throw KdrException("Could not load the just-created identity for '$address'.", code = EXC.internalError)
     }

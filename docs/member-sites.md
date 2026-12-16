@@ -59,7 +59,14 @@ may be made after the node starts. A visitor to a site whose client is missing i
   deployment's default client and its rule for administrators' addresses play no part: the site decides.
 - **Signing in through it.** A person who signs in from the site's page is signed in as their user in its client. One
   who has no user there yet gets one, named as the user they signed in as. A user that one of the client's
-  administrators disabled stays disabled, and the sign-in is refused.
+  administrators disabled stays disabled, and the sign-in is refused. A page may also leave it to the node whether to
+  register or sign in a visitor ([embed guide](embed-guide.md#when-your-page-does-not-ask)), and either way they land in
+  the site's client.
+- **The code's mail.** A code sent from the site's page is mailed in its client's words, for a new address and a known one
+  alike. The words are the `verifyCode` namespace of the `mail` copy file and its `common` one, whose `fromName` is the
+  sender's name, and the client rewords them as it does any other copy (see the
+  [copy reference](reference/copy.md#a-clients-copy-overlay)). Until it gives a `fromName` of its own, such as
+  `${clientName}`, its mails are from the deployment's name.
 - **A shared demo space.** When the client lets visitors join it as a demo, where other visitors see what they do, the
   visitor must acknowledge that the first time they join it, as the web application's Join page asks.
 - **The env gate.** On a node behind the env gate, a visitor needs no env access for the site's registering and signing
