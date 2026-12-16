@@ -275,8 +275,9 @@ class PublicWalkThroughTest : StringSpec({
         val committee = join(visitor, ConfDemo.committeeRole)
         // An editor (issue #1455), and no administrator.
         visitor.getData(AEP.selfInfo)[UPF.roles].toJsonListOfStrings() shouldBe listOf(ROLE.user, ROLE.editor)
-        // The visitor's name, from registering, and the bar telling the two demo users apart by their roles (issue #1689).
-        visitor.getData(AEP.selfInfo)[UPF.name] shouldBe firstName
+        // The visitor's name, from registering, with what the role adds to it (issue #2125), and the bar telling the two demo
+        // users apart by their roles (issue #1689).
+        visitor.getData(AEP.selfInfo)[UPF.name] shouldBe "$firstName (Committee)"
         val roles = visitor.getData(AEP.selfUsers)[AFLD.users].toJsonListOfMaps().associate { it[UCF.userId] to it[UCF.roleLabel] }
         roles shouldBe mapOf(publicUser to null, speaker to "Speaker", committee to "Committee member")
 
@@ -312,6 +313,9 @@ class PublicWalkThroughTest : StringSpec({
         visitor.postData(AEP.switchUser, mapOf(AFLD.userId to speaker))
         val accepted = reviewTask(visitor, gid, ConfDemo.acceptTask)[WVF.approval].toJsonMapOrEmpty()
         accepted[WVF.approved] shouldBe true
+        // Each step says which of the visitor's users gave it, as the page says.
+        accepted[WVF.steps].toJsonListOfMaps().map { it[WVF.approvedByName] } shouldBe
+            listOf("$firstName (Committee)", "$firstName (Organizer)")
         visitor.getData(AEP.selfInfo)[UPF.name] shouldBe firstName
         committee shouldNotBe speaker
     }

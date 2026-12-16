@@ -50,7 +50,8 @@ object JOIN {
 
     /**
      * On a join (issue #2039): the name the other visitors see the joined user by. Needed when the person has none,
-     * since a visitor is never shown by an address; given, it is the joined user's name.
+     * since a visitor is never shown by an address; given, it is the joined user's name, as it is sent. Without it, the
+     * user takes the person's own name as the role shows it ([joinedName]).
      */
     const val shownName = "shownName"
     const val userId = "userId"
@@ -73,11 +74,33 @@ object JOIN {
     const val persona = "persona"
     const val personaSuffix = "personaSuffix"
     const val userLabels = "userLabels"
+    const val nameSuffix = "nameSuffix"
     const val summary = "summary"
 
     const val joinableTypeName = "JoinableClient"
     const val joinableRoleTypeName = "JoinableRole"
     const val resultTypeName = "ClientJoinResult"
+}
+
+/**
+ * The name a person called [name] is shown by in a demo they join as a role with [nameSuffix] (issue #2125):
+ * `Pat (Reviewer)`, or their own name for a role with no suffix. Null when they have no name, since a suffix alone names
+ * nobody. The Join page says it beside each role, and the join uses it when it is sent no name.
+ *
+ * Theme: #VPRIV.
+ */
+fun joinedName(name: String?, nameSuffix: String): String? {
+    val own = name?.trim()?.ifEmpty { null } ?: return null
+    return if (nameSuffix.isEmpty()) own else "$own ($nameSuffix)"
+}
+
+/**
+ * The person's own name, from a joined user's [name] that [joinedName] may have put [nameSuffix] on; a name the suffix is
+ * not on is returned as it is. What another of the person's users takes, so one role's suffix never follows them to another.
+ */
+fun ownNameOf(name: String?, nameSuffix: String): String? {
+    val own = if (nameSuffix.isEmpty()) name else name?.removeSuffix(" ($nameSuffix)")
+    return own?.trim()?.ifEmpty { null }
 }
 
 /**
@@ -89,6 +112,10 @@ object JOIN {
  * Two roles of one client differ by persona or suffix, so a person may hold both: in `confdemo`, the organizer is an
  * administrator and the committee member an editor labeled `committee`, and two roles of one persona would take a
  * suffix to tell them apart.
+ *
+ * [nameSuffix] is what the role adds to the person's name ([joinedName], issue #2125), since an approval or a user picker
+ * shows the name alone and one person may play several roles. It is short, and not the [label], which may be long or hold
+ * a comma. A role that fills in forms leaves it out: its user's name ends up in the forms' data.
  */
 data class ClientJoinRole(
     val name: String,
@@ -97,6 +124,7 @@ data class ClientJoinRole(
     val summary: String,
     val personaSuffix: String = "",
     val userLabels: List<String> = emptyList(),
+    val nameSuffix: String = "",
 ) {
     fun toJsonMap(): Map<String, Any?> = buildMap {
         put(JOIN.name, name)
@@ -104,6 +132,7 @@ data class ClientJoinRole(
         put(JOIN.persona, persona)
         if (personaSuffix.isNotEmpty()) put(JOIN.personaSuffix, personaSuffix)
         if (userLabels.isNotEmpty()) put(JOIN.userLabels, userLabels)
+        if (nameSuffix.isNotEmpty()) put(JOIN.nameSuffix, nameSuffix)
         put(JOIN.summary, summary)
     }
 
@@ -119,6 +148,7 @@ data class ClientJoinRole(
                 summary = m[JOIN.summary].toOptStr().orEmpty(),
                 personaSuffix = m[JOIN.personaSuffix].toOptStr().orEmpty(),
                 userLabels = m[JOIN.userLabels].toJsonListOfStrings(),
+                nameSuffix = m[JOIN.nameSuffix].toOptStr()?.trim().orEmpty(),
             )
         }
 
@@ -133,6 +163,11 @@ data class ClientJoinRole(
                 type = SCT.array
                 items { type = SCT.string }
             }
+            builder.property(
+                JOIN.nameSuffix,
+                "What the role adds, in parentheses, to the name a user joining as it is shown by; without it, the name is the " +
+                    "person's own.",
+            )
             builder.property(JOIN.summary, "A sentence on what the role does.", required = true)
         }
     }

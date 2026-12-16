@@ -231,8 +231,8 @@ Then join as a reviewer, from the same card on the home page, and open the forms
    moves on to its last step, **Commit the decision**. Until a reviewer commits it, the applicant's workflow column says
    **Awaiting the fund's decision**, and **Your application** still has no score.
 5. Choose **Commit the decision**. It asks **Commit this decision?** first, and once you confirm, the step says **Final
-   decision**, with your name and the day. The applicant's **Your application** now shows the score, which they can read
-   but not change.
+   decision**, with your name and the day. (If you joined the demo as a reviewer, your name there has **(Reviewer)**
+   after it.) The applicant's **Your application** now shows the score, which they can read but not change.
 
 On a test instance of your own, sign in as the demo's administrator and open **Reports**: the **Applications** report's
 **Review** column says **Needs a score** for each application waiting for one.

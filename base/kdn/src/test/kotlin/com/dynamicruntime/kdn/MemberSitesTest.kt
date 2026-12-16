@@ -20,6 +20,7 @@ import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.http.request.ContentServer
 import com.dynamicruntime.common.http.request.ContextFocus
 import com.dynamicruntime.common.http.request.RequestHandler
+import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.node.NodeService
@@ -106,7 +107,8 @@ class MemberSitesTest : StringSpec({
     val placeholderTitle = "For the program's applicants"
     val placeholderCopy = mapOf(SITEPH.title to placeholderTitle, SITEPH.body to $$"Ask ${nosuch} for help.")
     createClient(grantsClient, copy = mapOf(SITEPH.namespace to placeholderCopy))
-    createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around.")))
+    val guideRole = ClientJoinRole("guide", "Guide", PERSONA.editor, "Show others around.", nameSuffix = "Guide")
+    createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around."), guideRole))
 
     fun results(h: RequestHandler): Map<String, Any?> = h.rptResponseData?.jsonMap()?.get(EP.results)?.toJsonMap() ?: emptyMap()
     fun browser(): TestHttpClient = TestHttpClient(cxt.instanceConfig)
@@ -331,6 +333,20 @@ class MemberSitesTest : StringSpec({
         client.sendGetRequest(AEP.logout)
         signIn(client, "join@ms2006.test", "applicants").rptStatusCode shouldBe 200
         userOf(client).userId shouldBe joined.userId
+    }
+
+    "a person who last acted as a role that adds to their name is a site's member by their own name (issue #2125)" {
+        val users = UserService.get(cxt)
+        val address = "guide@ms2006.test"
+        val guide = TestUser.create(cxt, address, capabilities = listOf(ROLE.editor), userClient = sharedClient, name = "Gale (Guide)")
+        val row = users.queryByUserId(cxt, guide.userId).shouldNotBeNull()
+        row.joinedAs = guideRole.name
+        users.updateUser(cxt, row)
+
+        val client = browser()
+        signIn(client, address, "applicants").rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe grantsClient
+        userOf(client).name shouldBe "Gale"
     }
 
     "a member an administrator disabled stays out" {

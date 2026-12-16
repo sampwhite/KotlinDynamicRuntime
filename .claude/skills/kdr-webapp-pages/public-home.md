@@ -72,6 +72,12 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
 - **A visitor is shown by a name, never an address** (issue #2039, #VPRIV). The page asks for the name the others see
   (`JOIN.shownName`), filled in from the person's own, and the join is refused when there is none at all. A visitor who
   later clears it is shown as `Visitor <userId>` (`AuthUserRow.publicName`).
+- **A role may add to the name** (issue #2125, `ClientJoinRole.nameSuffix`, kernel `joinedName`). One person plays several
+  roles, and an approval or a user picker shows the name alone, so `Pat` joins as `Pat (Committee)`. The one name field
+  holds the person's own name, and each role not yet joined that adds to it says **The others will see you as Pat
+  (Committee)**, as it is typed. A role that fills in forms adds nothing, since its user's name ends up in the forms'
+  data (the claims demo's **Your name**), and neither does a demo's only role. A name is kept by a user that has one, and
+  a member site's sign-in takes the earlier role's suffix off before it names the new user (`ClientJoin.ownNameOfPerson`).
 - **A visitor sees no other person's address and mails nobody** (issue #2039, `VisitorPrivacy`). The shell config's
   `state.demoVisitor` says the caller is one. Another person's user reaches them with no `primaryId` (and no placeholder
   `username`, which holds it) and `addressHidden` set, which the Users page shows as `hiddenAddressText` and names by
@@ -93,10 +99,11 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   it.
 - **A joined user is stamped a visitor's** (issue #1668): `ClientJoin.join` records the role in the user's data
   (`AuthUserRow.joinedAs`), since persona and suffix cannot tell a visitor from the client's own administrator.
-- **A joined user is the same person, by name and role** (issue #1689): a join gives a user with no name the name of
-  the user the person joined from, and the switch list carries the role's label (`UserChoice.roleLabel`, from the
-  client's `joinRoles` by `joinedAs`), which the bar's bracket says in place of the persona: `Pat [Conference demo ·
-  Speaker]`, `[Conference demo · Committee member]`. A role the client no longer offers falls back to the persona.
+- **A joined user is the same person, by name and role** (issue #1689): a join sent no name gives a user with no name
+  the name of the user the person joined from, with what the role adds to it, and the switch list carries the role's
+  label (`UserChoice.roleLabel`, from the client's `joinRoles` by `joinedAs`), which the bar's bracket says in place of
+  the persona: `Pat [Conference demo · Speaker]`, `[Conference demo · Committee member]`. A role the client no longer
+  offers falls back to the persona.
 - **A demo client's home page is its own** (issue #1692): each demo's configuration overlays the `home` file's `title`
   and `intro` (confdemo in its `base` bundle, `designDemoConfig`, acme's source overlay), saying what the demo is and
   where its joiner starts, in the words of the joiner's own menu (**My forms** for a speaker, **Forms** for an

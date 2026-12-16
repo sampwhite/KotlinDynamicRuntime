@@ -8,8 +8,10 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.ClientJoin
 import com.dynamicruntime.common.gedra.ClientService
 import com.dynamicruntime.common.gedra.isSandboxClient
+import com.dynamicruntime.common.gedra.joinedName
 import com.dynamicruntime.common.http.request.ContentServer
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.user.AEP
@@ -175,7 +177,11 @@ object MemberSites {
         val out = LinkedHashMap<String, MutableList<String>>()
         for (site in live(config)) {
             val joining = if (site.def.takesMembers) SITE.authCalls else emptyList()
-            for (call in joining + SITE.copyCall + site.def.publicCalls) {
+            for (call in buildList {
+                addAll(joining)
+                add(SITE.copyCall)
+                addAll(site.def.publicCalls)
+            }) {
                 out.getOrPut(EnvGate.normalizeEntry(call)) { mutableListOf() }.add(site.def.name)
             }
         }
@@ -324,11 +330,13 @@ object MemberSites {
         }
         val missing = member.userLabels.filterNot { it in row.labels }
         // A shared demo's visitor is stamped with the join role the site's member is (issue #1668), as one who joined is.
-        val joinedAs = joinRoles.firstOrNull { it.persona == member.persona && it.personaSuffix == member.personaSuffix }?.name
+        val joinRole = joinRoles.firstOrNull { it.persona == member.persona && it.personaSuffix == member.personaSuffix }
+        val joinedAs = joinRole?.name
         val stamp = joinedAs != null && row.joinedAs != joinedAs
-        // The person's name, from the user they signed in as, for a user that has none: a joined user is the same person.
+        // The person's name, from the user they signed in as, for a user that has none: a joined user is the same person,
+        // shown as this join role shows them (issue #2125) and not as the last one they acted as did.
         val name = if (row.name.isNullOrBlank() && joinedFrom != null && joinedFrom.userId != row.userId) {
-            joinedFrom.name?.trim()?.ifEmpty { null }
+            joinedName(ClientJoin.ownNameOfPerson(cxt, joinedFrom), joinRole?.nameSuffix.orEmpty())
         } else {
             null
         }

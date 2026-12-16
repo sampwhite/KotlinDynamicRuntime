@@ -268,6 +268,7 @@ fun grantsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo.clie
                         persona = PERSONA.editor,
                         userLabels = listOf(GrantsDemo.reviewerLabel),
                         summary = "Score the applications other visitors make.",
+                        nameSuffix = "Reviewer",
                     ),
                 ),
             ),

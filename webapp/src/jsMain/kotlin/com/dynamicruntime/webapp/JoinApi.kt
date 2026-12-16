@@ -2,6 +2,7 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.gedra.JOIN
+import com.dynamicruntime.common.gedra.joinedName
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.util.toJsonListOrEmpty
@@ -11,10 +12,12 @@ import com.dynamicruntime.common.util.toOptStr
 
 /**
  * A role a demo client may be joined as (issue #1248): the caller's user in it when they have joined as it, and
- * [removed] when they did and one of the client's administrators has since disabled that user.
+ * [removed] when they did and one of the client's administrators has since disabled that user. [nameSuffix] is what the
+ * role adds to their name ([joinedName], issue #2125), empty for nothing.
  */
 class JoinRoleView(
     val name: String, val label: String, val persona: String, val summary: String, val userId: Long?, val removed: Boolean = false,
+    val nameSuffix: String = "",
 ) {
     val isAdmin: Boolean get() = persona == PERSONA.admin
     val isEditor: Boolean get() = persona == PERSONA.editor
@@ -46,6 +49,7 @@ fun parseJoinable(envelope: Map<String, Any?>): List<JoinableView> = envelope[EP
                 summary = role[JOIN.summary].toOptStr().orEmpty(),
                 userId = role[JOIN.userId].toOptLong(),
                 removed = role[JOIN.removed] == true,
+                nameSuffix = role[JOIN.nameSuffix].toOptStr().orEmpty(),
             )
         },
         joined = m[JOIN.joined] == true,
@@ -83,8 +87,19 @@ fun joinDisclosure(client: JoinableView): List<String> = buildList {
     add("Joining adds a user of your own in ${client.name}. Your other accounts stay yours, in the account menu.")
 }
 
-/** What the Join page says under the name it asks for (issue #2039). */
-const val joinNameHint = "The other visitors see you by this name. They never see your email address."
+/**
+ * What the Join page says under the name it asks for (issue #2039), and where a role of [client] still to be
+ * joined adds to it (issue #2125), that the role says so.
+ */
+fun joinNameHint(client: JoinableView): String {
+    val adds = client.roles.any { it.nameSuffix.isNotEmpty() && it.userId == null && !it.removed }
+    val added = if (adds) " Where a role below adds to it, it says so." else ""
+    return "The other visitors see you by this name.$added They never see your email address."
+}
+
+/** The name the others will see a visitor called [name] by as [role], where it is not simply [name]; null otherwise. */
+fun joinedNameShown(role: JoinRoleView, name: String?): String? =
+    if (role.nameSuffix.isEmpty()) null else joinedName(name, role.nameSuffix)
 
 /** The acknowledgment the Join page asks for before it sends a join (issue #1248). */
 const val joinAcknowledgment = "I understand that this is a shared space, and that other visitors see what I do here."

@@ -18,11 +18,14 @@ class JoinApiTest {
                 JOIN.clientName to "Conference demo",
                 JOIN.description to "A conference's call for talks.",
                 JOIN.roles to listOf(
-                    mapOf(JOIN.name to "organizer", JOIN.label to "Organizer", JOIN.persona to PERSONA.admin, JOIN.summary to "Run it."),
+                    mapOf(
+                        JOIN.name to "organizer", JOIN.label to "Organizer", JOIN.persona to PERSONA.admin,
+                        JOIN.summary to "Run it.", JOIN.nameSuffix to "Organizer",
+                    ),
                     mapOf(JOIN.name to "speaker", JOIN.label to "Speaker", JOIN.persona to PERSONA.member, JOIN.summary to "Submit a talk."),
                     mapOf(
                         JOIN.name to "committee", JOIN.label to "Committee member", JOIN.persona to PERSONA.editor,
-                        JOIN.summary to "Review.", JOIN.userId to 42,
+                        JOIN.summary to "Review.", JOIN.userId to 42, JOIN.nameSuffix to "Committee",
                     ),
                 ),
             ),
@@ -94,6 +97,19 @@ class JoinApiTest {
         val members = JoinableView("x", "X", null, listOf(JoinRoleView("speaker", "Speaker", PERSONA.member, "", null)))
         val text = joinDisclosure(members).joinToString(" ")
         assertTrue("As one" !in text, text)
+    }
+
+    @Test
+    fun aRoleThatAddsToTheNameSaysTheNameTheOthersSee() {
+        val demo = parseJoinable(envelope).single()
+        val (_, speaker, committee) = demo.roles
+        assertEquals("Pat (Committee)", joinedNameShown(committee, " Pat "))
+        // Nothing to say for a role that adds nothing, or while no name is typed.
+        assertNull(joinedNameShown(speaker, "Pat"))
+        assertNull(joinedNameShown(committee, " "))
+        // The name field's hint points to the roles only where one still to be joined adds something.
+        assertTrue("Where a role below adds to it" in joinNameHint(demo))
+        assertTrue("role" !in joinNameHint(JoinableView("x", "X", null, listOf(speaker, committee))))
     }
 
     @Test
