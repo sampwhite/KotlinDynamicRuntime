@@ -92,7 +92,8 @@ kotlin {
 
         // "Turn Kotlin into TypeScript": emit `.d.ts` declarations for every
         // `@JsExport`-annotated declaration. Output lands next to the JS bundle
-        // under build/dist/js/productionExecutable (and the kotlin/ compile dir).
+        // under build/dist/js/productionExecutable, and in the compile dir: kotlin-production/
+        // for the production build, kotlin/ for the development one (issue #2133).
         generateTypeScriptDefinitions()
     }
 
