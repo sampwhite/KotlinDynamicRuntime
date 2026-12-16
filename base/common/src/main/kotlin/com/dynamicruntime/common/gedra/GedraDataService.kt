@@ -521,6 +521,24 @@ class GedraDataService : ServiceInitializer {
     }
 
     /**
+     * Runs every registered [GedraCreateCheck] whose feature is on for the owner's client over a gedra about to be created
+     * from [stored] (issue #2114). A refusal throws, and the caller writes nothing.
+     */
+    fun runCreateChecks(
+        cxt: KdrCxt,
+        kind: GedraDataType,
+        stored: List<Map<String, Any?>>,
+        creationWorkflowId: com.dynamicruntime.common.gedra.workflow.WfRef?,
+        imported: Boolean,
+        earlierInImport: List<List<Map<String, Any?>>> = emptyList(),
+    ) {
+        val checks = SchemaService.get(cxt).createChecks().filter { gedraFeatureEnabled(cxt, cxt.client, it.featureName) }
+        if (checks.isEmpty()) return
+        val creation = GedraCreation(cxt.client, cxt.userId, kind, stored, creationWorkflowId, imported, earlierInImport)
+        checks.forEach { it.check(cxt, creation) }
+    }
+
+    /**
      * The order a patch applies kinds in (issue #337): declaration order, which is arbitrary but **fixed**. What
      * matters is that the server chooses it, so a caller cannot reorder the phases by reordering their request.
      *
@@ -623,7 +641,8 @@ class GedraDataService : ServiceInitializer {
         //
         // A counter's field an entry leaves out is given its id by the server (issue #1852), issued only once nothing
         // before the write can refuse the create, so a refused one uses up no id: the check first, excusing the fields
-        // the server fills, then the plan's room for the form. Then the ids, the `g-onWrite` functions again over the
+        // the server fills, then the plan's room for the form and the components' create checks (issue #2114), which so see
+        // such a field still empty. Then the ids, the `g-onWrite` functions again over the
         // data that now holds them (a value computed from an id), and the whole check on what will be stored. The
         // write's claim hook takes the tokens as it takes a page's. A save-time function has run by then, so it sees an
         // id only when the caller sent it.
@@ -636,13 +655,14 @@ class GedraDataService : ServiceInitializer {
             checkStoredEntries(cxt, kind, stored, excused = slots.map { it.entryIndex to childPath(GE.data, it.field) }.toSet())
         }
         if (kind == GedraDataType.formDoc) cxt.timed("create.planLimit") { PlanLimits.requireRoomForForm(cxt, cxt.client) }
+        cxt.timed("create.checks") { runCreateChecks(cxt, kind, stored, creationWorkflowId, imported = false) }
         val given = slots.map { it.entryIndex }.toSet()
         val filled = cxt.timed("create.counterIds") { fillCounterIds(cxt, stored, slots) }.mapIndexed { i, entry ->
             if (i !in given) return@mapIndexed entry
             entry + (GE.data to onWrite(entry[GE.traitId].toOptStr().orEmpty(), entry[GE.data].toJsonMapOrEmpty(), null))
         }
         cxt.timed("create.check") { checkStoredEntries(cxt, kind, filled) }
-        return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, filled, creationWorkflowId) }
+        return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, filled, creationWorkflowId, checked = true) }
     }
 
     /** A counter's field an entry of a create leaves out (issue #1852): which entry, which field, and which counter. */
@@ -733,9 +753,14 @@ class GedraDataService : ServiceInitializer {
         kind: GedraDataType,
         stored: List<Map<String, Any?>>,
         creationWorkflowId: com.dynamicruntime.common.gedra.workflow.WfRef?,
+        imported: Boolean = false,
+        /** Whether the create checks have run already: before a counter's ids were issued, so a refusal used none. */
+        checked: Boolean = false,
     ): GedraDataRow {
         // What the client's plan allows (issue #1109): every create of a form passes here, an import's too.
         if (kind == GedraDataType.formDoc) cxt.timed("create.planLimit") { PlanLimits.requireRoomForForm(cxt, cxt.client) }
+        // And the components' create checks (issue #2114), on what will be stored, before anything is.
+        if (!checked) cxt.timed("create.checks") { runCreateChecks(cxt, kind, stored, creationWorkflowId, imported) }
         val gedraId = gedraService.intern(cxt.mkGedraId(kind, cxt.client, GedraIdContext.ui))
         // Run the whole write on a transaction-scoped context created before the transaction (issue #687), so it
         // owns the transaction's session and a post-write hook that rebinds the owner and writes state reuses
@@ -1388,6 +1413,11 @@ class GedraDataService : ServiceInitializer {
             TraitWriteRules.requireAtCreation(cxt, cxt.client, survivors)
             // And their read rules (issue #2077), for whoever imports: an administrator passes them.
             TraitReadRules.requireAtCreation(cxt, cxt.client, survivors)
+            // And the components' create checks (issue #2114), here as well as at the write, so a refused document leaves
+            // no earlier one of the import stored: each is handed the documents validated before it, which are not stored
+            // yet, as a clash with one of them is a clash all the same. No option forgives a refusal: the form is not
+            // invalid but not allowed.
+            runCreateChecks(cxt, kind, survivors, null, imported = true, earlierInImport = plans.map { it.first })
             plans.add(survivors to excluded.toList())
         }
 
@@ -1395,7 +1425,7 @@ class GedraDataService : ServiceInitializer {
         // transaction. What phase one buys is that a *validation* fault never leaves a partial import; a mid-
         // insert infrastructure failure is a separate, larger concern, noted with the patch's own.)
         val imported = plans.map { (survivors, excluded) ->
-            GedraImportedDoc(insertStoredGedra(cxt, kind, survivors, null).gedraId.fullId, excluded)
+            GedraImportedDoc(insertStoredGedra(cxt, kind, survivors, null, imported = true).gedraId.fullId, excluded)
         }
         return GedraImportResult(
             imported,

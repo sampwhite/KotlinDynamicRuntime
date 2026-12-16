@@ -44,6 +44,7 @@ import com.dynamicruntime.common.gedra.GedraConfigIssue
 import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
 import com.dynamicruntime.common.gedra.GedraStateDeriver
 import com.dynamicruntime.common.gedra.GedraTrait
+import com.dynamicruntime.common.gedra.GedraCreateCheck
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.GedraWriteHook
 import com.dynamicruntime.common.gedra.ListingDef
@@ -1098,6 +1099,9 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
 
     /** The registered write guards (issue #857); see [GedraWriteGuard]. */
     fun writeGuards(): List<GedraWriteGuard> = collector?.writeGuards ?: emptyList()
+
+    /** The registered checks on a gedra about to be created (issue #2114). */
+    fun createChecks(): List<GedraCreateCheck> = collector?.createChecks ?: emptyList()
 
     /** [client]'s listing-wide settings (issue #1599): how its forms listing is drawn as a whole. */
     fun listingDefFor(client: String): ListingDef = collector?.gedraConfigs?.listingFor(client) ?: ListingDef.defaults

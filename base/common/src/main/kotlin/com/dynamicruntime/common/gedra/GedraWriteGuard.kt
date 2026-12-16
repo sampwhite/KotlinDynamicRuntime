@@ -33,7 +33,8 @@ class GedraGuardedWrite(
  * gedra goes through the patch -- the raw editor, the patch endpoint, the core details workflow's and a workflow's
  * saves -- and its deletion through the delete, so the two cover them all; a create or an import makes a new gedra,
  * which has no state to guard it by. (A trait's write rule holds on those too, so `GedraDataService` asks it there itself:
- * `TraitWriteRules.requireAtCreation`, issue #2065.)
+ * `TraitWriteRules.requireAtCreation`, issue #2065. A component's own say over a new gedra is a [GedraCreateCheck], issue
+ * #2114.)
  *
  * On a patch a guard may also answer with what to do with the write ([GedraGuardAnswer]): a **state change** -- the trail
  * a permitted override leaves, say -- and traits to remove with it (issue #2067). Null for neither; a delete ignores it.
