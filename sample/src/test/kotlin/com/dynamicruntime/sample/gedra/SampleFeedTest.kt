@@ -17,7 +17,7 @@ class SampleFeedTest : StringSpec({
         val visits = acme.getItems(FEED.path, source)
         visits.map { it[FEED.title] } shouldBe listOf("North Yard", "River Plant", "Hill Depot")
         // Hill Depot's further link (issue #2115) comes through with its label.
-        visits.last()[FEED.links] shouldBe listOf(mapOf(FEED.label to "About site visits", FEED.link to "/wa/page/${SF.siteVisitsPage}"))
+        visits.last()[FEED.links] shouldBe listOf(mapOf(FEED.label to "New form", FEED.link to "/wa/forms/new"))
         TestUser.create(cxt, "visits@feed2093.test", userClient = SC.globex).getItems(FEED.path, source).shouldBeEmpty()
     }
 })
