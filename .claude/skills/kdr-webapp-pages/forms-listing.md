@@ -474,8 +474,10 @@ the layout's, the field's own title, its name in words. The endpoint catalog kee
 form the fields may be scrolled away. A refusal from the server keeps its full words by Save and marks each field it names
 (`RefusedSave`, `refusedInTrait`, `refusedInEntries`), for as long as the entry holds what was sent: any change to the entry
 may be the one that answers it, so a mark needs no clearing. A failure of a field the form does not draw is said by Save
-only. When the page's own check stops a workflow form's Save, it says "See the fields marked above." (`seeMarked`) until
-those are put right; the other form pages have their summary there. A field flagged as it is left says nothing by Save.
+only. A reset, or another user picked for the form, drops them all. When the page's own check stops a workflow form's
+Save, it says "See the fields marked above." until what the check found is put right, followed by what is wrong with any
+field the form does not draw (`stoppedSave`); the other form pages have their summary there. A field flagged as it is left
+says nothing by Save.
 
 ## A counter's id is shown before the form is saved (issue #1849)
 

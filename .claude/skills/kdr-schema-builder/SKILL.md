@@ -528,10 +528,12 @@ type("ExpenseData") {
 - **A condition may be on a computed field** (issue #2111): `presentWhen("why", on = "large", value = true)`, with `large`
   worked out on write. The value is not known until then (`SchCondition.awaitsWrite`), so a request is neither refused nor
   given a default by it, and a value the caller sends or the form stored before is not read: what will be stored is
-  checked with the new one, after which the defaults it asks for are filled in (the functions do not see those). A form
+  checked with the new one, after which the defaults it asks for are filled in (the functions do not see those). What a
+  workflow's layout requires of such a field is asked then too (`WorkflowFormRules.requireMetAsWritten`). A form
   being filled in always offers the field, unmarked, and the save says if it was wanted or not; word the field's
   description to say when. A counter's field under such a condition is given its id by the server on a create; an edit
-  that brings it about cannot be saved, since the page cannot know to ask for one.
+  that brings it about cannot be saved, since the page cannot know to ask for one. Nor can one that rules out an id the
+  form already stores, under this condition or any other: a stored id does not change.
 - **A client's alteration only adds to them** (`MergeRule.Append`): its functions follow the type's own, which it can
   neither change nor remove. An alteration that leaves `g-onWrite` out keeps the type's functions; one that mentions it
   and drops or changes any (`null`, or a list not starting with them) is refused as a whole, like a widening -- any merge

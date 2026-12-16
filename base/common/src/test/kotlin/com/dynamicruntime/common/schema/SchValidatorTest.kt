@@ -1140,6 +1140,34 @@ class SchValidatorTest : StringSpec({
             "Value is only allowed when 'Is large' is 'true'."
     }
 
+    "a condition on a computed field is found at any depth" {
+        val types = parseSchemaTypes(
+            schemaDefs(cxt, "core") {
+                type("Spend") {
+                    type = SCT.kObject
+                    property("isLarge", "Whether it is over the limit.") { type = SCT.boolean; derived = true }
+                    property("why", "Why so much.") { default = "agreed" }
+                    presentWhen("why", on = "isLarge", value = true)
+                }
+                type("Trip") {
+                    type = SCT.kObject
+                    property("spends", "What was spent.") { type = SCT.array; items { ref("Spend") } }
+                }
+                type("Tree") {
+                    type = SCT.kObject
+                    property("branches", "Trees in turn.") { type = SCT.array; items { ref("Tree") } }
+                }
+            },
+        )
+        awaitsWriteWithin(types.getValue("core.Spend")) shouldBe true
+        awaitsWriteWithin(types.getValue("core.Trip")) shouldBe true
+        // One that holds itself is looked at once.
+        awaitsWriteWithin(types.getValue("core.Tree")) shouldBe false
+        val trip = mapOf("spends" to listOf(mapOf("isLarge" to true)))
+        withDefaults(types.getValue("core.Trip"), trip, written = true) shouldBe
+            mapOf("spends" to listOf(mapOf("isLarge" to true, "why" to "agreed")))
+    }
+
     "a field a condition requires takes its default" {
         val pet = defaultTypes.getValue("core.Pet")
         val owned = coerceAndValidate(pet, mapOf("owner" to true))

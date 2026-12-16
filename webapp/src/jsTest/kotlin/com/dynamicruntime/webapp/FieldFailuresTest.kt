@@ -7,6 +7,7 @@ import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchFailCode
+import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchLayoutField
 import com.dynamicruntime.common.schema.SchLayoutMode
@@ -16,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** How a failure's field is named where it is listed away from it, and what a refused save says (issue #1918). */
 class FieldFailuresTest {
@@ -263,6 +265,32 @@ class FieldFailuresTest {
         assertEquals(emptyList(), refusedInTrait(refused, "venue", talk, values))
         assertEquals("See the field marked above.", seeMarked(1).text)
         assertEquals("See the fields marked above.", seeMarked(2).text)
+        // What the form draws no field for is said there, as nothing above shows it.
+        val unseen = "Reason: A value is required."
+        assertEquals("See the field marked above. $unseen", stoppedSave(1, listOf(unseen))?.text)
+        assertEquals(unseen, stoppedSave(0, listOf(unseen))?.text)
+        assertNull(stoppedSave(0, emptyList()))
+    }
+
+    @Test
+    fun aFailureIsMarkedOnlyInAFieldTheFormDraws() {
+        fun drawn(path: String, opts: FormOpts = opts()) =
+            drawsFailure(talk, values, SchFailure(path, SchFailCode.missingRequired, "A value is required."), opts)
+        assertTrue(drawn("code"))
+        assertTrue(drawn("venue.city"))
+        assertTrue(drawn("speakers[1].email"))
+        // Left out by its layout, the whole of a field is.
+        val titleOnly = FormOpts(
+            fieldLayouts = mapOf(
+                "c.Talk" to SchLayout(
+                    fragmentFileId = null, label = null, fields = listOf(field("talkTitle", null)), mode = SchLayoutMode.authoritative,
+                ),
+            ),
+        )
+        assertTrue(drawn("talkTitle", titleOnly))
+        assertFalse(drawn("speakers[1].email", titleOnly))
+        // One of the form as a whole is at no field.
+        assertFalse(drawn(""))
     }
 
     @Test

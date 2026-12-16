@@ -174,6 +174,20 @@ fun saveError(e: Throwable, textOf: (RefusedFailure) -> String): DisplayError {
 fun seeMarked(count: Int): DisplayError =
     DisplayError.expected(if (count == 1) "See the field marked above." else "See the fields marked above.")
 
+/**
+ * What a page says beside a Save its own check stopped (issue #2111): to see the [marked] fields, when any are, and then
+ * what is wrong with those its form does not draw, each as [unseen] words it, since nothing above shows it. Null when there
+ * is neither. Pure, and covered under `jsNodeTest`.
+ */
+fun stoppedSave(marked: Int, unseen: List<String>): DisplayError? {
+    val said = listOfNotNull(seeMarked(marked).text.takeIf { marked > 0 }) + unseen
+    return if (said.isEmpty()) null else DisplayError.expected(said.joinToString(" "))
+}
+
+/** Whether a form section of [type] holding [values], drawn with [opts], draws the field [failure] is at or inside. Pure. */
+fun drawsFailure(type: SchType, values: Map<String, Any?>, failure: SchFailure, opts: FormOpts): Boolean =
+    drawsField(type, values, failure.path.substringBefore('.').substringBefore('['), opts)
+
 /** What a page says beside Save while a refusal is shown under the field it is about ([UniqueChecks.refusedShown]). */
 val refusedAtField: DisplayError = seeMarked(1)
 

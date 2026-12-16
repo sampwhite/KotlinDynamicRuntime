@@ -16,10 +16,14 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.traitDataTypeName
 import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WSF
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SL
 import com.dynamicruntime.common.schema.SchTypeBuilder
 import com.dynamicruntime.common.schema.computeValue
 import com.dynamicruntime.common.user.TestUser
@@ -74,11 +78,49 @@ class ComputedConditionTest : StringSpec({
             property("permitNo", "The permit's number.") { counter = "permit" }
             presentWhen("permitNo", on = "large", value = true)
         }
+        // The same, decided by what the person says rather than by a computed value.
+        trait("SaleEntry", "sale", setOf(GedraDataType.formDoc), "A sale, with a permit when it is a big one.") {
+            property("size", "Its size.", required = true)
+            property("permitNo", "The permit's number.") { counter = "permit" }
+            presentWhen("permitNo", on = "size", value = "big")
+        }
+        // The schema only allows a note on a large loan; the workflows' form asks for one wherever it is allowed.
+        trait("LoanEntry", "loan", setOf(GedraDataType.formDoc), "A loan, which may have a note when it is large.") {
+            largeByAmount()
+            property("note", "More about it.")
+            data[SCH.kIf] = mapOf(SCH.required to listOf("large"), SCH.properties to mapOf("large" to mapOf(SCH.const to true)))
+            data[SCH.kElse] = mapOf(SCH.not to mapOf(SCH.required to listOf("note")))
+        }
+        // A condition on a derived field of an object inside the data, whose review has a default.
+        trait("ParcelEntry", "parcel", setOf(GedraDataType.formDoc), "A parcel, with its box.") {
+            property("label", "What is on it.", required = true)
+            property("box", "The box.") {
+                type = SCT.kObject
+                property("width", "How wide.") { type = SCT.integer }
+                property("large", "Whether it is over 100.") { type = SCT.boolean; derived = true }
+                property("review", "Who looks at it.") { default = "manager" }
+                presentWhen("review", on = "large", value = false)
+                data[SCH.kElse] = mapOf(SCH.required to listOf("review"))
+            }
+        }
+        val asksForNote = mapOf(SCH.layout to mapOf(SL.schemaFields to listOf(mapOf(SL.field to "note", SL.required to true))))
+        val loanData = "${clientNamespace(client)}.${traitDataTypeName("LoanEntry")}"
+        workflow("apply", WfEntry.creation) {
+            alterType(loanData, asksForNote)
+            task("apply", "Apply") {
+                trait("loan")
+                save("create", "Create")
+            }
+        }
         workflow("details", WfEntry.coreDetails) {
+            alterType(loanData, asksForNote)
             task("edit", "Edit") {
                 trait("spend", required = false)
                 trait("trip", required = false)
                 trait("gift", required = false)
+                trait("work", required = false)
+                trait("sale", required = false)
+                trait("loan", required = false)
                 save("save", "Save", WfSaveKind.edit)
             }
         }
@@ -162,6 +204,51 @@ class ComputedConditionTest : StringSpec({
         for (path in both(GEP.formDocCreate)) withClue(path) {
             stored(create(path, "work", mapOf("amount" to 5))) shouldBe mapOf("amount" to 5L, "large" to false)
             stored(create(path, "work", mapOf("amount" to 500)))["permitNo"].toString() shouldContain "PM-"
+        }
+    }
+
+    "a stored counter's number holds its form to the answer that asked for it, computed or not" {
+        for (path in both(GEP.workflowSave)) withClue(path) {
+            val work = create(GEP.formDocCreate, "work", mapOf("amount" to 500))
+            val workNo = stored(work)["permitNo"]
+            val sale = create(GEP.formDocCreate, "sale", mapOf("size" to "big"))
+            val saleNo = stored(sale)["permitNo"]
+            // What the form was given stays, so an answer that rules it out is refused whether the page sends it or not.
+            for (sent in listOf(mapOf("amount" to 5, "permitNo" to workNo), mapOf("amount" to 5))) {
+                user.expectError(EXC.badInput, path, editBody(work, "work", sent)).toString() shouldContain "permitNo"
+            }
+            for (sent in listOf(mapOf("size" to "small", "permitNo" to saleNo), mapOf("size" to "small"))) {
+                user.expectError(EXC.badInput, path, editBody(sale, "sale", sent)).toString() shouldContain "permitNo"
+            }
+            user.postData(path, editBody(work, "work", mapOf("amount" to 600, "permitNo" to workNo)))
+            stored(work) shouldBe mapOf("amount" to 600L, "large" to true, "permitNo" to workNo)
+        }
+    }
+
+    "a field the form asks for is asked for once the computed value says it belongs" {
+        fun applyBody(data: Map<String, Any?>): Map<String, Any?> =
+            mapOf(GDF.workflowId to "apply", GDF.taskId to "apply", GDF.saveId to "create", entries("loan", data))
+        for (path in both(GEP.workflowSave)) withClue(path) {
+            user.expectError(EXC.badInput, path, applyBody(mapOf("amount" to 500))).toString() shouldContain "data.note"
+            val small = user.postData(path, applyBody(mapOf("amount" to 5)))[WSF.item].toJsonMapOrEmpty()[GDF.gedraId].toString()
+            stored(small) shouldBe mapOf("amount" to 5L, "large" to false)
+            user.postData(path, applyBody(mapOf("amount" to 500, "note" to "n")))[WSF.saved] shouldBe true
+
+            user.expectError(EXC.badInput, path, editBody(small, "loan", mapOf("amount" to 500))).toString() shouldContain "data.note"
+            stored(small) shouldBe mapOf("amount" to 5L, "large" to false)
+            user.postData(path, editBody(small, "loan", mapOf("amount" to 500, "note" to "n")))
+            stored(small) shouldBe mapOf("amount" to 500L, "large" to true, "note" to "n")
+            user.postData(path, editBody(small, "loan", mapOf("amount" to 6)))
+            stored(small) shouldBe mapOf("amount" to 6L, "large" to false)
+        }
+        // A general data edit is not this form's, so it is not asked.
+        stored(create(GEP.formDocCreate, "loan", mapOf("amount" to 500))) shouldBe mapOf("amount" to 500L, "large" to true)
+    }
+
+    "a default asked for by a condition inside an object is stored" {
+        for (path in both(GEP.formDocCreate)) withClue(path) {
+            stored(create(path, "parcel", mapOf("label" to "a", "box" to mapOf("width" to 5)))) shouldBe
+                mapOf("label" to "a", "box" to mapOf("width" to 5L, "review" to "manager"))
         }
     }
 })

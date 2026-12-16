@@ -40,8 +40,24 @@ class EditCompletenessTest {
                 GE.data to mapOf(SCH.dRef to "t.QData"),
             ),
         ),
+        "t.PermitData" to mapOf(
+            SCH.type to SCT.kObject,
+            SCH.properties to mapOf(
+                "permitNo" to mapOf(SCH.type to SCT.string, SCH.counter to "permit"),
+                "notes" to mapOf(SCH.type to SCT.string),
+            ),
+            SCH.required to listOf("permitNo"),
+        ),
+        "t.PermitEdit" to mapOf(
+            SCH.type to SCT.kObject,
+            SCH.properties to mapOf(
+                GE.traitId to mapOf(SCH.type to SCT.string, SCH.const to "permit"),
+                GED.action to mapOf(SCH.type to SCT.string),
+                GE.data to mapOf(SCH.dRef to "t.PermitData"),
+            ),
+        ),
         "t.EditUnion" to mapOf(
-            SCH.oneOf to listOf(mapOf(SCH.dRef to "t.QEdit")),
+            SCH.oneOf to listOf(mapOf(SCH.dRef to "t.QEdit"), mapOf(SCH.dRef to "t.PermitEdit")),
             SCH.discriminator to mapOf(SCH.propertyName to GE.traitId),
         ),
         "t.Target" to mapOf(
@@ -55,8 +71,8 @@ class EditCompletenessTest {
 
     private val target: SchType get() = parseSchemaTypes(defs()).getValue("t.Target")
 
-    private fun edit(action: String, data: Map<String, Any?>?) = buildMap {
-        put(GE.traitId, "questionnaire")
+    private fun edit(action: String, data: Map<String, Any?>?, traitId: String = "questionnaire") = buildMap {
+        put(GE.traitId, traitId)
         put(GED.action, action)
         if (data != null) put(GE.data, data)
     }
@@ -99,6 +115,16 @@ class EditCompletenessTest {
             target, targetValues(edit(GedraEditAction.addOrReplace.name, mapOf("topic" to 5))),
         )
         assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun aCountersIdIsAskedForOnce() {
+        // The server gives one only on a create, so an edit replacing the entry must hold it.
+        fun paths(data: Map<String, Any?>) =
+            editDataCompletenessFailures(target, targetValues(edit(GedraEditAction.addOrReplace.name, data, "permit"))).map { it.path }
+        assertEquals(listOf("${GPF.edits}[0].${GE.data}.permitNo"), paths(mapOf("notes" to "n")))
+        assertEquals(listOf("${GPF.edits}[0].${GE.data}.permitNo"), paths(mapOf("permitNo" to "")))
+        assertTrue(paths(mapOf("permitNo" to "PM-01")).isEmpty())
     }
 
     @Test

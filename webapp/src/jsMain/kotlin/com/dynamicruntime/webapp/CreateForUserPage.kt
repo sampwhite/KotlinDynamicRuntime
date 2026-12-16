@@ -91,6 +91,7 @@ val CreateForUserPage = FC<Props> {
         failures = null
         revalidate = false
         runError = null
+        refusedSave = null
         loadError = null
         if (user == null) {
             loadingSchema = false

@@ -66,6 +66,12 @@ class GedraPatchTarget(
      */
     val underLock: ((row: GedraDataRow, states: List<Map<String, Any?>>) -> Unit)? = null,
     /**
+     * A check on the entries the edits leave (issue #2111), run under the same lock once each is as it will be stored, its
+     * computed values in it, and before anything is written: it throws to refuse the patch. For what a caller asks of a
+     * form that cannot be judged on what was sent. Null for none.
+     */
+    val checkWritten: ((entries: List<Map<String, Any?>>) -> Unit)? = null,
+    /**
      * The writer's reason for overriding a guard on this gedra (issue #857) -- a trait lock -- or null when they ask
      * for no override. Asking is explicit: a write without it is refused by a lock even when the writer could
      * override one.

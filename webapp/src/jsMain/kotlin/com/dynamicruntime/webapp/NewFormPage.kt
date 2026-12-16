@@ -147,7 +147,14 @@ val NewFormPage = FC<Props> {
                 // chooses whose form it is; the form itself is still built in this client's rules. Blank creates it
                 // for the caller.
                 if (createsForOthers) {
-                    FormUserPicker { onPick = { pickedUser = it } }
+                    FormUserPicker {
+                        onPick = {
+                            pickedUser = it
+                            // What a save was refused for was said of the user before.
+                            runError = null
+                            refusedSave = null
+                        }
+                    }
                 }
 
                 TableDraftsContext.Provider {

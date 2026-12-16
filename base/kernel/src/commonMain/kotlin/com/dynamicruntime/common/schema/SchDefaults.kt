@@ -37,6 +37,22 @@ fun withDefaults(type: SchType, data: Map<String, Any?>, written: Boolean = fals
     return if (out == data) data else out
 }
 
+/**
+ * Whether data of [type] has a condition that can be read only once the data is written ([SchCondition.awaitsWrite]): its
+ * own, or that of an object it holds, so that its defaults are to be filled in again then ([withDefaults]).
+ */
+fun awaitsWriteWithin(type: SchType): Boolean = awaitsWriteWithin(type, mutableListOf())
+
+/** [awaitsWriteWithin], past the types already [seen], since a type may hold itself. */
+private fun awaitsWriteWithin(type: SchType, seen: MutableList<SchType>): Boolean {
+    if (seen.any { it === type }) return false
+    seen.add(type)
+    if (type.condition?.awaitsWrite(type) == true) return true
+    val inside = type.properties.values.map { it.valueType } + listOfNotNull(type.itemType, type.additionalValueType) +
+        type.variants?.branches.orEmpty()
+    return inside.any { awaitsWriteWithin(it, seen) }
+}
+
 /** [value] of [type] with the defaults filled in of the object it is, or of the objects it lists ([withDefaults]). */
 private fun defaultsInside(type: SchType, value: Any?, written: Boolean): Any? = when (value) {
     is Map<*, *> -> {
