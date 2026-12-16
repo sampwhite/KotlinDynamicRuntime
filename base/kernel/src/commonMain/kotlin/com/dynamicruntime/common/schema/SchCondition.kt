@@ -84,6 +84,7 @@ class SchCondition(
         if (!written && awaitsWrite(type)) emptySet() else forbiddenWhen(holds(type, data))
 
     /** The properties whose place in an object of [type] is settled only as it is written ([awaitsWrite]). */
+    @Suppress("CollectionConcatenationToBuildCollection")
     fun undecidedOf(type: SchType): Set<String> =
         if (awaitsWrite(type)) thenRequired + thenForbidden + elseRequired + elseForbidden else emptySet()
 

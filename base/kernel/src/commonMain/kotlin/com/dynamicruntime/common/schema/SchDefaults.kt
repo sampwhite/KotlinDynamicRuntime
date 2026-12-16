@@ -48,8 +48,11 @@ private fun awaitsWriteWithin(type: SchType, seen: MutableList<SchType>): Boolea
     if (seen.any { it === type }) return false
     seen.add(type)
     if (type.condition?.awaitsWrite(type) == true) return true
-    val inside = type.properties.values.map { it.valueType } + listOfNotNull(type.itemType, type.additionalValueType) +
-        type.variants?.branches.orEmpty()
+    val inside = buildList {
+        type.properties.values.mapTo(this) { it.valueType }
+        addAll(listOfNotNull(type.itemType, type.additionalValueType))
+        addAll(type.variants?.branches.orEmpty())
+    }
     return inside.any { awaitsWriteWithin(it, seen) }
 }
 
