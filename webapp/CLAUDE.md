@@ -639,7 +639,8 @@ for both.
   starting it; Enter is the grid's unless a suggestion is arrowed to -- the box names one by `aria-activedescendant`
   always, with index -1 for none, so an arrowed-to one is one whose element exists), a yes-or-no column with the same `Select` over Yes and No (the
   form's `friendlyBooleanOptions`, writing `true` or `false`), and a day column with an antd `DatePicker`, its calendar
-  open, writing the CSV's `yyyy-MM-dd`, and a date-and-time column (issue #1958, `TableColumn.moment`) with the zoned
+  open, writing the CSV's `yyyy-MM-dd` (a press on the calendar moves focus into it, which is no leave: the box takes focus
+  back and the edit stays open for the pick, `pickerBlur`, issue #2137), and a date-and-time column (issue #1958, `TableColumn.moment`) with the zoned
   picker (`momentEditor`: `zonedPickerValue`, its time, no Now), the grid naming the zone under itself (`entryZoneNote`,
   in the box's `aria-describedby`) and each moment cell's tooltip giving the zone's specific name, offset, and UTC
   (`momentCellTip`, `momentDetailText`: what tells the repeated hour's two 1:30s apart), worked out as the pointer

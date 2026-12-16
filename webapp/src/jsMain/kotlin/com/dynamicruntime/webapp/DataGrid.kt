@@ -1268,7 +1268,7 @@ private fun ChildrenBuilder.dayEditor(edit: GridEdit, handlers: GridHandlers) {
                 e.stopPropagation()
             }
         }
-        asDynamic()["onBlur"] = { e: dynamic -> handlers.commitText((e.target.value as? String).orEmpty()) }
+        asDynamic()["onBlur"] = { e: dynamic -> pickerBlur(e, handlers) }
     }
 }
 
@@ -1300,11 +1300,36 @@ private fun ChildrenBuilder.momentEditor(edit: GridEdit, handlers: GridHandlers)
                 e.stopPropagation()
             }
         }
-        asDynamic()["onBlur"] = { e: dynamic -> handlers.commitText((e.target.value as? String).orEmpty()) }
+        asDynamic()["onBlur"] = { e: dynamic -> pickerBlur(e, handlers) }
     }
 }
 
+/**
+ * A day or moment editor's box losing focus (issue #2137). Focus moving into the picker's own calendar -- a press on a
+ * day, which antd draws outside the grid -- is no leave: the box takes focus back and the edit stays open, so the pick
+ * that follows commits the day picked. Committing here would end the edit with the box's old text before the pick reached
+ * it. A blur anywhere else commits the box's text, as every editor's does.
+ */
+private fun pickerBlur(e: dynamic, handlers: GridHandlers) {
+    if (blursIntoPicker(e.relatedTarget)) {
+        e.target.focus()
+        return
+    }
+    handlers.commitText((e.target.value as? String).orEmpty())
+}
+
+/** Whether [target], an element focus moves to, is in an antd picker's dropdown: its calendar or its time columns. */
+private fun blursIntoPicker(target: dynamic): Boolean =
+    target != null && target.closest != undefined && target.closest(".${GRIDC.pickerDropdown}") != null
+
 /** How a day, and a moment's wall clock (issue #1958), are spelled in a grid's pickers: the day the CSV's own spelling. */
+/** antd's class names the grid's pickers rely on (issue #2137). */
+@Suppress("ConstPropertyName")
+object GRIDC {
+    /** The dropdown antd draws a `DatePicker`'s calendar in, outside the grid. */
+    const val pickerDropdown = "ant-picker-dropdown"
+}
+
 @Suppress("ConstPropertyName")
 object DAYF {
     const val pattern = "YYYY-MM-DD"
