@@ -43,6 +43,7 @@ object SchGKeywords {
         SCH.derived to SchKeywordShape("true, false or an object", SchShapeForm.Either(SchShapeForm.Flag, SchShapeForm.Obj)),
         SCH.counter to text,
         SCH.unique to SchKeywordShape("one of ${UNQ.scopes}", SchShapeForm.Choice(UNQ.scopes)),
+        SCH.uniqueTogether to SchKeywordShape("an object of '${UNQ.fields}' and '${UNQ.scope}'", SchShapeForm.Obj),
         SCH.onWrite to SchKeywordShape("a list of function objects", SchShapeForm.ListOf(SchShapeForm.Obj)),
         SCH.schemaDocument to boolean,
         SCH.options to list,
@@ -97,6 +98,9 @@ object SchGKeywords {
             "saved, and it does not change once stored.",
         SCH.unique to "That no two forms in a scope may share this plain string's value, compared without regard to case " +
             "or punctuation: '${UNQ.owner}' for the forms of one owner. A value needs at least one letter or digit.",
+        SCH.uniqueTogether to "That no two forms in a scope may share the values of several of a trait's fields together: " +
+            "'${UNQ.fields}', two or more of its own, and '${UNQ.scope}', '${UNQ.owner}' unless given. Strings are compared as " +
+            "'${SCH.unique}' compares them, numbers and yes-or-no values by value, and lists of strings as sets.",
         SCH.onWrite to "The functions run on the object's data each time it is written, such as one computing a " +
             "derived property from the others. Each names its kind in 'fn'. Always a list, even of one.",
         SCH.schemaDocument to "Marks a property whose value is itself a schema, checked by parsing it.",
@@ -141,6 +145,8 @@ object SchGKeywords {
         SCH.derived to SchKeywordPlace.schema,
         SCH.counter to SchKeywordPlace.schema,
         SCH.unique to SchKeywordPlace.schema,
+        // On a trait's own data type, a named type, as a key over its fields: never a field's.
+        SCH.uniqueTogether to SchKeywordPlace.namedType,
         SCH.onWrite to SchKeywordPlace.namedType,
         SCH.schemaDocument to SchKeywordPlace.schema,
         SCH.options to SchKeywordPlace.schema,

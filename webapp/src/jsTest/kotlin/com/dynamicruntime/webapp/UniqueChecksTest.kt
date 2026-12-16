@@ -101,4 +101,31 @@ class UniqueChecksTest {
         // A form not checked yet stays unchecked, rather than drawing a clean result.
         assertNull(withServerFailures(null, emptyList(), emptyList()))
     }
+
+    private val entry: SchType = parseSchemaTypes(
+        mapOf(
+            "c.Entry" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "title" to mapOf(SCH.type to SCT.string),
+                    "year" to mapOf(SCH.type to SCT.integer),
+                    "note" to mapOf(SCH.type to SCT.string),
+                ),
+                SCH.uniqueTogether to mapOf(UNQ.fields to listOf("title", "year")),
+            ),
+        ),
+    ).getValue("c.Entry")
+
+    @Test
+    fun aFieldOfAKeyAsksAboutTheKeysValuesTogether() {
+        // Issue #2128: leaving either field asks about both, read as a person would read them.
+        val data = mapOf("title" to "Orbit Garden", "year" to 2026, "note" to "n")
+        val ask = uniqueAskOf("entry", entry, "year", data)
+        assertEquals("Orbit Garden · 2026", ask?.value)
+        assertEquals(mapOf<String, Any?>("title" to "Orbit Garden", "year" to 2026), ask?.values)
+        assertEquals(ask?.values, uniqueAskOf("entry", entry, "title", data)?.values)
+        // A field in no key, and a key with nothing in it, ask nothing.
+        assertNull(uniqueAskOf("entry", entry, "note", data))
+        assertNull(uniqueAskOf("entry", entry, "title", mapOf("note" to "n")))
+    }
 }

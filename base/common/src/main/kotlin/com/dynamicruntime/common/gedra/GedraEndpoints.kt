@@ -88,6 +88,7 @@ import com.dynamicruntime.common.util.fmt
 import com.dynamicruntime.common.util.getOptBool
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.jsonMapOrNull
 import com.dynamicruntime.common.util.toOptStr
 
 // `GEP` (the endpoint paths and response type-names) now lives in `base/kernel` (GedraConstants.kt) so the
@@ -1591,15 +1592,21 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
     generalEndpoint(
         GEP.uniqueCheck,
         "Says whether another form of the same owner already holds a value of a field whose values must be unique " +
-            "(`${SCH.unique}`), compared without regard to case or punctuation. The owner is the named form's, or you -- or, " +
-            "for an administrator or editor making a form for someone, the user named. A field that need not be unique is " +
-            "never taken.",
+            "(`${SCH.unique}`), compared without regard to case or punctuation -- or, given `${UNQ.values}`, the values of " +
+            "a key over several fields (`${SCH.uniqueTogether}`) the field is one of. The owner is the named form's, or you " +
+            "-- or, for an administrator or editor making a form for someone, the user named. A field that need not be " +
+            "unique is never taken.",
         HttpMethod.GET,
         outputRef = GEP.uniqueCheckType,
         inputFields = {
             field(UNQ.traitId, "The trait whose field it is.", required = true)
             field(UNQ.field, "The field of the trait's data.", required = true)
             field(UNQ.value, "The value, as it was typed.", required = true)
+            field(
+                UNQ.values,
+                "For a key over several fields (issue #2128): the trait's data as typed, a JSON object, whose values of the " +
+                    "key's fields are asked about together.",
+            )
             field(GDF.gedraId, "The form being edited, whose own value is not counted; omit for a new form.")
             field(EI.user, GedraDataRow.createForUserHint)
         },
@@ -1612,8 +1619,14 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val row = gedraId?.let { coreDetailsFormRow(c, it) }
         val owner = row?.userId ?: createForUserCxt(c, request).userId
         // A field a gate hides from the caller says nothing of what another form holds.
-        val slot = UniqueClaims.slotFor(c, c.client, formDoc, asked(UNQ.traitId), asked(UNQ.field), asked(UNQ.value))
-            ?.takeIf { GedraDataService.get(c).offersField(c, formDoc, it.traitId, it.field) }
+        val values = request[UNQ.values].toOptStr()?.let {
+            it.jsonMapOrNull() ?: throw KdrException.mkInput("'${UNQ.values}' must be a JSON object of the trait's data.")
+        }
+        val slot = if (values != null) {
+            UniqueClaims.keySlotFor(c, c.client, formDoc, asked(UNQ.traitId), asked(UNQ.field), values)
+        } else {
+            UniqueClaims.slotFor(c, c.client, formDoc, asked(UNQ.traitId), asked(UNQ.field), asked(UNQ.value))
+        }?.takeIf { s -> s.fields.all { GedraDataService.get(c).offersField(c, formDoc, s.traitId, it) } }
         val held = slot?.let { UniqueClaims.heldElsewhere(c, c.client, owner, it, gedraId) }
         buildMap {
             put(UNQ.taken, held != null)

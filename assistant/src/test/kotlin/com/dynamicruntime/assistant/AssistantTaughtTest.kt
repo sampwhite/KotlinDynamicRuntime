@@ -51,6 +51,7 @@ class AssistantTaughtTest : StringSpec({
         SCH.schemaDocument to notTaught("The platform's: a value that is itself a schema."),
         SCH.options to by(ATOOL.designTrait, "A choice field's choices."),
         SCH.openOptions to notTaught("An open list is not a kind the trait designer offers: written by hand, from the reference."),
+        SCH.uniqueTogether to notTaught("A key over several fields is not one the trait designer offers: written by hand, from the reference."),
         SCH.primaryKey to by(ATOOL.patchConfig, "The keys of a slot's entries, which an edit addresses."),
         SCH.optionalContents to notTaught("The platform's: an object field whose value may be a fragment."),
         SCH.optionsSource to notTaught("The platform's: choices a registered source supplies, which no client declares."),

@@ -9,12 +9,16 @@ import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.normalizeUnique
 import com.dynamicruntime.common.gedra.uniqueFieldsOf
+import com.dynamicruntime.common.gedra.uniqueKeyOf
+import com.dynamicruntime.common.gedra.uniqueKeyParts
+import com.dynamicruntime.common.gedra.uniqueKeyText
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.failure
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toJsonStr
 import com.dynamicruntime.common.util.toOptStr
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -24,17 +28,35 @@ import react.useState
 
 private val uniqueScope = MainScope()
 
-/** A unique field's value to ask about (issue #1851): the trait, the field, its type, and what it holds. */
-data class UniqueAsk(val traitId: String, val field: String, val fieldType: SchType, val value: String)
+/**
+ * A unique field's value to ask about (issue #1851): the trait, the field, its type, and what it holds. For a field of a
+ * key over several fields (issue #2128), [value] is the key's values as a person reads them ([uniqueKeyText]), and
+ * [values] the key's fields' values, asked about together.
+ */
+data class UniqueAsk(
+    val traitId: String,
+    val field: String,
+    val fieldType: SchType,
+    val value: String,
+    val values: Map<String, Any?>? = null,
+)
 
 /**
  * What to ask of [field] of a trait [traitId] of data type [type] holding [data] (issue #1851), or null when nothing: the
- * field need not be unique, or holds nothing a value is compared by. Pure, and covered under `jsNodeTest`.
+ * field need not be unique, or holds nothing a value is compared by. A field of the type's key over several fields (issue
+ * #2128) asks about the key's values together, once any of them is given; a field unique itself asks about its own. Pure,
+ * and covered under `jsNodeTest`.
  */
 fun uniqueAskOf(traitId: String, type: SchType, field: String, data: Map<String, Any?>): UniqueAsk? {
-    if (field !in uniqueFieldsOf(type)) return null
-    val value = data[field].toOptStr()?.takeIf { normalizeUnique(it).isNotEmpty() } ?: return null
-    return UniqueAsk(traitId, field, type.properties.getValue(field).valueType, value)
+    val fieldType = type.properties[field]?.valueType ?: return null
+    if (field in uniqueFieldsOf(type)) {
+        val value = data[field].toOptStr()?.takeIf { normalizeUnique(it).isNotEmpty() } ?: return null
+        return UniqueAsk(traitId, field, fieldType, value)
+    }
+    val key = uniqueKeyOf(type)?.takeIf { field in it.fields } ?: return null
+    if (uniqueKeyParts(key, data) == null) return null
+    val text = uniqueKeyText(key, data) ?: return null
+    return UniqueAsk(traitId, field, fieldType, text, key.fields.associateWith { data[it] })
 }
 
 private val entryFieldPath = Regex("""([A-Za-z]+)\[(\d+)\]\.${GE.data}\.([^.\[]+)""")
@@ -145,6 +167,7 @@ fun useUniqueChecks(
                         put(UNQ.traitId, ask.traitId)
                         put(UNQ.field, ask.field)
                         put(UNQ.value, ask.value)
+                        ask.values?.let { put(UNQ.values, it.toJsonStr(compact = true)) }
                         gedraId?.let { put(GDF.gedraId, it) }
                         userRef?.let { put(EI.user, it) }
                     },

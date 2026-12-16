@@ -25,9 +25,25 @@ import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 import java.text.Normalizer
 
-/** A unique field's value on one gedra (issue #1851): where it is, and the key it is compared by. */
-class UniqueSlot(val traitId: String, val field: String, val value: String, val key: String) {
+/**
+ * A unique field's value on one gedra (issue #1851): where it is, and the key it is compared by. For a key over several
+ * fields (issue #2128), [field] is the key's name ([SchUniqueKey.name]), [fields] its fields, and [value] their values as a
+ * person reads them ([uniqueKeyText]).
+ */
+class UniqueSlot(
+    val traitId: String,
+    val field: String,
+    val value: String,
+    val key: String,
+    val fields: List<String> = listOf(field),
+) {
     val claimKind: String get() = UniqueClaims.kindOf(traitId, this.field)
+
+    /** Whether this is a key over several fields, rather than one unique field. */
+    val together: Boolean get() = fields.size > 1
+
+    /** The field a refusal is shown under: the field itself, or a key's first. */
+    val shownAt: String get() = fields.first()
 }
 
 /**
@@ -79,6 +95,7 @@ object UniqueClaims {
                 val slot = UniqueSlot(traitId, field, value, key)
                 out[slot.claimKind] = slot
             }
+            uniqueKeyOf(type)?.let { keySlotOf(traitId, it, data) }?.let { out[it.claimKind] = it }
         }
         return out
     }
@@ -90,9 +107,23 @@ object UniqueClaims {
     fun keyOf(value: String): String? = normalizeUnique(Normalizer.normalize(value, Normalizer.Form.NFC))
         .ifEmpty { null }?.toByteArray(Charsets.UTF_8)?.sha256Hex()
 
-    /** The claim kinds [union]'s traits have: every unique field of every trait it carries. */
+    /**
+     * The slot of [traitId]'s key over several fields [key] in [data] (issue #2128), or null when every field is empty: its
+     * claim kind the key's name, compared by a hash of the fields' parts, each composed first as a single field's value is.
+     */
+    fun keySlotOf(traitId: String, key: SchUniqueKey, data: Map<String, Any?>): UniqueSlot? {
+        val parts = uniqueKeyParts(key, data) { normalizeUnique(Normalizer.normalize(it, Normalizer.Form.NFC)) } ?: return null
+        val text = uniqueKeyText(key, data) ?: return null
+        return UniqueSlot(traitId, key.name, text, parts.joinToString(partSeparator).toByteArray(Charsets.UTF_8).sha256Hex(), key.fields)
+    }
+
+    /** What joins a key's parts before they are hashed: a character no part holds. */
+    private const val partSeparator = "\u001f"
+
+    /** The claim kinds [union]'s traits have: every unique field, and the key over several fields, of every trait it carries. */
     fun kindsOf(union: SchType?): Set<String> = union?.variants?.byValue.orEmpty().keys.flatMap { traitId ->
-        traitDataTypeIn(union, traitId)?.let { uniqueFieldsOf(it).keys }.orEmpty().map { kindOf(traitId, it) }
+        traitDataTypeIn(union, traitId)?.let { type -> uniqueFieldsOf(type).keys + listOfNotNull(uniqueKeyOf(type)?.name) }
+            .orEmpty().map { kindOf(traitId, it) }
     }.toSet()
 
     /** Every claim kind [client] holds unique now, over each kind of gedra that holds entries. */
@@ -243,18 +274,31 @@ object UniqueClaims {
     }
 
     /**
+     * The key over several fields of [traitId] in [client] that [field] is one of, holding [values] -- the trait's data as
+     * typed (issue #2128); null when [field] is in no key, or the key's fields are all empty.
+     */
+    fun keySlotFor(
+        cxt: KdrCxt, client: String, kind: GedraDataType, traitId: String, field: String, values: Map<String, Any?>,
+    ): UniqueSlot? {
+        val type = traitDataTypeIn(GedraDataService.get(cxt).entryUnion(cxt, client, kind), traitId) ?: return null
+        val key = uniqueKeyOf(type)?.takeIf { field in it.fields } ?: return null
+        return keySlotOf(traitId, key, values)
+    }
+
+    /**
      * The refusal of a write storing [slot]: a 400, the field and the value in its failure, so the page that sent it shows it
      * under that field (issue #1918), and the form that holds the value ([heldBy], when it is known) in its extra data.
      */
     private fun taken(cxt: KdrCxt, row: GedraDataRow, slot: UniqueSlot, heldBy: String?, heldAs: String?): KdrException {
-        val path = "${GE.data}.${slot.field}"
+        // A key over several fields is shown under its first (issue #2128).
+        val path = "${GE.data}.${slot.shownAt}"
         val message = takenText(cxt, row.userId, slot, heldAs)
         val union = GedraDataService.get(cxt).entryUnion(cxt, row.client, row.kind)
-        val failure = traitDataTypeIn(union, slot.traitId)?.properties?.get(slot.field)?.valueType
+        val failure = traitDataTypeIn(union, slot.traitId)?.properties?.get(slot.shownAt)?.valueType
             ?.failure(path, SchFailCode.valueTaken, message, value = slot.value) ?: SchFailure(path, SchFailCode.valueTaken, message)
         return entryFailuresException("", listOf(EntryFailure(slot.traitId, failure, more = mapOf(UNQ.value to slot.value)))).also {
             it.extraData[UNQ.traitId] = slot.traitId
-            it.extraData[UNQ.field] = slot.field
+            it.extraData[UNQ.field] = slot.shownAt
             heldBy?.let { id -> it.extraData[GDF.gedraId] = id }
         }
     }
@@ -268,6 +312,8 @@ object UniqueClaims {
         val typed = slot.value.trim()
         val spelled = heldAs?.trim()?.takeIf { it != typed }?.let { ", as '$it'" }.orEmpty()
         val whose = if (owner == cxt.userProfile.userId) "another of your forms" else "another of their forms"
+        // A key over several fields (issue #2128): its values together, any one of which may be changed.
+        if (slot.together) return "The values '$typed' are already used together by $whose$spelled. Change one of them."
         return "Value '$typed' is already used by $whose$spelled. Choose a different one."
     }
 
@@ -421,6 +467,13 @@ fun nestedUniqueProblems(types: Map<String, SchType>, names: Set<String>): List<
                 out.add(
                     owner to "Type '${dataType.name}' holds type '${type.name}' inside it, whose field '$field' has " +
                         "'${SCH.unique}'. A unique field is one of a trait's own data; its values are not compared there.",
+                )
+            }
+            uniqueKeyOf(type)?.let { key ->
+                val owner = listOfNotNull(dataType.name, type.name).firstOrNull { it in names } ?: return@let
+                out.add(
+                    owner to "Type '${dataType.name}' holds type '${type.name}' inside it, which has '${SCH.uniqueTogether}' " +
+                        "over ${key.fields.joinToString { "'$it'" }}. A key is one of a trait's own data; it is not compared there.",
                 )
             }
             nestedIn(type).forEach(::walk)

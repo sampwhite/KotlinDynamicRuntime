@@ -1401,7 +1401,7 @@ class GedraDataService : ServiceInitializer {
                     if (!opts.forgiveInvalidEntries) {
                         throw KdrException.mkInput(
                             "An imported entry for trait '$traitId' is invalid: " +
-                                shared.first().let { "${GE.data}.${it.field}: " + UniqueClaims.takenText(cxt, cxt.userId, it, null) },
+                                shared.first().let { "${GE.data}.${it.shownAt}: " + UniqueClaims.takenText(cxt, cxt.userId, it, null) },
                         )
                     }
                     discard(GIF.invalidEntry, traitId)

@@ -6,8 +6,10 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.filekind.FKIND
 import com.dynamicruntime.common.filekind.FileKind
 import com.dynamicruntime.common.filekind.FileKinds
+import com.dynamicruntime.common.gedra.SchUniqueKey
 import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.lacksUniqueText
+import com.dynamicruntime.common.gedra.uniqueKeyProblem
 import com.dynamicruntime.common.table.CSVT
 import com.dynamicruntime.common.table.DTAB
 import com.dynamicruntime.common.user.UserFieldLabels
@@ -119,6 +121,7 @@ fun parseSchemaTypesInto(
     for (keyed in state.pendingKeyedTypes) {
         state.at(keyed.path)
         primaryKeyProblem(keyed.type, keyed.where)?.let { throw schemaFault(SchemaError.badPrimaryKey, it) }
+        uniqueKeyProblem(keyed.type, keyed.where)?.let { throw schemaFault(SchemaError.badValue, it) }
     }
     // A table's columns are judged once every `$ref` is bound (issue #1882): its row type, and a column's type, may be one.
     for (table in state.pendingTableTypes) {
@@ -506,6 +509,7 @@ fun parseNode(
         derived = map[SCH.derived].let { it == true || it is Map<*, *> },
         counter = parseCounter(where, map, jsonType, format),
         unique = parseUnique(where, map, jsonType, format, state.path()),
+        uniqueTogether = parseUniqueTogether(where, map, state.path()),
         schemaDocument = map[SCH.schemaDocument] == true,
         variants = variants,
         condition = parseCondition(name, map),
@@ -536,8 +540,9 @@ fun parseNode(
         state.pendingFileRowRefs.add(PendingFileRowRef(schType, tableRows.refName, childPath(state.path().orEmpty(), SCH.fileRows)))
     }
     if (schType.isDataTable()) state.pendingTableTypes.add(PendingTypeCheck(schType, state.path().orEmpty(), where))
-    // Its key's fields are judged once their `$ref`s are bound (issue #1521): a field's type may be a reference.
-    if (schType.primaryKey.isNotEmpty()) {
+    // Its key's fields are judged once their `$ref`s are bound (issue #1521): a field's type may be a reference. A key
+    // over several fields (issue #2128) likewise.
+    if (schType.primaryKey.isNotEmpty() || schType.uniqueTogether != null) {
         state.pendingKeyedTypes.add(PendingTypeCheck(schType, state.path().orEmpty(), where))
     }
     // The union was parsed before the type that owns it existed; give the boot check the name to complain
@@ -751,6 +756,31 @@ fun parseUnique(where: String, map: Map<String, Any?>, jsonType: String?, format
         )
     }
     return scope
+}
+
+/**
+ * Reads the custom `g-uniqueTogether` keyword (issue #2128): absent is null; otherwise an object of `fields`, a list of
+ * names, and `scope`, [UNQ.owner] unless given. What its fields must be is judged once they are bound
+ * ([uniqueKeyProblem]). Refused on a type nested in a trait's data, where no claim is made, as `g-unique` is.
+ */
+@KdrPrivate
+fun parseUniqueTogether(where: String, map: Map<String, Any?>, path: String?): SchUniqueKey? {
+    val raw = map[SCH.uniqueTogether] ?: return null
+    val obj = raw as? Map<*, *> ?: throw schemaFault(
+        SchemaError.badValue, "$where sets '${SCH.uniqueTogether}' to '$raw'; it must be an object of '${UNQ.fields}' and '${UNQ.scope}'.",
+    )
+    val fields = (obj[UNQ.fields] as? List<*>)?.map { it as? String ?: "" }?.takeIf { list -> list.isNotEmpty() && list.none { it.isBlank() } }
+        ?: throw schemaFault(SchemaError.badValue, "$where's '${SCH.uniqueTogether}' needs '${UNQ.fields}', a list of the type's field names.")
+    val scope = obj[UNQ.scope].toOptStr() ?: UNQ.owner
+    val at = path.orEmpty()
+    if (listOf(SCH.properties, SCH.items, SCH.additionalProperties).any { ".$it" in at }) {
+        throw schemaFault(
+            SchemaError.notApplicable,
+            "$where has '${SCH.uniqueTogether}' inside a nested object or a list, where it is not checked. A key is one of a " +
+                "trait's own data.",
+        )
+    }
+    return SchUniqueKey(fields, scope)
 }
 
 /** Reads JSON Schema `uniqueItems` (issue #823): absent is false, and anything but true or false is refused. */
