@@ -286,8 +286,9 @@ cd "$WS" && KDR_DEFAULTS_FILE=none KDR_PORT=$PORT KDR_IN_MEMORY_ONLY=true ./grad
 The same crash then reports `IllegalStateException … at DebugFault$lambda`, naming the Kotlin declaration. Same
 filename, same URL, same behavior — only the readability differs. Reach for it the moment a frontend failure is
 not obvious; it costs a rebuild and about 24 MB of bundle (vs 2 MB), so it is a troubleshooting build, not a
-default. It is **one or the other per build**: Kotlin/JS runs both executable modes through a single
-compile-sync directory, so a single invocation cannot produce both.
+default. A build embeds **one or the other**, as the property says; running the dev server beside a production
+start no longer makes the production bundle rebuild, though a development webpack after a production build reruns in a
+few seconds (issue #2133, `webapp/CLAUDE.md`).
 
 Pair it with the debug fault routes (issue #227) to make the app fail on demand:
 `/wa/debug/fault` for a page failure, `/wa/<any page>?fault=shell` for the shell.
