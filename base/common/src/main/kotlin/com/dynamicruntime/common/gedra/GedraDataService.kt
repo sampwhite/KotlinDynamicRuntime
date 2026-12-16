@@ -1645,8 +1645,11 @@ class GedraDataService : ServiceInitializer {
         // the `.map` is realized in full before the apply below, so a refusal -- a scope miss, an unsupported
         // trait, or a save-time validation (issue #728) -- rejects the whole patch with nothing written.
         val prepared = ordered.map { (kind, targets) ->
-            kind to targets.map { target ->
-                admit(patchCxt, kind, target, scope)
+            kind to targets.map { sent ->
+                admit(patchCxt, kind, sent, scope)
+                // As their types take them (issue #2113) before anything reads them: a key sent two ways is one key.
+                val target = coerceTarget(patchCxt, kind, sent)
+                checkEditAddresses(patchCxt, kind, target)
                 // Only what this call writes: a delete removes a trait rather than storing one, so it is
                 // always allowed -- which is what lets an unsupported entry be cleaned up without the flag.
                 checkTraitsSupported(
@@ -1681,25 +1684,41 @@ class GedraDataService : ServiceInitializer {
     }
 
     /**
-     * Takes the data of each of [target]'s edits as its trait's type does ([coercionOf], issue #2113), a delete's too, since it
-     * names its entry by key, and runs the trait save-time functions (issue #728) over each non-delete one, returning the
+     * [target] with the data of each of its edits as its trait's type takes it ([coercionOf], issue #2113), a delete's too,
+     * since it names its entry by key. The field its [GedraPatchTarget.grant] names is kept even where only the server sets it:
+     * the server is who is writing it. [cxt] is the patch's one-client sub-context, so its client is the gedra's.
+     */
+    private fun coerceTarget(cxt: KdrCxt, kind: GedraDataType, target: GedraPatchTarget): GedraPatchTarget {
+        val coerced = coercionOf(cxt, kind)
+        return target.withEdits(
+            target.edits.map { edit ->
+                val sent = edit.data ?: return@map edit
+                // A replacement is the whole entry. A merge is a fragment, since the stored entry may hold what it leaves out,
+                // and a delete is the key alone.
+                val data = coerced(edit.traitId, sent, edit.action != GedraEditAction.addOrReplace)
+                val granted = target.grant?.takeIf { it.traitId == edit.traitId }?.field
+                edit.withData(if (granted in sent && granted !in data) data + sent.filterKeys { it == granted } else data)
+            },
+        )
+    }
+
+    /**
+     * Runs the trait save-time functions (issue #728) over each of [target]'s non-delete edits, returning the
      * target with their data prepared -- validated (a throw rejects the patch) or transformed (a calculation).
      * Runs in the admit phase, before any lock, so a merge edit sees only its own fragment, not the merged
      * result (see [GedraPrepForSaveFn]). [cxt] is the patch's one-client sub-context, so its client is the gedra's.
      */
-    private fun prepTargetForSave(cxt: KdrCxt, kind: GedraDataType, target: GedraPatchTarget): GedraPatchTarget {
-        val coerced = coercionOf(cxt, kind)
-        val edits = target.edits.map { edit ->
-            // A replacement is the whole entry. A merge is a fragment, since the stored entry may hold what it leaves out, and
-            // a delete is the key alone.
-            val fragment = edit.action != GedraEditAction.addOrReplace
-            val data = edit.data?.let { coerced(edit.traitId, it, fragment) } ?: return@map edit
-            edit.withData(
-                if (edit.action == GedraEditAction.deleteOrNoOp) data else prepForSaveData(cxt, kind, edit.traitId, data, cxt.client),
-            )
-        }
-        return GedraPatchTarget(target.gedraId, edits, target.underLock, target.checkWritten, target.overrideReason, target.grant)
-    }
+    private fun prepTargetForSave(cxt: KdrCxt, kind: GedraDataType, target: GedraPatchTarget): GedraPatchTarget =
+        target.withEdits(
+            target.edits.map { edit ->
+                val data = edit.data
+                if (edit.action == GedraEditAction.deleteOrNoOp || data == null) {
+                    edit
+                } else {
+                    edit.withData(prepForSaveData(cxt, kind, edit.traitId, data, cxt.client))
+                }
+            },
+        )
 
     /**
      * Refuses a gedra outside the client the **path** named (issue #387).
@@ -1783,6 +1802,10 @@ class GedraDataService : ServiceInitializer {
         if (queryGedra(cxt, target.gedraId.fullId, kind, scope) == null) {
             throw KdrException("No ${kind.name} gedra '${target.gedraId}'.", code = EXC.notFound)
         }
+    }
+
+    /** Refuses two edits of [target] that name one entry, by their data as it is coerced ([coerceTarget]). */
+    private fun checkEditAddresses(cxt: KdrCxt, kind: GedraDataType, target: GedraPatchTarget) {
         // One edit per entry, not per trait: two edits may name two *different* entries of one keyed trait --
         // which is the whole point of a primary key (issue #487) -- but naming one entry twice is still
         // contradictory, a "replace" written twice or a delete racing a merge, with no honest reading. The

@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
  * adjuster of the claim's region take the claim's assessment while nobody is assigned it -- naming themselves in its
  * user field, which a lock keeps to a manager's routing otherwise -- and its assignee give it back. One outside the pool
  * is refused, and of two takes the second is, naming who took it. Neither reverses an approval that shows the routing
- * (issue #2054).
+ * (issue #2054). The field may be one only the server sets, so that a step is taken in no other way (issue #2113).
  */
 @Suppress("BlockingMethodInNonBlockingContext")
 class StepTakeTest : StringSpec({
@@ -85,6 +85,27 @@ class StepTakeTest : StringSpec({
         }
         trait("AssessmentEntry", "assessment", setOf(GedraDataType.formDoc), "The adjuster's assessment.") {
             property("amount", "What the claim is worth.", required = true) { type = SCT.integer }
+        }
+        trait("VisitEntry", "visit", setOf(GedraDataType.formDoc), "A visit, whose visitor only takes it.") {
+            property("region", "Where it is.", required = true) { option("northwest"); option("southwest") }
+            property("visitor", "Who makes it.") { user("adjuster", regional); derived = true }
+        }
+        workflow("visiting", WfEntry.normal) {
+            label = "Visit"
+            task("visitIt", "Make the visit") {
+                trait("assessment")
+                save("saveVisit", "Save", WfSaveKind.edit)
+                function(
+                    ctaFilterByUser {
+                        trait = "visit"
+                        valuePath = "visitor"
+                        fact = "isAssignedAdjuster"
+                        poolFact = "isRegionAdjuster"
+                        selfAssign = true
+                        otherwise("isRegionAdjuster", "Waiting on an adjuster of the region")
+                    },
+                )
+            }
         }
         workflow("settle", WfEntry.normal) {
             label = "Settlement"
@@ -246,6 +267,23 @@ class StepTakeTest : StringSpec({
         // Back in the pool, anyone in it may take it again.
         ned.postData(GEP.workflowTake, step(gid))
         handling(gid)["adjuster"] shouldBe ned.userId.toString()
+    }
+
+    "a step is taken through a field only the server sets, which nobody can send" {
+        val entry = mapOf(
+            GE.traitId to "visit", GE.data to mapOf("region" to "northwest", "visitor" to ned.userId.toString()),
+        )
+        val gid = manager.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry)))[GDF.gedraId].toOptStr()!!
+        fun visit(): Map<String, Any?> =
+            manager.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps().single()[GE.data].toJsonMapOrEmpty()
+        visit() shouldBe mapOf("region" to "northwest")
+        manager.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "visiting"))
+        val step = mapOf(GDF.gedraId to gid, WFD.workflowId to "visiting", GDF.taskId to "visitIt")
+        nora.postData(GEP.workflowTake, step)
+        visit() shouldBe mapOf("region" to "northwest", "visitor" to nora.userId.toString())
+        trail(gid).last()[WFS.kind] shouldBe WFS.stepTakenEvent
+        nora.postData(GEP.workflowRelease, step)
+        visit() shouldBe mapOf("region" to "northwest")
     }
 
     "a take and a give-back reverse no approval of the routing, which naming an adjuster by hand does" {

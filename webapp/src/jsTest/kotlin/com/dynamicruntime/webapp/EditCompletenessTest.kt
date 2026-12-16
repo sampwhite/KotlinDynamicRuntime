@@ -8,6 +8,7 @@ import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.parseSchemaTypes
+import com.dynamicruntime.common.util.toJsonListOfMaps
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,7 +38,7 @@ class EditCompletenessTest {
             SCH.properties to mapOf(
                 GE.traitId to mapOf(SCH.type to SCT.string, SCH.const to "questionnaire"),
                 GED.action to mapOf(SCH.type to SCT.string),
-                GE.data to mapOf(SCH.dRef to "t.QData"),
+                GE.data to mapOf(SCH.dRef to "t.QData", SCH.optionalContents to true),
             ),
         ),
         "t.PermitData" to mapOf(
@@ -78,6 +79,26 @@ class EditCompletenessTest {
     }
 
     private fun targetValues(vararg edits: Map<String, Any?>) = mapOf(GPF.edits to edits.toList())
+
+    /** A box typed in and cleared again leaves its section as it was loaded, so a locked one is not changed (issue #2113). */
+    @Test
+    fun aClearedBoxIsLeftOutOfAReplacementAndKeptInAMerge() {
+        fun sent(action: GedraEditAction) =
+            checkInput(target, targetValues(edit(action.name, mapOf("topic" to "Onboarding", "notes" to "")))).payload!!
+        fun dataOf(values: Map<String, Any?>) = values[GPF.edits].toJsonListOfMaps().single()[GE.data]
+        val cleared = mapOf("topic" to "Onboarding", "notes" to null)
+        assertEquals<Any?>(cleared, dataOf(sent(GedraEditAction.addOrReplace)))
+
+        val replaced = withoutEmptyInReplacements(target, sent(GedraEditAction.addOrReplace))
+        assertEquals<Any?>(mapOf("topic" to "Onboarding"), dataOf(replaced))
+        val seeded = targetValues(edit(GedraEditAction.addOrReplace.name, mapOf("topic" to "Onboarding")))
+        val split = splitLockedEdits(replaced, seeded, setOf("questionnaire"))
+        assertEquals(emptyList(), split.changedLocked)
+        assertEquals<Any?>(emptyList<Any?>(), split.target[GPF.edits])
+
+        // A merge clears the field by it.
+        assertEquals<Any?>(cleared, dataOf(withoutEmptyInReplacements(target, sent(GedraEditAction.addOrMerge))))
+    }
 
     @Test
     fun addOrReplaceWithMissingRequiredIsFlaggedAtTheField() {

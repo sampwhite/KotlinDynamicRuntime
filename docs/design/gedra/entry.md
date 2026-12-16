@@ -720,11 +720,11 @@ The answer is one result per target: `{"gedraId": …, "outcomes": [{"traitId": 
 
 ### How a patch runs
 
-**First, admit every target before writing any.** For each target: its kind matches its id; no two edits share an
-address; the gedra exists and the caller's read scope reaches it, or the answer is a 404 naming only the id, so
-absent and out of reach look alike; every trait it stores is supported, unless `allowAdditionalTraits` is set; and
-the trait's save-time functions prepare each edit's data (#728). A refusal here refuses the whole call, and nothing
-is written.
+**First, admit every target before writing any.** For each target: its kind matches its id; the gedra exists and the
+caller's read scope reaches it, or the answer is a 404 naming only the id, so absent and out of reach look alike;
+each edit's data is coerced by its trait's type (#2113); no two edits share an address; every trait it stores is
+supported, unless `allowAdditionalTraits` is set; and the trait's save-time functions prepare each edit's data
+(#728). A refusal here refuses the whole call, and nothing is written.
 
 **Then apply each target in its own transaction**, in a kind order the server chooses (`kindApplyOrder`), not the
 request's. Under the gedra's lock:

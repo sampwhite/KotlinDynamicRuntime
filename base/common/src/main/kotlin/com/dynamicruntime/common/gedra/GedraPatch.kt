@@ -80,6 +80,10 @@ class GedraPatchTarget(
     /** A write the server sanctions for one field ([GedraWriteGrant], issue #1937), never read off a request; null for none. */
     val grant: GedraWriteGrant? = null,
 ) {
+    /** This target asking [edits] instead -- every other part kept. */
+    fun withEdits(edits: List<GedraEdit>): GedraPatchTarget =
+        GedraPatchTarget(gedraId, edits, underLock, checkWritten, overrideReason, grant)
+
     companion object {
         /**
          * Reads a target off the validated request map, resolving its id through [gedraService]. [overrideReason] is

@@ -208,6 +208,12 @@ class EntryCoercionTest : StringSpec({
             val form = create(GEP.formDocCreate, entry("room", mapOf("name" to "A", "note" to "First.")))
             user.postData(path, patchBody(form, "room", mapOf("name" to " A ", "note" to "Second."), GedraEditAction.addOrMerge))
             stored(form).filterKeys { it != "authors" } shouldBe mapOf("name" to "A", "note" to "Second.")
+            // Nor may one patch ask two things of it, spelled two ways.
+            val edits = listOf("A", " A ").map {
+                mapOf(GED.action to GedraEditAction.addOrReplace.name, GE.traitId to "room", GE.data to mapOf("name" to it, "note" to it))
+            }
+            val twice = mapOf(GPF.targets to mapOf(GedraDataType.formDoc.name to listOf(mapOf(GDF.gedraId to form, GPF.edits to edits))))
+            user.expectError(EXC.badInput, path, twice).toString() shouldContain "asks two things of the same 'room' entry"
             user.postData(path, patchBody(form, "room", mapOf("name" to " A "), GedraEditAction.deleteOrNoOp))
             storedAll(form) shouldBe emptyList()
         }

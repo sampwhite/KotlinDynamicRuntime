@@ -24,8 +24,9 @@ import com.dynamicruntime.common.startup.SchemaService
  *    over it, or a cross-field validation of it, is exact.
  *  - On an **addOrMerge** edit it is only the fragment the caller sent, **not** the merged result (which does
  *    not exist until under the write lock). So a function must be safe on a fragment: validate a field only when
- *    that field is present (a single-field rule is naturally so), and leave a calculation that needs the *merged*
- *    data to the type's `g-onWrite` functions or the post-write [GedraWriteHook], which do see it. Running before
+ *    it has a value (a single-field rule is naturally so), and leave a calculation that needs the *merged*
+ *    data to the type's `g-onWrite` functions or the post-write [GedraWriteHook], which do see it. A field the
+ *    merge clears is there with a null (issue #2113), so test the value, not `containsKey`. Running before
  *    the transaction is the point -- a validation fails fast, with no lock taken and nothing minted -- and this
  *    is the price of it.
  *
