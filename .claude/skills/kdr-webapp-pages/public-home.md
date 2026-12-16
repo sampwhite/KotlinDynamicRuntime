@@ -426,10 +426,18 @@ none of its own.
   where a card flag (`aboveIntro`) once did. The client page opens on the same steps for the same person (issue #1700, the Clients
 page's file).
 - **Core's other cards** are shortcuts: **Forms** (`HCARD.edit`, issue #2117) for whoever reads every form of a client, an
-  administrator or an editor, the callers the menu's **Forms** is offered to (Forms, Users), ahead of the administration
-  cards since it is the page they open most; **Your client** for an administrator of one client (My client, Users,
+  administrator or an editor, the callers the menu's **Forms** is offered to, ahead of the administration cards since it
+  is the page they open most (its one link is **Forms**: an administrator's **Users** link is on their own card, and an
+  editor has the menu's); **Your client** for an administrator of one client (My client, Users,
   Reports), **Clients and customers** for every client's administrator, and **Operating this deployment** for a
   deployment operator. A member has no forms card: their listing is **My forms**, in the menu and the bar.
+- **The Forms card says how many forms there are** (`HCARD.kindClientForms`, issue #2131): "24 forms", in the client's
+  own words for one (`FormWords.count`), under the card's text (`FormsCount.kt`). It is the forms listing's
+  `numAvailable`, asked with a limit of one, so it counts what the caller may see. One who sees across clients is
+  counted in **their own client alone** (`confinedClientOf`, which "Waiting on you" shares), since the listing with no
+  client named reads every client's forms from the database: "3 forms in Acme", a link to that client's, because the
+  card's **Forms** opens every client's. The card is drawn whatever the read finds, and only its count is left out: at
+  none, before the read answers, and when it fails.
 - **The assistant module's cards** (`ASST.homeCard`, `ASST.createHomeCard`): the configuration assistant, for whoever its
   menu entry is offered to, and "Design your own forms" for a person signed in to `public` where the deployment offers
   the assistant to self-serve clients, until they have made their client (`kdr:madeOwnClient`, issue #1743), when the

@@ -117,12 +117,11 @@ class HomeCardsTest : StringSpec({
             mapOf(
                 HFLD.id to HCARD.edit,
                 HCARD.title to "Forms",
-                HCARD.text to "Every form people have made, not only your own: see them, edit them, and see who the people are.",
+                HCARD.text to "Every form people have made, not only your own: see them, and edit them.",
                 HCARD.jumpLabel to "Forms",
-                HCARD.links to listOf(
-                    mapOf(HCARD.linkLabel to "Forms", UIB.action to HMENU.pageForms),
-                    mapOf(HCARD.linkLabel to "Users", UIB.action to HMENU.pageUsers),
-                ),
+                // The administration card's links have Users; this one's are the forms alone (issue #2131).
+                HCARD.links to listOf(mapOf(HCARD.linkLabel to "Forms", UIB.action to HMENU.pageForms)),
+                HCARD.kind to HCARD.kindClientForms,
             ),
             mapOf(
                 HFLD.id to HCARD.administer,

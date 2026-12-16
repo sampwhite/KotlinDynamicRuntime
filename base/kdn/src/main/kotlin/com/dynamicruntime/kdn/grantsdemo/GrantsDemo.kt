@@ -512,12 +512,9 @@ fun grantsDemoFormsWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDem
                 homeCard(HCARD.waiting, text = "Applications with a step that is yours to take.")
                 homeCard(
                     HCARD.edit, "The fund's applications",
-                    "You see and work on every application to the fund, and see who its people are.",
+                    "You see and work on every application to the fund.",
                     jumpLabel = "The fund's applications",
-                    links = listOf(
-                        HomeCardLink("Applications", UiRoute(HMENU.pageForms)),
-                        HomeCardLink("Users", UiRoute(HMENU.pageUsers)),
-                    ),
+                    links = listOf(HomeCardLink("Applications", UiRoute(HMENU.pageForms))),
                 )
             }
         }

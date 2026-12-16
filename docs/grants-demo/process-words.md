@@ -79,12 +79,9 @@ Here is the whole `formsWords` bundle:
           {
             "id": "edit",
             "title": "The fund's applications",
-            "text": "You see and work on every application to the fund, and see who its people are.",
+            "text": "You see and work on every application to the fund.",
             "jumpLabel": "The fund's applications",
-            "links": [
-              { "label": "Applications", "action": "forms" },
-              { "label": "Users", "action": "users" }
-            ]
+            "links": [{ "label": "Applications", "action": "forms" }]
           }
         ]
       }

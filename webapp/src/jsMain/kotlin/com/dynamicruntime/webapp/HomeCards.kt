@@ -99,17 +99,19 @@ fun homeCardsFrom(raw: Any?): List<HomeCard> = raw.toJsonListOfMaps().mapNotNull
 
 /**
  * What Home read for the cards whose [HomeCard.kind] draws a live body (issues #1636, #1637, #1638): the workflow
- * assistant's status, what waits on the caller, and the client's unpublished drafts, each null until its read answers
- * (or when it cannot be read, or no card asks for it). **A kind is added here alone**: its read in [useHomeLiveReads],
- * whether it has something to say in [shows], its button's words in [actionLabel], and its body in [drawBody] -- so a
- * new kind cannot be read and then forgotten by the page that draws it.
+ * assistant's status, what waits on the caller, the client's unpublished drafts, and how many forms there are, each null
+ * until its read answers (or when it cannot be read, or no card asks for it). **A kind is added here alone**: its read in
+ * [useHomeLiveReads], whether it has something to say in [shows], its button's words in [actionLabel], and its body in
+ * [drawBody] -- so a new kind cannot be read and then forgotten by the page that draws it.
  */
 class HomeLiveReads(
     val assistantView: AssistantView?,
     val waiting: WaitingRead?,
-    /** The client the waiting read was confined to, for a caller who sees across clients; null otherwise. */
-    val waitingClient: String?,
+    /** The client the reads of forms were confined to, for a caller who sees across clients; null otherwise. */
+    val confinedTo: ConfinedClient?,
     val drafts: DraftsRead?,
+    /** How many forms there are, in words ([formsCountText]); null for none too. */
+    val formsCount: String?,
     /** The new client's checklist's steps, the assistant's among them ([checklistSteps]); empty until read. */
     val checklist: List<ChecklistStep>,
     /** Whether this browser put the checklist away -- hidden, or done ([checklistHiddenHere]) -- or it is no one's here. */
@@ -140,10 +142,12 @@ class HomeLiveReads(
     fun drawBody(builder: ChildrenBuilder, card: HomeCard) {
         val waiting = waiting
         val drafts = drafts
+        val formsCount = formsCount
         with(builder) {
             when {
-                card.kind == HCARD.kindWaitingOnYou && waiting != null -> waitingCardBody(waiting, waitingClient)
+                card.kind == HCARD.kindWaitingOnYou && waiting != null -> waitingCardBody(waiting, confinedTo?.id)
                 card.kind == HCARD.kindUnpublishedDrafts && drafts != null -> draftsCardBody(drafts)
+                card.kind == HCARD.kindClientForms && formsCount != null -> formsCountBody(formsCount, confinedTo)
                 card.kind == HCARD.kindNewClientChecklist && checklist.isNotEmpty() -> checklistCardBody(checklist, hideChecklist)
             }
         }
@@ -152,8 +156,8 @@ class HomeLiveReads(
 
 /**
  * Everything Home reads for its live cards ([HomeLiveReads]), each read only when a card in [cards] asks for it, and
- * read once here, by Home, so a card and the link to it under the title agree. [waitingClient] confines what waits on
- * the caller to their own client, for one who sees across clients. [assistantOffered], whether the menu offers the
+ * read once here, by Home, so a card and the link to it under the title agree. [confinedTo] confines what is read of forms
+ * to the caller's own client, for one who sees across clients. [assistantOffered], whether the menu offers the
  * configuration assistant, adds its step to the checklist (issue #1639) -- and has its status read for that, even with no
  * card of its own. [ownClient] is the caller's client, the one whose checklist is offered: the card is never offered
  * inside a sandbox, so it is the checklist's own.
@@ -167,7 +171,7 @@ class HomeLiveReads(
 fun useHomeLiveReads(
     cards: List<HomeCard>,
     decidedAt: Int,
-    waitingClient: String?,
+    confinedTo: ConfinedClient?,
     assistantOffered: Boolean,
     ownClient: String?,
 ): HomeLiveReads {
@@ -188,9 +192,10 @@ fun useHomeLiveReads(
     useEffect(allDone, ownClient) { if (allDone) putAway() }
     return HomeLiveReads(
         assistantView = assistantView,
-        waiting = useWaitingOnYou(cards, decidedAt, waitingClient),
-        waitingClient = waitingClient,
+        waiting = useWaitingOnYou(cards, decidedAt, confinedTo?.id),
+        confinedTo = confinedTo,
         drafts = useUnpublishedDrafts(cards, decidedAt),
+        formsCount = useFormsCount(cards, decidedAt, confinedTo),
         checklist = checklist,
         checklistHidden = checklistHidden,
         hideChecklist = ::putAway,

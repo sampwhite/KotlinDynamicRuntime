@@ -149,12 +149,9 @@ off, and gives four of the menu's items new labels. Its second rewords two of Ho
         {
           "id": "edit",
           "title": "Your client's claims",
-          "text": "You see and work on every claim in your client, and see who its people are.",
+          "text": "You see and work on every claim in your client.",
           "jumpLabel": "Your client's claims",
-          "links": [
-            { "label": "Claims", "action": "forms" },
-            { "label": "Users", "action": "users" }
-          ]
+          "links": [{ "label": "Claims", "action": "forms" }]
         }
       ]
     }
@@ -178,7 +175,10 @@ their files page **My evidence**. Every file in the demo is evidence for a claim
 Home's cards are the second entry, `homeCards`. The shipped cards that name forms are **Waiting on you**, which anyone
 with a step to take sees, and **Forms**, which leads an adjuster, a claims manager, or an administrator to every claim.
 The entry rewords both, naming each card by its `id`. As with the menu, an entry changes only the keys it gives, except
-`links`, which it replaces whole, so the second card lists both of its links.
+`links`, which it replaces whole.
+
+The second card also says how many claims there are, such as "12 claims". Nothing in the entry asks for that: the shipped
+card counts the forms the person may see each time it is drawn, and uses the client's own word for them.
 
 The rest of the demo's words are in the `kdr:fragmentDef` slot, which changes the platform's words one key at a time,
 as the conference demo's [home page](../demo-client/client.md#home-page) explains:

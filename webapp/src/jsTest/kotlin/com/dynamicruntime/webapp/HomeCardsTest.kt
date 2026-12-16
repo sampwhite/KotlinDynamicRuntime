@@ -2,6 +2,7 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
@@ -14,6 +15,7 @@ import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.home.HCARD
+import com.dynamicruntime.common.home.HFEAT
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.uiblock.UIB
@@ -211,7 +213,7 @@ class ClientChecklistTest {
     )
 
     private fun readsOf(steps: List<ChecklistStep>, hidden: Boolean = false) = HomeLiveReads(
-        assistantView = null, waiting = null, waitingClient = null, drafts = null,
+        assistantView = null, waiting = null, confinedTo = null, drafts = null, formsCount = null,
         checklist = steps, checklistHidden = hidden, hideChecklist = {},
     )
 
@@ -354,7 +356,7 @@ class ClientChecklistTest {
 class UnpublishedDraftsTest {
     /** What Home read, with [drafts] alone answered. */
     private fun readsOf(drafts: DraftsRead?) = HomeLiveReads(
-        assistantView = null, waiting = null, waitingClient = null, drafts = drafts,
+        assistantView = null, waiting = null, confinedTo = null, drafts = drafts, formsCount = null,
         checklist = emptyList(), checklistHidden = false, hideChecklist = {},
     )
 
@@ -406,7 +408,7 @@ class UnpublishedDraftsTest {
 class WaitingOnYouTest {
     /** What Home read, with [waiting] alone answered. */
     private fun readsOf(waiting: WaitingRead?) = HomeLiveReads(
-        assistantView = null, waiting = waiting, waitingClient = null, drafts = null,
+        assistantView = null, waiting = waiting, confinedTo = null, drafts = null, formsCount = null,
         checklist = emptyList(), checklistHidden = false, hideChecklist = {},
     )
 
@@ -695,5 +697,66 @@ class CreateOwnClientTest {
         assertTrue("free_y" in createOwnClientFailureText(absent)!!)
         createOwnClientFailureText(loadFailed)!!.let { assertTrue("free_z" in it && it.endsWith("A trait is missing."), it) }
         assertEquals(3, setOf(noUser, absent, loadFailed).map { createOwnClientFailureText(it) }.toSet().size)
+    }
+}
+
+/** How many forms there are, on Home's Forms card (issue #2131): what is asked, what the card says, and that it always shows. */
+class FormsCountTest {
+    private val acme = ConfinedClient("acme", "Acme Books")
+
+    /** The shell's config for a caller in `acme`, who sees across clients when [seesAll], and what that client is called. */
+    private fun configFor(seesAll: Boolean, clientName: String? = "Acme Books"): HomeConfig = homeConfigFrom(
+        UiConfig(
+            FragmentRef("home", "b1"),
+            mapOf(HFEAT.canSeeAllClients to seesAll),
+            emptyMap(),
+            mapOf(
+                HFLD.userInfo to mapOf(UPF.authId to "a7", UPF.userId to 7L, UPF.client to "acme"),
+                HFLD.users to listOf(
+                    UserChoice(8L, "hub", PERSONA.admin, clientName = "Hub").toInfo(),
+                    UserChoice(7L, "acme", PERSONA.admin, isCurrent = true, clientName = clientName).toInfo(),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun onlyACallerWhoSeesAcrossClientsIsConfinedToTheClientTheyAreIn() {
+        assertNull(confinedClientOf(null))
+        assertNull(confinedClientOf(configFor(seesAll = false)))
+        assertEquals(acme, confinedClientOf(configFor(seesAll = true)))
+        // A client with no name of its own is said by its id.
+        assertEquals(ConfinedClient("acme", "acme"), confinedClientOf(configFor(seesAll = true, clientName = null)))
+        // One row is asked for, and the client named only where the listing would otherwise read them all.
+        assertEquals(mapOf<String, Any?>(EP.limit to 1), formsCountQuery(null))
+        assertEquals(mapOf(EP.limit to 1, EI.client to "acme"), formsCountQuery(acme))
+        assertEquals(listOf(HP.page to HMENU.pageForms, EI.client to "acme"), clientFormsRoute(acme))
+    }
+
+    @Test
+    fun theCountIsInTheClientsWordsAndNamesTheClientItIsOf() {
+        val shipped = FormWords()
+        assertEquals("24 forms", formsCountText(24, null, shipped))
+        assertEquals("1 form", formsCountText(1, null, shipped))
+        assertEquals("3 forms in Acme Books", formsCountText(3, acme, shipped))
+        assertEquals("12 applications", formsCountText(12, null, FormWords(form = "application", forms = "applications")))
+        // None is nothing to say, wherever it was counted.
+        assertNull(formsCountText(0, null, shipped))
+        assertNull(formsCountText(0, acme, shipped))
+        assertEquals(24, parseFormsCount(mapOf(EP.numAvailable to 24, EP.items to listOf(emptyMap<String, Any?>()))))
+        assertNull(parseFormsCount(emptyMap()))
+    }
+
+    /** Unlike the cards that are only what their read finds, it is drawn before the read answers, and when it fails. */
+    @Test
+    fun theCardIsDrawnWithNoCount() {
+        val cards = homeCardsFrom(
+            listOf(mapOf(HFLD.id to HCARD.edit, HCARD.title to "Forms", HCARD.kind to HCARD.kindClientForms)),
+        )
+        val reads = HomeLiveReads(
+            assistantView = null, waiting = null, confinedTo = null, drafts = null, formsCount = null,
+            checklist = emptyList(), checklistHidden = false, hideChecklist = {},
+        )
+        assertEquals(listOf(HCARD.edit), visibleHomeCards(cards, reads).map { it.id })
     }
 }

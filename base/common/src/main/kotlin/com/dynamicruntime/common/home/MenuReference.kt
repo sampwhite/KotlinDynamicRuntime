@@ -233,7 +233,8 @@ body as any copy is reworded, with the copy editor. The platform's are
 $${joinAsPhrase(copyCards)}.
 
 A card's condition decides only from facts that are cheap to know. A card whose words depend on the client's data, such
-as what waits on the reader, names a `$${HCARD.kind}`, and the page reads that data when it draws the card. This overlay
+as what waits on the reader, or how many forms there are, names a `$${HCARD.kind}`, and the page reads that data when it draws the
+card. An overlay that rewords such a card keeps its `$${HCARD.kind}`, and so what it reads. This overlay
 hides the new client's checklist:
 
 ```json

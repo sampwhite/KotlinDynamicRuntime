@@ -94,6 +94,12 @@ object HCARD {
      */
     const val kindNewClientChecklist = "newClientChecklist"
 
+    /**
+     * The live body of [edit] (issue #2131): how many forms the caller may see, read from the forms listing. Unlike the
+     * kinds above, its card is drawn whatever the read finds, and says nothing of a count there is none of.
+     */
+    const val kindClientForms = "clientForms"
+
     // Core's card ids.
     /**
      * An invitation to register (issue #1652), for a visitor who has not signed in, wherever anyone may: what the
@@ -128,7 +134,7 @@ object HCARD {
     /** Administering every client: the clients, the customers, the users. */
     const val oversee = "oversee"
 
-    /** An editor's: the client's forms, and its user directory. */
+    /** The client's forms, for whoever sees them all: its administrators and its editors. */
     const val edit = "edit"
 
     /** A deployment operator's: the operator pages. */
