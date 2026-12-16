@@ -8,8 +8,11 @@ import com.dynamicruntime.common.filekind.FKIND
 import com.dynamicruntime.common.filekind.FileKinds
 import com.dynamicruntime.common.gedra.CLD
 import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.SchUniqueKey
+import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.traitKeyOf
+import com.dynamicruntime.common.gedra.uniqueKeyOf
 import com.dynamicruntime.common.table.readTable
 import com.dynamicruntime.common.user.AUSR
 import com.dynamicruntime.common.user.AssignUserCreation
@@ -331,6 +334,23 @@ class SchemaSkillExamplesTest : StringSpec({
         val types = parseSchemaTypes(config.defs)
         types.getValue("abc.budget.BudgetData").primaryKey shouldBe listOf("year")
         traitKeyOf(types.getValue("abc.budget.BudgetEntry")) shouldBe listOf("year")
+    }
+
+    // Transcribed from the skill's "Several values unique together" section (issue #2128).
+    "the unique-together example declares a key over the type's fields" {
+        val config = gedraConfig(cxt, "titles", "abc.watch") {
+            type("EntryData") {
+                type = SCT.kObject
+                property("title", "Its title.")
+                property("kind", "Movie or series.") { option("movie"); option("series") }
+                property("year", "The year it came out.") { type = SCT.integer }
+                uniqueTogether("title", "kind", "year")              // scope = UNQ.owner unless given
+            }
+            trait("EntryEntry", "entry", setOf(GedraDataType.formDoc), "EntryData", "A title watched for.")
+        }
+        val key = uniqueKeyOf(parseSchemaTypes(config.defs).getValue("abc.watch.EntryData"))
+        key shouldBe SchUniqueKey(listOf("title", "kind", "year"), UNQ.owner)
+        key?.name shouldBe "title+kind+year"
     }
 
     // Transcribed from the skill's "Maps: free keys, typed values" section (issue #1055).

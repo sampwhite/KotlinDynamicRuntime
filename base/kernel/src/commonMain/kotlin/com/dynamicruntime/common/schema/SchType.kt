@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.schema
 
 import com.dynamicruntime.common.filekind.FKIND
+import com.dynamicruntime.common.gedra.SchUniqueKey
 import com.dynamicruntime.common.filekind.FileKind
 import com.dynamicruntime.common.table.DTAB
 
@@ -102,6 +103,11 @@ class SchType(
      * for an ordinary field. See [SCH.unique].
      */
     val unique: String? = null,
+    /**
+     * Custom `g-uniqueTogether` keyword (resolved, issue #2128): the key over several of this type's fields that no two
+     * gedras in its scope may share, or null. See [SCH.uniqueTogether].
+     */
+    val uniqueTogether: SchUniqueKey? = null,
     /**
      * JSON Schema `pattern`, compiled to mean the same on the JVM and in the browser (issue #823) -- see
      * [SchPattern]. Null unless declared, and only ever set on a plain string type; the parser refuses it

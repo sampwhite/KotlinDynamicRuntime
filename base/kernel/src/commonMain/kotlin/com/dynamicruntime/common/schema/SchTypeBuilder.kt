@@ -1,5 +1,7 @@
 package com.dynamicruntime.common.schema
 
+import com.dynamicruntime.common.gedra.UNQ
+
 import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.config.KdrConfigData
 import com.dynamicruntime.common.context.KdrCxtBase
@@ -304,6 +306,14 @@ open class SchTypeBuilder(
      */
     fun primaryKey(vararg fields: String) {
         data[SCH.primaryKey] = fields.toList()
+    }
+
+    /**
+     * `g-uniqueTogether` (issue #2128): no two gedras in [scope] may hold the same values of [fields] together -- a movie's
+     * title, kind, and year, say. On a trait's data type, of two fields or more of its own. See [SCH.uniqueTogether].
+     */
+    fun uniqueTogether(vararg fields: String, scope: String = UNQ.owner) {
+        data[SCH.uniqueTogether] = linkedMapOf(UNQ.fields to fields.toList(), UNQ.scope to scope)
     }
 
     /**

@@ -107,6 +107,7 @@ On a type declared by name in `$defs`, and refused anywhere else.
 
 | Keyword | Value | Meaning |
 |---|---|---|
+| `g-uniqueTogether` | An object of 'fields' and 'scope' | That no two forms in a scope may share the values of several of a trait's fields together: 'fields', two or more of its own, and 'scope', 'owner' unless given. Strings are compared as 'g-unique' compares them, numbers and yes-or-no values by value, and lists of strings as sets. |
 | `g-onWrite` | A list of function objects | The functions run on the object's data each time it is written, such as one computing a derived property from the others. Each names its kind in 'fn'. Always a list, even of one. |
 | `g-layout` | An object | How a form lays out the type's fields. Served apart from the schema, never read as part of it. |
 | `g-merge` | An object | On a client's alteration of a global type, how a part of it merges with the type it alters. |

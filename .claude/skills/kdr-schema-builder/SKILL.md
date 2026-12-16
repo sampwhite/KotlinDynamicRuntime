@@ -400,6 +400,38 @@ plane (an emoji, a rare letter) counts as one.
   code makes unique, which no reload reports, waits for it.
 - **Asking:** `GET /gedra/unique/check` says whether a value is taken, for the caller, a form's owner, or a user named.
 
+## Several values unique together: `uniqueTogether` (issue #2128)
+
+`uniqueTogether(...)` on a trait's data type (the custom `g-uniqueTogether` keyword) says no two forms of one owner may
+hold the same values of several fields together:
+
+```kotlin
+val config = gedraConfig(cxt, "titles", "abc.watch") {
+    type("EntryData") {
+        type = SCT.kObject
+        property("title", "Its title.")
+        property("kind", "Movie or series.") { option("movie"); option("series") }
+        property("year", "The year it came out.") { type = SCT.integer }
+        uniqueTogether("title", "kind", "year")              // scope = UNQ.owner unless given
+    }
+    trait("EntryEntry", "entry", setOf(GedraDataType.formDoc), "EntryData", "A title watched for.")
+}
+```
+
+- **How values compare:** a string as `unique` compares one, a number or a yes-or-no by its value (`2026` and `2026.0`
+  are one), and a list of strings as a set, so order and repeats make no difference. An empty field is part of the key as
+  empty -- "Lighthouse" with no year and "Lighthouse" from 1988 differ -- and a key whose fields are all empty claims
+  nothing (`uniqueKeyParts`).
+- **Held as `unique` is**, in the same claims (`UniqueClaims`, kind `unique:<trait>.<field>+<field>`): refused at a create,
+  an edit, and an import, shown under the key's first field, saying "The values '…' are already used together…" with the
+  values as a person reads them (`uniqueKeyText`); forms sharing a key before it was declared are kept, and the reload and
+  the nightly `uniqueClaims` job claim them; an import whose own documents clash stores none.
+- **Where.** Two fields or more of the type's own: plain strings, numbers, yes-or-no values, or lists of strings, none
+  derived, a counter's, constant, or sensitive. Refused on a type with a `g-primaryKey`, and on a nested type
+  (`uniqueKeyProblem`, `parseUniqueTogether`). One key a type.
+- **Asking:** the same endpoint, with `values` -- the trait's data as typed, a JSON object -- asks about the key a field is
+  one of. A form asks as any of the key's fields is left (`uniqueAskOf`).
+
 ## Choice lists: written down, or sourced at render time
 <!-- Theme: #NARRW -->
 

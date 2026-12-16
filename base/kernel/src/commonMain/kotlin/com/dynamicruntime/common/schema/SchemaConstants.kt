@@ -297,6 +297,17 @@ object SCH {
     const val counter = "g-counter"
 
     /**
+     * That no two gedras in a scope may share the values of several fields of a trait's data together (issue #2128): a
+     * type-level object, `{"fields": [...], "scope": "owner"}`, beside [required]. Each field is compared as `g-unique`
+     * compares a string -- without regard to case or punctuation -- a number or a yes-or-no by its value, and a list of
+     * strings as a set, so order and repeats make no difference. A field left empty is part of the key as empty; a key
+     * whose every field is empty claims nothing. Held where `g-unique` is: at a create, an edit, and an import, in the
+     * same claims. Refused on a type with [primaryKey], on a nested type, and on a field that is derived, a counter's,
+     * constant, or sensitive. See `SchUniqueKey`.
+     */
+    const val uniqueTogether = "g-uniqueTogether"
+
+    /**
      * That a plain string field's value is one no two gedras in a scope may share (issue #1851), compared after
      * normalizing, so a change of case or punctuation is no difference. `owner` is the one scope: the forms of one
      * owner. A rule about stored data that spans rows, so the write that stores a value is what holds it; validating
