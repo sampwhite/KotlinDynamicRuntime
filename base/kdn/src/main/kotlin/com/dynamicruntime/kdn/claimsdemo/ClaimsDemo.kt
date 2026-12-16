@@ -396,12 +396,9 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                 homeCard(HCARD.waiting, text = "Claims with a step that is yours to take.")
                 homeCard(
                     HCARD.edit, "Your client's claims",
-                    "You see and work on every claim in your client, and see who its people are.",
+                    "You see and work on every claim in your client.",
                     jumpLabel = "Your client's claims",
-                    links = listOf(
-                        HomeCardLink("Claims", UiRoute(HMENU.pageForms)),
-                        HomeCardLink("Users", UiRoute(HMENU.pageUsers)),
-                    ),
+                    links = listOf(HomeCardLink("Claims", UiRoute(HMENU.pageForms))),
                 )
             }
         }

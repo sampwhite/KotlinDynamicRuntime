@@ -106,15 +106,14 @@ fun homeCardsBlock(): UiBlockSource = uiBlock(
         )
         // The forms list, for whoever reads every form of a client (issue #2117): its administrators and its editors, the
         // callers the menu's "Forms" is offered to. Ahead of the administration cards, since it is the page they open most.
-        // Worded for all of them, an administrator of every client among them.
+        // Worded for all of them, an administrator of every client among them. How many there are is read as the card is
+        // drawn (issue #2131). Users are the administration cards' to link to, not this one's.
         homeCard(
             HCARD.edit, "Forms",
-            "Every form people have made, not only your own: see them, edit them, and see who the people are.",
+            "Every form people have made, not only your own: see them, and edit them.",
             jumpLabel = "Forms",
-            links = listOf(
-                HomeCardLink("Forms", UiRoute(HMENU.pageForms)),
-                HomeCardLink("Users", UiRoute(HMENU.pageUsers)),
-            ),
+            links = listOf(HomeCardLink("Forms", UiRoute(HMENU.pageForms))),
+            kind = HCARD.kindClientForms,
             cfactExpression = "${CFACTS.seesClientForms},${CFACTS.app}",
         )
         // An administrator of one client -- the caller "My client" is offered to; every client's administrator gets

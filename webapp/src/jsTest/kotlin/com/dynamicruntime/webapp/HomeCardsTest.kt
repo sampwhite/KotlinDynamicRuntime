@@ -2,6 +2,7 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
@@ -14,6 +15,7 @@ import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.home.HCARD
+import com.dynamicruntime.common.home.HFEAT
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.uiblock.UIB
@@ -211,7 +213,7 @@ class ClientChecklistTest {
     )
 
     private fun readsOf(steps: List<ChecklistStep>, hidden: Boolean = false) = HomeLiveReads(
-        assistantView = null, waiting = null, waitingClient = null, drafts = null,
+        assistantView = null, waiting = null, confinedTo = null, drafts = null, formsCount = null,
         checklist = steps, checklistHidden = hidden, hideChecklist = {},
     )
 
@@ -354,7 +356,7 @@ class ClientChecklistTest {
 class UnpublishedDraftsTest {
     /** What Home read, with [drafts] alone answered. */
     private fun readsOf(drafts: DraftsRead?) = HomeLiveReads(
-        assistantView = null, waiting = null, waitingClient = null, drafts = drafts,
+        assistantView = null, waiting = null, confinedTo = null, drafts = drafts, formsCount = null,
         checklist = emptyList(), checklistHidden = false, hideChecklist = {},
     )
 
@@ -406,7 +408,7 @@ class UnpublishedDraftsTest {
 class WaitingOnYouTest {
     /** What Home read, with [waiting] alone answered. */
     private fun readsOf(waiting: WaitingRead?) = HomeLiveReads(
-        assistantView = null, waiting = waiting, waitingClient = null, drafts = null,
+        assistantView = null, waiting = waiting, confinedTo = null, drafts = null, formsCount = null,
         checklist = emptyList(), checklistHidden = false, hideChecklist = {},
     )
 
@@ -695,5 +697,119 @@ class CreateOwnClientTest {
         assertTrue("free_y" in createOwnClientFailureText(absent)!!)
         createOwnClientFailureText(loadFailed)!!.let { assertTrue("free_z" in it && it.endsWith("A trait is missing."), it) }
         assertEquals(3, setOf(noUser, absent, loadFailed).map { createOwnClientFailureText(it) }.toSet().size)
+    }
+}
+
+/** How many forms there are, on Home's Forms card (issue #2131): what is asked, what the card says, and that it always shows. */
+class FormsCountTest {
+    private val acme = ConfinedClient("acme", "Acme Books")
+
+    /** The shell's config for a caller in `acme`, who sees across clients when [seesAll], and what that client is called. */
+    private fun configFor(seesAll: Boolean, clientName: String? = "Acme Books"): HomeConfig = homeConfigFrom(
+        UiConfig(
+            FragmentRef("home", "b1"),
+            mapOf(HFEAT.canSeeAllClients to seesAll),
+            emptyMap(),
+            mapOf(
+                HFLD.userInfo to mapOf(UPF.authId to "a7", UPF.userId to 7L, UPF.client to "acme"),
+                HFLD.users to listOf(
+                    UserChoice(8L, "hub", PERSONA.admin, clientName = "Hub").toInfo(),
+                    UserChoice(7L, "acme", PERSONA.admin, isCurrent = true, clientName = clientName).toInfo(),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun onlyACallerWhoSeesAcrossClientsIsConfinedToTheClientTheyAreIn() {
+        assertNull(confinedClientOf(null))
+        assertNull(confinedClientOf(configFor(seesAll = false)))
+        assertEquals(acme, confinedClientOf(configFor(seesAll = true)))
+        // A client with no name of its own is said by its id.
+        assertEquals(ConfinedClient("acme", "acme"), confinedClientOf(configFor(seesAll = true, clientName = null)))
+        // One row is asked for, and the client named only where the listing would otherwise read them all.
+        assertEquals(mapOf<String, Any?>(EP.limit to 1), formsCountQuery(null))
+        assertEquals(mapOf(EP.limit to 1, EI.client to "acme"), formsCountQuery(acme))
+    }
+
+    /** What [formsCountLinks] makes of a card's [links], as each one's words and the parts of its address beside the page. */
+    private fun linksWith(
+        total: Int?, client: ConfinedClient? = null, words: FormWords = FormWords(),
+        links: List<HomeCardLinkView> = listOf(HomeCardLinkView("Applications", HMENU.pageForms)),
+    ): List<Pair<String, List<Pair<String, String>>>> =
+        formsCountLinks(links, total?.let { FormsCount(it, client, words) }).map { it.label to it.params }
+
+    @Test
+    fun theCountIsInTheWordsOfTheLinkToTheForms() {
+        val none = emptyList<Pair<String, String>>()
+        assertEquals(listOf("Applications (24)" to none), linksWith(24))
+        assertEquals(listOf("Applications (1)" to none), linksWith(1))
+        // Nothing to say: not read, or no forms.
+        assertEquals(listOf("Applications" to none), linksWith(null))
+        assertEquals(listOf("Applications" to none), linksWith(0))
+        // Only the link to the forms says it, and a card an overlay left without one says nothing.
+        val users = HomeCardLinkView("Users", HMENU.pageUsers)
+        assertEquals(
+            listOf("Forms (3)" to none, "Users" to none), linksWith(3, links = listOf(HomeCardLinkView("Forms", HMENU.pageForms), users)),
+        )
+        assertEquals(listOf("Users" to none), linksWith(3, links = listOf(users)))
+        assertEquals(listOf("Users" to none), linksWith(3, acme, links = listOf(users)))
+        assertEquals(24, parseFormsCount(mapOf(EP.numAvailable to 24, EP.items to listOf(emptyMap<String, Any?>()))))
+        assertNull(parseFormsCount(emptyMap()))
+    }
+
+    /** The card's own link opens every client's forms for such a caller, so it says no number that is one client's. */
+    @Test
+    fun aCountOfOneClientIsALinkOfItsOwnToThatClientsForms() {
+        val own = "Applications" to emptyList<Pair<String, String>>()
+        val toAcme = listOf(EI.client to "acme")
+        assertEquals(listOf(own, "3 forms in Acme Books" to toAcme), linksWith(3, acme))
+        val words = FormWords(form = "application", forms = "applications")
+        assertEquals(listOf(own, "1 application in Acme Books" to toAcme), linksWith(1, acme, words))
+        assertEquals(listOf(own), linksWith(0, acme))
+    }
+
+    /** The Forms card, with [links], and a card of words alone with the same link to the forms. */
+    private fun cardsWith(links: List<HomeCardLinkView>): List<HomeCard> = listOf(HCARD.kindClientForms, null).map { kind ->
+        HomeCard(
+            id = kind ?: "words", title = "Forms", text = "", actionPage = null, actionLabel = null, offerLabel = null, links = links,
+            kind = kind,
+        )
+    }
+
+    private fun readsOf(count: FormsCount?) = HomeLiveReads(
+        assistantView = null, waiting = null, confinedTo = null, drafts = null, formsCount = count,
+        checklist = emptyList(), checklistHidden = false, hideChecklist = {},
+    )
+
+    /** Unlike the cards that are only what their read finds, it is drawn before the read answers, and when it fails. */
+    @Test
+    fun theFormsCardIsDrawnWithItsCountOrWithout() {
+        val cards = cardsWith(listOf(HomeCardLinkView("Forms", HMENU.pageForms)))
+        fun drawn(count: FormsCount?): List<List<String>> {
+            val reads = readsOf(count)
+            return visibleHomeCards(cards, reads).map { card -> reads.links(card).map { it.label } }
+        }
+        assertEquals(listOf(listOf("Forms"), listOf("Forms")), drawn(null))
+        // Only the card that asks for the count says it.
+        assertEquals(listOf(listOf("Forms (3)"), listOf("Forms")), drawn(FormsCount(3, null, FormWords())))
+    }
+
+    @Test
+    fun theCountIsReadOnlyForACardWithALinkToSayItIn() {
+        val (formsCard, wordsCard) = cardsWith(listOf(HomeCardLinkView("Forms", HMENU.pageForms)))
+        assertTrue(wantsFormsCount(listOf(wordsCard, formsCard)))
+        assertFalse(wantsFormsCount(listOf(wordsCard)))
+        assertFalse(wantsFormsCount(cardsWith(listOf(HomeCardLinkView("Users", HMENU.pageUsers)))))
+    }
+
+    /** After a switch of user, the earlier user's count is not the new one's, even before the new one is read. */
+    @Test
+    fun anAnswerIsOnlyForTheKeyItWasReadFor() {
+        val answer = CardReadAnswer("7", 24)
+        assertEquals(24, answer.valueFor("7"))
+        assertNull(answer.valueFor("8"))
+        assertNull(answer.valueFor(null))
+        assertEquals(24, CardReadAnswer(null, 24).valueFor(null))
     }
 }

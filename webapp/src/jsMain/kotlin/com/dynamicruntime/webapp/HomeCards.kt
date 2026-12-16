@@ -24,8 +24,8 @@ import web.cssom.ClassName
 
 private val homeCardsScope = MainScope()
 
-/** One link on a home card: its words, and the page it opens. */
-class HomeCardLinkView(val label: String, val page: String)
+/** One link on a home card: its words, the page it opens, and what its address says of it beside the page ([params]). */
+class HomeCardLinkView(val label: String, val page: String, val params: List<Pair<String, String>> = emptyList())
 
 /**
  * One home card as the backend sent it (issue #1636): what Home shows this caller beyond its copy. The backend decided
@@ -44,7 +44,7 @@ class HomeCard(
     /** The words of a link to the card in the row under Home's title ([HCARD.jumpLabel]); null for none. */
     val jumpLabel: String? = null,
     val links: List<HomeCardLinkView>,
-    /** The live body the card draws ([HCARD.kind]); null for a card of words alone. */
+    /** What the card reads when it is drawn ([HCARD.kind]); null for a card of words alone. */
     val kind: String?,
     /** The body as `home` copy, `namespace.key` ([HCARD.textCopy]), drawn in place of [text]; null for none. */
     val textCopy: String? = null,
@@ -98,18 +98,19 @@ fun homeCardsFrom(raw: Any?): List<HomeCard> = raw.toJsonListOfMaps().mapNotNull
 }
 
 /**
- * What Home read for the cards whose [HomeCard.kind] draws a live body (issues #1636, #1637, #1638): the workflow
- * assistant's status, what waits on the caller, and the client's unpublished drafts, each null until its read answers
- * (or when it cannot be read, or no card asks for it). **A kind is added here alone**: its read in [useHomeLiveReads],
- * whether it has something to say in [shows], its button's words in [actionLabel], and its body in [drawBody] -- so a
- * new kind cannot be read and then forgotten by the page that draws it.
+ * What Home read for the cards whose [HomeCard.kind] reads something (issues #1636, #1637, #1638): the workflow
+ * assistant's status, what waits on the caller, the client's unpublished drafts, and how many forms there are, each null
+ * until its read answers (or when it cannot be read, or no card asks for it). **A kind is added here alone**: its read in
+ * [useHomeLiveReads], whether it has something to say in [shows], its button's words in [actionLabel], its links in
+ * [links], and its body in [drawBody] -- so a new kind cannot be read and then forgotten by the page that draws it.
  */
 class HomeLiveReads(
     val assistantView: AssistantView?,
     val waiting: WaitingRead?,
-    /** The client the waiting read was confined to, for a caller who sees across clients; null otherwise. */
-    val waitingClient: String?,
+    /** The client the reads of forms were confined to, for a caller who sees across clients; null otherwise. */
+    val confinedTo: ConfinedClient?,
     val drafts: DraftsRead?,
+    val formsCount: FormsCount?,
     /** The new client's checklist's steps, the assistant's among them ([checklistSteps]); empty until read. */
     val checklist: List<ChecklistStep>,
     /** Whether this browser put the checklist away -- hidden, or done ([checklistHiddenHere]) -- or it is no one's here. */
@@ -136,13 +137,19 @@ class HomeLiveReads(
         else -> card.actionLabel
     }
 
+    /** [card]'s links: the Forms card's with how many forms there are ([formsCountLinks]), others their own. */
+    fun links(card: HomeCard): List<HomeCardLinkView> = when (card.kind) {
+        HCARD.kindClientForms -> formsCountLinks(card.links, formsCount)
+        else -> card.links
+    }
+
     /** What [card]'s kind draws under its words, into [builder]; nothing for a kind of words alone, or before its read. */
     fun drawBody(builder: ChildrenBuilder, card: HomeCard) {
         val waiting = waiting
         val drafts = drafts
         with(builder) {
             when {
-                card.kind == HCARD.kindWaitingOnYou && waiting != null -> waitingCardBody(waiting, waitingClient)
+                card.kind == HCARD.kindWaitingOnYou && waiting != null -> waitingCardBody(waiting, confinedTo?.id)
                 card.kind == HCARD.kindUnpublishedDrafts && drafts != null -> draftsCardBody(drafts)
                 card.kind == HCARD.kindNewClientChecklist && checklist.isNotEmpty() -> checklistCardBody(checklist, hideChecklist)
             }
@@ -152,11 +159,11 @@ class HomeLiveReads(
 
 /**
  * Everything Home reads for its live cards ([HomeLiveReads]), each read only when a card in [cards] asks for it, and
- * read once here, by Home, so a card and the link to it under the title agree. [waitingClient] confines what waits on
- * the caller to their own client, for one who sees across clients. [assistantOffered], whether the menu offers the
+ * read once here, by Home, so a card and the link to it under the title agree. [confinedTo] confines what is read of forms
+ * to the caller's own client, for one who sees across clients. [assistantOffered], whether the menu offers the
  * configuration assistant, adds its step to the checklist (issue #1639) -- and has its status read for that, even with no
  * card of its own. [ownClient] is the caller's client, the one whose checklist is offered: the card is never offered
- * inside a sandbox, so it is the checklist's own.
+ * inside a sandbox, so it is the checklist's own. [userId] is the caller, whom the count of forms is read for.
  *
  * The checklist is put away in this browser once it is hidden or every step is done, and then is not read at all; what
  * this browser remembers is read once per client, not on every draw. Its steps wait for the assistant's status where the
@@ -167,9 +174,10 @@ class HomeLiveReads(
 fun useHomeLiveReads(
     cards: List<HomeCard>,
     decidedAt: Int,
-    waitingClient: String?,
+    confinedTo: ConfinedClient?,
     assistantOffered: Boolean,
     ownClient: String?,
+    userId: Long?,
 ): HomeLiveReads {
     val hiddenBefore = useMemo(ownClient) { ownClient != null && checklistHiddenHere(ownClient) }
     // What this browser put away since Home was drawn, beside what it remembers from before: a hide redraws at once.
@@ -188,9 +196,10 @@ fun useHomeLiveReads(
     useEffect(allDone, ownClient) { if (allDone) putAway() }
     return HomeLiveReads(
         assistantView = assistantView,
-        waiting = useWaitingOnYou(cards, decidedAt, waitingClient),
-        waitingClient = waitingClient,
+        waiting = useWaitingOnYou(cards, decidedAt, confinedTo?.id),
+        confinedTo = confinedTo,
         drafts = useUnpublishedDrafts(cards, decidedAt),
+        formsCount = useFormsCount(cards, decidedAt, userId, confinedTo),
         checklist = checklist,
         checklistHidden = checklistHidden,
         hideChecklist = ::putAway,
@@ -204,10 +213,21 @@ fun useHomeLiveReads(
 fun visibleHomeCards(cards: List<HomeCard>, reads: HomeLiveReads): List<HomeCard> = cards.filter(reads::shows)
 
 /**
+ * What one live card's read answered ([value], null when it failed or found nothing), with the [key] it was made for, so
+ * that an answer for one key is never shown as another's ([valueFor]).
+ */
+class CardReadAnswer<T : Any>(val key: String?, val value: T?) {
+    /** The answer when it was read for [current], the key now; null for an earlier key's. Pure, and covered under `jsNodeTest`. */
+    fun valueFor(current: String?): T? = value.takeIf { key == current }
+}
+
+/**
  * One live card's read (issues #1636, #1637, #1638): [read]'s answer when [wanted], read again whenever the config that
- * decided [wanted] is read again ([decidedAt]) and whenever [key] changes, and null when not wanted. A failed read
- * leaves what was there and says so ([what] names it). **Only the latest read lands**: one overtaken -- by a refresh, a
- * changed [key], or the card going -- is dropped when it answers, so a slow earlier answer never replaces a newer one.
+ * decided [wanted] is read again ([decidedAt]) and whenever [key] changes, and null when not wanted. While it is read
+ * again for the same [key] the earlier answer stays; once [key] changes, that answer is another's, so it is null until
+ * the new one ([CardReadAnswer]). A failed read is null too, and says so on the console ([what] names it): the earlier
+ * answer may no longer be true. **Only the latest read lands**: one overtaken -- by a refresh, a changed [key], or the
+ * card going -- is dropped when it answers, so a slow earlier answer never replaces a newer one.
  *
  * [decidedAt] is the refresh generation that config was read at, never the generation now. A session change bumps the
  * generation before the new caller's config arrives, and a read keyed on the bump would be made as the new caller from
@@ -215,22 +235,22 @@ fun visibleHomeCards(cards: List<HomeCard>, reads: HomeLiveReads): List<HomeCard
  * the config, it waits for the cards that are the new caller's.
  */
 fun <T : Any> useCardRead(wanted: Boolean, decidedAt: Int, key: String?, what: String, read: suspend () -> T?): T? {
-    var value by useState<T?>(null)
+    var answer by useState<CardReadAnswer<T>?>(null)
     val latest = useRef(0)
     useEffect(wanted, decidedAt, key) {
         val token = (latest.current ?: 0) + 1
         latest.current = token
         if (!wanted) {
-            value = null
+            answer = null
             return@useEffect
         }
         homeCardsScope.launch {
             val result = apiResult { read() }
             result.failureOrNull()?.let { console.warn("$errorLogPrefix could not read $what for Home: ${it.message}") }
-            if (latest.current == token) value = result.valueOrNull()
+            if (latest.current == token) answer = CardReadAnswer(key, result.valueOrNull())
         }
     }
-    return value
+    return answer?.valueFor(key)
 }
 
 /**
@@ -307,8 +327,8 @@ val HomeCards = FC<HomeCardsProps> { props ->
     div {
         className = ClassName("home-cards")
         for (card in props.cards) {
-            // What the card's kind reads, under its words, and its button's words from it.
-            homeCardPanel(card, homeCardBody(card, props.copy), copyLinks, props.reads.actionLabel(card)) {
+            // What the card's kind reads, under its words, and its links and its button's words from it.
+            homeCardPanel(card, homeCardBody(card, props.copy), copyLinks, props.reads.links(card), props.reads.actionLabel(card)) {
                 props.reads.drawBody(this, card)
             }
         }
@@ -316,7 +336,7 @@ val HomeCards = FC<HomeCardsProps> { props ->
 }
 
 /**
- * One card's panel: [card]'s title, its [body] ([homeCardBody]), what its kind draws ([live]), its links, and its primary
+ * One card's panel: [card]'s title, its [body] ([homeCardBody]), what its kind draws ([live]), its [links], and its primary
  * button reading [actionLabel] -- the button and links first, before the words, for the page's call to action
  * ([HomeCard.actionFirst], issue #1698).
  */
@@ -324,23 +344,29 @@ private fun ChildrenBuilder.homeCardPanel(
     card: HomeCard,
     body: String,
     copyLinks: (String) -> String,
+    links: List<HomeCardLinkView>,
     actionLabel: String?,
     live: ChildrenBuilder.() -> Unit = {},
 ) {
     panel(homeCardElementId(card.id), card.title) {
-        if (card.actionFirst) homeCardActions(card, actionLabel, first = true)
+        if (card.actionFirst) homeCardActions(card, links, actionLabel, first = true)
         if (body.isNotBlank()) Markdown { source = body; linkResolver = copyLinks }
         live()
-        if (!card.actionFirst) homeCardActions(card, actionLabel, first = false)
+        if (!card.actionFirst) homeCardActions(card, links, actionLabel, first = false)
     }
 }
 
 /**
- * [card]'s links and its primary button reading [actionLabel]. After its words ([first] false), the links and then the
+ * [card]'s [cardLinks] and its primary button reading [actionLabel]. After its words ([first] false), the links and then the
  * button beneath them, as cards have always drawn. Before its words, one row led by the button, the links beside it
  * (`home-card-lead`), so the card's purpose is the first thing in it.
  */
-private fun ChildrenBuilder.homeCardActions(card: HomeCard, actionLabel: String?, first: Boolean) {
+private fun ChildrenBuilder.homeCardActions(
+    card: HomeCard,
+    cardLinks: List<HomeCardLinkView>,
+    actionLabel: String?,
+    first: Boolean,
+) {
     val page = card.actionPage
     val button: ChildrenBuilder.() -> Unit = {
         if (page != null && actionLabel != null) {
@@ -354,10 +380,10 @@ private fun ChildrenBuilder.homeCardActions(card: HomeCard, actionLabel: String?
     // An in-app link each: a plain click is followed without a reload, a ctrl-click opens a tab. Keyed by place: two links
     // may open the same page, and the list is only ever replaced whole.
     val links: ChildrenBuilder.() -> Unit = {
-        for ((index, link) in card.links.withIndex()) {
+        for ((index, link) in cardLinks.withIndex()) {
             a {
                 key = index.toString().unsafeCast<Key>()
-                href = routeHref(listOf(HP.page to link.page))
+                href = routeHref(listOf(HP.page to link.page) + link.params)
                 +link.label
             }
         }
@@ -370,7 +396,7 @@ private fun ChildrenBuilder.homeCardActions(card: HomeCard, actionLabel: String?
         }
         return
     }
-    if (card.links.isNotEmpty()) {
+    if (cardLinks.isNotEmpty()) {
         nav {
             className = ClassName("home-card-links")
             links()

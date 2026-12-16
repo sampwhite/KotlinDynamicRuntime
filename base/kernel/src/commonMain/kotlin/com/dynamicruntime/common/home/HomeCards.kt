@@ -70,9 +70,10 @@ object HCARD {
     const val linkLabel = "label"
 
     /**
-     * The live body a card draws (issue #1636): a name the webapp knows, whose body reads what it shows when the card is
-     * drawn -- never in the polled config -- and may draw nothing when it has nothing to say. A kind the webapp does
-     * not know draws the card's own words alone.
+     * What a card reads when it is drawn, never in the polled config (issue #1636): a name the webapp knows, which decides
+     * what is read and where the card says it -- in a body under its words, in its button's words, or in its links -- and
+     * whether the card is drawn at all when there is nothing to say. A kind the webapp does not know draws the card's
+     * own words alone.
      */
     const val kind = "kind"
 
@@ -93,6 +94,12 @@ object HCARD {
      * with the webapp's own step for the configuration assistant beside them, and the card drawn only while one is left.
      */
     const val kindNewClientChecklist = "newClientChecklist"
+
+    /**
+     * What [edit] reads (issue #2131): how many forms the caller may see, from the forms listing, said in the words of its
+     * link to them. Unlike the kinds above, its card is drawn whatever the read finds, its links as written until then.
+     */
+    const val kindClientForms = "clientForms"
 
     // Core's card ids.
     /**
@@ -128,7 +135,7 @@ object HCARD {
     /** Administering every client: the clients, the customers, the users. */
     const val oversee = "oversee"
 
-    /** An editor's: the client's forms, and its user directory. */
+    /** The client's forms, for whoever sees them all: its administrators and its editors. */
     const val edit = "edit"
 
     /** A deployment operator's: the operator pages. */

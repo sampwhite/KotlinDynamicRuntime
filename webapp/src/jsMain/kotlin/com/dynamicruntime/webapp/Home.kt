@@ -130,20 +130,22 @@ val PageScreen = FC<PageScreenProps> { props ->
     val current = config
     val layout = current?.layout
     // What the page reads for its live cards (issues #1636-#1639): the configuration assistant's status, what waits on the
-    // caller, the client's unpublished drafts, and a new client's checklist -- read here, once, so a card and its link
-    // under the title say the same thing, and a card whose read finds nothing is not drawn. What waits is confined to the
-    // caller's own client when they see across clients, so Home never reads the whole deployment. Only for the cards the
-    // page's document can draw (issue #1796): a page with one card, or none, reads nothing for the rest.
+    // caller, the client's unpublished drafts, a new client's checklist, and how many forms there are -- read here, once, so
+    // a card and its link under the title say the same thing, and a card that is only what its read finds is not drawn
+    // when that is nothing. What is read of forms is confined to the caller's own client when they see across clients, so
+    // Home never reads the whole deployment. Only for the cards the page's document can draw (issue #1796): a page with one
+    // card, or none, reads nothing for the rest.
     val pageDocument = copy.opt(HFRAG.pageNs, pageId)
     val configCards = current?.cards
     val allCards = useMemo(pageDocument, configCards) { pageDocument?.let { pageDrawableCards(it, configCards.orEmpty()) }.orEmpty() }
     val reads = useHomeLiveReads(
         allCards,
         decidedAt = configAt,
-        waitingClient = current?.takeIf { it.canSeeAllClients }?.user?.client,
+        confinedTo = confinedClientOf(current),
         // The checklist's step for the configuration assistant (issue #1639), only where the menu offers it.
         assistantOffered = current?.menu.orEmpty().any { it.id == ASST.menuItem },
         ownClient = current?.user?.client,
+        userId = current?.user?.userId,
     )
     val cards = visibleHomeCards(allCards, reads)
 
