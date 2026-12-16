@@ -120,7 +120,11 @@ fun parseSchemaTypesInto(
     }
     for (keyed in state.pendingKeyedTypes) {
         state.at(keyed.path)
-        primaryKeyProblem(keyed.type, keyed.where)?.let { throw schemaFault(SchemaError.badPrimaryKey, it) }
+        // Only a type with a primary key is judged as one: a type here for its key over several fields alone (issue #2128)
+        // may have a unique field too.
+        if (keyed.type.primaryKey.isNotEmpty()) {
+            primaryKeyProblem(keyed.type, keyed.where)?.let { throw schemaFault(SchemaError.badPrimaryKey, it) }
+        }
         uniqueKeyProblem(keyed.type, keyed.where)?.let { throw schemaFault(SchemaError.badValue, it) }
     }
     // A table's columns are judged once every `$ref` is bound (issue #1882): its row type, and a column's type, may be one.
@@ -772,8 +776,10 @@ fun parseUniqueTogether(where: String, map: Map<String, Any?>, path: String?): S
     val fields = (obj[UNQ.fields] as? List<*>)?.map { it as? String ?: "" }?.takeIf { list -> list.isNotEmpty() && list.none { it.isBlank() } }
         ?: throw schemaFault(SchemaError.badValue, "$where's '${SCH.uniqueTogether}' needs '${UNQ.fields}', a list of the type's field names.")
     val scope = obj[UNQ.scope].toOptStr() ?: UNQ.owner
-    val at = path.orEmpty()
-    if (listOf(SCH.properties, SCH.items, SCH.additionalProperties).any { ".$it" in at }) {
+    // Nested when a step of its path is one into an object's fields or a list's items: whole steps, so a namespace or a
+    // type whose name only begins with one of these words (`client.itemsCatalog`) is not taken for one.
+    val nestedSteps = setOf(SCH.properties, SCH.items, SCH.additionalProperties)
+    if (path.orEmpty().split('.').any { it in nestedSteps }) {
         throw schemaFault(
             SchemaError.notApplicable,
             "$where has '${SCH.uniqueTogether}' inside a nested object or a list, where it is not checked. A key is one of a " +

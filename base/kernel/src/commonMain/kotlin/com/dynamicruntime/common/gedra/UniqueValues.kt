@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchType
@@ -78,7 +79,7 @@ fun uniqueKeyParts(key: SchUniqueKey, data: Map<String, Any?>, normalize: (Strin
         null -> ""
         is String -> normalize(value)
         is Boolean -> value.toString()
-        is Number -> numberText(value)
+        is Number -> keyNumberText(value)
         is List<*> -> value.map { part(it) }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(listSeparator)
         else -> normalize(value.toString())
     }
@@ -86,11 +87,13 @@ fun uniqueKeyParts(key: SchUniqueKey, data: Map<String, Any?>, normalize: (Strin
 }
 
 /** A number as a key holds it, so `2026`, `2026.0`, and `2026L` are one value. */
-private fun numberText(value: Number): String =
+@KdrPrivate
+fun keyNumberText(value: Number): String =
     value.toDouble().let { d -> if (d == floor(d) && abs(d) < 1e15) d.toLong().toString() else d.toString() }
 
 /** What joins a list's items in a key's part: a character no normalized value holds. */
-private const val listSeparator = "\u001e"
+@KdrPrivate
+const val listSeparator = "\u001e"
 
 /**
  * [data]'s values of [key]'s fields as a person reads them (issue #2128), for a message: each as it was written, a list's
@@ -101,7 +104,7 @@ fun uniqueKeyText(key: SchUniqueKey, data: Map<String, Any?>): String? {
     fun text(value: Any?): String = when (value) {
         null -> ""
         is List<*> -> value.mapNotNull { it?.toString()?.trim()?.ifEmpty { null } }.joinToString(", ")
-        is Number -> numberText(value)
+        is Number -> keyNumberText(value)
         else -> value.toString().trim()
     }
     val parts = key.fields.map { text(data[it]) }

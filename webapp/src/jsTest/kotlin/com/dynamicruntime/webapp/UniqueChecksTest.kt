@@ -128,4 +128,39 @@ class UniqueChecksTest {
         assertNull(uniqueAskOf("entry", entry, "note", data))
         assertNull(uniqueAskOf("entry", entry, "title", mapOf("note" to "n")))
     }
+
+    @Test
+    fun aFieldUniqueItselfAndInAKeyAsksBoth() {
+        val both = parseSchemaTypes(
+            mapOf(
+                "c.Both" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "title" to mapOf(SCH.type to SCT.string, SCH.unique to UNQ.owner),
+                        "year" to mapOf(SCH.type to SCT.integer),
+                    ),
+                    SCH.uniqueTogether to mapOf(UNQ.fields to listOf("title", "year")),
+                ),
+            ),
+        ).getValue("c.Both")
+        val ask = uniqueAskOf("both", both, "title", mapOf("title" to "Q3", "year" to 2026))
+        assertEquals(listOf("Q3", "Q3 · 2026"), ask?.asks?.map { it.value })
+        assertEquals("Q3 · 2026", ask?.holding("Q3 · 2026")?.value)
+        // A key's refusal placed under the title finds the key's ask there.
+        val found = refusedAnswers(
+            listOf(RefusedFailure("both", "title", SchFailCode.valueTaken.name, "Taken together.", value = "Q3 · 2026")),
+            "o", { _, field -> "entries[0].data.$field" }, { ask },
+        )
+        assertEquals(mapOf(UniqueAsked("o", "entries[0].data.title", "Q3 · 2026") to "Taken together."), found)
+    }
+
+    @Test
+    fun aKeysRefusalIsNotShownAgainUnderItsOtherFields() {
+        val placed = setOf(UniqueAsked("o", "entries[0].data.title", "Q3 · 2026"))
+        val answers = mapOf(
+            UniqueAsked("o", "entries[0].data.year", "Q3 · 2026") to "Taken together.",
+            UniqueAsked("o", "entries[0].data.code", "X1") to "Taken.",
+        )
+        assertEquals(setOf(UniqueAsked("o", "entries[0].data.code", "X1")), withoutRepeats(answers, placed).keys)
+    }
 }

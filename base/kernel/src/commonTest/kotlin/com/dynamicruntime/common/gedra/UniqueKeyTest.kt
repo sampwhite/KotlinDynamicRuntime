@@ -38,6 +38,15 @@ class UniqueKeyTest {
         assertEquals(key, parsed)
         assertEquals("title+kind+year", parsed?.name)
         assertNull(uniqueKeyOf(type(null)))
+        // A namespace whose name only begins like a nested step is no nesting.
+        val named = parseSchemaTypes(
+            mapOf(
+                "client.itemsCatalog.EntryData" to mapOf(
+                    SCH.type to SCT.kObject, SCH.properties to props, SCH.uniqueTogether to mapOf(UNQ.fields to listOf("title", "year")),
+                ),
+            ),
+        ).getValue("client.itemsCatalog.EntryData")
+        assertEquals(listOf("title", "year"), uniqueKeyOf(named)?.fields)
     }
 
     @Test

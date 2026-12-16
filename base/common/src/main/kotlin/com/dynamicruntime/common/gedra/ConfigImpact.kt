@@ -124,7 +124,8 @@ object ConfigImpact {
         }
         for ((at, rows) in holders) {
             if (rows.size < 2) continue
-            val (traitId, field) = UniqueClaims.traitOfKind(at.first) to UniqueClaims.fieldOfKind(at.first)
+            // A key over several fields (issue #2128) is named by its first, a field the form has, as a refusal shows it.
+            val (traitId, field) = UniqueClaims.traitOfKind(at.first) to UniqueClaims.fieldOfKind(at.first).substringBefore(UNQ.keySep)
             rows.forEach { report.add(ImpactKind.valuesShared, it, traitId = traitId, field = field) }
         }
         return report

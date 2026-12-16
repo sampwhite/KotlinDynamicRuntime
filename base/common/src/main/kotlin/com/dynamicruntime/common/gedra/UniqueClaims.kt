@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.gedra
 
+import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.exception.KdrException
@@ -118,7 +119,8 @@ object UniqueClaims {
     }
 
     /** What joins a key's parts before they are hashed: a character no part holds. */
-    private const val partSeparator = "\u001f"
+    @KdrPrivate
+    const val partSeparator = "\u001f"
 
     /** The claim kinds [union]'s traits have: every unique field, and the key over several fields, of every trait it carries. */
     fun kindsOf(union: SchType?): Set<String> = union?.variants?.byValue.orEmpty().keys.flatMap { traitId ->

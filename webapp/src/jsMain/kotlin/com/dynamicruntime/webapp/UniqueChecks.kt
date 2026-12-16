@@ -31,7 +31,8 @@ private val uniqueScope = MainScope()
 /**
  * A unique field's value to ask about (issue #1851): the trait, the field, its type, and what it holds. For a field of a
  * key over several fields (issue #2128), [value] is the key's values as a person reads them ([uniqueKeyText]), and
- * [values] the key's fields' values, asked about together.
+ * [values] the key's fields' values, asked about together. A field unique itself and in a key too asks both: [alsoKey] is
+ * the key's ask beside its own.
  */
 data class UniqueAsk(
     val traitId: String,
@@ -39,7 +40,14 @@ data class UniqueAsk(
     val fieldType: SchType,
     val value: String,
     val values: Map<String, Any?>? = null,
-)
+    val alsoKey: UniqueAsk? = null,
+) {
+    /** This ask and its key's, when it has one: what is asked of the field. */
+    val asks: List<UniqueAsk> get() = listOfNotNull(this, alsoKey)
+
+    /** The ask of the field whose value is [value], if one is. */
+    fun holding(value: String): UniqueAsk? = asks.firstOrNull { it.value == value }
+}
 
 /**
  * What to ask of [field] of a trait [traitId] of data type [type] holding [data] (issue #1851), or null when nothing: the
@@ -49,14 +57,15 @@ data class UniqueAsk(
  */
 fun uniqueAskOf(traitId: String, type: SchType, field: String, data: Map<String, Any?>): UniqueAsk? {
     val fieldType = type.properties[field]?.valueType ?: return null
-    if (field in uniqueFieldsOf(type)) {
-        val value = data[field].toOptStr()?.takeIf { normalizeUnique(it).isNotEmpty() } ?: return null
-        return UniqueAsk(traitId, field, fieldType, value)
+    val own = if (field in uniqueFieldsOf(type)) {
+        data[field].toOptStr()?.takeIf { normalizeUnique(it).isNotEmpty() }?.let { UniqueAsk(traitId, field, fieldType, it) }
+    } else {
+        null
     }
-    val key = uniqueKeyOf(type)?.takeIf { field in it.fields } ?: return null
-    if (uniqueKeyParts(key, data) == null) return null
-    val text = uniqueKeyText(key, data) ?: return null
-    return UniqueAsk(traitId, field, fieldType, text, key.fields.associateWith { data[it] })
+    val key = uniqueKeyOf(type)?.takeIf { field in it.fields && uniqueKeyParts(it, data) != null }?.let { key ->
+        uniqueKeyText(key, data)?.let { UniqueAsk(traitId, field, fieldType, it, key.fields.associateWith { f -> data[f] }) }
+    }
+    return own?.copy(alsoKey = key) ?: key
 }
 
 private val entryFieldPath = Regex("""([A-Za-z]+)\[(\d+)\]\.${GE.data}\.([^.\[]+)""")
@@ -88,7 +97,7 @@ data class UniqueAsked(val owner: String, val path: String, val value: String)
  */
 fun takenFailures(answers: Map<UniqueAsked, String?>, owner: String, askAt: (String) -> UniqueAsk?): List<SchFailure> =
     answers.mapNotNull { (asked, message) ->
-        val ask = askAt(asked.path)?.takeIf { asked.owner == owner && it.value == asked.value }
+        val ask = askAt(asked.path)?.takeIf { asked.owner == owner }?.holding(asked.value)
         if (ask == null || message == null) return@mapNotNull null
         // Made under the field's own name, which a message may give, and then shown where the page has it.
         ask.fieldType.failure(ask.field, SchFailCode.valueTaken, message, value = ask.value).copy(path = asked.path)
@@ -121,7 +130,7 @@ fun refusedAnswers(
     if (refused.isEmpty() || refused.any { it.code != SchFailCode.valueTaken.name }) return null
     val placed = refused.mapNotNull { f ->
         val path = pathOf(f.traitId, f.path) ?: return@mapNotNull null
-        val ask = askAt(path)?.takeIf { normalizeUnique(it.value) == normalizeUnique(f.value.orEmpty()) } ?: return@mapNotNull null
+        val ask = askAt(path)?.asks?.firstOrNull { normalizeUnique(it.value) == normalizeUnique(f.value.orEmpty()) } ?: return@mapNotNull null
         UniqueAsked(owner, path, ask.value) to f.message
     }
     return placed.toMap().takeIf { it.size == refused.size }
@@ -158,7 +167,7 @@ fun useUniqueChecks(
     // After the render that holds the value just left, as the form's other checks wait for it (`onFieldCommit`).
     useEffect(pending) {
         if (pending.isEmpty()) return@useEffect
-        val asks = pending.mapNotNull { path -> askAt(path)?.let { path to it } }
+        val asks = pending.flatMap { path -> askAt(path)?.asks.orEmpty().map { path to it } }
         updatePending { emptySet() }
         uniqueScope.launch {
             for ((path, ask) in asks) {
@@ -191,7 +200,9 @@ fun useUniqueChecks(
         if (nowOwner != owner) return false
         val found = refusedAnswers(refusedFailures(e), owner, nowPathOf, nowAskAt) ?: return false
         updateLeft { it + found.keys.map { asked -> asked.path } }
-        updateAnswers { it + found }
+        // A key's refusal is shown under its first field; the same values asked about under another of its fields are
+        // that one refusal, so they are not shown twice (issue #2128).
+        updateAnswers { prior -> withoutRepeats(prior, found.keys) + found }
         refusedAsked = found.keys
         return true
     }
@@ -201,9 +212,17 @@ fun useUniqueChecks(
         refusedAsked = emptySet()
         if (gone.isNotEmpty()) updateAnswers { it - gone }
     }
-    val refusedShown = refusedAsked.any { it.owner == owner && askAt(it.path)?.value == it.value }
+    val refusedShown = refusedAsked.any { it.owner == owner && askAt(it.path)?.holding(it.value) != null }
     return UniqueChecks(::left, takenFailures(answers, owner, askAt), ::saving, ::refused, refusedShown)
 }
+
+/**
+ * [answers] without those a save's refusal [placed] elsewhere says again: an answer about the same values, for the same
+ * owner, under another field -- a key's, asked about as each of its fields was left (issue #2128). Pure, and covered
+ * under `jsNodeTest`.
+ */
+fun withoutRepeats(answers: Map<UniqueAsked, String?>, placed: Set<UniqueAsked>): Map<UniqueAsked, String?> =
+    answers.filterKeys { asked -> placed.none { it.owner == asked.owner && it.value == asked.value && it.path != asked.path } }
 
 /**
  * [failures], a form's own checks', with what the server said beside them: the values [taken], and what it [refused] a save
