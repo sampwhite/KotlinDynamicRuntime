@@ -237,7 +237,7 @@ fun authSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.user") {
             field(AFLD.contactAddress, "The email address the code was mailed to.", required = true)
             field(AFLD.formAuthToken, "The form auth token.", required = true) { sensitive = true }
             field(AFLD.verifyCode, "The verification code emailed to the address.", required = true) { sensitive = true }
-            field(AFLD.name, "The person's full name, for an address that is registered; one that has an account keeps the name it has.")
+            field(AFLD.name, "The person's full name, for a user who has none; a person who has a name keeps it.")
             siteFields()
         }, timingFloor = true, sessionOnly = true) { c, req ->
         authHandler(c).loginOrRegister(

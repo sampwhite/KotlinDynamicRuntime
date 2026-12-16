@@ -345,8 +345,10 @@ Disabling a user (the Enabled box on the Users page) and deleting one recoverabl
 recovers it (`AuthFormHandler.createInitialUser`): a person who registers again at the address gets the same user back, in
 the client it was in, with the roles a registration gives. A first Google sign-in can bring one back too
 (`UserService.claimUser`). A permanent delete does not keep a person out either: it frees the address, so they may
-register a new user. Signing in by code, a member site, and `kdr.signInOrRegister` refuse a disabled user (issue #2120).
-That is deliberate for a delete. When a customer needs somebody to stay out, such as a person who has left:
+register a new user. All of that is deliberate for a delete. Signing in by code and `kdr.signInOrRegister` do refuse a
+person whose only user is disabled (issue #2120), and a member site refuses one disabled in its own client. But registering
+through a site (`kdr.register`) admits a person whose only user is disabled in another client, as a new user in the site's.
+When a customer needs somebody to stay out, such as a person who has left:
 
 - **A blocked state beside disabled**, which registering and Google do not undo, only an administrator. It says who
   blocked the user and when, and the Enabled box's hint then says what disabling alone does not prevent.

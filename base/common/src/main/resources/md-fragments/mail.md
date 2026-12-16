@@ -66,10 +66,12 @@
    after -- keep that phrase. -/
 # @verifyCode
 /-where Mail: the subject of the code sent to one of the client's people signing in by code. A registration's code
-   uses the same key in the deployment's words, since no client is known yet. -/
+   uses the same key: in the client's words when sent from the client's member site, and otherwise in the
+   deployment's, since no client is known yet. -/
 # +subject Your verification code
 /-where Mail: the body of the code sent to one of the client's people signing in by code. A registration's code
-   uses the same key in the deployment's words, since no client is known yet. -/
+   uses the same key: in the client's words when sent from the client's member site, and otherwise in the
+   deployment's, since no client is known yet. -/
 # +body
 Your verification code is:
 

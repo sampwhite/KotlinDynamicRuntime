@@ -242,8 +242,8 @@ object AuthApi {
         )
 
     /**
-     * Logs in with [email] and the [code] [sendVerifyNewContact] mailed, registering the address first, with [name] as the
-     * person's, when it has no account (issue #2120). A member site's page names its [site], whose client the person lands in
+     * Logs in with [email] and the [code] [sendVerifyNewContact] mailed, registering the address first when it has no account
+     * (issue #2120). A person with no name yet takes [name]. A member site's page names its [site], whose client the person lands in
      * either way, with [acknowledged] for a shared demo space.
      */
     suspend fun loginOrRegister(

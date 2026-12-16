@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.SPAN
+import com.dynamicruntime.common.context.pause
 import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
@@ -25,6 +26,7 @@ import com.dynamicruntime.common.util.isEmailAddress
 import com.dynamicruntime.common.util.mkRndString
 import com.dynamicruntime.common.util.normalizeEmail
 import java.security.MessageDigest
+import kotlin.random.Random
 
 /** Topic logger for the auth subsystem (placed beside the code that owns the `"auth"` topic). */
 object LogAuth : KdrLogger("auth")
@@ -428,13 +430,23 @@ class AuthFormHandler(
         return completeCodeLogin(cxt, row, memberSite, acknowledged)
     }
 
-    /** Signs in as [row], whose code has been checked, or, through a [memberSite], as the person's user in its client. */
-    private fun completeCodeLogin(cxt: KdrCxt, row: AuthUserRow, memberSite: SiteDef?, acknowledged: Boolean): Map<String, Any?> {
-        if (memberSite == null) return completeLogin(cxt, row, byCode = true)
+    /**
+     * Signs in as [row], whose code has been checked, or, through a [memberSite], as the person's user in its client. The
+     * user signed in as takes [name] when it has none.
+     */
+    private fun completeCodeLogin(
+        cxt: KdrCxt, row: AuthUserRow, memberSite: SiteDef?, acknowledged: Boolean, name: String? = null,
+    ): Map<String, Any?> {
+        if (memberSite == null) return completeLogin(cxt, row.also { it.nameIfNone(name) }, byCode = true)
         // The user the code was for must be one that may sign in, before it vouches for a user elsewhere.
         if (!row.enabled) throw KdrException("The user account is not active.", code = EXC.badInput)
         val member = MemberSites.memberFor(cxt, memberSite, userService.identityOfUser(cxt, row), acknowledged, joinedFrom = row)
-        return completeLogin(cxt, member, byCode = true)
+        return completeLogin(cxt, member.also { it.nameIfNone(name) }, byCode = true)
+    }
+
+    /** Gives this user [given] as their name when they have none; [completeLogin] writes it. */
+    private fun AuthUserRow.nameIfNone(given: String?) {
+        if (name == null) name = given // the row normalizes: trimmed, blank means none
     }
 
     /**
@@ -448,12 +460,14 @@ class AuthFormHandler(
      *
      * - **An address with an account** is signed in as [loginByCode] does, its own user untouched. A disabled one is
      *   refused: unlike [createInitialUser], this never brings a disabled user back, since the person asked to sign in.
-     * - **One with none** is registered as [createInitialUser] does, and takes [name] when given. The name is for the new
-     *   user alone, so a person who has an account keeps the name they have.
+     * - **One with none** is registered as [createInitialUser] does.
+     *
+     * Either way, the user signed in as takes [name] when they have none. A person who has a name keeps it.
      *
      * From a member site's page, the live [site] is named, and either lands in its client ([MemberSites.memberFor], which also
      * says when they must have [acknowledged] a shared demo space). **A failed call may be repeated with the same code**: a
-     * code is not spent by its use, and whoever the first call registered is signed in by the second.
+     * code is not spent by its use, and whoever the first call registered is signed in by the second. So are **two calls at
+     * once**, as a double click makes: the one that finds the other's user there, or changed under it, starts over with it.
      */
     fun loginOrRegister(
         cxt: KdrCxt, contactAddress: String, formAuthToken: String, verifyCode: String, name: String? = null,
@@ -466,18 +480,36 @@ class AuthFormHandler(
         // Before the code is checked, so a visitor of a site that is not live keeps their attempts for the right page.
         val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
         verifyCodeOrThrow(cxt, address, formAuthToken, verifyCode)
-        userService.queryByPrimaryId(cxt, address)?.let { return completeCodeLogin(cxt, it, memberSite, acknowledged) }
-        val row = if (memberSite != null) {
-            val identity = userService.getOrCreateIdentity(cxt, address, verifiedAt = cxt.now())
-            MemberSites.memberFor(cxt, memberSite, identity, acknowledged, joinedFrom = null)
-        } else {
-            // The auto-admin rule reaches this registration as it does any other that comes through no site (AdminRules).
-            val userId = provisionRegistrant(cxt, address, AdminRules.initialRoles(cxt, address, PERSONA.member))
-            userService.queryByUserId(cxt, userId)
-                ?: throw KdrException("Could not load the just-registered user '$address'.", code = EXC.internalError)
+        var tries = 0
+        while (true) {
+            val existing = userService.queryByPrimaryId(cxt, address)
+            try {
+                if (existing != null) return completeCodeLogin(cxt, existing, memberSite, acknowledged, name)
+                val made = registerProven(cxt, address, memberSite, acknowledged)
+                return completeLogin(cxt, made.also { it.nameIfNone(name) }, byCode = true)
+            } catch (e: Exception) {
+                // Another call for the address got there first: it changed the user this one read, or made the one this one
+                // was making. The code is checked already, so this one starts over with what is there now.
+                val raced = (e as? KdrException)?.code == EXC.conflict ||
+                    (existing == null && userService.queryByPrimaryId(cxt, address) != null)
+                if (!raced || ++tries == proofTries) throw e
+                // Each try writes the user more than once, so calls starting over together would go on refusing each other: a
+                // wait of a random length, longer each time, lets one finish.
+                cxt.pause(Random.nextLong(proofPauseMs, proofPauseMs * (1 + 4 * tries)), "auth.proofRetry")
+            }
         }
-        if (name != null) row.name = name // the row normalizes: trimmed, blank means none; completeLogin writes it
-        return completeLogin(cxt, row, byCode = true)
+    }
+
+    /** Makes the user of a person at a proven [address] that has none: the [memberSite]'s member, or a registrant. */
+    private fun registerProven(cxt: KdrCxt, address: String, memberSite: SiteDef?, acknowledged: Boolean): AuthUserRow {
+        if (memberSite != null) {
+            val identity = userService.getOrCreateIdentity(cxt, address, verifiedAt = cxt.now())
+            return MemberSites.memberFor(cxt, memberSite, identity, acknowledged, joinedFrom = null)
+        }
+        // The auto-admin rule reaches this registration as it does any other that comes through no site (AdminRules).
+        val userId = provisionRegistrant(cxt, address, AdminRules.initialRoles(cxt, address, PERSONA.member))
+        return userService.queryByUserId(cxt, userId)
+            ?: throw KdrException("Could not load the just-registered user '$address'.", code = EXC.internalError)
     }
 
     /**
@@ -1363,6 +1395,12 @@ class AuthFormHandler(
 
         /** Placeholder source IP for rate-limit keys when the request carries no forwarded-for address. */
         const val unknownIp = "unknown"
+
+        /** How often [loginOrRegister] tries to sign in a proven address, as other calls for it change its user. */
+        const val proofTries = 6
+
+        /** The shortest wait before another such try, in milliseconds. */
+        const val proofPauseMs = 5L
 
         /** The rate-limit key counting the guests this node makes in a day (issue #1993). */
         const val guestDayKey = "guestday"

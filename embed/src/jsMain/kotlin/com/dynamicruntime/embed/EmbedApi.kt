@@ -43,6 +43,12 @@ object EmbedApi {
     private fun tokenFor(address: String, sentBy: String): String =
         tokens[keyOf(address)] ?: error("No code has been sent to $address yet: call $sentBy first.")
 
+    /**
+     * Who is now signed in ([me]), and the code sent to [address] done with. Its token goes only once that has answered: a
+     * call whose last request failed is a failed call to the page, which may then repeat it with the same code.
+     */
+    private suspend fun signedIn(address: String): Map<String, Any?> = me().also { tokens.remove(keyOf(address)) }
+
     /** Emails a code to [email]: one that is new here, for [register], or any address, for [signInOrRegister]. */
     suspend fun sendCode(email: String) {
         val token = AuthApi.createToken()
@@ -64,14 +70,13 @@ object EmbedApi {
         val token = tokenFor(email, "sendCode")
         val userId = AuthApi.createInitial(email.trim(), token, code.trim(), site = site, acknowledged = acknowledged)
         AuthApi.finishRegistration(userId, token, code.trim(), name = name?.trim()?.ifEmpty { null })
-        tokens.remove(keyOf(email))
-        return me()
+        return signedIn(email)
     }
 
     /**
-     * Signs in [email] with the [code] [sendCode] mailed, registering it first, with [name] as the visitor's, when it has no
-     * account (issue #2120): for a page that does not ask the visitor whether they have been here before. Returns who is now
-     * signed in ([me]). On a member site's page ([site]) that is the person's user in the site's client either way, having
+     * Signs in [email] with the [code] [sendCode] mailed, registering it first when it has no account (issue #2120): for a
+     * page that does not ask the visitor whether they have been here before. A visitor with no name yet takes [name]. Returns
+     * who is now signed in ([me]). On a member site's page ([site]) that is the person's user in the site's client either way, having
      * [acknowledged] a shared demo space.
      *
      * One request to the backend, which decides once the code is checked. A failed call may be retried with the same code.
@@ -81,8 +86,7 @@ object EmbedApi {
         AuthApi.loginOrRegister(
             email.trim(), token, code.trim(), name = name?.trim()?.ifEmpty { null }, site = site, acknowledged = acknowledged,
         )
-        tokens.remove(keyOf(email))
-        return me()
+        return signedIn(email)
     }
 
     /** Emails a sign-in code to [loginId], an address already registered here, for [signIn]. */
@@ -100,8 +104,7 @@ object EmbedApi {
     suspend fun signIn(loginId: String, code: String, acknowledged: Boolean = false): Map<String, Any?> {
         val token = tokenFor(loginId, "sendSignInCode")
         AuthApi.loginByCode(loginId.trim(), token, code.trim(), site = site, acknowledged = acknowledged)
-        tokens.remove(keyOf(loginId))
-        return me()
+        return signedIn(loginId)
     }
 
     /**

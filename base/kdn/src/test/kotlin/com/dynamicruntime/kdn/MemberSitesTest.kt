@@ -50,8 +50,11 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 /**
  * Member sites (issue #2006): which declared sites a deployment makes live, the boot refusing a site declared badly,
@@ -494,6 +497,57 @@ class MemberSitesTest : StringSpec({
         users.updateUser(cxt, userOf(client).also { it.roles += "reviewer" })
         loginOrRegister(client, address, token, code, null).rptStatusCode shouldBe 200
         userOf(client).roles shouldContain "reviewer"
+    }
+
+    "a typed name is taken by a returning visitor who has none, and by their new user in the site's client" {
+        val client = browserAt("10.212.0.11")
+        val address = "nameless@ms2120.test"
+        enter(client, address, null).rptStatusCode shouldBe 200
+        val first = userOf(client)
+        first.name shouldBe null
+        // Through the site, the name is the new user's there; the user elsewhere is left as it was.
+        enter(client, address, "applicants", AFLD.name to " Lee Late ").rptStatusCode shouldBe 200
+        userOf(client).userId shouldNotBe first.userId
+        userOf(client).name shouldBe "Lee Late"
+        UserService.get(cxt).queryByUserId(cxt, first.userId).shouldNotBeNull().name shouldBe null
+
+        // With no site, the user they already have takes it, once.
+        val plain = browserAt("10.212.0.12")
+        enter(plain, "nameless-plain@ms2120.test", null).rptStatusCode shouldBe 200
+        val id = userOf(plain).userId
+        enter(plain, "nameless-plain@ms2120.test", null, AFLD.name to "Sam Later").rptStatusCode shouldBe 200
+        enter(plain, "nameless-plain@ms2120.test", null, AFLD.name to "Somebody Else").rptStatusCode shouldBe 200
+        userOf(plain).userId shouldBe id
+        userOf(plain).name shouldBe "Sam Later"
+    }
+
+    "calls at once for a new address, as a double click makes, all sign in as the one user" {
+        val atOnce = 3
+        val pool = Executors.newFixedThreadPool(atOnce)
+        try {
+            for (site in listOf(null, "applicants")) repeat(15) { round ->
+                val address = "twice-${site ?: "plain"}$round@ms2120.test"
+                val clients = List(atOnce) { browserAt("10.212.2.$it") }
+                val token = tokenOf(clients.first())
+                val code = codeFor(token, address)
+                val start = CountDownLatch(1)
+                val calls = clients.map { client ->
+                    pool.submit<Int> {
+                        start.await()
+                        loginOrRegister(client, address, token, code, site, mapOf(AFLD.name to "Dee Double")).rptStatusCode
+                    }
+                }
+                start.countDown()
+                calls.map {
+                    @Suppress("BlockingMethodInNonBlockingContext")
+                    it.get()
+                } shouldBe List(atOnce) { 200 }
+                clients.map { me(it)["userId"] }.toSet().size shouldBe 1
+                userOf(clients.first()).name shouldBe "Dee Double"
+            }
+        } finally {
+            pool.shutdown()
+        }
     }
 
     "a wrong code gets the same answers, and the same limit, for an address with an account and one without" {
