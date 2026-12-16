@@ -157,9 +157,9 @@ object PageWidgets {
      */
     val feed = PageWidgetKind(
         "feed",
-        "A list a component supplies, for a caller who is signed in: each entry's title, with its picture, date, and " +
-            "labels where it has them, under the headings the entries are grouped by. Nothing, its copy included, when " +
-            "the list is empty and the fence gives no text for that.",
+        "A list a component supplies, for a caller who is signed in: each entry's title, with its picture, date, " +
+            "labels, and further links where it has them, under the headings the entries are grouped by. Nothing, its " +
+            "copy included, when the list is empty and the fence gives no text for that.",
         setOf(PageSurface.app), drawsCopy = true,
     ) {
         property(FEED.source, "The feed to draw, by the name its component registered it under.", required = true)

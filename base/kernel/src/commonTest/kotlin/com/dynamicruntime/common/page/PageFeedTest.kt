@@ -59,4 +59,25 @@ class PageFeedTest {
         )
         for (url in refused) assertFalse(isFeedUrl(url), url)
     }
+
+    @Test
+    fun furtherLinksAreHeldToTheTitlesRuleAndKeptInOrder() {
+        val links = listOf(FeedLink("Edit", "/wa/forms/gd.fd.acme.1/edit"), FeedLink("Watch", "https://example.com/w"))
+        val entry = FeedEntry("a", "Title", links = links)
+        assertNull(entry.problem())
+        assertEquals(
+            listOf(mapOf("label" to "Edit", "link" to "/wa/forms/gd.fd.acme.1/edit"), mapOf("label" to "Watch", "link" to "https://example.com/w")),
+            entry.toJsonMap()["links"],
+        )
+        assertEquals(entry, FeedEntry.from(entry.toJsonMap()))
+        // None given, none written.
+        assertFalse("links" in FeedEntry("a", "Title").toJsonMap())
+        // A link the title could not have, one with no label, and one too many each make the entry unsound.
+        assertTrue("/docs/x.md" in FeedEntry("a", "Title", links = listOf(FeedLink("Doc", "/docs/x.md"))).problem().orEmpty())
+        assertTrue("label" in FeedEntry("a", "Title", links = listOf(FeedLink(" ", "/wa/forms"))).problem().orEmpty())
+        assertTrue("label" in FeedEntry.from(mapOf("id" to "a", "title" to "T", "links" to listOf(mapOf("link" to "/wa/forms"))))!!.problem().orEmpty())
+        val many = List(FEED.maxLinks + 1) { FeedLink("L$it", "/wa/forms") }
+        assertTrue("more than ${FEED.maxLinks}" in FeedEntry("a", "Title", links = many).problem().orEmpty())
+        assertNull(FeedEntry("a", "Title", links = many.take(FEED.maxLinks)).problem())
+    }
 }

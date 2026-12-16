@@ -1939,6 +1939,7 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
 .page-feed-body { flex: 1; min-width: 0; }
 .page-feed-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; overflow-wrap: anywhere; }
 .page-feed-subtitle { margin: 2px 0 0; color: var(--text-dim); font-size: 13px; }
+.page-feed-links { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 2px 0 0; font-size: 13px; }
 .page-feed-badge { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; color: var(--text-dim); font-size: 12px; }
 .page-feed-date { flex: none; color: var(--text-dim); font-size: 13px; }
 /* The home cards (issue #1636): under the copy, a panel each for what this caller can do next -- its words, a row of

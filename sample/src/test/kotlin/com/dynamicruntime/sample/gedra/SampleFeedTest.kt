@@ -14,7 +14,10 @@ class SampleFeedTest : StringSpec({
 
     "acme's people see its planned visits, and another client's see none" {
         val acme = TestUser.create(cxt, "visits@feed2093.test", userClient = SC.acme)
-        acme.getItems(FEED.path, source).map { it[FEED.title] } shouldBe listOf("North Yard", "River Plant", "Hill Depot")
+        val visits = acme.getItems(FEED.path, source)
+        visits.map { it[FEED.title] } shouldBe listOf("North Yard", "River Plant", "Hill Depot")
+        // Hill Depot's further link (issue #2115) comes through with its label.
+        visits.last()[FEED.links] shouldBe listOf(mapOf(FEED.label to "About site visits", FEED.link to "/wa/page/${SF.siteVisitsPage}"))
         TestUser.create(cxt, "visits@feed2093.test", userClient = SC.globex).getItems(FEED.path, source).shouldBeEmpty()
     }
 })
