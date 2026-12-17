@@ -7,12 +7,14 @@ import com.dynamicruntime.common.content.componentImage
 
 /**
  * The walk-through (issue #1429): a page for a person signed in to a reference deployment that takes them through the
- * site one step at a time, with what to choose and what to type -- the conference demo first. Linked from the
+ * site one step at a time, with what to choose and what to type: a client the configuration assistant builds from a
+ * description first (issue #2152), then the conference demo, the client configured by hand, and the API. Linked from the
  * signed-in visitor's home page (the `reference` flavor's `walkThrough` copy), and offered second on the Documents
  * list (issue #1632), as the most approachable way in. On GitHub it reads as a page like any other.
  *
- * The tables of what the reader types are entered by `PublicWalkThroughTest`, through the endpoints the pages use, so
- * the page cannot fall behind the demo without a failing build.
+ * The tables of what the reader types are entered by `PublicWalkThroughTest`, and by `WalkThroughAssistantTest` for the
+ * part the assistant builds, through the endpoints the pages use, so the page cannot fall behind the product without a
+ * failing build. [WalkThroughPage] reads them.
  */
 @Suppress("ConstPropertyName")
 object WalkThrough {
@@ -22,12 +24,12 @@ object WalkThrough {
 
     val doc = MarkdownDocDef(
         docId, "A walk-through", sourcePath,
-        "Try the site one step at a time: the conference demo, as a speaker and as its committee, and then a client of your own.",
+        "Try the site one step at a time: have the AI assistant build what you describe, join a demo, and configure a client yourself.",
         order = DOCORDER.walkThrough,
     )
 
     /** How many parts the page has, each opening with its banner. */
-    const val partCount = 3
+    const val partCount = 4
 
     /**
      * Each part's banner (issue #1463): kept in the repository at `docs/images/walk-part<n>.svg`, which the page names

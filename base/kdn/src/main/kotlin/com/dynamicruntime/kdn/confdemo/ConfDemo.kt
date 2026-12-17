@@ -532,7 +532,7 @@ fun confDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ConfDemo.client, 
                         "As a speaker, open **My forms** from the menu, and choose **Create a form** to submit a talk. As a " +
                         "member of the committee, once a talk is ready for your review, this page lists it under **Waiting on " +
                         "you**, and as an organizer, so does each talk the committee has accepted, for you to confirm. " +
-                        "[Part 1 of the walk-through](/docs/walk-through.md#part-1-the-conference-demo) takes you through " +
+                        "[Part 2 of the walk-through](/docs/walk-through.md#part-2-the-conference-demo) takes you through " +
                         "all three, a step at a time.",
                 )
             }

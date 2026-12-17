@@ -5,10 +5,14 @@
 
 # Start here
 
-KotlinDynamicRuntime runs applications built around forms. People fill in forms, others review and approve them, and
-the results end up in reports or another system: a call for talks, a grant program, a vendor's onboarding. Each such
-application is a **client**: one organization's forms, workflows, people, and wording. All of it is configuration,
-which the client's administrators change while the site runs, with no code to write or deploy.
+**Gedra** runs applications built around forms. People fill in forms, others review and approve them, and the results end
+up in reports or another system: a call for talks, a grant program, a vendor's onboarding. Each such application is a
+**client**: one organization's forms, workflows, people, and wording. All of it is configuration, which the client's
+administrators change while the site runs, with no code to write or deploy. They can also describe what they want to an
+AI assistant, which writes the configuration for them.
+
+Gedra is the product. **KotlinDynamicRuntime** is the open-source engine it runs on, and the name of the repository that
+holds the code and this documentation. [About Gedra](dynamicruntime-org/about-gedra.md) says where the names come from.
 
 The easiest way to see it is to try it. [dynamicruntime.org](https://dynamicruntime.org) is a public reference site,
 where you can register with your email address, or continue as a guest without one, join a demo as one of its people or
@@ -16,20 +20,50 @@ as the person who runs it, and make a client of your own. Its database is cleare
 there lasts, and nothing can break anything for long. Register or continue as a guest first:
 [the walk-through](walk-through.md), and the demos it takes you through, start from being signed in.
 
-The rest of this page says what to read for what you want to do.
+## Describe it to the AI
+
+The quickest way to see what the site does, in about ten minutes:
+
+1. Choose **Continue as a guest** on the home page of [dynamicruntime.org](https://dynamicruntime.org).
+2. Make a client of your own, with the **Create your own client** card.
+3. Open **Configuration assistant** from the menu, switch it on, and tell it what you want people to be able to do.
+4. Try what it made in your client's sandbox, where nobody else sees it, and ask for changes until it is right.
+5. Publish it, and open it to your client's people when you are ready for them to have it.
+6. Go back to your client, create a form, and fill it in.
+
+[The walk-through, part 1](walk-through.md#part-1-describe-it-to-the-ai), takes you through these steps one at a time,
+with the words to type to the assistant.
+
+## What to read
 
 | You want to | Read |
 | --- | --- |
+| Have the site's AI assistant build what you describe | [Use the configuration assistant](#use-the-configuration-assistant) |
 | Work on forms in a site somebody else runs | [Use a site](#use-a-site) |
 | Set up and run a client for your organization | [Run a client](#run-a-client) |
 | Run the runtime yourself, or change its code | [Build on it](#build-on-it) |
-| Have a program or an AI assistant configure a client | [Have an AI configure it](#have-an-ai-configure-it) |
+| Have a program, or an AI of your own, configure a client | [Have a program configure it](#have-a-program-configure-it) |
+
+## Use the configuration assistant
+
+For a person who runs a client and would rather say what it should do than work in its editors. The assistant is a part
+of the site, so it needs no API key of yours. A guest can use it too.
+
+1. **[The walk-through, part 1](walk-through.md#part-1-describe-it-to-the-ai).** On a reference site, you make a client,
+   switch the assistant on, and tell it what you want in a message the page gives you. Then you try what it made,
+   publish it, and use it.
+2. **What to ask it for.** A workflow, the fields a form has, the wording of a page or a mail, the menu, the cards on the
+   home page, the columns in the forms list, or a report. It saves what it makes as a draft that only your client's
+   sandbox runs, and it never publishes. It cannot invite people, change their roles, or read what they entered in forms.
+3. **[The walk-through, part 4](walk-through.md#ask-the-configuration-assistant-for-it),** where the assistant shows you
+   the JSON of a workflow and explains it before it saves anything, and then adds an approval to it.
+4. **[The sandbox](design/sandboxes.md#using-a-sandbox),** for how a draft is tried and published, whoever wrote it.
 
 ## Use a site
 
 For a person who fills in forms, reviews them, or approves them.
 
-1. **[The walk-through, part 1](walk-through.md#part-1-the-conference-demo).** On a reference site, you join the
+1. **[The walk-through, part 2](walk-through.md#part-2-the-conference-demo).** On a reference site, you join the
    conference demo as a speaker, submit a talk, and answer its questions. Then you join its committee and review the
    talk you submitted. Each step says what to choose and what to type.
 2. **Your home page.** In a client, your home page lists the forms **waiting on you**, each with the step that is
@@ -42,10 +76,11 @@ For a person who fills in forms, reviews them, or approves them.
 
 For a person who sets up a client and looks after it: its forms and workflows, its people, and its words.
 
-1. **[The walk-through, part 2](walk-through.md#part-2-a-client-of-your-own).** On a reference site, you create a
-   client of your own and open its sandbox, where changes are tried before anyone else sees them. Then you change its
-   words, design the information a form collects, make a workflow, try it, change its form in Design View, and publish
-   it. Last, you add a person, choose who sees the workflow, and read its report.
+1. **[The walk-through, part 3](walk-through.md#part-3-configure-it-yourself).** On a reference site, you use the
+   editors of a client of your own. You open its sandbox, where changes are tried before anyone else sees them, and look
+   at what the AI assistant made in part 1, if you did that part. Then you change the client's words, design the
+   information a form collects, make a workflow, try it, change its form in Design View, and publish it. Last, you add a
+   person, choose who sees the workflow, and read its report.
 2. **The Getting started checklist,** on a new client's home page, which lists the first things a client needs before
    its people use it, and checks each one off once it is done.
 3. **The Clients page's "What is this?" links.** Each panel of the page explains itself: the sandbox and publishing,
@@ -84,17 +119,18 @@ For a developer who runs the runtime, extends it, or contributes to it.
 10. **[Contributing](../CONTRIBUTING.md)** and **[the code guide](development/code-guide.md),** before you change the
    code. The README lists [the design documents](../README.md#design-documents) behind each part.
 
-## Have an AI configure it
+## Have a program configure it
 
-For a program, or an AI assistant, given a site's address and an API key.
+For a program, or an AI of your own that works from outside the site, given the site's address and an API key. A guest
+cannot have a key, so register with your email address to make one. For the AI that is part of the site, see
+[Use the configuration assistant](#use-the-configuration-assistant).
 
 1. **[Using the API](api-guide.md),** which is all a program needs: what a client is made of, what every call has in
    common, and a recipe for each job. A site serves it to programs at `/st/api/doc/api-guide`, and its endpoint catalog
    names that address.
 2. **[API keys and access tokens](api-keys-and-tokens.md),** for how a key is made, used, and limited.
-3. **[The walk-through, part 3](walk-through.md#part-3-for-developers),** in which the site's configuration assistant
-   writes a workflow's JSON and says what it does, or you save it in the bundle editor, then add an approval step to
-   it; and a key lets a program, or an AI outside the site, make a change through the API.
+3. **[The walk-through, part 4](walk-through.md#part-4-for-developers),** in which you work with a workflow's JSON, and
+   then make a key that lets a program, or an AI outside the site, make a change through the API.
 4. **[What a client is](reference/what-a-client-is.md),** a client as a whole, in the order to read it: what to
    know before configuring one.
 5. **[Making changes](reference/making-changes.md),** for each kind of change to a client, the editor and endpoint that

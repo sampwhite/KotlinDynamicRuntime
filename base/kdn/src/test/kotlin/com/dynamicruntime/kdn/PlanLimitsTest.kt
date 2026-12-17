@@ -81,21 +81,21 @@ class PlanLimitsTest : StringSpec({
     "a self-serve client is on the free plan: its configuration is held to it at the write" {
         val client = "${CUST.free}_cfg1109"
         create(client)
-        write(workflows(client, 4))
-        refusal(workflows(client, 5)) shouldContain
-            "Client '$client' is on the free plan, and this change would take it over: 5 workflows (the plan allows 4)"
+        write(workflows(client, 6))
+        refusal(workflows(client, 7)) shouldContain
+            "Client '$client' is on the free plan, and this change would take it over: 7 workflows (the plan allows 6)"
         refusal(workflows(client, 1, tasks = 3)) shouldContain "workflow 'w1' with 3 tasks (the plan allows 2)"
     }
 
     "a client over its plan may still change what it has, but not add to it" {
         val client = "cap1109"
         create(client, CLD.newCustomer to mapOf(CUST.name to "Cap"))
-        write(workflows(client, 5)) // unlimited, as a customer naming no plan is
+        write(workflows(client, 7)) // unlimited, as a customer naming no plan is
         // Its customer moves to the free plan: the client is now over, and keeps all it has.
         CustomerStore.put(cxt, CustomerDef(client, "Cap", rootClientId = client, plan = PLAN.free))
-        write(workflows(client, 5, label = "Renamed"))
-        write(workflows(client, 4))
-        refusal(workflows(client, 5)) shouldContain "5 workflows (the plan allows 4)"
+        write(workflows(client, 7, label = "Renamed"))
+        write(workflows(client, 6))
+        refusal(workflows(client, 7)) shouldContain "7 workflows (the plan allows 6)"
     }
 
     "forms and users are counted when one is made, and the next one past the plan is refused" {
@@ -128,7 +128,7 @@ class PlanLimitsTest : StringSpec({
             PLAN.free,
             listOf(
                 QuotaMeasure(QUOTA.forms, 0, 100), QuotaMeasure(QUOTA.users, 0, 20),
-                QuotaMeasure(QUOTA.workflows, 2, 4), QuotaMeasure(QUOTA.schemas, 1, 10),
+                QuotaMeasure(QUOTA.workflows, 2, 6), QuotaMeasure(QUOTA.schemas, 1, 10),
                 QuotaMeasure(QUOTA.fileMegabytes, 0, 500),
             ),
         )

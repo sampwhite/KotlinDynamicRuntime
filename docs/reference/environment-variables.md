@@ -531,15 +531,15 @@ How hard the model thinks: one of low, medium, high, xhigh, max. Higher costs mo
 
 ### `KDR_ASSISTANT_GUEST_BUDGET`
 
-**Default when unset:** 500000
+**Default when unset:** 1500000
 
-A self-serve client's monthly budget in weighted tokens when a guest (issue #1993) switches the assistant on, in place of KDR_ASSISTANT_SELF_SERVE_BUDGET (issue #2047): the default is about $1. A guest costs nothing to make, so a guest's client starts small. An operator may change it after.
+A self-serve client's monthly budget in weighted tokens when a guest (issue #1993) switches the assistant on, in place of KDR_ASSISTANT_SELF_SERVE_BUDGET (issue #2047): the default is about $3. A guest costs nothing to make, so a guest's client starts with less. An operator may change it after.
 
 ### `KDR_ASSISTANT_GUEST_CEILING`
 
-**Default when unset:** 25000000
+**Default when unset:** 50000000
 
-The most weighted tokens the self-serve clients guests switched on may use together in a month (issue #2047): the default is about $50. Kept apart from KDR_ASSISTANT_SELF_SERVE_CEILING, so guests, who cost nothing to make, cannot use up what registered visitors' clients may spend. Checked as that one is.
+The most weighted tokens the self-serve clients guests switched on may use together in a month (issue #2047): the default is about $100. Kept apart from KDR_ASSISTANT_SELF_SERVE_CEILING, so guests, who cost nothing to make, cannot use up what registered visitors' clients may spend. Checked as that one is.
 
 ### `KDR_ASSISTANT_KEY_SECRET`
 

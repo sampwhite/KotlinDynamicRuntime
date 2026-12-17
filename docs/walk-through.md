@@ -1,51 +1,182 @@
 <!-- The walk-through for a person signed in to a reference deployment (issue #1429), linked from their home page. It
-     is listed on every site's Documents page too (issue #1632), so its opening says what is different on another site.
+     is listed on every site's Documents page too (issue #1632), so it closes with what is different on another site.
      Its tables are what the reader types, and PublicWalkThroughTest (base/kdn) enters each one, through the same
      endpoints the pages use, so a label or a choice the demo renames fails the build. A table is marked on the line
-     before it: in part 1, `kdr-walk: workflow=<id>` for a form of that workflow; in parts 2 and 3, a name for each step
-     (`kdr-walk: copy`, `kdr-walk: apiKey`, and so on), which the test lists. Part 3's JSON blocks are marked by their
-     slot, and an entry of the later change by the change too (`kdr-walk: entry=kdr:workflowDef approval`), and the test
-     saves each. Part 3's `/kda/...` paths are the ones the test calls with an API key.
-     `*your first name*` and `*an address of yours*` are placeholders the test fills in. -->
+     before it: in part 2, `kdr-walk: workflow=<id>` for a form of that workflow; in parts 1, 3, and 4, a name for each
+     step (`kdr-walk: copy`, `kdr-walk: apiKey`, and so on), which the test lists. Part 1's message to the assistant is
+     marked too (`kdr-walk: message`), and WalkThroughAssistantTest (assistant) follows that part, with a scripted model
+     in place of the AI (issue #2152). Part 4's JSON blocks are marked by their slot, and an entry of the later change by
+     the change too (`kdr-walk: entry=kdr:workflowDef approval`), and the test saves each. Part 4's `/kda/...` paths are
+     the ones the test calls with an API key. `*your first name*` and `*an address of yours*` are placeholders the test
+     fills in. -->
 
 # A walk-through
 
 This page takes you through the site one step at a time. Each step names what to choose and what to type, so you
 can follow along without having to decide anything. The links go to the pages you need, here on this site.
 
-It is written for the public reference site, [dynamicruntime.org](https://dynamicruntime.org). There, everything you
-make is kept in a temporary database, which is cleared from time to time, so nothing you do can break anything for
-long. On another site, what you make is kept, unless the site runs in memory, as a developer's own server often does:
-then it is lost when the server stops.
+| Part | What it shows | About how long |
+| --- | --- | --- |
+| [1. Describe it to the AI](#part-1-describe-it-to-the-ai) | You say what you want, and the site's AI assistant builds it: the quickest way to see what the site does. | 10 minutes |
+| [2. The conference demo](#part-2-the-conference-demo) | You submit a form, then review it and approve it, as the people who would do each. | 20 minutes |
+| [3. Configure it yourself](#part-3-configure-it-yourself) | In the site's editors, you look at what the AI made, then build a form and a workflow yourself, and let one other person try them first. | 35 minutes |
+| [4. For developers](#part-4-for-developers) | You work with a workflow's JSON, and call the site's API from a program. | 40 minutes |
 
-Another site may also lack three things this page uses. Part 1 needs the conference demo to be offered for joining,
-which a test site does when it runs with the `reference` deployment flavor. The invitation in Part 2 reaches you only
-if the site sends its mail for real, where a developer's server usually keeps it instead. The configuration assistant in
-Part 3 needs a key for Anthropic's API, and either an operator who switches it on for your client or a site that lets
-the clients its visitors make switch it on themselves, as this one does; without it, Part 3 has you make the same
-changes by hand. Everything else works on any site you can sign in to.
+You can do any of the first three parts without the others. Part 4 goes on from Part 3. If you are on a site other than
+dynamicruntime.org, read [On another site](#on-another-site) first, since it may not offer everything this page uses.
 
 ## Before you start
 
 Every part starts from a user of your own. Choose **Register** on the home page (it is in the menu too, under
 **Account**), give your email address and your name, and enter the code the site mails to you. If you have registered
 on this site before, choose **Log in** instead. Either way you are signed in as your user in the site's **Public**
-client: the one you start each part from, and the one Part 2 asks you to choose in the bar.
+client: the one you start the first three parts from. To come back to it from anywhere, choose your name in the bar at
+the top of the page, and choose your **Public** user.
 
 **Or continue as a guest.** Where the site offers it, **Continue as a guest** lets you in with no email address and no
 name. Type a guest ID, or choose **Pick one for me**, and choose **Continue**. Keep the ID, since entering it again is
 the only way back to what you made. Where this page speaks of your email address, a guest has the guest ID instead.
 
-A guest can follow this page almost to the end. Two things differ, and the page says what to do when you reach each:
+A guest can follow all of Parts 1 and 2, and almost all of the rest. Two things differ, and the page says what to do
+when you reach each:
 
-- **In Part 2, a guest cannot invite anybody.** You make a second user of your own instead, and try the workflow as
+- **In Part 3, a guest cannot invite anybody.** You make a second user of your own instead, and try the workflow as
   that user.
-- **In Part 3, a guest cannot have an API key.** You can do everything before the key, and then call the API from the
+- **In Part 4, a guest cannot have an API key.** You can do everything before the key, and then call the API from the
   site's own pages.
 
-## Part 1: The conference demo
+## Part 1: Describe it to the AI
 
-![Part 1: join, submit a talk, core details, abstract, committee, review, organizer, and result](images/walk-part1.svg)
+![Part 1: client, assistant, describe it, try it, publish, and use it](images/walk-part1.svg)
+
+In this part you make a small book club of your own on the site, and tell an AI what you want its members to be able to
+do: offer to host one of the club's meetings. The AI builds it, you try it, and then you publish it and use it. You
+write no code, and you open none of the site's editors.
+
+### Make the client
+
+A **client** is an organization's own corner of the site, with its own people and forms. On your home page, find the
+**Create your own client** card, and type
+
+<!-- kdr-walk: aiClient -->
+| Field | What to type |
+| --- | --- |
+| Name | Book Club |
+
+Leave everything else as it is, and choose **Create the client**. The page moves to your new client, with you as its
+administrator.
+
+### Switch on the assistant
+
+Open **Configuration assistant** from the menu. The assistant is an AI, Claude, made by Anthropic, so the page first says
+what is sent to Anthropic when you use it. Choose **Switch on the assistant**, and **Switch on** to confirm.
+
+Then choose **Open it there**. This opens your client's **sandbox**, a copy of the client where changes are tried before
+anybody else sees them. The bar at the top of the page now shows **Book Club Sandbox**, and you are back on the
+assistant's page.
+
+### Say what you want
+
+Under **Conversation**, type this, or paste it, and choose **Send**:
+
+<!-- kdr-walk: message -->
+```text
+I want a workflow called "Offer to host", for a member who offers to host one of the club's meetings. It has one step,
+"Your offer", which asks for three things: the date, labeled "Meeting date", which is required; a number, labeled
+"How many can come"; and a few sentences, labeled "What to know". Its button says "Send the offer". Save it as a draft,
+so that I can try it.
+```
+
+The assistant looks at what your client has, and then writes the workflow and the form it needs. This can take a
+minute or more, and the page shows each thing it does. When it is done, it says what it made, and **Drafts from this
+conversation** lists what it saved. That is usually two drafts: one for the form's fields, and one for the workflow,
+marked **workflows: offerToHost**. If it asks you something first, answer in your own words, or tell it to go ahead.
+
+These words are exact so that the steps after them match what you see. You can be much vaguer: the assistant fills in
+what you leave out, and you can ask for changes, within the monthly allowance the page shows under **Allowance**.
+
+### Try it
+
+Under the draft marked **workflows**, choose **Try it in the sandbox**. The page lists the forms the new workflow can
+run on. There are none yet, so it offers **Create a form**. Choose it, and type
+
+<!-- kdr-walk: aiSandboxForm -->
+| Field | What to type |
+| --- | --- |
+| Name | A first try |
+
+Choose **Create form**. You are back at the list, with your form in it. In its **Workflows** column, choose **Offer to
+host**. Then choose **Start**, which opens the form the assistant made, ready to fill in:
+
+<!-- kdr-walk: aiSandboxOffer -->
+| Field | What to enter |
+| --- | --- |
+| Meeting date | 2027-03-12 |
+| How many can come | 8 |
+| What to know | There are two cats, and parking is on the street. |
+
+Choose **Send the offer**, and the page says **Saved**.
+
+If you want something different, open **Configuration assistant** from the menu again. Your conversation is where you left
+it, so say what to change: another field, for instance, or a step in which an administrator accepts the offer. The
+sandbox runs each change as soon as the assistant saves it.
+
+### Publish it
+
+So far, only your sandbox has the workflow. The assistant cannot publish anything: that is always your decision. Open
+**Configuration assistant** from the menu, and choose **Check impact and publish** under either draft. It takes you to
+**Publishing**, on your client's page, which lists your client's configuration and says what is not published yet. Choose
+**Select all unpublished**, and then **Publish selected**, which publishes both drafts together.
+
+### Use it
+
+In the bar, choose **Book Club Sandbox**, and then **Back to Book Club**. Open **Forms** from the menu, and choose
+**Create a form**. This list is your client's own, so the form you made in the sandbox is not in it:
+
+<!-- kdr-walk: aiForm -->
+| Field | What to type |
+| --- | --- |
+| Name | Our March meeting |
+
+Choose **Create form**. In your form's **Workflows** column, choose **Offer to host**, and then **Start**, and send your
+offer:
+
+<!-- kdr-walk: aiOffer -->
+| Field | What to enter |
+| --- | --- |
+| Meeting date | 2027-03-12 |
+| How many can come | 8 |
+| What to know | Bring a chair if you have one. |
+
+Choose **Send the offer**.
+
+### Open it to your members
+
+Publishing a workflow does not yet show it to everybody. In your client, a new one is usually seen at first only by its
+administrators, whoever saw it in the sandbox, so that you decide when the rest of your people get it. Open **My client**
+from the menu, and under **Workflows**, choose **Visibility…** on **Offer to host**:
+
+<!-- kdr-walk: aiVisibility -->
+| Field | What to choose |
+| --- | --- |
+| Seen by | Everyone |
+
+Choose **Save**. Any member of your club can now make an offer, on a form of their own. (If **Seen by** says **Everyone**
+already, there is nothing to save.)
+
+### What you have seen
+
+- **You described it, and it was built.** The form, its fields, and the workflow came from one message.
+- **It was tried before anybody had it.** The assistant saved drafts in your sandbox, and you published them and
+  chose who sees the workflow.
+- **Nothing was programmed.** What the assistant wrote is configuration, the same kind the site's editors write. Part 3
+  shows it to you in those editors, and Part 4 shows you what it looks like as it is stored.
+
+---
+
+## Part 2: The conference demo
+
+![Part 2: join, submit a talk, core details, abstract, committee, review, organizer, and result](images/walk-part2.svg)
 
 The conference demo is a small conference's call for talks. Speakers submit the talks they want to give, and a
 committee reviews each one and accepts it, and an organizer confirms it for the program. You play every part: first a
@@ -55,8 +186,9 @@ The demo is shared with everyone who joins it. Other visitors see the talks you 
 
 ### Join as a speaker
 
-1. Open the [Join page for the conference demo](/wa/join/confdemo). (From your home page, it is **Join…** on the
-   **Conference demo** card, under **Try a demo**.)
+1. If you are in a client of your own, as you are after Part 1, choose your name in the bar, and choose your **Public**
+   user. Then open the [Join page for the conference demo](/wa/join/confdemo). (From your home page, it is **Join…** on
+   the **Conference demo** card, under **Try a demo**.)
 2. Read **Before you join**, and check the box that says you understand. Check the name under it too: it is what
    the other visitors see you by. They never see your email address.
 3. Choose **Join as Speaker**.
@@ -187,21 +319,28 @@ configuration one workflow at a time.
 
 ---
 
-## Part 2: A client of your own
+## Part 3: Configure it yourself
 
-![Part 2: client, sandbox, words, trait, workflow, publish, invite, and report](images/walk-part2.svg)
+![Part 3: client, sandbox, words, trait, workflow, publish, invite, and report](images/walk-part3.svg)
 
-A client is an organization's own corner of the site: its people, its forms, its workflows, and the words its pages
-use. In this part you make one for a small book club, whose members suggest the books it reads next. You build its
-form and its workflow in a sandbox, publish them, and have one other person try the workflow before everyone else sees it.
+In Part 1, you say what you want, and the assistant builds it. In this part you work in the site's editors instead. They
+are where you look at what the assistant made, where you change it by hand, and where you build something without
+the assistant. You do it for the same small book club, whose members now suggest the books it reads next: you build the
+form and the workflow in a sandbox, publish them, and have one other person try the workflow before everyone else sees it.
 
-A person makes one client of their own. If you have made yours already, use it: the steps are the same, though its
-name and its home page are your own.
+Two words come up throughout. A **trait** is one part of a form: a set of fields that belong together. A **workflow** is
+a process a form goes through, made of steps, and a step may ask for one or more traits.
 
-### Create the client
+### Go to your Book Club
 
-Choose your name in the bar at the top of the page, and choose your **Public** user. On your home page, find the
-**Create your own client** card, and type
+If you made the Book Club in Part 1, use it. The bar shows which user you are. Unless you are the Book Club's **Admin**
+already, choose your name there, and choose **Book Club · Admin**. Then go on to
+[Open its sandbox](#open-its-sandbox). What you make here is added beside what you made in Part 1. If your client has
+another name, the steps are the same.
+
+If you skipped Part 1, make the client now. A **client** is an organization's own corner of the site: its people, its
+forms, its workflows, and the words its pages use. Choose your name in the bar at the top of the page, and choose your
+**Public** user. On your home page, find the **Create your own client** card, and type
 
 <!-- kdr-walk: client -->
 | Field | What to type |
@@ -223,6 +362,28 @@ Your client's people see only what has been published. A sandbox runs everything
 with users and forms of its own, so you can try a change before anybody else sees it. Every change up to the
 publish step is made here.
 
+### Look at what the assistant made
+
+If you skipped Part 1, go on to [Change its words](#change-its-words). Otherwise, see what your message became. There
+is nothing to change here, only three places to look, and you use each of them again below.
+
+**The trait.** Open **My client** from the menu. Under **Forms and data**, find **Its own traits**, and choose **Edit**
+on **Offer to host**. Its three fields are the ones you asked for, each with its label and its kind. **Required** is
+checked for **Meeting date** alone. The **Preview** beneath is the form they make. Choose **Cancel**.
+
+**The workflow.** Further down, under **Workflows**, choose **Edit…** on **Offer to host**. The assistant made it from
+one of the site's templates, as you will below, so you see the template's few choices filled in: the workflow's name,
+its step, **Your offer**, and the trait the step collects. Choose **Cancel**.
+
+**The form.** Open **Forms** from the menu. In the **Workflows** column of **A first try**, choose **Offer to host**,
+which opens the offer you sent from the sandbox. Choose **Design** at the top of the form, and then choose
+**Meeting date**. The side of the page shows what is behind the field: its type, the trait it belongs to, every workflow
+that uses it, and its definition as it is stored. This is **Design View**, and it works on any form, whoever made it.
+Choose **Design** again to leave it.
+
+The names may differ a little, since the assistant chose some of them. Whatever it made, you can change here by hand.
+It works the other way around too: the assistant sees what you make in the editors, and you can ask it to change that.
+
 ### Change its words
 
 Open **My client** from the menu, and find its **Copy**. The copy is every word the site's pages and mails use, and
@@ -240,7 +401,7 @@ the title of your client's home page, and the second is the subject of the mail 
 
 ### Design a trait
 
-A **trait** is one part of a form: a set of fields that belong together. Under **Forms and data**, find **Its own
+The club's members suggest books, so the form needs a trait for a suggestion. Under **Forms and data**, find **Its own
 traits**, and choose **New trait**:
 
 <!-- kdr-walk: trait -->
@@ -264,7 +425,7 @@ name, `bookSuggestion`, which never changes, even if you rename the trait.
 
 ### Make a workflow
 
-A **workflow** is a process a form goes through, made of steps. Under **Workflows**, open **Make a workflow from a
+A suggestion takes one step: a member fills it in and saves it. Under **Workflows**, open **Make a workflow from a
 template**, and choose **Use…** on **Collect information**:
 
 <!-- kdr-walk: newWorkflow -->
@@ -279,7 +440,8 @@ template collects to start with. Then choose **Book suggestion**. Leave **Seen b
 
 ### Try it in the sandbox
 
-Open **Forms** from the menu, and choose **Create a form**. The form that opens is **New form**:
+Open **Forms** from the menu, and choose **Create a form**, or **New form** if the sandbox has a form already. The form
+that opens is **New form**:
 
 <!-- kdr-walk: sandboxForm -->
 | Field | What to type |
@@ -299,7 +461,7 @@ Choose **Save**.
 
 ### Change the form in Design View
 
-Still on the form, choose **Design** in the bar. Each part of the form is outlined as you point at it, and choosing a
+Still on the form, choose **Design** at the top of it. Each part of the form is outlined as you point at it, and choosing a
 field opens what is behind it at the side of the page. Make two changes to this workflow's form:
 
 <!-- kdr-walk: design -->
@@ -444,12 +606,14 @@ the sandbox is not there: it belongs to the sandbox.
   Design View how that step's form asks for it.
 - **A workflow tried with a few people first.** A label let one person use the workflow before it was opened to
   everyone.
+- **The assistant and the editors work on the same configuration.** You can start with one and finish with the other,
+  and look in the editors at anything the assistant made.
 
 ---
 
-## Part 3: For developers
+## Part 4: For developers
 
-![Part 3: JSON, assistant, try it, approval, publish, API key, a program, and revoke](images/walk-part3.svg)
+![Part 4: JSON, assistant, try it, approval, publish, API key, a program, and revoke](images/walk-part4.svg)
 
 Every workflow is stored as JSON, and every page you used is built on the site's API. In this part you have the site's
 configuration assistant write the JSON for a workflow in your Book Club, and say what it does, before anything is saved. You
@@ -524,16 +688,17 @@ would already be taken.
 
 ### Ask the configuration assistant for it
 
-The configuration assistant is an AI that writes your client's configuration for you, as a draft in its sandbox. It is
-switched on from the client itself, so start as your administrator in Book Club, where the bar offers **Open
-sandbox**. Open **Configuration assistant** from the menu. If it is not on yet, the page says what is sent to Anthropic,
-whose AI it is, and offers **Switch on the assistant**: choose it, and **Switch on** to confirm. Your client's
-**Getting started** checklist has the same step.
+The configuration assistant is an AI that writes your client's configuration for you, as a draft in its sandbox. If you
+did Part 1, it is on already. If not, it is switched on from the client itself, so start as your administrator in Book
+Club, where the bar offers **Open sandbox**. Open **Configuration assistant** from the menu. The page says what is sent
+to Anthropic, whose AI it is, and offers **Switch on the assistant**: choose it, and **Switch on** to confirm. Your
+client's **Getting started** checklist has the same step.
 
 The assistant is used in your sandbox, where what it drafts can be tried, so once it is on the page offers **Open it
 there**. Choose it: the bar shows **Book Club Sandbox**, and you are back on the assistant's page.
 
-Under **Conversation**, type this, and choose **Send**:
+If the page shows your conversation from Part 1, choose **Start a new conversation**. Under **Conversation**, type this,
+and choose **Send**:
 
 ```text
 I want a workflow called "Review the book": after the club has read a book, a member records a rating from 1 to 5,
@@ -573,7 +738,7 @@ assistant does for you. Choose **Save**.
 
 If you came from the assistant, choose **Try it in the sandbox** beside the draft. It takes you into your sandbox, to the
 list of forms that the new workflow runs on. Otherwise, open **Forms** from the menu in your sandbox. In the **Workflows**
-column of the form you made in part 2, choose **Review the book**, then **Start**:
+column of the form you made in part 3, choose **Review the book**, then **Start**:
 
 <!-- kdr-walk: reviewForm -->
 | Field | What to enter |
@@ -668,7 +833,7 @@ the review**, and **Approve the review** again to confirm. The step now says who
 ### Publish
 
 When the workflow is right, open **My client**, and under **Publishing**, choose **Select all unpublished** and
-**Publish selected**, as in part 2. The assistant's own page has no publish button, by design: its **Check impact and
+**Publish selected**, as in part 3. The assistant's own page has no publish button, by design: its **Check impact and
 publish** brings you here.
 
 ### From a program
@@ -762,3 +927,21 @@ Go back to Book Club, and find the form in your client, **Our next read**, in **
   keys, or switch users. A key made in the sandbox stays in the sandbox. A guest has none.
 
 ---
+
+## On another site
+
+This page is written for the public reference site, [dynamicruntime.org](https://dynamicruntime.org). There, everything
+you make is kept in a temporary database, which is cleared from time to time, so nothing you do can break anything for
+long. On another site, what you make is kept, unless the site runs in memory, as a developer's own server often does:
+then it is lost when the server stops.
+
+Another site may also lack some of what this page uses. Everything not listed here works on any site you can sign in to.
+
+- **The configuration assistant,** in Parts 1 and 4, needs a key for Anthropic's API. It also needs either an operator who
+  switches it on for your client, or a site that lets the clients its visitors make switch it on themselves, as
+  dynamicruntime.org does. Without it, start with Part 2. Part 4 has you make the same changes by hand.
+- **The conference demo,** in Part 2, has to be offered for joining, which a test site does when it runs with the
+  `reference` deployment flavor.
+- **The invitation,** in Part 3, reaches you only if the site sends its mail for real. A developer's server usually keeps
+  it instead.
+- **Guests** are let in only where the site offers it. Elsewhere, register with your email address.

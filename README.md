@@ -16,11 +16,14 @@ as a guest, and follow the walk-through your home page offers.
 
 **[Start here](docs/start-here.md)** says what to read for what you want to do:
 
+- [Use the configuration assistant](docs/start-here.md#use-the-configuration-assistant): describe what you want to the
+  AI assistant that is part of a site, and it builds it.
 - [Use a site](docs/start-here.md#use-a-site): fill in forms, review them, and approve them.
 - [Run a client](docs/start-here.md#run-a-client): set up your organization's forms, workflows, and people, and look
   after them.
 - [Build on it](docs/start-here.md#build-on-it): run the runtime yourself, extend it, or contribute to it.
-- [Have an AI configure it](docs/start-here.md#have-an-ai-configure-it): give a program or an AI assistant a key.
+- [Have a program configure it](docs/start-here.md#have-a-program-configure-it): give a program, or an AI of your own, a
+  key.
 
 ## Background
 

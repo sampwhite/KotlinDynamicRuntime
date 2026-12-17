@@ -110,9 +110,9 @@ user of the client, not an operator.
 
 Guests (issue #1993) make "one per person" cheap, since a guest costs no address, so two more bounds hold self-serve
 clients (issue #2047). A guest who switches the assistant on gets the smaller guest budget (`KDR_ASSISTANT_GUEST_BUDGET`,
-about $1), and its client's row is marked (`guestClient`). And the self-serve clients spend from two pools, each with a
+about $3), and its client's row is marked (`guestClient`). And the self-serve clients spend from two pools, each with a
 monthly ceiling (`AssistantService.selfServeCeilingReached`): the clients guests switched on, under
-`KDR_ASSISTANT_GUEST_CEILING` (about $50), and the rest, under `KDR_ASSISTANT_SELF_SERVE_CEILING` (about $100). Kept
+`KDR_ASSISTANT_GUEST_CEILING` (about $100), and the rest, under `KDR_ASSISTANT_SELF_SERVE_CEILING` (about $100). Kept
 apart, so a flood of guests cannot use up what registered visitors' clients may spend. Once a pool reaches its ceiling,
 none of its clients' assistants answers until the month turns, whatever their own budgets -- one an operator raised
 included, since it is still a self-serve client: a message is refused as a spent allowance is (`budgetSpent`, with words

@@ -20,9 +20,9 @@ object AENV {
     const val defaultConcurrentTurns = 3
     const val defaultMonthlyBudget = 10_000_000L
     const val defaultSelfServeBudget = 2_500_000L
-    const val defaultGuestBudget = 500_000L
+    const val defaultGuestBudget = 1_500_000L
     const val defaultSelfServeCeiling = 50_000_000L
-    const val defaultGuestCeiling = 25_000_000L
+    const val defaultGuestCeiling = 50_000_000L
     const val defaultKeySecret = "anthropicApiKey"
 
     /**
@@ -95,8 +95,8 @@ object AENV {
     val guestBudget = EnvVarDef(
         "KDR_ASSISTANT_GUEST_BUDGET", group = ENVGRP.assistant, defaultDoc = "$defaultGuestBudget",
         description = "A self-serve client's monthly budget in weighted tokens when a guest (issue #1993) switches the " +
-            $$"assistant on, in place of KDR_ASSISTANT_SELF_SERVE_BUDGET (issue #2047): the default is about $1. A guest " +
-            "costs nothing to make, so a guest's client starts small. An operator may change it after.",
+            $$"assistant on, in place of KDR_ASSISTANT_SELF_SERVE_BUDGET (issue #2047): the default is about $3. A guest " +
+            "costs nothing to make, so a guest's client starts with less. An operator may change it after.",
     )
     val selfServeCeiling = EnvVarDef(
         "KDR_ASSISTANT_SELF_SERVE_CEILING", group = ENVGRP.assistant, defaultDoc = "$defaultSelfServeCeiling",
@@ -109,7 +109,7 @@ object AENV {
     val guestCeiling = EnvVarDef(
         "KDR_ASSISTANT_GUEST_CEILING", group = ENVGRP.assistant, defaultDoc = "$defaultGuestCeiling",
         description = "The most weighted tokens the self-serve clients guests switched on may use together in a month " +
-            $$"(issue #2047): the default is about $50. Kept apart from KDR_ASSISTANT_SELF_SERVE_CEILING, so guests, who " +
+            $$"(issue #2047): the default is about $100. Kept apart from KDR_ASSISTANT_SELF_SERVE_CEILING, so guests, who " +
             "cost nothing to make, cannot use up what registered visitors' clients may spend. Checked as that one is.",
     )
     val keySecret = EnvVarDef(
