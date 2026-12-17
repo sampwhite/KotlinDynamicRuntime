@@ -160,7 +160,7 @@ signed in to again.
    set a password. Two variants, as the password is set or changed. -/
 # +sendCodeSet Email me a code so I can set a password
 # +sendCodeChange Email me a code so I can change my password
-# +codeSent We emailed a verification code to `${user.email}`.
+# +codeSent Enter the code we email to `${user.email}`. If none arrives in a few minutes, wait a while before asking for another.
 # +codeLabel Verification code
 # +save Save password
 # +saveFailed Couldn't save your password.

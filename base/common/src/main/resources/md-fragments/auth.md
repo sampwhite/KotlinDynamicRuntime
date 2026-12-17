@@ -53,7 +53,8 @@
 # +personaSuffixLabel Persona suffix
 # +provisionHelp As an administrator across clients, you may place the new account: which client, which persona (it names which of the person's users this is and starts its access), and a short id for a further user of the same persona. Leave them alone for an ordinary registration.
 # +sendCode Send verification code
-# +codeSent A code was sent to `${user.email}`. Enter it below.
+/- Promises no mail (issue #2157): past its limit an address is mailed nothing, and the page is not told. -/
+# +codeSent Enter the code we email to `${user.email}`. If none arrives in a few minutes, wait a while before asking for another.
 # +codeLabel Verification code
 # +passwordLabel Password (optional)
 # +passwordHelp Optional -- you can sign in with an emailed code, and add a password later from your profile.

@@ -186,7 +186,11 @@ class AuthFormHandler(
             LogAuth.info(cxt) { "sendVerify for a login id with no account; answering as success (issue #275)." }
             return
         }
-        if (!mailboxOpen(cxt, user.primaryId)) return
+        if (!mailboxOpen(cxt, user.primaryId)) {
+            // Told to the person themselves, signed in (Profile's password change): whose address it is, they know.
+            if (user.identityId == cxt.userProfile.identityId) throw tooManyVerifyRequests()
+            return
+        }
         val client = memberSite?.client ?: user.client
         sendVerifyEmail(cxt, user.primaryId, node.computeVerifyCode(formAuthToken, user.primaryId), addPassword, client)
     }
@@ -207,17 +211,21 @@ class AuthFormHandler(
         if (!rateLimiter.allow("svip:$ip", RL.sendPerIpMax, RL.sendPerIpWindowMs, nowMs) ||
             !rateLimiter.allow("svc:$typed", RL.sendPerContactMax, RL.sendPerContactWindowMs, nowMs)
         ) {
-            throw KdrException.mkMsg(
-                KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyVerifyRequests),
-                code = EXC.tooManyRequests,
-            )
+            throw tooManyVerifyRequests()
         }
     }
+
+    /** The refusal of a verification mail past its limit. */
+    private fun tooManyVerifyRequests(): KdrException =
+        KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyVerifyRequests), code = EXC.tooManyRequests)
 
     /**
      * Whether a verification mail may still go to [address], and counts it (issue #2157): no more than
      * [RL.sendPerContactMax] in the window reach one mailbox, whichever of its person's login ids were typed. Past it the
-     * caller sends nothing and answers **as if it had**, since a refusal would say the login id typed is that address's.
+     * caller sends nothing and answers **as if it had**, since a refusal would say the login id typed is that address's. So
+     * no copy shown after a send may say flatly that a code was mailed. Only a person signed in, asking for a code to their
+     * own address, is refused ([sendVerifyToUser]).
+     *
      * Asked once for each mail about to go, so one held back by [requireSendAllowed] spends none of the mailbox's.
      */
     private fun mailboxOpen(cxt: KdrCxt, address: String): Boolean {

@@ -347,9 +347,9 @@ class AuthFlowTest : StringSpec({
     "the send limit counts what was typed, so it never says which address a username belongs to (issue #2157)" {
         // Asks for a code in one of the three ways, from [ip], for the status alone: 0 for a success.
         fun status(resp: Map<String, Any?>): Int = (resp[EP.status] as? Number)?.toInt() ?: 0
-        fun toUser(ip: String, loginId: String): Int = mkClient(ip).let { c ->
+        fun sendFrom(c: TestHttpClient, loginId: String): Int =
             status(c.sendJsonPostRequest(AEP.userSendVerify, mapOf(AFLD.loginId to loginId, AFLD.formAuthToken to tokenOf(c))))
-        }
+        fun toUser(ip: String, loginId: String): Int = sendFrom(mkClient(ip), loginId)
         fun toContact(ip: String, address: String): Int = mkClient(ip).let { c ->
             val fields = mapOf(AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to tokenOf(c))
             status(c.sendJsonPostRequest(AEP.newContactSendVerify, fields))
@@ -362,8 +362,10 @@ class AuthFlowTest : StringSpec({
         val allowedThenRefused = List(RL.sendPerContactMax) { 0 } + EXC.tooManyRequests
 
         // Two people, each mailed once as they registered, an hour and more ago.
-        registerByCode(mkClient("10.34.0.1"), "quinn@example.com", "quinn")
-        registerByCode(mkClient("10.34.0.1"), "rosa@example.com", "rosa")
+        val quinnBrowser = mkClient("10.34.0.1")
+        val rosaBrowser = mkClient("10.34.0.1")
+        registerByCode(quinnBrowser, "quinn@example.com", "quinn")
+        registerByCode(rosaBrowser, "rosa@example.com", "rosa")
         travel((RL.sendPerContactWindowMs + 60_000).milliseconds)
 
         // The sends of an address used up, its person's username answers as it would have, and as one nobody has does.
@@ -380,6 +382,9 @@ class AuthFlowTest : StringSpec({
             toContact("10.34.0.6", address) shouldBe 0
             claim("10.34.0.6", address) shouldBe 0
         }
+        // Rosa, signed in and asking for Rosa's own address, is told; anyone else signed in is answered as a stranger is.
+        sendFrom(rosaBrowser, "rosa@example.com") shouldBe EXC.tooManyRequests
+        sendFrom(quinnBrowser, "rosa@example.com") shouldBe 0
         mailsTo("rosa@example.com") shouldBe 1 + RL.sendPerContactMax
 
         // An hour on, the mailbox is mailed again.
@@ -656,7 +661,7 @@ class AuthFlowTest : StringSpec({
         ghostWrong[EP.errorMessage] shouldBe authMsg(AERR.codeIncorrect)
     }
 
-    // The flow's long jump lives last: everything above runs within about an hour of the boot, and nothing
+    // The flow's long jump lives last: everything above runs within a few hours of the boot, and nothing
     // after it has to reason about a world thirty days on.
     "after thirty days device trust and an idle session both lapse -- and a password login never extended trust" {
         val client = mkClient("10.40.40.40", "Piper Browser")

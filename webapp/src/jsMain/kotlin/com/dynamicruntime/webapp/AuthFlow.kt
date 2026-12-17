@@ -414,12 +414,14 @@ val AuthFlow = FC<AuthFlowProps> { props ->
                 // Login hedges on purpose (issues #275, #565): the backend answers an unknown address exactly as
                 // a known one, so this copy cannot promise a code was sent -- it says to check the address
                 // instead, vaguely, since naming the no-account case here would be the very oracle #275 closed.
-                // Register's address has no account by definition, so its copy can say what it did.
+                // Register's says to wait when none arrives: an address past its limit is mailed nothing, and the page is not
+                // told (issue #2157).
                 MarkdownInline {
                     source = t(
                         ns, "codeSent",
                         when {
-                            register -> $$"A code was sent to `${user.email}`."
+                            register -> $$"Enter the code we email to `${user.email}`. If none arrives in a few minutes, " +
+                                "wait a while before asking for another."
                             claim -> $$"If `${user.email}` has that account, a code is on its way. Check the address, the client ID, and the persona."
                             else -> $$"If `${user.email}` has an account, a code is on its way. Check that the address is correct."
                         },

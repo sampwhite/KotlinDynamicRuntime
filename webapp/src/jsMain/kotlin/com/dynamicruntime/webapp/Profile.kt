@@ -483,11 +483,14 @@ val Profile = FC<Props> {
             p {
                 className = ClassName("subtitle")
                 MarkdownInline {
-                    source = t("password", "codeSent", $$"We emailed a verification code to `${user.email}`.")
-                        .evalTemplate(mapOf("user" to mapOf("email" to cfg.loginId)))
+                    source = t(
+                        "password", "codeSent",
+                        $$"Enter the code we email to `${user.email}`. If none arrives in a few minutes, " +
+                            "wait a while before asking for another.",
+                    ).evalTemplate(mapOf("user" to mapOf("email" to cfg.loginId)))
                 }
             }
-            // Code first, then the new password -- the order the copy above just described ("we emailed a
+            // Code first, then the new password -- the order the copy above just described ("enter the
             // code"), and the same order the registration flow uses, so the one step that appears in both
             // places does not swap its fields depending on where you reached it from.
             // Chrome may fill the remembered username into this code field when it fills the password: see the note at the

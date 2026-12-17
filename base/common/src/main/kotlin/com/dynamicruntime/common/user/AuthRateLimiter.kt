@@ -26,6 +26,7 @@ object RL {
     /**
      * Verification emails allowed within [sendPerContactWindowMs], counted twice (issue #2157): per address or login id as
      * typed, past which the caller is refused, and per mailbox, past which nothing is mailed and the caller is not told.
+     * An administrator's invitations and reminders to one address have the same limit, in a count of their own (issue #1504).
      */
     const val sendPerContactMax = 5
 
