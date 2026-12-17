@@ -13,6 +13,8 @@ import com.dynamicruntime.common.schema.SLDM
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchLayoutField
+import com.dynamicruntime.common.schema.choiceLabelOf
+import com.dynamicruntime.common.schema.choicesIn
 import com.dynamicruntime.common.schema.errorContextData
 import com.dynamicruntime.common.schema.isDataFile
 import com.dynamicruntime.common.schema.gridListRowType
@@ -872,6 +874,7 @@ private fun ChildrenBuilder.renderProperties(
                 omit = { onChange(settle(values - name, name)) },
                 opts = opts,
                 copy = copy,
+                siblings = values,
                 // A keyed object property whose keys were promoted above hides them within itself (issue #642).
                 hideFields = promoted[name]?.toSet() ?: emptySet(),
                 // A supplied default is presented at the top level only (issue #710) -- the presenting decision is
@@ -1257,6 +1260,8 @@ private fun ChildrenBuilder.renderField(
     hideFields: Set<String> = emptySet(),
     // How this field presents a supplied default (issue #710); null for every field but a prefilled root scalar.
     prefill: FieldPrefill? = null,
+    // The values of the object this field is one of (issue #2169): what a field whose choices follow a sibling reads.
+    siblings: Map<String, Any?> = emptyMap(),
 ) {
     val vt = prop.valueType
     // A list of objects with plain fields (issue #1953) is a grid -- edited as a spreadsheet is, and read as a table -- not
@@ -1309,8 +1314,10 @@ private fun ChildrenBuilder.renderField(
             // A hint declared at *this* use site wins over one on the (shared) target type -- the same
             // per-site precedence `title` takes (issue #540).
             presentation = prop.presentation ?: vt.presentation, opts = opts,
-            // The form's own choices (issue #1022), when its layout restates them.
-            choices = copy?.entry?.choices?.let { formChoiceList(vt, copy.entry, value) },
+            // The form's own choices (issue #1022), when its layout restates them; else, for choices that follow another
+            // field of the object (issue #2169), those for its value.
+            choices = copy?.entry?.choices?.let { formChoiceList(vt, copy.entry, value) }
+                ?: vt.takeIf { it.optionsBy != null }?.choicesIn(siblings),
             zoneNoteId = fieldZoneNoteId(path),
             lines = copy?.entry?.lines,
             path = path,
@@ -1602,6 +1609,8 @@ private fun ChildrenBuilder.prefillControls(
  */
 internal fun ChildrenBuilder.readOnlyValue(
     vt: SchType, value: Any?, presentation: String? = vt.presentation, opts: FormOpts = FormOpts(),
+    /** The choices that name [value] (issue #2169): those of its object's value of the field they follow, when they follow one. */
+    choices: List<SchOption>? = vt.options,
 ) {
     // A table field (issue #1884) shows as its table, with its columns' summaries and a guarded download.
     if (vt.isDataTable()) {
@@ -1702,7 +1711,7 @@ internal fun ChildrenBuilder.readOnlyValue(
             return
         }
     }
-    val shown = if (opts.friendly) friendlyValueText(vt, value) else text
+    val shown = if (opts.friendly) friendlyValueText(vt, value, choices = choices) else text
     if (shown.isNotEmpty()) {
         span {
             // Long text keeps its line breaks when read (issue #1550), as the box it was written in did.
@@ -1786,7 +1795,10 @@ fun ChildrenBuilder.schemaTable(elementType: SchType, elements: List<Any?>, opts
                     tr {
                         for (col in inlineCols) td {
                             // A per-site column hint wins over one on the column's (shared) target type.
-                            readOnlyValue(col.valueType, row[col.name], col.presentation ?: col.valueType.presentation, opts)
+                            readOnlyValue(
+                                col.valueType, row[col.name], col.presentation ?: col.valueType.presentation, opts,
+                                choices = col.valueType.choicesIn(row),
+                            )
                         }
                     }
                     // The detail arrays for this element, each a labelled sub-table on a full-width row under it.
@@ -1891,12 +1903,19 @@ internal fun typeHint(vt: SchType): String? = when {
  * report's say it, and a choice by its label, each of a list of them too; a moment in [zone], labeled with it, as
  * [formatTimestamp] has it. Anything else, and a choice the schema does not list, reads as [displayValue] has it.
  */
-internal fun friendlyValueText(vt: SchType, value: Any?, zone: String = DisplayZone.current): String = when (value) {
+internal fun friendlyValueText(
+    vt: SchType,
+    value: Any?,
+    zone: String = DisplayZone.current,
+    /** The choices that name [value]: a row's, for choices that follow another field (issue #2169). */
+    choices: List<SchOption>? = vt.options,
+): String = when (value) {
     is Boolean -> if (value) "Yes" else "No"
     is List<*> -> value.joinToString(", ") { element -> vt.itemType?.let { friendlyValueText(it, element, zone) } ?: displayValue(element) }
     // A moment reads as the editable field shows it, in the client's zone and naming it (issue #1876), not as stored.
     is String if vt.format == SFMT.dateTime -> formatTimestamp(value, zone)
-    else -> vt.options?.firstOrNull { it.value == value?.toString() }?.label ?: displayValue(value)
+    // A number's choice by its text (issue #2169), which is how a choice holds it.
+    else -> choiceLabelOf(value, choices) ?: displayValue(value)
 }
 
 /** Renders a value for display; null becomes empty. A list is shown comma-joined. */

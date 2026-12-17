@@ -400,6 +400,23 @@ open class SchTypeBuilder(
     }
 
     /**
+     * Adds a choice of a number field (issue #2169): a [value] (the stored number) and an optional display [label],
+     * which defaults to the number's text.
+     */
+    fun option(value: Long, label: String = value.toString()) {
+        optionsList().add(linkedMapOf(SCH.label to label, SCH.value to value))
+    }
+
+    /**
+     * Makes which of this attribute's choices are offered follow the value of [sibling], another property of the same
+     * object or another column of the same row (issue #2169): each choice says the value it belongs to (its
+     * [SchOption.of]), and one that says none is offered on every row. Presentation only. See [SCH.optionsBy].
+     */
+    fun optionsBy(sibling: String) {
+        data[SCH.optionsBy] = sibling
+    }
+
+    /**
      * Declares this attribute's choices to be **suggestions rather than a bound** (issue #418): the value may
      * be one of them or anything else the field's other constraints admit.
      *

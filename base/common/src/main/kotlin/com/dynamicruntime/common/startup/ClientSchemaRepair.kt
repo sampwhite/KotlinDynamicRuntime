@@ -177,6 +177,12 @@ fun repairTypeDef(
                 )
             }
         }
+        // Choices that follow another field (issue #2169) need choices: with its source dropped above, or none ever
+        // declared, the keyword would refuse the whole definition at the parse.
+        if (out[SCH.optionsBy] != null && out[SCH.options] == null && out[SCH.optionsSource] == null) {
+            out.remove(SCH.optionsBy)
+            repairs.add(DefRepair("$at has '${SCH.optionsBy}' and no choices.", "Dropping '${SCH.optionsBy}'."))
+        }
 
         (out[SCH.visibleWhen] as? String)?.let { expression ->
             val detail = context.visibleWhenProblem(expression)

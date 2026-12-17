@@ -629,7 +629,9 @@ fun validateValue(
     // never reject another caller's value, because no list of suggestions rejects anything.
     val options = type.options
     if (options != null && !type.openOptions) {
-        val choice = effective as? String
+        // A number field's choices are numbers' text (issue #2169), which a number is compared by.
+        val numeric = type.jsonType == SCT.integer || type.jsonType == SCT.number
+        val choice = if (numeric) (effective as? Number)?.let(::choiceText) else effective as? String
         if (choice == null || options.none { it.value == choice }) {
             failures.add(
                 type.failure(path, SchFailCode.invalidOption, "'$effective' is not one of the choices.", options, value = effective),

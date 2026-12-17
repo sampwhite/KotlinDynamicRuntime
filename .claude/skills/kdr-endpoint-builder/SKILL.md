@@ -72,6 +72,12 @@ optionsProvider(CLD.clientOptions, storedConfigMayName = true) { c, _ ->
 }
 ```
 
+A list that depends on **the form being edited** is a `formOptionsProvider(id) { c, name, form -> … }` instead
+(issue #2169): `form` is the form a page draws -- its `client` and its stored `entries`, none yet on a creation page --
+or null where there is no form (the catalog, a forms-list column, a report). The workflow view hands it; every other
+reader asks it with none. The form's type list is one. Registered under the same ids, named by `optionsSource` the same
+way, and it may give each choice the sibling value it belongs to (`SchOption.of`, below in `kdr-schema-builder`).
+
 Declared in the same block as the schema that names the id, so a rename that misses one end fails the boot
 rather than emptying a dropdown. It is `optionsProvider` here and `optionsSource` inside a property block
 because one *registers* an id and the other *consumes* one. See `kdr-schema-builder` for what a sourced list

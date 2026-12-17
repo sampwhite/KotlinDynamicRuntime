@@ -8,14 +8,13 @@ import com.dynamicruntime.common.cfact.CFactSource
 import com.dynamicruntime.common.cfact.LabelFacts
 import com.dynamicruntime.common.cfact.buildCFactRegistries
 import com.dynamicruntime.common.cfact.referencedNames
-import com.dynamicruntime.common.content.PageFeedSource
 import com.dynamicruntime.common.content.CMK
 import com.dynamicruntime.common.content.MarkdownFragmentService
+import com.dynamicruntime.common.content.PageFeedSource
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.context.ClientSchemaSource
 import com.dynamicruntime.common.context.DebugTagDef
 import com.dynamicruntime.common.context.KdrCxt
-import com.dynamicruntime.common.util.loneFieldPath
 import com.dynamicruntime.common.context.KdrSchemaStore
 import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.counter.CTR
@@ -41,10 +40,10 @@ import com.dynamicruntime.common.gedra.GID
 import com.dynamicruntime.common.gedra.GU
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigIssue
+import com.dynamicruntime.common.gedra.GedraCreateCheck
 import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
 import com.dynamicruntime.common.gedra.GedraStateDeriver
 import com.dynamicruntime.common.gedra.GedraTrait
-import com.dynamicruntime.common.gedra.GedraCreateCheck
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.GedraWriteHook
 import com.dynamicruntime.common.gedra.ListingDef
@@ -81,6 +80,7 @@ import com.dynamicruntime.common.schema.LogSchema
 import com.dynamicruntime.common.schema.MSCH
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchFormOptionsProvider
 import com.dynamicruntime.common.schema.SchFunctionCreation
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchMetaSchema
@@ -120,6 +120,7 @@ import com.dynamicruntime.common.user.refreshActingRoles
 import com.dynamicruntime.common.util.addDays
 import com.dynamicruntime.common.util.checkTemplateSyntax
 import com.dynamicruntime.common.util.formatDate
+import com.dynamicruntime.common.util.loneFieldPath
 import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonMap
 import java.util.Collections
@@ -237,6 +238,13 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
      * per-caller part of it is the callback's own answer rather than the set of callbacks.
      */
     var optionsProviders: Map<String, SchOptionsProvider> = emptyMap()
+        private set
+
+    /**
+     * The providers among [optionsProviders] that read the form being edited (issue #2169), as registered: a page drawing a
+     * form hands them it (`providersForForm`); every other reader asks them through [optionsProviders], with no form.
+     */
+    var formOptionsProviders: Map<String, SchFormOptionsProvider> = emptyMap()
         private set
 
     /** The page feeds components registered (issue #2093), by name: what a page may name, and what answers it. */
@@ -379,6 +387,7 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         base = assembledFrom
         publish(cxt, assemble(cxt, assembledFrom, generated, cfacts))
         optionsProviders = collected.optionsProviders.toMap()
+        formOptionsProviders = collected.formOptionsProviders.toMap()
         feedSources = collected.feedSources.toMap()
         checkOptionsSources(optionsProviders)
         // After the registry exists (issue #545): a `g-visibleWhen` expression that does not parse would otherwise

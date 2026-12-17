@@ -87,6 +87,7 @@ Wherever a schema is written: a type declared by name, a field's own schema, or 
 | `g-options` | A list | The choices a property offers, each a label and a value. |
 | `g-openOptions` | True or false | Whether the options are suggestions rather than a bound, so another value is allowed. |
 | `g-primaryKey` | A list of text | The fields, in order, that tell one value of this type from another: a trait's entries, or the items of an array. Each must be declared, required, and a scalar. |
+| `g-optionsBy` | Text | Names another property of the same object, or column of the same row, whose value decides which options are offered: each option says the value it belongs to in its 'of'. Presentation only. |
 | `g-errors` | An object | Messages to show for a failure of this field, keyed by the failure. |
 | `g-presentation` | One of [detail, identifier, status, table] | How a read-only page should display the value: as a status, a table, an identifier, or a nested table beneath its row (detail). On a type, or on a field beside its reference. It does not affect validation. |
 

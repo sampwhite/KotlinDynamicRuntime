@@ -419,6 +419,23 @@ object SCH {
     const val optionsSource = "g-optionsSource"
 
     /**
+     * Names a **sibling property** -- another property of the same object, or another column of the same row -- whose
+     * value decides which of this property's [options] are offered (issue #2169): a chapter's choices by the row's
+     * section, an episode's by its season. Each choice says the sibling's value it belongs to ([optionOf]); one that says
+     * none belongs to every row.
+     *
+     * **Presentation, like [optionsSource]**: wherever choices are offered or a value is shown by its label -- a grid's
+     * cell editors, its cells, its quick filter, a form's choice field and its read-only value -- only the choices for the
+     * row's value of the sibling count, and a row whose sibling is empty is offered all of them. It does not narrow
+     * validation: a closed list is checked against all its choices, and a sourced one takes no part, as ever. A value
+     * belonging to another row's sibling is not refused by the server.
+     *
+     * Needs choices ([options] or [optionsSource]), and names a property of the same object other than its own; both are
+     * refused at the parse.
+     */
+    const val optionsBy = "g-optionsBy"
+
+    /**
      * A **cfact expression** (`CFactRegistry` syntax) deciding whether this property is shown to a given caller
      * (issues #545, #564). Unlike [optionsSource], it is **evaluated on the frontend**: the served schema keeps
      * the keyword unresolved -- so the document is identical for every caller and can double as published
@@ -469,6 +486,12 @@ object SCH {
 
     /** Stored value of an [options] entry; bare for the same reason as [label]. */
     const val value = "value"
+
+    /**
+     * A choice's `{value, label, of}` key (issue #2169): the value of the sibling its property's [optionsBy] names that
+     * the choice belongs to. Absent for a choice of every row.
+     */
+    const val optionOf = "of"
 
     /**
      * A **presentation hint** for a read-only surface: how a value of this type/field should be *displayed*,

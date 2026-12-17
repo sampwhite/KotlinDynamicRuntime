@@ -160,10 +160,11 @@ class ControlKindTest {
     @Test
     fun optionsWinOverTheBaseType() {
         // The ordering that matters: a field carrying a choice list is a choice widget, not the text box its base
-        // type would get. A list is allowed only on a plain string or an untyped field -- the parser refuses one on
-        // a boolean or an integer (issue #815), where it would have rejected every correctly typed value.
+        // type would get. A list is allowed on a plain string, a number (issue #2169), or an untyped field -- the
+        // parser refuses one on a boolean (issue #815), where it would have rejected every correctly typed value.
         assertEquals(ControlKind.Choice, kindOf(mapOf(SCH.type to SCT.string, SCH.options to opts), required = true))
         assertEquals(ControlKind.Choice, kindOf(mapOf(SCH.options to opts)))
+        assertEquals(ControlKind.Choice, kindOf(mapOf(SCH.type to SCT.integer, SCH.options to listOf("1", "2"))))
     }
 
     // --- typeWord: the read-only outline's "type in words", which shares controlKind's choice reading ---

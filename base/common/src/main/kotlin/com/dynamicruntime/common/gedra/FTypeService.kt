@@ -254,14 +254,22 @@ class FTypeService : ServiceInitializer {
 
 /**
  * The choices of a form's type (issue #1902): each of the client's ftypes. Which a caller may set is [FTypeHook]'s
- * to hold, and a page drawing a form narrows the list to those (`resolveWorkflowView`).
+ * to hold, and a page drawing a form narrows the list to those, and the form's own ([FTypeService.choicesFor]): a list
+ * that reads the form being edited (issue #2169).
  *
  * A module of its own, registered on every kind of node: the trait naming this source is a core trait, which a node with
  * no forms (an edge) has too, where the list is empty.
  */
 fun ftypeSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.ftype") {
     // `c.client` is the client whose schema is served, which an administrator of every client may name.
-    optionsProvider(FTYPE.optionsSource) { c, _ -> FTypeService.getOrNull(c)?.choices(c.client).orEmpty() }
+    formOptionsProvider(FTYPE.optionsSource) { c, _, form ->
+        val types = FTypeService.getOrNull(c)
+        when {
+            types == null -> emptyList()
+            form == null -> types.choices(c.client)
+            else -> types.choicesFor(c, form.client, ftypeOf(form.entries))
+        }
+    }
 }
 
 /**

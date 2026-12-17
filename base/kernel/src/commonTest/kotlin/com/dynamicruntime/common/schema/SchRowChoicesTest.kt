@@ -1,0 +1,105 @@
+package com.dynamicruntime.common.schema
+
+import com.dynamicruntime.common.exception.KdrException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Choices on a number field, and choices that follow another field of the same object (issue #2169): a chapter's by its
+ * section. Parsed, validated, and offered the same on the JVM and in JS.
+ */
+class SchRowChoicesTest {
+    private fun chapters(chapter: Map<String, Any?>, extra: Map<String, Any?> = emptyMap()): SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Reading" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "section" to mapOf(SCH.type to SCT.integer, SCH.options to listOf(1L, mapOf(SCH.value to 2L, SCH.label to "Two"))),
+                    "chapter" to chapter,
+                ) + extra,
+            ),
+        ),
+    ).getValue("ns.Reading")
+
+    private val chapter = mapOf(
+        SCH.type to SCT.integer,
+        SCH.optionsBy to "section",
+        SCH.options to listOf(
+            mapOf(SCH.value to 1L, SCH.label to "1 · Opening", SCH.optionOf to 1L),
+            mapOf(SCH.value to 2L, SCH.label to "2 · Middle", SCH.optionOf to 1L),
+            mapOf(SCH.value to "1", SCH.label to "1 · Return", SCH.optionOf to "2"),
+            mapOf(SCH.value to 9.0, SCH.label to "9 · Notes"),
+        ),
+    )
+
+    private fun type(name: String, of: SchType = chapters(chapter)) = of.properties.getValue(name).valueType
+
+    @Test
+    fun aNumberFieldsChoicesAreNumbersSpelledOneWay() {
+        val section = type("section")
+        assertEquals(listOf("1" to "1", "2" to "Two"), section.options!!.map { it.value to it.label })
+        // A whole number written as 9.0 is the choice 9, and a choice's sibling value is spelled the same way.
+        assertEquals(listOf("1", "2", "1", "9"), type("chapter").options!!.map { it.value })
+        assertEquals(listOf("1", "1", "2", null), type("chapter").options!!.map { it.of })
+        // A number field's choice that is no number of its kind is refused, naming it.
+        for (bad in listOf("x", 2.5)) {
+            val message = assertFailsWith<KdrException> { chapters(mapOf(SCH.type to SCT.integer, SCH.options to listOf(1L, bad))) }.message.orEmpty()
+            assertTrue("entry 2" in message && "whole number" in message, message)
+        }
+        // A number field that is not whole takes any number.
+        val ratio = chapters(mapOf(SCH.type to SCT.number, SCH.options to listOf(0.5, 2L)))
+        assertEquals(listOf("0.5", "2"), type("chapter", ratio).options!!.map { it.value })
+    }
+
+    @Test
+    fun aClosedNumberListIsCheckedAsNumbers() {
+        val reading = chapters(chapter)
+        fun codes(data: Map<String, Any?>) = validate(reading, data).map { it.code }
+        assertEquals(emptyList(), codes(mapOf("section" to 2L, "chapter" to 9L)))
+        assertEquals(listOf(SchFailCode.invalidOption), codes(mapOf("section" to 3L)))
+        // Validation reads every choice, whichever a row is offered: chapter 2 belongs to section 1 alone.
+        assertEquals(emptyList(), codes(mapOf("section" to 2L, "chapter" to 2L)))
+        // Coerced from text, as a form sends it.
+        assertEquals(emptyList(), coerceAndValidate(reading, mapOf("section" to "2", "chapter" to "1")).failures)
+    }
+
+    @Test
+    fun aRowIsOfferedTheChoicesOfItsSiblingsValue() {
+        val chapter = type("chapter")
+        assertEquals("section", chapter.optionsBy)
+        assertEquals(listOf("1 · Opening", "2 · Middle", "9 · Notes"), chapter.choicesFor(1L)!!.map { it.label })
+        assertEquals(listOf("1 · Return", "9 · Notes"), chapter.choicesIn(mapOf("section" to "2"))!!.map { it.label })
+        // A row whose sibling is empty is offered every choice.
+        assertEquals(4, chapter.choicesIn(emptyMap())!!.size)
+        assertEquals(4, chapter.choicesFor(" ")!!.size)
+        // The same value is named as each row's choice of it.
+        assertEquals("1 · Return", choiceLabelOf(1L, chapter.choicesFor(2L)))
+        assertEquals("1 · Opening", choiceLabelOf(1.0, chapter.choicesFor(1L)))
+        assertNull(choiceLabelOf(3L, chapter.choicesFor(1L)))
+        // A field following no sibling offers its whole list.
+        assertEquals(2, type("section").choicesFor(5L)!!.size)
+        // A choice writes its sibling value back as it was read.
+        assertEquals(mapOf(SCH.label to "x", SCH.value to "1", SCH.optionOf to "2"), SchOption("1", "x", "2").toSchemaMap())
+        assertEquals(mapOf(SCH.label to "x", SCH.value to "1"), SchOption("1", "x").toSchemaMap())
+    }
+
+    @Test
+    fun followingAFieldNeedsChoicesAndASibling() {
+        fun refusal(chapter: Map<String, Any?>) = assertFailsWith<KdrException> { chapters(chapter) }.message.orEmpty()
+        assertTrue("no choices" in refusal(mapOf(SCH.type to SCT.integer, SCH.optionsBy to "section")))
+        assertTrue("not another property" in refusal(chapter + (SCH.optionsBy to "volume")))
+        assertTrue("not another property" in refusal(chapter + (SCH.optionsBy to "chapter")))
+        // A sourced list may follow a sibling too: its choices arrive when the schema is served.
+        assertEquals("section", type("chapter", chapters(mapOf(SCH.type to SCT.integer, SCH.optionsSource to "x", SCH.optionsBy to "section"))).optionsBy)
+        // So may a list of choices, by its items.
+        val tags = mapOf(
+            SCH.type to SCT.array,
+            SCH.items to mapOf(SCH.type to SCT.string, SCH.optionsBy to "section", SCH.options to listOf(mapOf(SCH.value to "a", SCH.optionOf to 1L))),
+        )
+        assertEquals("section", type("chapter", chapters(tags)).itemType!!.optionsBy)
+        assertTrue("not another property" in refusal(tags + (SCH.items to (tags.getValue(SCH.items) as Map<*, *> + (SCH.optionsBy to "none")))))
+    }
+}

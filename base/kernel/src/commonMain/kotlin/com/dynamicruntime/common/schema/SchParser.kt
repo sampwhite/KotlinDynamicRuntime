@@ -431,6 +431,7 @@ fun parseNode(
             }
         }
     }
+    checkOptionsBy(where, properties)
     // The element schema of an array. A `$ref` here is deferred (bound in the resolution pass, like a property
     // ref), so a not-yet-parsed target -- or a self-reference via items -- resolves instead of expanding.
     val rawItems = map[SCH.items]
@@ -506,6 +507,7 @@ fun parseNode(
         options = parseOptions(where, map[SCH.options], jsonType, format),
         openOptions = map[SCH.openOptions] == true,
         optionsSource = map[SCH.optionsSource].toOptStr(),
+        optionsBy = parseOptionsBy(where, map),
         constValue = parseConst(where, map[SCH.const], jsonType, format),
         // `true` or an object; either says the value is produced elsewhere, and only that much is read today.
         // An object's content is deliberately not kept: there is nothing to consume it, and a ride-along raw
@@ -1355,26 +1357,29 @@ fun parseDataFile(where: String, map: Map<String, Any?>, jsonType: String?, form
  * (issue #816), mixed as the author likes. A bare value, and a map with no `label`, is labeled by its value -- the
  * same two forms the narrowing check reads. An entry that is neither -- a map without a `value`, a list, a null --
  * fails the parse, naming its position, rather than being dropped: `["a","b"]` once parsed to an empty closed list
- * that refused every value.
+ * that refused every value. A map may also say the sibling value it belongs to ([SCH.optionOf], issue #2169).
  *
- * **Only a plain string may carry one** (issue #815). A choice is a string -- its `value` is read as text -- so on
- * any other declared type a closed list rejected every correctly typed value, and on a date or binary format it was
- * never consulted at all, since those return before the choice check. Both are refused rather than left to
- * misbehave. An **untyped** field may carry one: the list itself says the value is text, and it is checked as such.
+ * **A plain string, or a number, may carry one** (issues #815, #2169). On any other declared type a closed list
+ * rejected every correctly typed value, and on a date or binary format it was never consulted at all, since those
+ * return before the choice check. Both are refused rather than left to misbehave. An **untyped** field may carry one:
+ * the list itself says the value is text, and it is checked as such. On an `integer` or `number` field each value
+ * must be a number of that type, and is kept as its text ([choiceText]), which is what the validator compares a number
+ * by.
  */
 @KdrPrivate
 fun parseOptions(where: String, raw: Any?, jsonType: String?, format: String?): List<SchOption>? {
     if (raw !is List<*>) return null
-    if (jsonType != null && jsonType != SCT.string || isNonTextFormat(format)) {
+    val numeric = jsonType == SCT.integer || jsonType == SCT.number
+    if (jsonType != null && jsonType != SCT.string && !numeric || isNonTextFormat(format)) {
         val actual = if (jsonType == SCT.string) "a '$format' string" else "'$jsonType'"
         throw schemaFault(
             SchemaError.notApplicable,
-            "$where has '${SCH.options}', which apply to a plain string, and this type is $actual. A choice is " +
-                "text, so a list here would refuse every value or check none.",
+            "$where has '${SCH.options}', which apply to a plain string or a number, and this type is $actual. A list " +
+                "here would refuse every value or check none.",
         )
     }
     return raw.mapIndexed { i, entry ->
-        val value = when (entry) {
+        val written = when (entry) {
             is Map<*, *> -> entry[SCH.value].takeIf { it is String || it is Number || it is Boolean }.toOptStr()
             is String, is Number, is Boolean -> entry.toOptStr()
             else -> null
@@ -1383,7 +1388,60 @@ fun parseOptions(where: String, raw: Any?, jsonType: String?, format: String?): 
             "$where has '${SCH.options}' entry ${i + 1}, which is neither a value nor a " +
                 "{'${SCH.value}', '${SCH.label}'} object with a '${SCH.value}'.",
         )
-        SchOption(value, (entry as? Map<*, *>)?.get(SCH.label).toOptStr() ?: value)
+        val value = if (numeric) numberChoice(where, i, written, whole = jsonType == SCT.integer) else written
+        val of = (entry as? Map<*, *>)?.get(SCH.optionOf)?.takeIf { it is String || it is Number || it is Boolean }.let(::choiceText)
+        SchOption(value, (entry as? Map<*, *>)?.get(SCH.label).toOptStr() ?: value, of)
+    }
+}
+
+/** [written], choice [i] of a number field, as the number's text ([choiceText]); refused when it is no such number. */
+private fun numberChoice(where: String, i: Int, written: String, whole: Boolean): String {
+    val number: Number? = written.trim().toLongOrNull() ?: written.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+    val fits = number != null && (!whole || number is Long || number.toDouble() == kotlin.math.floor(number.toDouble()))
+    if (number == null || !fits) {
+        val kind = if (whole) "a whole number" else "a number"
+        throw schemaFault(SchemaError.badValue, "$where has '${SCH.options}' entry ${i + 1}, '$written', which is not $kind.")
+    }
+    return choiceText(if (whole) number.toLong() else number)!!
+}
+
+/**
+ * Reads `g-optionsBy` (issue #2169): the sibling property whose value decides which choices are offered. Refused on a
+ * field with no choices, written or sourced, where it would decide nothing; that it names a sibling is [checkOptionsBy]'s.
+ */
+@KdrPrivate
+fun parseOptionsBy(where: String, map: Map<String, Any?>): String? {
+    val raw = map[SCH.optionsBy] ?: return null
+    val sibling = (raw as? String)?.trim()?.ifEmpty { null }
+        ?: throw schemaFault(SchemaError.badValue, "$where has '${SCH.optionsBy}' $raw, which is not a property's name.")
+    if (map[SCH.options] == null && map[SCH.optionsSource] == null) {
+        throw schemaFault(
+            SchemaError.notApplicable,
+            "$where has '${SCH.optionsBy}' and no choices ('${SCH.options}' or '${SCH.optionsSource}'): it would decide " +
+                "nothing.",
+        )
+    }
+    return sibling
+}
+
+/**
+ * Refuses a property of [properties] whose `g-optionsBy` (issue #2169), on it or on its list's items, names no other
+ * property of the same object: the value its choices follow would never be found.
+ */
+@KdrPrivate
+fun checkOptionsBy(where: String, properties: Map<String, SchProperty>) {
+    for ((name, prop) in properties) {
+        // A `$ref` field's type is bound only once every type is parsed; a shared type naming one object's sibling is
+        // no use anyway, so the keyword is read where the field's type is written.
+        if (prop.refName != null) continue
+        val by = prop.valueType.optionsBy ?: prop.valueType.itemType?.optionsBy ?: continue
+        if (by == name || by !in properties) {
+            throw schemaFault(
+                SchemaError.badValue,
+                "$where property '$name' has '${SCH.optionsBy}' '$by', which is not another property of the same object. " +
+                    "Name the property whose value its choices follow.",
+            )
+        }
     }
 }
 

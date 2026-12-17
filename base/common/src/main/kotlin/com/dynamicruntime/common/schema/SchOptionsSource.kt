@@ -27,6 +27,36 @@ import com.dynamicruntime.common.util.toJsonMap
 typealias SchOptionsProvider = (cxt: KdrCxt, propertyName: String) -> List<SchOption>
 
 /**
+ * The form a page draws (issue #2169), as a [SchFormOptionsProvider] is handed it: the [client] it belongs to and its
+ * [entries] as stored -- none yet on a page that creates one.
+ */
+class SchOptionsForm(val client: String, val entries: List<Map<String, Any?>>)
+
+/**
+ * A choice list that reads **the form being edited** (issue #2169): an [SchOptionsProvider] also handed the form the
+ * page draws. Where there is no form -- the endpoint catalog, the forms list's columns, a report -- it is handed none,
+ * and answers for no form in particular. Registered with `formOptionsProvider` (or `SchemaCollector.addFormOptionsProvider`),
+ * under one id space with the providers that read no form, and named by `g-optionsSource` the same way.
+ *
+ * The form's entries are those **stored**, which is what the page was drawn from; a value typed since is not among them,
+ * so a list that follows one field takes the new value when the form is next drawn.
+ */
+typealias SchFormOptionsProvider = (cxt: KdrCxt, propertyName: String, form: SchOptionsForm?) -> List<SchOption>
+
+/** [provider] for a surface with no form: what every reader other than a form's page asks (issue #2169). */
+fun formlessProvider(provider: SchFormOptionsProvider): SchOptionsProvider = { c, name -> provider(c, name, null) }
+
+/**
+ * Every provider of [providers] as a page drawing [form] asks it (issue #2169): those of [formProviders] handed the form,
+ * the others as they are.
+ */
+fun providersForForm(
+    providers: Map<String, SchOptionsProvider>,
+    formProviders: Map<String, SchFormOptionsProvider>,
+    form: SchOptionsForm,
+): Map<String, SchOptionsProvider> = providers + formProviders.mapValues { (_, p) -> { c: KdrCxt, name: String -> p(c, name, form) } }
+
+/**
  * Returns [node] with every [SCH.optionsSource] replaced by the choices its provider gives for [cxt].
  *
  * **Copy-on-write, and that is the whole safety argument.** The catalog's renderings and its `$defs` bag share
@@ -62,7 +92,7 @@ private fun resolveOptionsOnNode(
         // a store assembled by hand in a test has no such pass, and a silent empty choice list is exactly the
         // failure this whole feature makes hard to see.
         ?: throw KdrException("No options provider is registered under '$source' (for property '$name').")
-    val choices = provider(cxt, name).map { linkedMapOf<String, Any?>(SCH.label to it.label, SCH.value to it.value) }
+    val choices = provider(cxt, name).map { it.toSchemaMap() }
     val result = LinkedHashMap<String, Any?>()
     for ((key, value) in node) {
         if (key == SCH.optionsSource) result[SCH.options] = choices else result[key] = value

@@ -74,7 +74,9 @@ class SchCoercionParityTest {
     @Test
     fun optionsOnADeclaredNonStringOrADateAreRefused() {
         for (body in listOf(
-            mapOf(SCH.type to SCT.integer, SCH.options to options("1")),
+            // A number field's choices are numbers (issue #2169): a choice that is none is refused, naming it.
+            mapOf(SCH.type to SCT.integer, SCH.options to options("x")),
+            mapOf(SCH.type to SCT.integer, SCH.options to options("2.5")),
             mapOf(SCH.type to SCT.boolean, SCH.options to options("true")),
             mapOf(SCH.type to SCT.string, SCH.format to SFMT.date, SCH.options to options("2026-01-01")),
         )) {

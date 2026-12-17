@@ -5,6 +5,7 @@ import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SchLayoutField
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.choiceText
 import com.dynamicruntime.common.schema.defaultLongTextLines
 import com.dynamicruntime.common.schema.hideGatedFields
 import com.dynamicruntime.common.schema.isBinaryFormat
@@ -156,7 +157,7 @@ internal fun ChildrenBuilder.widget(
 ) {
     val kind = controlKind(vt, required, editable)
     when (kind) {
-        ControlKind.ReadOnly -> readOnlyValue(vt, value, presentation, opts)
+        ControlKind.ReadOnly -> readOnlyValue(vt, value, presentation, opts, choices ?: vt.options)
         ControlKind.MultiSelect, ControlKind.MultiSelectOpen -> Select {
             mode = if (kind == ControlKind.MultiSelectOpen) "tags" else "multiple"
             options = optionsToJs(vt.itemType?.options.orEmpty())
@@ -169,15 +170,16 @@ internal fun ChildrenBuilder.widget(
         ControlKind.OpenChoice -> OpenChoiceField {
             // Qualified, because the enclosing function's own `value` / `describedBy` parameters shadow the
             // props of the same name inside this block.
-            this.options = vt.options.orEmpty()
-            this.value = value?.toString()
+            this.options = choices ?: vt.options.orEmpty()
+            this.value = choiceText(value)
             this.describedBy = describedBy
             this.onEmit = { v -> emit(v) }
             this.onCommit = commit
         }
         ControlKind.Choice -> Select {
             options = optionsToJs(choices ?: vt.options.orEmpty())
-            this.value = value?.toString()
+            // A number's choice by its text (issue #2169); what is picked goes back as text, which a number field reads.
+            this.value = choiceText(value)
             placeholder = "(choose)"
             allowClear = true
             style = choiceStyle()

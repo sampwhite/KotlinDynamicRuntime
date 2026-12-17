@@ -146,6 +146,12 @@ class TraitDesignTest {
             SCH.properties to mapOf("number" to mapOf(SCH.type to SCT.string, SCH.counter to "receipt")),
         )
         assertNotNull(traitDesignOf("receipt", null, numbered).notEditable)
+        // A number's choices (issue #2169), which read as a plain number would be lost on a save.
+        val graded = mapOf(
+            SCH.type to SCT.kObject,
+            SCH.properties to mapOf("grade" to mapOf(SCH.type to SCT.integer, SCH.options to listOf(1L, 2L))),
+        )
+        assertNotNull(traitDesignOf("grade", null, graded).notEditable)
     }
 
     /**
@@ -164,6 +170,8 @@ class TraitDesignTest {
             SCH.longText to Pair(text + (SCH.longText to true), TraitFieldKind.longText),
             SCH.counter to Pair(text + (SCH.counter to "receipt"), null),
             SCH.optionsSource to Pair(text + (SCH.optionsSource to "clients"), null),
+            // Choices that follow another field (issue #2169), refused as a sourced list is.
+            SCH.optionsBy to Pair(text + (SCH.optionsBy to "kind") + (SCH.options to listOf(mapOf(SCH.value to "a"))), null),
             SCH.fileKinds to Pair(text + (SCH.format to SFMT.dataFile) + (SCH.fileKinds to listOf("png")), null),
             SCH.fileMaxSize to Pair(text + (SCH.format to SFMT.dataFile) + (SCH.fileMaxSize to 1000), null),
             // A table field (issue #1882) is a file field, which the editor refuses as it does any.

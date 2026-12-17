@@ -55,6 +55,9 @@ class AssistantTaughtTest : StringSpec({
         SCH.primaryKey to by(ATOOL.patchConfig, "The keys of a slot's entries, which an edit addresses."),
         SCH.optionalContents to notTaught("The platform's: an object field whose value may be a fragment."),
         SCH.optionsSource to notTaught("The platform's: choices a registered source supplies, which no client declares."),
+        SCH.optionsBy to notTaught(
+            "Choices that follow another field are not a kind the trait designer offers: written by hand, from the reference.",
+        ),
         SCH.visibleWhen to notTaught("A field shown by a fact: no tool offers it, and the schema dialect has it."),
         SCH.sensitive to notTaught("The platform's: a secret, such as a password, which no client's form collects."),
         SCH.errors to notTaught("A field's own failure messages: no tool offers them, and the schema dialect has them."),

@@ -51,6 +51,7 @@ object SchGKeywords {
         SCH.primaryKey to textList,
         SCH.optionalContents to boolean,
         SCH.optionsSource to text,
+        SCH.optionsBy to text,
         SCH.visibleWhen to text,
         SCH.sensitive to boolean,
         SCH.errors to obj,
@@ -111,6 +112,8 @@ object SchGKeywords {
         SCH.optionalContents to "Marks an object property whose value may be a fragment: each field is checked, " +
             "but not that the required ones are present.",
         SCH.optionsSource to "Names a registered source that supplies the property's options when the schema is served.",
+        SCH.optionsBy to "Names another property of the same object, or column of the same row, whose value decides which " +
+            "options are offered: each option says the value it belongs to in its 'of'. Presentation only.",
         SCH.visibleWhen to "A cfact expression deciding whether the property is shown to a caller, and whether they " +
             "may change it.",
         SCH.sensitive to "Marks a property whose value is a secret, such as a password or a code, so it is never logged.",
@@ -155,6 +158,7 @@ object SchGKeywords {
         // Read on the field before its `$ref` is followed, so it is this use's, not the shared type's.
         SCH.optionalContents to SchKeywordPlace.field,
         SCH.optionsSource to SchKeywordPlace.field,
+        SCH.optionsBy to SchKeywordPlace.schema,
         SCH.visibleWhen to SchKeywordPlace.field,
         SCH.sensitive to SchKeywordPlace.field,
         SCH.errors to SchKeywordPlace.schema,

@@ -162,20 +162,21 @@ fun useTableFile(fileId: String?): TableFileState {
 /**
  * A cell of [column] as a table shows it: a choice by its label, several choices (issue #2011) by their labels joined by
  * commas -- "Meal, Taxi" for `meal;taxi` -- a yes or no in words -- any spelling a save reads as one ([parseExactBool])
- * -- and anything else as stored.
+ * -- and anything else as stored. A choice's label is its row's: [choices] are those the row offers
+ * ([TableColumn.choicesInRow], issue #2169), so a value two rows share is named as each row's choice of it.
  */
-fun tableCellText(text: String, column: TableColumn): String {
+fun tableCellText(text: String, column: TableColumn, choices: List<SchOption>? = column.type.options): String {
     val cell = text.trim()
     if (cell.isEmpty()) return ""
     if (column.multiple) {
-        val options = column.type.options.orEmpty()
+        val options = choices.orEmpty()
         return cell.split(DTAB.choiceSeparator).map { it.trim() }.filter { it.isNotEmpty() }
             .joinToString(", ") { value -> options.firstOrNull { it.value == value }?.label ?: value }
     }
     // A moment (issue #1958) in the client's zone, labeled with it, as every moment is shown; one that does not read is
     // shown as it is, marked.
     if (column.moment) return parseMomentOrNull(cell)?.let { formatTimestamp(momentCellText(it)) } ?: text
-    column.type.options?.firstOrNull { it.value == cell }?.let { return it.label }
+    choices?.firstOrNull { it.value == cell }?.let { return it.label }
     if (column.kind == ReportKind.boolean) parseExactBool(cell)?.let { return if (it) "Yes" else "No" }
     return text
 }
@@ -226,8 +227,13 @@ fun tableSummaryText(column: TableColumn, value: Any?): String {
  * for a closed list, "Suggestions: Meals, Travel; or type your own" for an open one -- the first [GRIDK.titleChoices]
  * of them, and how many more. Null for a column with no list.
  */
-fun choicesTitle(column: TableColumn): String? {
+fun choicesTitle(column: TableColumn, columns: List<TableColumn> = emptyList()): String? {
     val options = column.type.options?.takeIf { it.isNotEmpty() } ?: return null
+    // Choices that follow another column (issue #2169) differ by row, so the header names what they follow.
+    column.type.optionsBy?.let { by ->
+        val follows = columns.firstOrNull { it.name == by }?.label ?: by
+        return if (column.closedChoices) "Choices: those of the row's $follows" else "Suggestions: those of the row's $follows; or type your own"
+    }
     val named = options.take(GRIDK.titleChoices).joinToString(", ") { it.label }
     val more = (options.size - GRIDK.titleChoices).takeIf { it > 0 }?.let { ", and $it more" }.orEmpty()
     return if (column.closedChoices) "Choices: $named$more" else "Suggestions: $named$more; or type your own"
@@ -403,7 +409,7 @@ private val GridTable = FC<GridTableProps> { props ->
             thead {
                 tr {
                     grid.columns.forEachIndexed { col, column ->
-                        sortableHeader(column, column.label, sort?.takeIf { it.col == col }, widths) { sort = nextSort(sort, col) }
+                        sortableHeader(column, column.label, sort?.takeIf { it.col == col }, widths, grid.columns) { sort = nextSort(sort, col) }
                     }
                 }
             }
@@ -422,7 +428,7 @@ private val GridTable = FC<GridTableProps> { props ->
                                 if (classes.isNotEmpty()) className = ClassName(classes.joinToString(" "))
                                 // A moment's zone in full, its offset, and UTC (issue #1958), as the grid's cell says it.
                                 if (column.moment) onMouseEnter = { e -> showMomentTip(e.currentTarget, row.cells[at]) }
-                                +tableCellText(row.cells[at], column)
+                                +tableCellText(row.cells[at], column, column.choicesInRow(grid.columns, row.cells))
                             }
                         }
                     }
