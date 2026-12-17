@@ -316,7 +316,10 @@ object AERR {
     /** Too many guest sign-ins from the caller's address within the window. */
     const val tooManyGuestAttempts = "tooManyGuestAttempts"
 
-    /** No more guests may be made just now: the caller's address made its share, or the node its daily ceiling. */
+    /** No more guests may be made from the caller's address just now: it has made its share, as a shared network does. */
+    const val tooManyGuestsHere = "tooManyGuestsHere"
+
+    /** No more guests may be made just now, from anywhere: the node has reached its daily ceiling. */
     const val tooManyGuests = "tooManyGuests"
 
     /** A code, password, or invitation flow was asked for a guest's address, which no mail reaches. */

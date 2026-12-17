@@ -870,8 +870,8 @@ overrides the default either way.
 A **guest** (issue #1993) is made by signing in, not by the fixture: POST `AEP.guestSignIn` with `AFLD.guestId` from a
 `TestHttpClient` on an instance whose overlay sets `GuestAccounts.signInEnvVar.name` to `"true"` -- an instance of the
 spec's own, since the setting is instance-wide -- and wrap the client and the answer in a `TestUser`. Give each client an
-`X-Forwarded-For` of its own, or the per-address limits (three new guests an hour) count every client as one.
-`GuestAccountTest` is the example.
+`X-Forwarded-For` of its own, or the per-address limits (three new guests an hour, unless
+`GuestAccounts.newPerAddressMaxEnvVar` is set) count every client as one. `GuestAccountTest` is the example.
 
 ```kotlin
 val alice = TestUser.create(cxt, "alice@example.com", level = ROLE.admin)

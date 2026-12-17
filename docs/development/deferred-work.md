@@ -1926,9 +1926,9 @@ reviewed (issue #1994, closed pull request #2026, branch `issue-1994-guest-sweep
 ## When guests flood past the per-address limit
 <!-- Theme: #GUEST -->
 
-Guest sign-in (issue #1993) is bounded by the in-memory `AuthRateLimiter`: 20 attempts and 3 new guests per source
-address, and `KDR_GUEST_DAILY_MAX` new guests a day on each node. All of it is per node and forgotten at a restart, which
-is enough for one lightweight node.
+Guest sign-in (issue #1993) is bounded by the in-memory `AuthRateLimiter`: 20 attempts in 15 minutes and 3 new guests an
+hour per source address, unless the deployment sets others (issue #2147), and `KDR_GUEST_DAILY_MAX` new guests a day on
+each node. All of it is per node and forgotten at a restart, which is enough for one lightweight node.
 
 - **A shared, durable ceiling, and a challenge** *(#1993, deferred here 2026-12-07).* Count new guests in the database,
   so several nodes and a restart share one count, and put a challenge such as Cloudflare Turnstile in front of making a
