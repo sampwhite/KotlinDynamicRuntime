@@ -11,6 +11,7 @@ import com.dynamicruntime.common.endpoint.SchModule
 import com.dynamicruntime.common.endpoint.schemaModule
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.RoleLadder
 import com.dynamicruntime.common.schema.SCT
@@ -30,7 +31,7 @@ import com.dynamicruntime.common.util.toOptLong
  * Every one is [session-only][com.dynamicruntime.common.endpoint.KdrEndpoint.sessionOnly]: a key cannot make, extend or
  * revoke keys, so one that leaks reaches no further, and lasts no longer, than its maker gave it.
  *
- * Theme: #APIKR.
+ * Themes: #APIKR, #VPRIV.
  */
 fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
     ApiKeyInfo.defineInfoTypes(this)
@@ -98,7 +99,10 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
         val limit = (req[EP.limit] as? Number)?.toInt() ?: defaultListLimit
         val (page, total) = keys.listScoped(c, scope, userId, limit) { status == null || keys.infoOf(it).status(now) == status }
         val creators = creatorNamesOf(c, page.map { it.row }, null, scope)
-        val items = page.map { keys.infoOf(it.row, it.owner, creators[it.row[PF.createdBy].toOptLong()]).toInfo(now) }
+        val items = page.map {
+            val info = keys.infoOf(it.row, creatorName = creators[it.row[PF.createdBy].toOptLong()])
+            (it.owner?.let { owner -> info.withOwner(c, owner) } ?: info).toInfo(now)
+        }
         // One user's listing says how many of their keys still work, which is what a create is held to.
         val liveCount = userId?.let { id -> keys.listScoped(c, scope, id, AKEY.maxLiveKeys + 1) { keys.infoOf(it).isUsable(now) }.second }
         ListPage(items, total, hasMore = total > limit, summary = limitsOf(c, liveCount))
@@ -125,7 +129,7 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
     ) { c, req ->
         refusePublicAdmin(c)
         val (row, owner) = administeredKey(c, req.getReqStr(AKEY.keyId))
-        ApiKeyService.get(c).extend(c, row, optInt(req, AKEY.days), optInt(req, AKEY.months)).withOwner(owner).toInfo(c.now())
+        ApiKeyService.get(c).extend(c, row, optInt(req, AKEY.days), optInt(req, AKEY.months)).withOwner(c, owner).toInfo(c.now())
     }
     generalEndpoint(
         AKEY.adminAccess,
@@ -139,7 +143,7 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
         // Widening hands an existing secret more than it had, which is acting as the owner as making a key is.
         // Narrowing only takes away, as a revoke does.
         if (access == AKEY.full) requireMayActAs(c, owner)
-        ApiKeyService.get(c).setAccess(c, row, access).withOwner(owner).toInfo(c.now())
+        ApiKeyService.get(c).setAccess(c, row, access).withOwner(c, owner).toInfo(c.now())
     }
     generalEndpoint(
         AKEY.adminRevoke, "Revokes the API key of a user the caller administers, at once and for good.",
@@ -147,12 +151,16 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
     ) { c, req ->
         refusePublicAdmin(c)
         val (row, owner) = administeredKey(c, req.getReqStr(AKEY.keyId))
-        ApiKeyService.get(c).revoke(c, row).withOwner(owner).toInfo(c.now())
+        ApiKeyService.get(c).revoke(c, row).withOwner(c, owner).toInfo(c.now())
     }
 }
 
-/** [this] info as an administrator's answer gives it: with the owner's name and address. */
-private fun ApiKeyInfo.withOwner(owner: AuthUserRow): ApiKeyInfo = copy(ownerName = owner.name, ownerAddress = owner.primaryId)
+/**
+ * [this] info as an administrator's answer gives it: with the owner's name, and their address where the caller may see it
+ * -- a visitor of a shared demo, who may join as its administrator, sees no other person's (issue #2039).
+ */
+private fun ApiKeyInfo.withOwner(c: KdrCxt, owner: AuthUserRow): ApiKeyInfo =
+    copy(ownerName = owner.name, ownerAddress = VisitorPrivacy.shownAddress(c, owner))
 
 /** How many keys an administrator's listing shows when the request names no `limit`. */
 private const val defaultListLimit = 200
@@ -266,11 +274,13 @@ private fun requireMayActAs(c: KdrCxt, owner: AuthUserRow) {
 /**
  * The names of the users who made [rows]' keys, by id, for those made by somebody other than the owner. [scope] limits
  * whom an administrator's listing names, as it limits whom they see; a person's own listing ([ownerId]) names its
- * makers whoever they are, since an administrator who made a key for you made it in your name.
+ * makers whoever they are, since an administrator who made a key for you made it in your name. One with no name is
+ * named by address, where the caller may see it ([VisitorPrivacy]), and is otherwise left out.
  */
 private fun creatorNamesOf(c: KdrCxt, rows: List<Map<String, Any?>>, ownerId: Long?, scope: ReadScope?): Map<Long, String> {
     val ids = rows.mapNotNull { row -> row[PF.createdBy].toOptLong()?.takeIf { it != row[PF.userId].toOptLong() } }.toSet()
     if (ids.isEmpty()) return emptyMap()
     val users = UserService.get(c).queryUsersByIds(c, ids, scope ?: ReadScope.unrestricted)
-    return users.mapValues { (_, u) -> u.name ?: u.primaryId }.filterKeys { ownerId == null || it != ownerId }
+    return users.values.filter { ownerId == null || it.userId != ownerId }
+        .mapNotNull { u -> (u.name ?: VisitorPrivacy.shownAddress(c, u))?.let { u.userId to it } }.toMap()
 }

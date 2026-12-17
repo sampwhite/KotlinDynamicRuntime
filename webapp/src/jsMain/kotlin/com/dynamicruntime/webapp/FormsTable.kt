@@ -492,8 +492,9 @@ private val FormStatusCell = FC<FormStatusCellProps> { props ->
 
 /**
  * The User column (issue #562), for a caller who sees other users' documents: the owner's name with the email
- * in small type beneath, or the email alone. The backend sends `ownerName` only when the account has a name
- * that is not its email, so the cell renders what arrives rather than comparing the two. After the first line --
+ * in small type beneath, or either alone. The backend sends `ownerName` only when the account has a name
+ * that is not its email, so the cell renders what arrives rather than comparing the two; and to a visitor of a shared
+ * demo it sends no other person's email (issue #2039, #VPRIV), so there the name stands alone. After the first line --
  * the name, or the email when there is none -- a small tag says which of the person's users owns it (issue #1097):
  * `Admin`, `Member B` (`personaTag`; none for a plain member), a pill rather than bracketed text so it never reads as
  * part of the name, with the full label (`userKeyLabel`) on hover.
@@ -524,7 +525,8 @@ private external interface FormOwnerCellProps : Props {
 private val FormOwnerCell = FC<FormOwnerCellProps> { props ->
     val email = props.email
     val name = props.name
-    if (email == null) {
+    val first = name ?: email
+    if (first == null) {
         +"—"
         return@FC
     }
@@ -543,8 +545,8 @@ private val FormOwnerCell = FC<FormOwnerCellProps> { props ->
         }
     }
     div {
-        firstLine(name ?: email)
-        if (name != null) {
+        firstLine(first)
+        if (name != null && email != null) {
             span {
                 className = ClassName("owner-email")
                 +email

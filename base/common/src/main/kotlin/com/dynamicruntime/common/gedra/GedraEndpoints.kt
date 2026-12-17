@@ -598,7 +598,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 // give, the page's owners having been read in one batch above.
                 val waitingSteps = if (needsMe || withStates) waiting.of(row.gedraId, row.userId, states) else null
                 row.toJsonMap() + (GDF.displayValues to display) + (GDF.traitNames to rowTraitNames(row, traitNames)) +
-                    ownerFields(owners[row.userId]) +
+                    ownerFields(c, owners[row.userId]) +
                     // And why each other step waits, worked out above.
                     (
                         reasons?.let { mapOf(GDF.states to withoutAssignees(states, assignedHidden[i]), GDF.waitingReasons to it[i]) }
@@ -640,7 +640,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                     // `needsMe` would list, for the Your turn column's header. The client's scope, not one user's.
                     put(GDF.yourTurnCount, svc.listGedras(c, formDoc, baseScope, 0, 0, stateFilter = needsMeFilter(true, waiting)).numAvailable)
                 }
-                target?.let { put(GDF.scopeUser, scopeUserBlock(it)) }
+                target?.let { put(GDF.scopeUser, scopeUserBlock(c, it)) }
             }.ifEmpty { null },
         )
     }
@@ -1995,7 +1995,11 @@ private fun prefillOwnerAttributes(cxt: KdrCxt, declared: WfDeclared, ownerUserI
         .queryUsersByIds(cxt, listOf(ownerUserId), ReadScopeRules.forCaller(cxt))[ownerUserId]
         ?: return emptyMap()
     // A visitor of a shared demo prefills no other person's address into a form (issue #2039, #VPRIV).
-    return mapOf(PFO.publicName to owner.publicName(), PFO.name to owner.name, PFO.email to VisitorPrivacy.shownAddress(cxt, owner))
+    return mapOf(
+        PFO.publicName to VisitorPrivacy.shownPublicName(cxt, owner),
+        PFO.name to owner.name,
+        PFO.email to VisitorPrivacy.shownAddress(cxt, owner),
+    )
 }
 
 /**
@@ -2074,8 +2078,11 @@ private fun rowTraitNames(row: GedraDataRow, byClient: Map<String, Map<String, S
 /** The trait ids of [GedraDataRow]'s entries, in entry order. */
 private fun GedraDataRow.traitIds(): List<String> = entries.mapNotNull { it[GE.traitId] as? String }
 
-/** The name the User column shows for [owner] (issue #666): the account's own name, else its public name. */
-private fun ownerSortName(owner: AuthUserRow): String = owner.shownName()
+/**
+ * The name the User column shows for [owner] (issue #666): the account's own name, else its public name -- and null when
+ * that is an address the caller may not see ([VisitorPrivacy]), so the order of a sorted listing tells nothing of it.
+ */
+private fun ownerSortName(cxt: KdrCxt, owner: AuthUserRow): String? = VisitorPrivacy.shownName(cxt, owner)
 
 /**
  * The sort a listing request asks for (issue #666), or null for the default order. `updated` / `created` order
@@ -2118,7 +2125,9 @@ private fun gedraSortFor(
                 GedraDataService.GedraSort(
                     UsageKind.string,
                     descending,
-                    prepare = { rows -> ownersOf(cxt, rows, scope).forEach { (id, owner) -> names[id] = ownerSortName(owner) } },
+                    prepare = { rows ->
+                        ownersOf(cxt, rows, scope).forEach { (id, owner) -> ownerSortName(cxt, owner)?.let { names[id] = it } }
+                    },
                 ) { row -> names[row.userId] ?: "" }
             }
         }
@@ -2174,29 +2183,30 @@ private fun gedraSortFor(
 }
 
 /**
- * The owner block attached to a listed row (issue #580, flat keys in #562): a `{name?, email, persona,
+ * The owner block attached to a listed row (issue #580, flat keys in #562): a `{name?, email?, persona,
  * personaSuffix?}` map under [GDF.owner]. The persona always and the personaSuffix when the user has one (issue
  * #1097), so a person's admin and member users -- or a batch's `Member A` and `Member B` -- can be told apart. The
- * email always, and a display name only when the account has one that is not the email --
+ * email whenever the caller may see it, and a display name only when the account has one that is not the email --
  * `name`, else a chosen username (the `UserProfile.displayName` rule). A provisioned account with neither would
  * otherwise repeat its address as its name, and the column's rule is "the email, or the name with the email
  * beneath": sending the name only when it adds something lets the frontend render exactly that without comparing
  * the two strings. Empty for no [owner], so the map addition is a no-op rather than an empty block.
  */
-private fun ownerFields(owner: AuthUserRow?): Map<String, Any?> =
-    if (owner == null) emptyMap() else mapOf(GDF.owner to userBlockFields(owner))
+private fun ownerFields(cxt: KdrCxt, owner: AuthUserRow?): Map<String, Any?> =
+    if (owner == null) emptyMap() else mapOf(GDF.owner to userBlockFields(cxt, owner))
 
 /**
- * The fields of a user block ([DUF]): the email always, the name only when the account has one that is not its
- * email, the persona, and its suffix when the user has one. The one statement of that, for every block that says
- * who a user is -- the owner of a row, and the user a listing is confined to.
+ * The fields of a user block ([DUF]): the email, the name only when the account has one that is not its email, the
+ * persona, and its suffix when the user has one. The one statement of that, for every block that says who a user is --
+ * the owner of a row, and the user a listing is confined to. A visitor of a shared demo is told no other person's email
+ * (issue #2039, [VisitorPrivacy]), nor a name that is one, so a block may have neither, and a page says the user's id.
+ *
+ * Theme: #VPRIV.
  */
-private fun userBlockFields(user: AuthUserRow): Map<String, Any?> {
-    val email = user.primaryId
-    val name = ownerSortName(user)
+private fun userBlockFields(cxt: KdrCxt, user: AuthUserRow): Map<String, Any?> {
     val block = linkedMapOf<String, Any?>()
-    if (name != email) block[DUF.name] = name
-    block[DUF.email] = email
+    ownerSortName(cxt, user)?.takeIf { it != user.primaryId }?.let { block[DUF.name] = it }
+    VisitorPrivacy.shownAddress(cxt, user)?.let { block[DUF.email] = it }
     block[DUF.persona] = user.persona
     if (user.personaSuffix.isNotEmpty()) block[DUF.personaSuffix] = user.personaSuffix
     return block
@@ -2206,8 +2216,8 @@ private fun userBlockFields(user: AuthUserRow): Map<String, Any?> {
  * [user] as a listing's summary says who it is confined to ([GDF.scopeUser], issue #1095): what the owner block
  * gives ([userBlockFields]), and what makes this one of the person's users and no other.
  */
-private fun scopeUserBlock(user: AuthUserRow): Map<String, Any?> =
-    userBlockFields(user) + mapOf(DUF.userId to user.userId, DUF.client to user.client)
+private fun scopeUserBlock(cxt: KdrCxt, user: AuthUserRow): Map<String, Any?> =
+    userBlockFields(cxt, user) + mapOf(DUF.userId to user.userId, DUF.client to user.client)
 
 /**
  * The global admin state surface (issue #600): read one gedra's state, and replace it wholesale. On `/admin/…`

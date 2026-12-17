@@ -247,8 +247,11 @@ class ApiKeyService : ServiceInitializer {
         return stmt to data
     }
 
-    /** [row] as it is listed; [owner] adds the owner's name and address, and [creatorName] who made it. */
-    fun infoOf(row: Map<String, Any?>, owner: AuthUserRow? = null, creatorName: String? = null): ApiKeyInfo = ApiKeyInfo(
+    /**
+     * [row] as it is listed; [creatorName] adds who made it. The owner is added by the endpoints, which know what the
+     * caller may see of them.
+     */
+    fun infoOf(row: Map<String, Any?>, creatorName: String? = null): ApiKeyInfo = ApiKeyInfo(
         keyId = row[AKEY.keyId].toOptStr().orEmpty(),
         name = row[AKEY.name].toOptStr().orEmpty(),
         access = row[AKEY.access].toOptStr() ?: AKEY.read,
@@ -261,8 +264,6 @@ class ApiKeyService : ServiceInitializer {
         lastUsedAt = row[AKEY.lastUsedAt].toOptInstant(),
         revokedAt = row[AKEY.revokedAt].toOptInstant(),
         revokedBy = row[AKEY.revokedBy].toOptLong(),
-        ownerName = owner?.name,
-        ownerAddress = owner?.primaryId,
     )
 
     /** How many of [rows] still let anyone in at [cxt]'s now: neither revoked nor expired. */

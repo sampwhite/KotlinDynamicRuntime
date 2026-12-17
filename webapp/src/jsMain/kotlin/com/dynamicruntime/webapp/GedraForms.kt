@@ -563,6 +563,7 @@ class ScopeUser(
     val userId: Long,
     /** The account's display name, when it has one that is not its email. */
     val name: String?,
+    /** Empty when the caller may not see it: a visitor of a shared demo, another person's (issue #2039). */
     val email: String,
     val client: String,
     val persona: String,
@@ -595,14 +596,14 @@ fun parseScopeUser(summary: Any?): ScopeUser? {
  * `jsNodeTest`.
  */
 fun scopeUserLabel(user: ScopeUser, acrossClients: Boolean): String {
-    // The name is sent only when it is not the email, so its presence is the whole test.
-    val who = if (user.name == null) user.email else "${user.name} — ${user.email}"
+    // The name is sent only when it is not the email, and the email only where the caller may see it: either may be absent.
+    val who = listOfNotNull(user.name, user.email.ifEmpty { null }).joinToString(" — ")
     // A part the block did not say is left out rather than drawn empty -- and the bracket with it, if that was all.
     val kind = listOfNotNull(
         user.client.takeIf { acrossClients && it.isNotEmpty() },
         personaCell(user.persona, user.personaSuffix).takeIf { user.persona.isNotEmpty() },
     )
-    return "User ${user.userId}: $who" + if (kind.isEmpty()) "" else " [${kind.joinToString(" · ")}]"
+    return "User ${user.userId}" + (if (who.isEmpty()) "" else ": $who") + if (kind.isEmpty()) "" else " [${kind.joinToString(" · ")}]"
 }
 
 /**
@@ -953,7 +954,20 @@ fun mayDeleteForm(ownerId: Long?, selfUserId: Long?, limitedDelete: Boolean, sta
  */
 fun otherOwnerOf(row: Map<String, Any?>, selfUserId: Long?): String? {
     val owner = row[GDF.owner].toJsonMapOrEmpty()
-    return otherOwnerLabel(row[GDF.userId].toOptLong(), selfUserId, owner[DUF.name] as? String, owner[DUF.email] as? String)
+    return otherOwnerLabel(row[GDF.userId].toOptLong(), selfUserId, ownerNameOf(row), owner[DUF.email] as? String)
+}
+
+/**
+ * The name [row]'s `owner` block gives its owner, or `User <id>` when the block has neither a name nor an email: the
+ * caller may not see the address of somebody who has only that (a visitor of a shared demo, issue #2039). Null when the
+ * block has just the email, or the row has no block. Pure, covered under `jsNodeTest`.
+ *
+ * Theme: #VPRIV.
+ */
+fun ownerNameOf(row: Map<String, Any?>): String? {
+    val owner = row[GDF.owner].toJsonMapOrEmpty()
+    if (owner.isEmpty()) return null
+    return owner[DUF.name] as? String ?: if (owner[DUF.email] == null) row[GDF.userId].toOptLong()?.let { "User $it" } else null
 }
 
 class FormSummary(
@@ -974,10 +988,14 @@ class FormSummary(
     val updatedAt: String? = null,
     /**
      * The owner's display name, from the row's `owner` block (issue #580): present only for a caller who sees
-     * other users' documents, and only when the account has a name that is not its email. Null otherwise.
+     * other users' documents, and only when the account has a name that is not its email, or the caller may see neither
+     * ([ownerNameOf]). Null otherwise.
      */
     val ownerName: String? = null,
-    /** The owner's email, from the row's `owner` block (issue #580); null for an ordinary caller's own rows. */
+    /**
+     * The owner's email, from the row's `owner` block (issue #580); null for an ordinary caller's own rows, and where the
+     * caller may not see it (issue #2039).
+     */
     val ownerEmail: String? = null,
     /** The owner's persona, from the `owner` block (issue #1097); null when there is no block. */
     val ownerPersona: String? = null,
@@ -1045,7 +1063,7 @@ fun summarizeForm(item: Map<String, Any?>, entriesUnion: SchType?, layouts: Map<
         // The owner's name and email come from the row's `owner` block (issue #580), attached only for a caller
         // who may see other users' documents. Kept as two flat summary fields, since the User column and the
         // read-only view read them one at a time; a block absent (an ordinary caller's own row) leaves both null.
-        ownerName = owner[DUF.name] as? String,
+        ownerName = ownerNameOf(item),
         ownerEmail = owner[DUF.email] as? String,
         // Which of the person's users owns it (issue #1097): what the cell's persona tag says.
         ownerPersona = owner[DUF.persona] as? String,

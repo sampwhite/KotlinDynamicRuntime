@@ -83,7 +83,10 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   `username`, which holds it) and `addressHidden` set, which the Users page shows as `hiddenAddressText` and names by
   its id (`AdminUser.ref`) wherever a call takes a user. Searches never match a hidden address, nor sort by it, and a
   `user` reference by address names only the visitor's own identity's users. The assistant's conversation list names
-  another's author without the address (`authorsOf`, issue #2046). Reports and a form's owner prefill leave
+  another's author without the address (`authorsOf`, issue #2046). The forms list's User column and its scope bar, a
+  user field and its picker, an approver's name, who set a workflow's parameters, and an API key's owner leave out the
+  address, and a name that is one (`VisitorPrivacy.shownName`), so a user who has neither a name nor a username reads
+  `User <id>`; whatever newly names a person asks there too, never the user's row. Reports and a form's owner prefill leave
   the address out, and a shared demo's stored report snapshots carry none at all (`VisitorPrivacy.reportAddress`), since
   visitors read them later. Invite, remind, and creating a user at another address are refused, and not offered. A
   further user a visitor makes for themselves in the demo is a visitor's too (`ClientJoin.joinedDemoName` asks the

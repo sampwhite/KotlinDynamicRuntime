@@ -5,6 +5,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.user.AuthUserRow
+import com.dynamicruntime.common.user.UserFieldUsers
 
 /** [VisitorPrivacy]'s names. Each name matches its value. */
 @Suppress("ConstPropertyName")
@@ -19,7 +20,9 @@ object VPRV {
  * A shared demo (issue #1248) is one client every visitor joins, so the people a visitor administers there are
  * strangers to them. So a visitor -- the caller acting as a user of a person who joined the demo
  * ([ClientJoin.joinedDemoName]) -- sees **no address but their own identity's**: the user records they read say the
- * address is hidden ([AuthUserRow.toAdminInfo]), a search never matches one, and a report or a prefill leaves it out. And
+ * address is hidden ([AuthUserRow.toAdminInfo]), a search never matches one, and whatever else names a person -- a form's
+ * owner, a user field, an approver, an API key's owner, a report, a prefill -- leaves it out ([shownAddress]), and leaves
+ * out a name that is one ([shownName]). Code that sends a user's address or name to a caller asks here, never the row. And
  * a visitor **mails nobody** through user administration: no invitation, no reminder, and no user made at an address but
  * their own. Everyone else -- the client's own users, a deployment's administrators, a visitor in a client they made
  * themselves -- is untouched. So is a session with env auth ([KdrCxt.isEnvAuthEffective]), even acting as a visitor:
@@ -55,6 +58,19 @@ object VisitorPrivacy {
     fun shownAddress(cxt: KdrCxt, row: AuthUserRow): String? = row.primaryId.takeUnless { hidesAddressOf(cxt, row) }
 
     /**
+     * [row]'s name as the caller may see it: what others call them ([AuthUserRow.shownName]), which falls back to the
+     * address of a person who has neither a name nor a username -- so null when their address is hidden from the caller
+     * ([hidesAddressOf]) and that name is one, or looks like one. A page then says which user it is by id.
+     */
+    fun shownName(cxt: KdrCxt, row: AuthUserRow): String? = row.shownName().takeUnless { isHiddenAddress(cxt, row, it) }
+
+    /** [row]'s public name ([AuthUserRow.publicName]) as the caller may see it: null when [shownName] would withhold it. */
+    fun shownPublicName(cxt: KdrCxt, row: AuthUserRow): String? = row.publicName().takeUnless { isHiddenAddress(cxt, row, it) }
+
+    private fun isHiddenAddress(cxt: KdrCxt, row: AuthUserRow, name: String): Boolean =
+        UserFieldUsers.looksLikeAddress(name) && hidesAddressOf(cxt, row)
+
+    /**
      * [row]'s address as a report of [client] carries it: as [shownAddress] says for a person running it, and never in a
      * shared demo's report that no person runs -- a stored snapshot's (`ReportHistoryJob`), which the demo's visitors
      * read later, whoever they are.
@@ -63,6 +79,10 @@ object VisitorPrivacy {
         if (!cxt.userProfile.isRowBacked && isSharedDemo(cxt, client)) return null
         return shownAddress(cxt, row)
     }
+
+    /** [row]'s public name as a report of [client] carries it: without one that is an address [reportAddress] leaves out. */
+    fun reportPublicName(cxt: KdrCxt, client: String, row: AuthUserRow): String? =
+        row.publicName().takeUnless { UserFieldUsers.looksLikeAddress(it) && reportAddress(cxt, client, row) == null }
 
     /** Whether [client] -- or the client whose sandbox it is -- is a demo client visitors join. */
     fun isSharedDemo(cxt: KdrCxt, client: String): Boolean =

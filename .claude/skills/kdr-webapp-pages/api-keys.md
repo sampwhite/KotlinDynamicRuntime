@@ -16,8 +16,9 @@ component, `ApiKeysSection.kt`, with its pure half in `ApiKeysApi.kt` (covered b
   which the server would refuse, and the API keys page's menu entry is not offered to a guest administering a client it
   made (`~kdr:guest`). See `public-home.md`.
 - **The API keys page** (`/wa/api-keys`, `ApiKeysPage.kt`) lists every key the caller administers, soonest to expire
-  first, filtered by status, each owner linked to the Users editor. A key is made from its user's page, not here: a key
-  belongs to someone. Offered by the same fact as Reports (`administersClient`).
+  first, filtered by status, each owner linked to the Users editor: by name with the address beneath, or by name alone
+  for a visitor of a shared demo, who sees no other person's address (issue #2039, `public-home.md`). A key is
+  made from its user's page, not here: a key belongs to someone. Offered by the same fact as Reports (`administersClient`).
 
 What the component holds to:
 

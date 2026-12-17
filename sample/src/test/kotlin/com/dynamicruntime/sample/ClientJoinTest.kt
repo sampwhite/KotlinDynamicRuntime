@@ -12,6 +12,13 @@ import com.dynamicruntime.common.user.ADEP
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.endpoint.EI
+import com.dynamicruntime.common.gedra.DUF
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GSORT
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.user.AKEY
+import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.user.USF
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.UADEP
@@ -302,6 +309,72 @@ class ClientJoinTest : StringSpec({
         VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", SC.acme), SC.acme, bobUser) shouldBe null
         val hubUser = UserService.get(reference).queryByUserId(reference, root.userId).shouldNotBeNull()
         VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", CL.hub), CL.hub, hubUser) shouldBe "root@vpriv2039.test"
+    }
+
+    "a visitor is told no other person's address wherever a page names them: forms, user fields, and API keys (issue #2039)" {
+        val users = UserService.get(reference)
+        val formDocs = clientPath(GEP.formDocs, ConfDemo.client)
+        val domain = "@named2039.test"
+        // Ada administers the demo as its organizer. Bob joined it too, and Cy -- one of the client's own users, who joined
+        // nothing -- has neither a name nor a username, so anything naming him falls back to his address.
+        val ada = TestUser.create(reference, "ada$domain", name = "Ada")
+        val adaId = join(ada, ConfDemo.client, ConfDemo.organizerRole, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
+        val bob = TestUser.create(reference, "bob$domain", name = "Bob")
+        val bobId = join(bob, ConfDemo.client, ConfDemo.speakerRole, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
+        val cy = TestUser.create(reference, "cy$domain", userClient = ConfDemo.client)
+        for ((who, title) in listOf(ada to "Ada's", bob to "Bob's", cy to "Cy's")) {
+            who.postData(
+                clientPath(GEP.formDocCreate, ConfDemo.client),
+                mapOf(GDF.entries to listOf(mapOf(GE.traitId to "kdr:name", GE.data to mapOf("name" to "$title talk")))),
+            )
+        }
+        for (who in listOf(bob, cy)) who.postData(AKEY.selfCreate, mapOf(AKEY.name to "a program"))
+
+        // The forms list's User column: Bob by name, Cy by neither, and Ada's own address, which is hers to see.
+        fun ownersFor(user: TestUser, vararg more: Pair<String, Any?>) =
+            user.getItems(formDocs, mapOf(EI.includeUsers to true, EP.limit to 500) + more)
+                .map { it[PF.userId].toOptLong() to it[GDF.owner].toJsonMapOrEmpty() }
+        val owners = ownersFor(ada).toMap()
+        owners[bobId].shouldNotBeNull().let { it[DUF.name] to it[DUF.email] } shouldBe ("Bob" to null)
+        owners[cy.userId].shouldNotBeNull().let { it[DUF.name] to it[DUF.email] } shouldBe (null to null)
+        owners[adaId].shouldNotBeNull()[DUF.email] shouldBe "ada$domain"
+        // Sorted by owner, the nameless come last whichever way it runs, so the order says nothing of their address.
+        for (dir in listOf(GSORT.asc, GSORT.desc)) {
+            ownersFor(ada, GSORT.sort to GSORT.owner, GSORT.sortDir to dir).last().first shouldBe cy.userId
+        }
+        // Nor does the user a listing is confined to say it.
+        for (id in listOf(bobId, cy.userId)) {
+            val summary = ada.client.sendJsonGetRequest(formDocs, mapOf(EI.user to id.toString()))[EP.summary].toJsonMapOrEmpty()
+            val scoped = summary[GDF.scopeUser].toJsonMapOrEmpty()
+            scoped[DUF.userId].toOptLong() shouldBe id
+            scoped.toString() shouldNotContain domain
+        }
+
+        // Who a user field may name: never Cy, whom the picker could show only by address, and nobody is found by one.
+        val candidates = clientPath(GEP.formDocUserCandidates, ConfDemo.client)
+        fun candidateIds(q: String) = ada.getItems(candidates, mapOf(EI.q to q, EP.limit to 500)).map { it[GDF.userId].toOptLong() }
+        candidateIds("Bob") shouldContain bobId
+        candidateIds("bob$domain") shouldBe emptyList()
+        candidateIds("cy$domain") shouldBe emptyList()
+
+        // API keys: the owner by name, never by address, in the listing and in what a change to a key answers.
+        val keys = ada.getItems(AKEY.adminKeys)
+        keys.map { it[PF.userId].toOptLong() } shouldContainAll listOf(bobId, cy.userId)
+        keys.toString() shouldNotContain domain
+        val bobsKey = keys.first { it[PF.userId].toOptLong() == bobId }
+        bobsKey[AKEY.ownerName] shouldBe "Bob"
+        ada.postData(AKEY.adminRevoke, mapOf(AKEY.keyId to bobsKey[AKEY.keyId])).toString() shouldNotContain domain
+
+        // A report's and a prefill's public name go the same way as the address they would repeat.
+        val cyRow = users.queryByUserId(reference, cy.userId).shouldNotBeNull()
+        VisitorPrivacy.reportPublicName(reference.mkSubContext("snapshot", ConfDemo.client), ConfDemo.client, cyRow) shouldBe null
+
+        // The deployment's own administrator is no visitor, and is told each address as before.
+        val root = TestUser.createFullAdmin(reference, "root$domain")
+        ownersFor(root, EI.client to ConfDemo.client).toMap().let { seen ->
+            seen[bobId].shouldNotBeNull()[DUF.email] shouldBe "bob$domain"
+            seen[cy.userId].shouldNotBeNull()[DUF.email] shouldBe "cy$domain"
+        }
     }
 
     "a join sent no name takes the person's own, as the role shows it, and one sent is kept as it is (issue #2125)" {
