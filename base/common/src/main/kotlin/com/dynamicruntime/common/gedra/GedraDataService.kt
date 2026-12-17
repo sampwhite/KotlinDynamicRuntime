@@ -1884,11 +1884,15 @@ class GedraDataService : ServiceInitializer {
             val defaults = defaultsOf(txCxt, kind)
             val onWrite = writeFunctionsOf(txCxt, kind)
             val writers = writersOf(txCxt, kind)
+            val union = clientUnion(txCxt, kind)
             for (edit in target.edits) {
                 outcomes.add(
                     GedraEditOutcome(
                         edit.traitId,
-                        applyEdit(txCxt, edit, byKey, pkFieldsOf(edit.traitId), now, gate, defaults, onWrite, writers),
+                        applyEdit(
+                            txCxt, edit, byKey, pkFieldsOf(edit.traitId), now, gate, defaults, onWrite, writers,
+                            traitDataTypeIn(union, edit.traitId),
+                        ),
                     ),
                 )
             }
@@ -2020,6 +2024,8 @@ class GedraDataService : ServiceInitializer {
         onWrite: (traitId: String, data: Map<String, Any?>, stored: Map<String, Any?>?) -> Map<String, Any?>,
         /** The trait's lists of who wrote it (`g-writers`, issue #1937); see [writersOf]. */
         writers: (traitId: String, existing: Map<String, Any?>?, data: Map<String, Any?>) -> Map<String, Any?>,
+        /** The trait's data type in the caller's client, or null for a trait it does not have. */
+        dataType: SchType?,
     ): Boolean {
         // The entry an edit names: its trait, plus its primary-key values when the trait declares a key (issue
         // #487). The key rides in the edit's own data -- a delete of a keyed trait carries a minimal `{key:
@@ -2064,6 +2070,9 @@ class GedraDataService : ServiceInitializer {
             }
             is KeyedEdit.Put -> result.data
         }
+        // What the edit's answers rule out of the fields it keeps (issue #2140), for an edit that asks for it.
+        fun settled(data: Map<String, Any?>, written: Boolean) =
+            if (edit.dropsRuledOut && dataType != null) withoutRuledOut(dataType, data, edit.owns.orEmpty(), written) else data
         // A field the caller's gate hides keeps its stored value (issue #830): left out by a replace from a form that
         // hid it, or sent back unchanged, it stays as it was; a change to it refuses the patch. Before the diff, so an
         // edit that differs only there reads as no change.
@@ -2072,10 +2081,11 @@ class GedraDataService : ServiceInitializer {
         // Then the trait's `g-onWrite` functions (issue #1501), on the merged result -- which only exists here, under the
         // lock -- and before the diff, so an edit whose computed values come out as stored still changes nothing.
         // Last, who wrote it (issue #1937): judged on everything else, so an edit changing nothing adds nobody.
-        val data = writers(
-            edit.traitId, existingData,
-            onWrite(edit.traitId, defaults(edit.traitId, gate.write(edit.traitId, existingData, assembled)), existingData),
-        )
+        val gated = gate.write(edit.traitId, existingData, settled(assembled, written = false))
+        val computed = onWrite(edit.traitId, defaults(edit.traitId, gated), existingData)
+        // A computed value may rule a field out too, known only now; the gate still keeps what it hides.
+        val ruled = settled(computed, written = true)
+        val data = writers(edit.traitId, existingData, if (ruled == computed) computed else gate.write(edit.traitId, existingData, ruled))
         // Diff before stamp (issue #626): an update whose data equals what is stored changes nothing, so the
         // entry -- and its `updated` stamps -- is left as it is, and the edit reports not-applied. Covers a
         // `replace` with identical data and a `merge` that resolves to it. `GedraEditOutcome.applied` then means
@@ -2126,7 +2136,7 @@ class GedraDataService : ServiceInitializer {
      * compiled entry union, from each trait's data type's `g-primaryKey` (issue #1521), so an entry keys the way
      * the schema that validated it declares, and a reload's types take effect with it.
      */
-    private fun pkFieldsOf(cxt: KdrCxt, kind: GedraDataType): (String) -> List<String> {
+    internal fun pkFieldsOf(cxt: KdrCxt, kind: GedraDataType): (String) -> List<String> {
         val union = SchemaService.get(cxt).storeFor(cxt.client).types["${GCFG.globalNamespace}.${GU.unionName(kind)}"]
         return { traitId -> traitKeyIn(union, traitId) }
     }
@@ -2192,6 +2202,9 @@ class GedraDataService : ServiceInitializer {
             }
         }
     }
+
+    /** The data type of [traitId] in [cxt]'s client, for gedras of [kind], or null for a trait it does not have. */
+    internal fun dataTypeOf(cxt: KdrCxt, kind: GedraDataType, traitId: String): SchType? = traitDataTypeIn(clientUnion(cxt, kind), traitId)
 
     /**
      * Whether [cxt]'s caller is offered [field] of [traitId]'s data: it has no `g-visibleWhen` gate, or the caller passes

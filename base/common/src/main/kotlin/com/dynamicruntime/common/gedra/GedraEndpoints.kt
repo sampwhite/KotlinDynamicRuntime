@@ -87,6 +87,7 @@ import com.dynamicruntime.common.user.refreshActingRoles
 import com.dynamicruntime.common.util.fmt
 import com.dynamicruntime.common.util.getOptBool
 import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.jsonMapOrNull
 import com.dynamicruntime.common.util.toOptStr
@@ -1658,6 +1659,20 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 type = SCT.array
                 items { ref("${GCFG.globalNamespace}.${GU.unionName(formDoc)}") }
             }
+            field(
+                GDF.pageFields,
+                "For an `edit` save from a page that does not show every field (issue #2140): by trait id, the fields it has " +
+                    "controls for. The save writes those of the entry, clears one the entry leaves out, and leaves every other " +
+                    "field as stored, unless the answers written no longer allow it, when it is cleared too. A part of an " +
+                    "object is named by its path, `address.city`; a list is named whole. Each entry is still sent whole, as the page " +
+                    "believes it will be. Left out for a trait, its entry is replaced. Not read by a `create` save, " +
+                    "which has nothing stored to keep.",
+            ) {
+                mapOfValues {
+                    type = SCT.array
+                    items { type = SCT.string }
+                }
+            }
             // The on-behalf create (issue #727): applies to a `create` save only -- an admin makes the new form
             // for the named user; ignored on an edit save, which acts on the form named by gedraId.
             field(EI.user, GedraDataRow.createForUserHint)
@@ -1686,7 +1701,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // A `create` save (no gedraId) may be for another user (issue #727); an `edit` acts on the named form as
         // the caller, so `user` does not apply there and the caller's own context is used.
         val saveCxt = if (gedraId == null) createForUserCxt(c, request) else c
-        saveWorkflow(saveCxt, declared, taskId, saveId, request[GDF.entries].toJsonListOfMaps(), gedraId, underLock)
+        val pageFields = request[GDF.pageFields].toJsonMapOrEmpty().mapValues { (_, fields) -> fields.toJsonListOfStrings().toSet() }
+        saveWorkflow(
+            saveCxt, declared, taskId, saveId, request[GDF.entries].toJsonListOfMaps(), gedraId, underLock, pageFields,
+        )
     }
 }
 

@@ -23,13 +23,20 @@ class GedraEdit(
     val data: Map<String, Any?>? = null,
     /**
      * For a merge, the fields it speaks for (issue #1071): one it does not supply is cleared, rather than left as
-     * stored -- a workflow form that shows exactly these fields. Null for the ordinary merge. Never read off a request:
-     * set by the workflow save, from the layout its pages draw.
+     * stored -- a workflow form that shows exactly these fields, a part of an object named by a dotted path ([mergePaths]).
+     * Null for the ordinary merge. Never read off a patch: set by the workflow save, from the layout its pages draw or the
+     * fields its page says it has ([GDF.pageFields], issue #2140).
      */
     val owns: Set<String>? = null,
+    /**
+     * For a merge that [owns] its fields, whether a field it keeps is dropped once its own answers rule that field out
+     * (issue #2140, [withoutRuledOut]), rather than the edit being refused over it. Set by the workflow save for a page that
+     * says which fields it has, and so has no control to clear another one with.
+     */
+    val dropsRuledOut: Boolean = false,
 ) {
     /** This edit carrying [data] instead -- every other part kept, so a step that prepares the data loses nothing. */
-    fun withData(data: Map<String, Any?>?): GedraEdit = GedraEdit(action, traitId, entryId, data, owns)
+    fun withData(data: Map<String, Any?>?): GedraEdit = GedraEdit(action, traitId, entryId, data, owns, dropsRuledOut)
 
     companion object {
         /** Reads an edit off the validated request map. */

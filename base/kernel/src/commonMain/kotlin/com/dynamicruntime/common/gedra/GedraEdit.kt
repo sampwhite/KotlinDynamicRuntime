@@ -2,8 +2,12 @@ package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchTypeBuilder
+import com.dynamicruntime.common.schema.holdsFields
 import com.dynamicruntime.common.util.deepClone
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
 
 /** The fields an *edit* carries that a stored entry does not (issue #337). */
 @Suppress("ConstPropertyName")
@@ -66,14 +70,118 @@ sealed interface KeyedEdit {
  *
  * [owned], for a merge (issue #1071), are the keys the edit **speaks for**: a form that shows exactly those fields
  * owns their answers, so one it does not supply was left empty and is cleared, while every other key stays as stored.
- * Null -- the ordinary merge -- speaks only for the keys supplied.
+ * A dotted one names a part of an object ([mergePaths]). Null -- the ordinary merge -- speaks only for the keys supplied.
  */
 fun GedraEditAction.applyTo(existing: Map<String, Any?>?, supplied: Map<String, Any?>, owned: Set<String>? = null): KeyedEdit =
     when (this) {
         GedraEditAction.deleteOrNoOp -> if (existing == null) KeyedEdit.NoOp else KeyedEdit.Remove
         GedraEditAction.addOrReplace -> KeyedEdit.Put(supplied)
-        GedraEditAction.addOrMerge -> KeyedEdit.Put(existing.orEmpty() - owned.orEmpty() + supplied)
+        GedraEditAction.addOrMerge -> KeyedEdit.Put(mergePaths(existing.orEmpty(), supplied, owned.orEmpty()))
     }
+
+/**
+ * [supplied] over [existing], for an edit that speaks for the fields [owned] (issues #1071, #2140): an owned field not
+ * supplied is cleared, every other one left out stays as stored, and one supplied is written whether owned or not.
+ *
+ * **A dotted path owns a part of an object**: `address.city` writes or clears the city and leaves the rest of the address
+ * as stored, whatever else of the address is supplied. An object left with nothing in it is removed. A path never reaches
+ * into a list, whose rows have nothing to match them by: a list is owned whole, under its own name.
+ */
+fun mergePaths(existing: Map<String, Any?>, supplied: Map<String, Any?>, owned: Set<String>): Map<String, Any?> {
+    val parts = owned.filter { '.' in it && it.substringBefore('.') !in owned }
+        .groupBy({ it.substringBefore('.') }, { it.substringAfter('.') })
+    val out = LinkedHashMap(existing - owned + (supplied - parts.keys))
+    for ((name, paths) in parts) {
+        val given = supplied[name]
+        if (given != null && given !is Map<*, *>) {
+            // Not the object the type asks for: kept as it was sent, for the check that refuses it.
+            out[name] = given
+            continue
+        }
+        val held = (existing[name] as? Map<*, *>)?.toJsonMapOrEmpty().orEmpty()
+        val within = paths.toSet()
+        val inside = mergePaths(held, keepPaths(given.toJsonMapOrEmpty(), within), within)
+        if (inside.isNotEmpty()) out[name] = inside else if (held.isNotEmpty()) out.remove(name)
+    }
+    return out
+}
+
+/**
+ * The part of [data] that [paths] name (issue #2140): a property by its name, or a part of an object by a dotted path
+ * (`address.city`), as [mergePaths] reads them. An object none of whose named parts is there is left out.
+ */
+fun keepPaths(data: Map<String, Any?>, paths: Set<String>): Map<String, Any?> {
+    val out = LinkedHashMap<String, Any?>()
+    for ((name, value) in data) {
+        if (name in paths) {
+            out[name] = value
+            continue
+        }
+        val within = pathsWithin(paths, name)
+        if (within.isEmpty()) continue
+        val part = if (value is Map<*, *>) keepPaths(value.toJsonMapOrEmpty(), within) else value
+        if (part != emptyMap<String, Any?>()) out[name] = part
+    }
+    return out
+}
+
+/**
+ * [data], what an edit that speaks for the fields [owned] leaves ([mergePaths]), an object of [type], without the fields it
+ * kept that the edit's own answers **rule out** (issue #2140): one the type's condition does not allow now, or that the
+ * branch now chosen does not have. A page that asks whether there is a problem, and has no control for what the problem is,
+ * may then answer no: the explanation means nothing any more, and whoever answers has no control to clear it with.
+ *
+ * Only where the answer that decides is the edit's, and only a field the edit says nothing for. One it does supply stays,
+ * for the check that refuses it at its own control. A condition on a computed value decides once the data is [written], with
+ * that value in it; before that it rules out nothing.
+ */
+fun withoutRuledOut(type: SchType, data: Map<String, Any?>, owned: Set<String>, written: Boolean = false): Map<String, Any?> {
+    val variants = type.variants
+    val objectType = if (variants == null) type else variants.select(data[variants.discriminator].toOptStr()) ?: return data
+    fun supplied(name: String) = !holdsNothing(keepPaths(mapOf(name to data[name]), owned))
+    val out = LinkedHashMap(data)
+    objectType.condition?.let { condition ->
+        if (condition.property in owned || written && condition.awaitsWrite(objectType)) {
+            val forbidden = condition.forbiddenOf(objectType, data, written)
+            out.keys.removeAll { it in forbidden && !supplied(it) }
+        }
+    }
+    if (variants != null && variants.discriminator in owned && !objectType.additionalProperties) {
+        // A name starting so is nobody's field, and any object may hold it.
+        out.keys.removeAll { it !in objectType.properties && !it.startsWith("_") && !it.startsWith("$") && !supplied(it) }
+    }
+    for ((name, value) in out.toMap()) {
+        val within = pathsWithin(owned, name)
+        val valueType = objectType.properties[name]?.valueType
+        if (value is Map<*, *> && within.isNotEmpty() && valueType != null) {
+            out[name] = withoutRuledOut(valueType, value.toJsonMapOrEmpty(), within, written)
+        }
+    }
+    return out
+}
+
+/** Whether [value] is no answer: nothing, an empty text, or an object of no more. */
+private fun holdsNothing(value: Any?): Boolean =
+    value == null || value == "" || value is Map<*, *> && value.values.all { holdsNothing(it) }
+
+/** The [paths] that lead into the object [name], as paths within it. */
+private fun pathsWithin(paths: Set<String>, name: String): Set<String> =
+    paths.filter { it.startsWith("$name.") }.mapTo(HashSet()) { it.substring(name.length + 1) }
+
+/**
+ * Whether [path] names a field of an object of [type] as [mergePaths] reads one (issue #2140): a property, or a part of an
+ * object by a dotted path, never of a list. A type whose fields depend on a value (a union) is taken to have whatever is
+ * asked of it, and one open to undeclared properties has any.
+ */
+fun namesField(type: SchType, path: String): Boolean {
+    var at = type
+    for (name in path.split('.')) {
+        if (at.variants != null) return true
+        if (at.jsonType != SCT.kObject && !at.holdsFields()) return false
+        at = at.properties[name]?.valueType ?: at.additionalValueType ?: return name.isNotEmpty() && at.additionalProperties
+    }
+    return true
+}
 
 /**
  * The fields of the key [pkFields] that an edit's [data] does not supply. The entry an edit names is its

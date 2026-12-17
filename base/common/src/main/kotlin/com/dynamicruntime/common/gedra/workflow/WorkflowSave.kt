@@ -16,6 +16,8 @@ import com.dynamicruntime.common.gedra.GedraService
 import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.gedra.entryDataOf
+import com.dynamicruntime.common.gedra.keepPaths
+import com.dynamicruntime.common.gedra.namesField
 
 /**
  * Saves the entries a workflow task collected (issue #535) -- the guarded write the creation page posts to.
@@ -45,6 +47,8 @@ fun saveWorkflow(
     gedraId: String? = null,
     /** An edit save's check on the form, run under its lock before the write (issue #856); see [GedraPatchTarget.underLock]. */
     underLock: ((GedraDataRow, List<Map<String, Any?>>) -> Unit)? = null,
+    /** By trait id, the fields the page saving has controls for, which an edit save writes and no others; see [GDF.pageFields]. */
+    pageFields: Map<String, Set<String>> = emptyMap(),
 ): Map<String, Any?> {
     // Its steps are timed (issue #1990), under a request's timer when it has one.
     // Each entry is sent whole, so it is as its trait's type takes it (issue #2113), with the defaults it leaves out (issue
@@ -113,7 +117,7 @@ fun saveWorkflow(
             val item = cxt.timed("workflow.result") { TraitReadRules.shown(cxt, row).toJsonMap() }
             linkedMapOf<String, Any?>(WSF.saved to true, WSF.item to item)
         }
-        WfSaveKind.edit -> editForm(cxt, declared, gedraId, entries, underLock, checkWritten)
+        WfSaveKind.edit -> editForm(cxt, declared, gedraId, entries, pageFields, underLock, checkWritten)
     }
 }
 
@@ -156,7 +160,11 @@ private fun saveTaskOf(
  * patch fold, so client-scope and validation are the patch endpoint's, unchanged -- except a trait whose form shows
  * only the fields its layout lists (`authoritative`, issue #1071): that form's answers are **merged** over the stored
  * entry, the fields it shows written and every other one left as stored, so workflows filling different parts of one
- * form leave each other's answers alone; a field it does not show is refused. The merged entry is validated whole.
+ * form leave each other's answers alone; a field it does not show is refused. The same goes for a trait the page saving
+ * says it has only some fields of ([pageFields], issue #2140), a site's own markup: those are written, within the layout's
+ * list where it has one, and whatever else its entry holds is the page's copy of what is stored, and is not. A field kept
+ * that the page's answers rule out is dropped ([GedraEdit.dropsRuledOut]), since the page has no control to clear it with.
+ * The merged entry is validated whole.
  * The form's derived core details state is recomputed by the patch's own post-write hook (issue #675), inside the
  * same transaction, so this does not recompute it explicitly. It answers with the form's id and nothing of its data (issue #827): the view
  * is the one place a page reads a form's workflow state from, so a save that returned it too would be a second.
@@ -166,6 +174,7 @@ private fun editForm(
     declared: WfDeclared,
     gedraId: String?,
     entries: List<Map<String, Any?>>,
+    pageFields: Map<String, Set<String>>,
     underLock: ((GedraDataRow, List<Map<String, Any?>>) -> Unit)?,
     checkWritten: (List<Map<String, Any?>>) -> Unit,
 ): Map<String, Any?> {
@@ -174,19 +183,42 @@ private fun editForm(
     val svc = GedraDataService.get(cxt)
     val id = GedraService.get(cxt).readId(fullId)
     val scope = ReadScopeRules.forCaller(cxt)
+    val traitIds = entries.mapNotNullTo(LinkedHashSet()) { it[GE.traitId].toOptStr() }
+    (pageFields.keys - traitIds).firstOrNull()?.let {
+        throw KdrException.mkInput("'${GDF.pageFields}' names the fields of '$it', but no entry of it is sent.")
+    }
+    // A field misnamed would be dropped from the save without a word, so it is refused.
+    for ((traitId, fields) in pageFields) {
+        val type = svc.dataTypeOf(cxt, GedraDataType.formDoc, traitId) ?: continue
+        fields.firstOrNull { !namesField(type, it) }?.let {
+            throw KdrException.mkInput(
+                "'${GDF.pageFields}' names '$it' of '$traitId', which has no such field. A part of an object is named by its " +
+                    "path, 'address.city', and a list is named whole.",
+            )
+        }
+    }
     // The traits whose form shows only the fields its layout lists (issue #1071): a save writes those, and no others.
-    val shown = WorkflowFormRules.shownFields(cxt, cxt.client, declared, entries.mapNotNull { it[GE.traitId].toOptStr() }.toSet())
+    val shown = WorkflowFormRules.shownFields(cxt, cxt.client, declared, traitIds)
+    val keyOf = svc.pkFieldsOf(cxt, GedraDataType.formDoc)
     val edits = entries.map { entry ->
         val traitId = entry[GE.traitId].toOptStr()
             ?: throw KdrException.mkInput("A core details edit entry has no ${GE.traitId}.")
         // Absent data is not `{}` (issue #818): replacing an entry with nothing would store an empty one. The
         // endpoint's schema check already refuses it over HTTP; this holds for a caller reaching here from code.
-        val data = entryDataOf(
+        val sent = entryDataOf(
             entry, traitId,
             missingHint = " An edit save replaces each entry with the data it carries; to remove an entry, delete it " +
                 "(a patch with ${GedraEditAction.deleteOrNoOp.name}).",
         )
-        val form = shown[traitId] ?: return@map GedraEdit(GedraEditAction.addOrReplace, traitId, data = data)
+        val page = pageFields[traitId]
+        val data = if (page == null) sent else keepPaths(sent, page)
+        val form = shown[traitId]
+        if (form == null) {
+            if (page == null) return@map GedraEdit(GedraEditAction.addOrReplace, traitId, data = data)
+            return@map GedraEdit(
+                GedraEditAction.addOrMerge, traitId, data = data.withKey(sent, keyOf(traitId)), owns = page, dropsRuledOut = true,
+            )
+        }
         // A field the form does not show is not this save's to write. A derived one is the server's, dropped as it
         // always is, so it is let through to be.
         val outside = data.keys.filter { it !in form.fields && form.type.properties[it]?.valueType?.derived != true }
@@ -199,8 +231,15 @@ private fun editForm(
         }
         // Merged over what is stored: the fields this form shows are its answers -- one not sent was left empty -- and
         // every other field is another form's, kept as it is.
-        GedraEdit(GedraEditAction.addOrMerge, traitId, data = data, owns = form.fields)
+        val owns = page?.filterTo(HashSet()) { it.substringBefore('.') in form.fields } ?: form.fields
+        GedraEdit(
+            GedraEditAction.addOrMerge, traitId, data = data.withKey(sent, keyOf(traitId)), owns = owns, dropsRuledOut = page != null,
+        )
     }
     svc.patchGedras(cxt, mapOf(GedraDataType.formDoc to listOf(GedraPatchTarget(id, edits, underLock, checkWritten))), scope)
     return linkedMapOf<String, Any?>(WSF.saved to true, GDF.gedraId to id.fullId)
 }
+
+/** This part of an entry's data with the values of its key, [keyFields], from the data [sent]: what names the entry it edits. */
+private fun Map<String, Any?>.withKey(sent: Map<String, Any?>, keyFields: List<String>): Map<String, Any?> =
+    sent.filterKeys { it in keyFields } + this

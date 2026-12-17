@@ -181,13 +181,23 @@ object EmbedApi {
 
     /**
      * Runs [client]'s [workflow]'s [save] of its [task] with the [traits] it collects: a create, or with [gedraId] an
-     * edit of that form (issue #2029), which answers `saved` and the form's `gedraId`.
+     * edit of that form (issue #2029), which answers `saved` and the form's `gedraId`. An edit writes the [fields] given for a
+     * trait and leaves its others as stored (issue #2140, [GDF.pageFields]).
      */
     suspend fun saveForm(
-        client: String, workflow: String, task: String, save: String, gedraId: String?, traits: Map<String, Any?>,
+        client: String,
+        workflow: String,
+        task: String,
+        save: String,
+        gedraId: String?,
+        traits: Map<String, Any?>,
+        fields: Map<String, Set<String>> = emptyMap(),
     ): Map<String, Any?> {
         val entries = traits.map { (traitId, data) -> mapOf(GE.traitId to traitId, GE.data to data) }
-        val body = mapOf(GDF.workflowId to workflow, GDF.taskId to task, GDF.saveId to save, GDF.gedraId to gedraId, GDF.entries to entries)
+        val body = mapOf(
+            GDF.workflowId to workflow, GDF.taskId to task, GDF.saveId to save, GDF.gedraId to gedraId, GDF.entries to entries,
+            GDF.pageFields to fields.mapValues { it.value.toList() }.ifEmpty { null },
+        )
         return Http.sendApi("POST", clientPath(GEP.workflowSave, client), body.filterValues { it != null })[EP.results].toJsonMapOrEmpty()
     }
 }

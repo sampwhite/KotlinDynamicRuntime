@@ -298,6 +298,14 @@ object GDF {
     const val entries = "entries"
 
     /**
+     * On a workflow's `edit` save (issue #2140): by trait id, the fields the page has controls for, when that is not all of
+     * the trait. The save writes those -- one its entry leaves out is cleared -- and leaves every other field as stored, but
+     * for one those answers rule out, which is cleared. A dotted path names a part of an object (`address.city`); a list is
+     * named whole.
+     */
+    const val pageFields = "pageFields"
+
+    /**
      * A stored row's **computed display values** (issue #537): a list of `{traitId, label, value, kind}` the
      * list and read endpoints attach from the caller's client's trait-usage rules, so the forms table shows
      * the columns a client declared. Derived -- neither sent nor stored.
