@@ -37,10 +37,11 @@ class SiteContentService : ServiceInitializer, ContentServer {
         val site = placed?.def
         val pages = site?.pages
         if (site != null && pages != null) {
-            if (placed.root.isNotEmpty() && handler.appPath == placed.root) {
-                // The address without its slash is sent to the one with it, which the pages' relative links are written against.
+            if (handler.appPath == placed.root.ifEmpty { "/" } && !handler.target.endsWith("/")) {
+                // The site's address without its slash, `/cp` or `/cp/staff`, is sent to the one with it, which the pages'
+                // relative links are written against, and where the site's first page is known for a page below.
                 if (!handler.isRead) return false
-                handler.sendRedirect(handler.target + "/")
+                handler.sendRedirectToFolder()
                 return true
             }
             handler.pagesRoot = placed.root

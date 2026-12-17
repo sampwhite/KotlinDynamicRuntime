@@ -204,8 +204,9 @@ object MemberSites {
     fun live(config: KdrInstanceConfig): List<DeclaredSite> = config.get(SITE.liveKey) as? List<DeclaredSite> ?: emptyList()
 
     /**
-     * The names `KDR_SITES` gives, as written and before they are checked: for a component deciding what it contributes
-     * by whether one of its sites is live, which it does before the live sites are resolved.
+     * The names `KDR_SITES` gives, as written and before they are checked: for what runs before the live sites are resolved,
+     * such as a component deciding whether it loads. What a component contributes is asked for after, so it may ask for the
+     * [live] sites themselves, and for where a site's pages are ([pagesRootOf]).
      */
     fun liveNames(config: KdrInstanceConfig): List<String> =
         config.getEnvVar(SITE.liveEnvVar).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()

@@ -62,7 +62,7 @@ class StaticSitePages(private val resourceDir: String) : SitePages {
         if (!handler.target.endsWith("/") && '.' !in last) {
             val index = fileOf(handler.appPath.trimEnd('/') + "/") ?: return false
             if (javaClass.getResource(resourceOf(index)) == null) return false
-            handler.sendRedirect(handler.target + "/")
+            handler.sendRedirectToFolder()
             return true
         }
         return servePage(cxt, handler, handler.appPath)

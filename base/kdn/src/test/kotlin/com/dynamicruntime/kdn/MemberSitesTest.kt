@@ -308,6 +308,11 @@ class MemberSitesTest : StringSpec({
         // A folder's page is a page too.
         other.sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "<title>$placeholderTitle</title>"
 
+        // And so is the content root without its slash, which is sent to the address with it before anything is shown.
+        val bare = other.sendGetRequestRaw("/cp")
+        bare.rptResponseHeaders["location"] shouldBe mutableListOf("/cp/")
+        bare.rptResponseData.orEmpty() shouldNotContain "Member page"
+
         // What is not a page is served to everyone, so a placeholder can use the site's look.
         val style = other.sendGetRequestRaw("/cp/site.css")
         style.rptResponseData.orEmpty() shouldContain "Member page /site.css"
@@ -386,6 +391,8 @@ class MemberSitesTest : StringSpec({
         // An address without its slash goes to the one with it, a folder's within a site among them.
         for (path in listOf("/cp", "/cp/staff", "/cp/staff/more", "/cp/operator")) {
             get(anyone, path).rptResponseHeaders["location"] shouldBe mutableListOf("$path/")
+            // With what the link said after it.
+            anyone.sendGetRequestRaw(path, mapOf("ref" to "mail")).rptResponseHeaders["location"] shouldBe mutableListOf("$path/?ref=mail")
         }
 
         // A page's script tag is checked against the site it is a page of.

@@ -922,6 +922,11 @@ class RequestHandler : WebRequest {
         jettyResponse?.write(true, ByteBuffer.allocate(0), jettyCallback)
     }
 
+    /** Redirects to the address asked for with a slash after its path, and its query kept, which a folder's page is served at. */
+    fun sendRedirectToFolder() {
+        sendRedirect("$target/" + queryStr.orEmpty().let { if (it.isEmpty()) "" else "?$it" })
+    }
+
     // --- request reads (Jetty or test maps) ---------------------------------
 
     override fun getHeaderNames(): List<String> {
