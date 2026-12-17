@@ -101,7 +101,7 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
         val creators = creatorNamesOf(c, page.map { it.row }, null, scope)
         val items = page.map {
             val info = keys.infoOf(it.row, creatorName = creators[it.row[PF.createdBy].toOptLong()])
-            (it.owner?.let { owner -> info.withOwner(c, owner) } ?: info).toInfo(now)
+            it.owner.let { owner -> info.withOwner(c, owner) }.toInfo(now)
         }
         // One user's listing says how many of their keys still work, which is what a create is held to.
         val liveCount = userId?.let { id -> keys.listScoped(c, scope, id, AKEY.maxLiveKeys + 1) { keys.infoOf(it).isUsable(now) }.second }

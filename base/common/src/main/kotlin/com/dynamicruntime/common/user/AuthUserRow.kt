@@ -290,7 +290,7 @@ class AuthUserRow(
                 ADF.username.takeIf { needsRealUsername },
                 ADF.name.takeIf { name?.let(UserFieldUsers::looksLikeAddress) == true },
             )
-            ownAdminInfo() - withheld + (ADF.addressHidden to true)
+            ownAdminInfo() - withheld.toSet() + (ADF.addressHidden to true)
         } else {
             ownAdminInfo()
         }
