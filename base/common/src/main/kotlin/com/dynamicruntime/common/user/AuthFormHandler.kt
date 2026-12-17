@@ -576,10 +576,10 @@ class AuthFormHandler(
      * the first time and signs back in to it after, with no password and no mail. See [GuestAccounts].
      *
      * Refused where guests are not offered, and to a caller already signed in as a user, who logs out first. Every
-     * attempt counts against a per-address limit ([RL.guestPerIpMax]); making a guest counts against a tighter one
-     * ([RL.guestNewPerIpMax]) and the node's daily ceiling ([GuestAccounts.dailyMax]). A guest past its expiry is
-     * refused, its ID taken until the deployment is reset; so is one an administrator disabled, which typing its ID never
-     * re-enables.
+     * attempt counts against a per-address limit ([GuestAccounts.signInPerAddressMax]); making a guest counts against a
+     * tighter one ([GuestAccounts.newPerAddressMax]) and the node's daily ceiling ([GuestAccounts.dailyMax]). A guest
+     * past its expiry is refused, its ID taken until the deployment is reset; so is one an administrator disabled,
+     * which typing its ID never re-enables.
      *
      * Like Google's, a guest sign-in marks no device familiar ([completeLogin] with `byCode = false`): no code proved
      * anything. On a public test deployment it is admitted even where the public is refused sign-in
@@ -598,7 +598,7 @@ class AuthFormHandler(
         // The connection's own address when no proxy named the caller, so callers reaching the node directly are not
         // all one address: the limits on making guests are tight enough that one shared bucket would stop them all.
         val ip = cxt.forwardedFor ?: cxt.peerAddress ?: unknownIp
-        if (!rateLimiter.allow("guest:$ip", RL.guestPerIpMax, RL.guestPerIpWindowMs, nowMs)) {
+        if (!rateLimiter.allow("guest:$ip", GuestAccounts.signInPerAddressMax(config), RL.guestPerIpWindowMs, nowMs)) {
             throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyGuestAttempts), code = EXC.tooManyRequests)
         }
         val guestId = guestIdOf(typedId)
@@ -628,9 +628,11 @@ class AuthFormHandler(
      */
     private fun makeGuest(cxt: KdrCxt, guestId: String, address: String, ip: String, nowMs: Long): AuthUserRow {
         val config = cxt.instanceConfig
-        if (!rateLimiter.allow("guestnew:$ip", RL.guestNewPerIpMax, RL.guestNewPerIpWindowMs, nowMs) ||
-            !rateLimiter.allow(guestDayKey, GuestAccounts.dailyMax(config), RL.guestDayWindowMs, nowMs)
-        ) {
+        // Told apart, since the first is about the network the visitor is on and the second about the whole site.
+        if (!rateLimiter.allow("guestnew:$ip", GuestAccounts.newPerAddressMax(config), RL.guestNewPerIpWindowMs, nowMs)) {
+            throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyGuestsHere), code = EXC.tooManyRequests)
+        }
+        if (!rateLimiter.allow(guestDayKey, GuestAccounts.dailyMax(config), RL.guestDayWindowMs, nowMs)) {
             throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyGuests), code = EXC.tooManyRequests)
         }
         val now = cxt.now()

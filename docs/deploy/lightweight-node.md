@@ -258,6 +258,13 @@ is reset, as a reference instance's is. A guest ends `KDR_GUEST_DAYS` after it w
 may not invite people, have API keys, or upload files, and `KDR_GUEST_DAILY_MAX` bounds how many are made a day. On a
 public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
 
+One internet address may make three new guests an hour, and people on the same Wi-Fi usually share an address. So before
+you show the site to a group, such as a class or a meetup, set `KDR_GUEST_NEW_PER_ADDRESS_MAX` to more than the number
+of people, and restart. Leave some to spare, since a mistyped guest ID counts as a sign-in too. The limit on guest
+sign-ins from one address (20 in 15 minutes) rises with it, unless you set that one yourself with
+`KDR_GUEST_SIGN_IN_PER_ADDRESS_MAX`. Check that `KDR_GUEST_DAILY_MAX` leaves room for the group too. Set the limit back
+afterward, because an address allowed as many guests as the whole day could use them all up by itself.
+
 A test instance refuses to start in `dev` unless it is a public test deployment. A public test deployment refuses to
 start unless `KDR_TRUST_ENV_AUTH_HEADER` is set, and refuses `KDR_ASSUME_ENV_AUTH` unless `KDR_BIND_ADDRESS` is a
 loopback address. So a mistake in these settings stops the start, with a log line saying why, rather than leaving a

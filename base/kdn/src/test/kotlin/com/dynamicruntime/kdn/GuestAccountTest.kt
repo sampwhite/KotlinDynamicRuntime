@@ -52,7 +52,7 @@ import com.dynamicruntime.common.uiblock.UIB
  * does; and a guest is refused mail to others, API keys, and uploads.
  *
  * Its own instance: guest sign-in is instance configuration, which the tests also change while running (the days a guest
- * lasts, the daily ceiling), and they move the instance clock. The case with guests off uses the shared default.
+ * lasts, the limits), and they move the instance clock. The case with guests off uses the shared default.
  *
  * Theme: #GUEST.
  */
@@ -180,10 +180,16 @@ class GuestAccountTest : StringSpec({
         config.clock.advanceBy(2.days)
         val client = visitor("10.19.93.7")
         for (n in 1..3) guest(visitor("10.19.93.7"), "many$n-1993")
-        statusOf(signIn(client, "many4-1993")) shouldBe EXC.tooManyRequests
+        val fourth = signIn(client, "many4-1993")
+        statusOf(fourth) shouldBe EXC.tooManyRequests
+        // It says the limit is on the network, and what the visitor can do instead (issue #2147).
+        fourth[EP.errorMessage].toOptStr().orEmpty().let {
+            it shouldContain "the network you are on"
+            it shouldContain "register with your email address"
+        }
         // A guest already made is still signed back in to from that address, until every attempt is spent.
         guest(visitor("10.19.93.7"), "many1-1993")
-        var attempts = 5 // three made, one refused, one returning
+        @Suppress("CanBeVal") var attempts = 5 // three made, one refused, one returning
         while (attempts < 20) {
             signIn(visitor("10.19.93.7"), "many2-1993")
             attempts++
@@ -196,11 +202,53 @@ class GuestAccountTest : StringSpec({
         try {
             guest(visitor("10.19.93.8"), "ceiling1-1993")
             guest(visitor("10.19.93.9"), "ceiling2-1993")
-            statusOf(signIn(visitor("10.19.93.10"), "ceiling3-1993")) shouldBe EXC.tooManyRequests
+            val third = signIn(visitor("10.19.93.10"), "ceiling3-1993")
+            statusOf(third) shouldBe EXC.tooManyRequests
+            third[EP.errorMessage].toOptStr().orEmpty() shouldNotContain "the network you are on"
             config.clock.advanceBy(1.days + 1.minutes)
             guest(visitor("10.19.93.10"), "ceiling3-1993")
         } finally {
             config.put(GuestAccounts.dailyMaxEnvVar.name, null)
+        }
+    }
+
+    "a deployment raises the limit on new guests for a room sharing one address, and they all sign in (issue #2147)" {
+        config.clock.advanceBy(2.days)
+        val room = "10.21.47.1"
+        config.put(GuestAccounts.newPerAddressMaxEnvVar.name, "25")
+        try {
+            // Past the 20 sign-ins an address has by default too, which follow the raised limit up.
+            for (n in 1..25) guest(visitor(room), "room$n-2147")
+            statusOf(signIn(visitor(room), "room26-2147")) shouldBe EXC.tooManyRequests
+            // A limit on sign-ins of its own is held to as it is set, whatever the other.
+            config.put(GuestAccounts.signInPerAddressMaxEnvVar.name, "2")
+            for (n in 1..2) guest(visitor("10.21.47.2"), "own$n-2147")
+            val third = signIn(visitor("10.21.47.2"), "own3-2147")
+            statusOf(third) shouldBe EXC.tooManyRequests
+            third[EP.errorMessage].toOptStr().orEmpty() shouldContain "too many guest sign-ins"
+        } finally {
+            config.put(GuestAccounts.newPerAddressMaxEnvVar.name, null)
+            config.put(GuestAccounts.signInPerAddressMaxEnvVar.name, null)
+        }
+    }
+
+    "a limit that is not a whole number in its range is ignored, and no new guests is one" {
+        fun limits(newGuests: String?, signIns: String?): Pair<Int, Int> {
+            config.put(GuestAccounts.newPerAddressMaxEnvVar.name, newGuests)
+            config.put(GuestAccounts.signInPerAddressMaxEnvVar.name, signIns)
+            return GuestAccounts.newPerAddressMax(config) to GuestAccounts.signInPerAddressMax(config)
+        }
+        try {
+            limits(null, null) shouldBe (3 to 20)
+            limits("many", "0") shouldBe (3 to 20)
+            limits("-1", "2.5") shouldBe (3 to 20)
+            limits("0", "1") shouldBe (0 to 1)
+            // Only a higher one lifts the sign-ins with it.
+            limits("10", null) shouldBe (10 to 20)
+            limits("40", null) shouldBe (40 to 40)
+            limits("40", "30") shouldBe (40 to 30)
+        } finally {
+            limits(null, null)
         }
     }
 

@@ -24,8 +24,10 @@ import kotlin.time.Instant
  * on their date is deferred work (`deferred-work.md`, "When guests run on a deployment that isn't reset"). Whether a user is a guest's is its **address** ([isGuestAddress]), so a further user the guest
  * makes -- in a client of its own -- is a guest's as well, and refused what a guest is ([GuestRules]).
  *
- * The settings, all off or bounded by default: [signInEnvVar] offers it, [daysEnvVar] says how long a guest lasts, and
- * [dailyMaxEnvVar] bounds how many this node makes a day. The sign-in itself is `AuthFormHandler.signInAsGuest`.
+ * The settings, all off or bounded by default: [signInEnvVar] offers it, [daysEnvVar] says how long a guest lasts,
+ * [dailyMaxEnvVar] bounds how many this node makes a day, and [newPerAddressMaxEnvVar] and [signInPerAddressMaxEnvVar]
+ * bound what one internet address may do, which a deployment raises for a group sharing one (issue #2147). The sign-in
+ * itself is `AuthFormHandler.signInAsGuest`.
  *
  * Theme: #GUEST.
  */
@@ -36,6 +38,12 @@ object GuestAccounts {
 
     /** How many guests a node makes a day when [dailyMaxEnvVar] is unset. */
     const val defaultDailyMax = 200
+
+    /** How many new guests one internet address may make in an hour when [newPerAddressMaxEnvVar] is unset. */
+    const val defaultNewPerAddressMax = 3
+
+    /** How many guest sign-ins one internet address may make in 15 minutes when [signInPerAddressMaxEnvVar] is unset. */
+    const val defaultSignInPerAddressMax = 20
 
     /** Env var offering guest sign-in. */
     val signInEnvVar = EnvVarDef(
@@ -63,6 +71,28 @@ object GuestAccounts {
             "24 hours from the first. A value that is not a whole number of at least 0 is ignored; 0 makes none.",
     )
 
+    /** Env var bounding how many new guests one internet address may make. */
+    val newPerAddressMaxEnvVar = EnvVarDef(
+        "KDR_GUEST_NEW_PER_ADDRESS_MAX", group = ENVGRP.application, defaultDoc = "$defaultNewPerAddressMax",
+        description = "The most new guest accounts one internet address may make in an hour (issue #2147). People on the " +
+            "same Wi-Fi usually share an address, so raise it before showing the site to a group, such as a class or a " +
+            "meetup, to more than the number of people. A guest signing back in is not counted. `KDR_GUEST_DAILY_MAX` " +
+            "still bounds the whole node, and an address allowed as many could use up the day's guests by itself. Counted " +
+            "in memory, per node, in a window of an hour from the first. A value that is not a whole number of at least 0 " +
+            "is ignored; 0 makes none.",
+    )
+
+    /** Env var bounding how many guest sign-ins one internet address may make. */
+    val signInPerAddressMaxEnvVar = EnvVarDef(
+        "KDR_GUEST_SIGN_IN_PER_ADDRESS_MAX", group = ENVGRP.application,
+        defaultDoc = "$defaultSignInPerAddressMax, or `KDR_GUEST_NEW_PER_ADDRESS_MAX` when that is higher",
+        description = "The most guest sign-ins one internet address may make in 15 minutes (issue #2147), by new guests and " +
+            "returning ones, the refused ones included. It slows somebody guessing other people's guest IDs. Unset, it " +
+            "is never below `KDR_GUEST_NEW_PER_ADDRESS_MAX`, so raising that alone lets a group sign in together. Counted " +
+            "in memory, per node, in a window of 15 minutes from the first. A value that is not a whole number of at " +
+            "least 1 is ignored.",
+    )
+
     /** Whether guest sign-in is offered: [signInEnvVar]. */
     fun isOn(config: KdrInstanceConfig): Boolean = config.getEnvBool(signInEnvVar) == true
 
@@ -73,6 +103,19 @@ object GuestAccounts {
     /** The most guests this node makes a day: [dailyMaxEnvVar], else [defaultDailyMax]. */
     fun dailyMax(config: KdrInstanceConfig): Int =
         config.getEnvVar(dailyMaxEnvVar)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: defaultDailyMax
+
+    /** The most new guests one internet address may make in an hour: [newPerAddressMaxEnvVar], else [defaultNewPerAddressMax]. */
+    fun newPerAddressMax(config: KdrInstanceConfig): Int =
+        config.getEnvVar(newPerAddressMaxEnvVar)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: defaultNewPerAddressMax
+
+    /**
+     * The most guest sign-ins one internet address may make in 15 minutes: [signInPerAddressMaxEnvVar], else
+     * [defaultSignInPerAddressMax], or [newPerAddressMax] when that is higher -- each new guest is a sign-in too, so a
+     * lower limit here would quietly undo a raised one there.
+     */
+    fun signInPerAddressMax(config: KdrInstanceConfig): Int =
+        config.getEnvVar(signInPerAddressMaxEnvVar)?.trim()?.toIntOrNull()?.takeIf { it >= 1 }
+            ?: maxOf(defaultSignInPerAddressMax, newPerAddressMax(config))
 
     /** When a guest made at [madeAt] expires: [days] later. */
     fun expiresAt(config: KdrInstanceConfig, madeAt: Instant): Instant = madeAt + days(config).days

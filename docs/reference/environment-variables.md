@@ -129,11 +129,23 @@ The most guest accounts this node makes in a day (issue #1993), whoever asks: a 
 
 How many days a guest account lasts (issue #1993), from when it was made; signing in again never extends it. A value that is not a whole number of at least 1 is ignored.
 
+### `KDR_GUEST_NEW_PER_ADDRESS_MAX`
+
+**Default when unset:** 3
+
+The most new guest accounts one internet address may make in an hour (issue #2147). People on the same Wi-Fi usually share an address, so raise it before showing the site to a group, such as a class or a meetup, to more than the number of people. A guest signing back in is not counted. `KDR_GUEST_DAILY_MAX` still bounds the whole node, and an address allowed as many could use up the day's guests by itself. Counted in memory, per node, in a window of an hour from the first. A value that is not a whole number of at least 0 is ignored; 0 makes none.
+
 ### `KDR_GUEST_SIGN_IN`
 
 **Default when unset:** false
 
 Offers **guest accounts** (issue #1993): a visitor signs in with a guest ID they choose, and no email. The ID is the whole credential, so anyone who types it gets that account -- for a deployment whose accounts are disposable, such as a reference instance. A guest expires `KDR_GUEST_DAYS` after it was made, when its sign-in and sessions end (nothing is deleted), and may not invite or remind people, create users at other addresses, have API keys, or upload files. On a public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
+
+### `KDR_GUEST_SIGN_IN_PER_ADDRESS_MAX`
+
+**Default when unset:** 20, or `KDR_GUEST_NEW_PER_ADDRESS_MAX` when that is higher
+
+The most guest sign-ins one internet address may make in 15 minutes (issue #2147), by new guests and returning ones, the refused ones included. It slows somebody guessing other people's guest IDs. Unset, it is never below `KDR_GUEST_NEW_PER_ADDRESS_MAX`, so raising that alone lets a group sign in together. Counted in memory, per node, in a window of 15 minutes from the first. A value that is not a whole number of at least 1 is ignored.
 
 ### `KDR_LOAD_SAMPLE`
 

@@ -35,16 +35,10 @@ object RL {
     /** The per-IP send window, in milliseconds (15 minutes). */
     const val sendPerIpWindowMs = 15L * 60 * 1000
 
-    /** Guest sign-ins allowed per source IP within [guestPerIpWindowMs] (issue #1993), new guests or returning ones. */
-    const val guestPerIpMax = 20
-
-    /** The per-IP guest sign-in window, in milliseconds (15 minutes). */
+    /** The per-IP guest sign-in window, in milliseconds (15 minutes); its limit is [GuestAccounts.signInPerAddressMax]. */
     const val guestPerIpWindowMs = 15L * 60 * 1000
 
-    /** New guests allowed per source IP within [guestNewPerIpWindowMs] (issue #1993). */
-    const val guestNewPerIpMax = 3
-
-    /** The per-IP new-guest window, in milliseconds (1 hour). */
+    /** The per-IP new-guest window, in milliseconds (1 hour); its limit is [GuestAccounts.newPerAddressMax]. */
     const val guestNewPerIpWindowMs = 60L * 60 * 1000
 
     /** The window the node's daily ceiling on new guests is counted in, in milliseconds (24 hours). */
