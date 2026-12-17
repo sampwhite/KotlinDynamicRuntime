@@ -4,6 +4,7 @@ import com.dynamicruntime.common.gedra.workflow.WfColumnCategory
 import com.dynamicruntime.common.gedra.workflow.WfPhase
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.uiblock.UIB
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +25,7 @@ class FormWordsTest {
     @Test
     fun shipsTheAppsWords() {
         val shipped = FormWords.of(Copy(emptyMap()))
-        assertEquals(listOf("New form", "Create a form", "No forms match your search."),
+        assertEquals(listOf("New form", "New form", "No forms match your search."),
             listOf(shipped.newFormText, shipped.createFirstText, shipped.noneMatchText))
         assertEquals(listOf("1 form", "3 forms", "A form"), listOf(shipped.count(1), shipped.count(3), shipped.aFormCapitalized))
         assertEquals("No forms are listed here.", shipped.noneInStateText("listed"))
@@ -35,7 +36,7 @@ class FormWordsTest {
     fun everySentenceFollowsTheThreeWords() {
         // A client sets the three words, and every sentence made from them follows -- no sentence reworded.
         assertEquals(
-            listOf("New claim", "Edit claim", "View claim", "Delete claim", "Create a claim"),
+            listOf("New claim", "Edit claim", "View claim", "Delete claim", "New claim"),
             listOf(claims.newFormText, claims.editFormText, claims.viewFormText, claims.deleteFormText, claims.createFirstText),
         )
         assertEquals(
@@ -48,7 +49,7 @@ class FormWordsTest {
         assertEquals(true, intro.endsWith("one a claim uses is taken out of the claim first."), intro)
         // The article is the client's, so "an application" reads right where a sentence opens with it.
         val grants = wordsOf(mapOf(HFRAG.formWord to "application", HFRAG.formsWord to "applications", HFRAG.aFormWord to "an application"))
-        assertEquals("Create an application" to "An application", grants.createFirstText to grants.aFormCapitalized)
+        assertEquals("New application" to "An application", grants.createFirstText to grants.aFormCapitalized)
         // The words reach the pure rules that take them.
         assertEquals(listOf("No claim", "1 claim", "2 claims"), listOf(0, 1, 2).map { fileUsedByText(it, claims) })
         assertEquals("And 2 claims you may not open.", fileHiddenUsesText(2, claims))
@@ -79,6 +80,12 @@ class FormWordsTest {
         assertEquals("My files", filesPageName(ShellFacts(seesClientForms = false)))
         assertEquals("Files", filesPageName(ShellFacts(seesClientForms = true)))
         assertEquals("My files", filesPageName(ShellFacts()))
+        // The Clients page likewise (issue #2153), else by whether the caller sees every client.
+        val entry = { label: String -> mapOf(HFLD.id to "c", HFLD.label to label, UIB.action to HMENU.pageClients) }
+        assertEquals("My client", clientsPageName(facts(emptyMap(), entry("My client"))))
+        assertEquals("Our club", clientsPageName(facts(emptyMap(), entry("Our club"))))
+        assertEquals("My client", clientsPageName(ShellFacts()))
+        assertEquals("Clients", clientsPageName(ShellFacts(reach = CallerReach(allClients = true))))
         // The shell's copy gives the facts their words for a form.
         val config = homeConfigFrom(uiConfig(features = emptyMap(), state = emptyMap()))
         assertEquals("claim", shellFactsOf(config, Copy(mapOf(HFRAG.formsNs to mapOf(HFRAG.formWord to "claim")))).formWords.form)

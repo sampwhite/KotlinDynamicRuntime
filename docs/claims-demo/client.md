@@ -191,7 +191,7 @@ as the conference demo's [home page](../demo-client/client.md#home-page) explain
     "content": {
       "home": {
         "title": "Claims demo",
-        "intro": "The **Claims demo** is a small insurer's claims. A policyholder reports an incident, which is given a number as the report is filed, and adds photographs and a document as evidence. An adjuster assesses the claim and approves a payment of up to $5,000, while a larger one waits for a claims manager. The demo is shared with everyone who joins it: as an adjuster or a claims manager, you see the claims every visitor makes, and they see yours.\n\nAs a policyholder, open **My claims** from the menu, and choose **Create a claim** to report an incident. As an adjuster, this page lists the claims you can assess under **Waiting on you**, and as a claims manager, so does each payment over $5,000, for you to approve. [The demo's pages](/docs/claims-demo/README.md) show the configuration behind each step."
+        "intro": "The **Claims demo** is a small insurer's claims. A policyholder reports an incident, which is given a number as the report is filed, and adds photographs and a document as evidence. An adjuster assesses the claim and approves a payment of up to $5,000, while a larger one waits for a claims manager. The demo is shared with everyone who joins it: as an adjuster or a claims manager, you see the claims every visitor makes, and they see yours.\n\nAs a policyholder, open **My claims** from the menu, and choose **New claim** to report an incident. As an adjuster, this page lists the claims you can assess under **Waiting on you**, and as a claims manager, so does each payment over $5,000, for you to approve. [The demo's pages](/docs/claims-demo/README.md) show the configuration behind each step."
       },
       "forms": {
         "form": "claim",
@@ -211,14 +211,14 @@ as the conference demo's [home page](../demo-client/client.md#home-page) explain
 | Key | Where it is shown |
 | --- | --- |
 | `home.title`, `home.intro` | The home page: what the demo is, and where each role starts. |
-| `forms.form`, `forms.forms`, `forms.aForm` | What the app calls a form, wherever it names one: the forms list's **Create a claim** and **New claim**, its count of claims, a step's page, and the files page. |
+| `forms.form`, `forms.forms`, `forms.aForm` | What the app calls a form, wherever it names one: the forms list's **New claim**, its count of claims, a step's page, and the files page. |
 | `forms.whatIsThis` | The forms list, when **What is this?** beside its heading is opened. |
 | `workflowCell.waitingOnOwner` | The forms list, for a step waiting on the policyholder, seen by somebody else. |
 | `workflowCell.notStarted` | A step's page, under its title, before the claim has started it. |
 
 **One word for a form.** The three `forms` keys `form`, `forms`, and `aForm` are what the app calls a form, and the
 sentences a policyholder or an adjuster meets that name one are made from them. So the demo sets the three, and they
-read "claim" where the app would say "form": **Create a claim**, *3 claims*, and *Couldn't save the claim.* among them.
+read "claim" where the app would say "form": **New claim**, *3 claims*, and *Couldn't save the claim.* among them.
 Some of those sentences are keys too, for a client that wants one worded otherwise, but the demo has no need to change
 any. Only the pages for the platform's own administrators keep "form".
 

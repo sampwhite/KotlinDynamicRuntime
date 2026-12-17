@@ -40,7 +40,7 @@ class GuestAccountTest {
         val text = guestNoteText(GuestFacts("ada", "2027-01-01T18:00:00Z")) { "Jan 1, 2027, 10:00 AM PT" }
         assertTrue(text.contains("temporary guest account, ada"), text)
         assertTrue(text.contains("ends on Jan 1, 2027, 10:00 AM PT"), text)
-        assertTrue(text.contains("can't invite people, create API keys, or upload files"), text)
+        assertTrue(text.contains("can't invite people, create API keys, or attach files to forms"), text)
         // Never that it is deleted: nothing deletes a guest (#1994 was closed).
         assertTrue(!text.contains("delete"), text)
         assertTrue(!guestNoteText(GuestFacts("ada", null)).contains("ends on"))

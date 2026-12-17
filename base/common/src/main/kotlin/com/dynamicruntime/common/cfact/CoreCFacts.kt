@@ -84,7 +84,7 @@ object CFACTS {
     const val guestSignInOffered = "kdr:guestSignInOffered"
 
     /**
-     * The caller acts as a guest's user (issue #1993), refused what a guest is -- mail to others, API keys, uploads --
+     * The caller acts as a guest's user (issue #1993), refused what a guest is -- mail to others, API keys, form files --
      * so a menu or a card leaves out what would be refused.
      *
      * Theme: #GUEST.
@@ -519,7 +519,7 @@ fun addCoreCFacts(collector: SchemaCollector) {
             CFACTS.guest, CFGRP.caller,
             "True when the caller acts as a guest's user: one signed in with a guest ID, or a further user the guest " +
                 "made. A guest may not invite or remind people, create users at other addresses, have API keys, or " +
-                "upload files, so what offers those is left out.",
+                "attach files to forms, so what offers those is left out.",
             // Delivered to the frontend, so a page hides a control a guest would be refused.
             toFrontend = true,
             scope = CScope.caller,

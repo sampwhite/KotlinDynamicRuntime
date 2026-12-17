@@ -165,7 +165,7 @@ fun designDemoConfig(cxt: KdrCxtBase = LiteCxt(), client: String = DesignDemo.cl
                     "The **Design demo** is an event request form, built to be taken apart in Design View. Each part of the " +
                         "form, from a field's label and hint to a field only administrators see, comes from configuration " +
                         "that you can look at and change.\n\n" +
-                        "Open **Forms** from the menu, and choose **Create a form** to start an event request. Then choose " +
+                        "Open **Forms** from the menu, and choose **New form** to start an event request. Then choose " +
                         "**Design** at the end of the form's header: each part of the form is outlined, and choosing one " +
                         "shows the definition behind it.",
                 )

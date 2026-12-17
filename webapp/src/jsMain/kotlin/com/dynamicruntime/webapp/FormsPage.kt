@@ -1042,6 +1042,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                         // The same filter as one click (issue #1637), counted as Home's card counts it.
                         waitingToggle = waitingToggle(
                             appliedSearch, yourTurnCount, homeCopy.t(HFRAG.formsNs, HFRAG.waitingToggle, "Waiting on you"),
+                            hint = homeCopy.opt(HFRAG.formsNs, HFRAG.waitingHint).orEmpty(),
                         )
                         onToggleWaiting = {
                             // Applied at once, over what is applied: a draft typed and not applied stays a draft.

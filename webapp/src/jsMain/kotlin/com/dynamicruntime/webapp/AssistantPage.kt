@@ -42,6 +42,9 @@ private const val panelConversation = "assistant-conversation"
 private const val panelDrafts = "assistant-drafts"
 private const val panelAllowance = "assistant-allowance"
 
+/** Under the Conversation panel's heading: what the assistant writes changes nothing for the client's people yet. */
+private const val conversationNote = "What the assistant writes is a draft, until you publish it."
+
 /**
  * The configuration assistant (issue #1527): a client administrator says what they want, and the assistant drafts it in the
  * client's sandbox, for them to try there and publish from the Clients page. Panels: the sandbox, when the client has
@@ -56,6 +59,7 @@ private const val panelAllowance = "assistant-allowance"
  * the last it has, and stops when it is idle.
  */
 val AssistantPage = FC<Props> {
+    val shellFacts = useShellFacts()
     val generation = useRefreshGeneration()
     val bump = useRefreshBump()
     var status by useState<AssistantStatus?>(null)
@@ -383,7 +387,7 @@ val AssistantPage = FC<Props> {
                 "The configuration assistant is an AI. It drafts changes to your client, and a person reviews and publishes " +
                     "them: it never publishes anything itself. Say what you want: a workflow, a form that asks for more, " +
                     "plainer wording, a menu item, a column in the forms list, or a report. The draft is made in your " +
-                    "sandbox, for you to try there and publish from the sandbox's Clients page."
+                    "sandbox, for you to try there, and then to publish under ${clientsPageName(shellFacts)} in the menu."
             )
         }
         val current = status
@@ -474,7 +478,8 @@ val AssistantPage = FC<Props> {
                         panelNote(sandboxError, null, "Couldn't turn on the sandbox.")
                     }
                 }
-                panel(panelConversation, titles.getValue(panelConversation), kind = PanelKind.live) {
+                // Its buttons act at once, but what comes of them is a draft (issue #2153), so it says that instead.
+                panel(panelConversation, titles.getValue(panelConversation), kind = PanelKind.live, liveNote = conversationNote) {
                     // What its New form asks for is the code's for a client defined there (issue #1569).
                     if (current.definedInCode) {
                         p {

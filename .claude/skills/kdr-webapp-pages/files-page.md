@@ -15,7 +15,7 @@ file store browser (`file-store-page.md`), which shows a bucket's objects and kn
   page could only say there are none. The listing is held to the client the caller acts in, however far their reach,
   and an editor's leaves out a file someone else uploaded that only traits hidden from them use (issue #2078, a
   trait's read rule), which they could not open.
-- **A guest uploads nothing** (issue #1995), so its page lists no files of its own; a form's file field says why in
+- **A guest attaches no file to a form** (issue #1995), so its page lists no files of its own; a form's file field says why in
   place of **Upload…** (`forms-listing.md`).
 - **Only the latest read is drawn** (`asked`): an answer to a read a later filter replaced is dropped, so the rows always
   belong to the filter shown.

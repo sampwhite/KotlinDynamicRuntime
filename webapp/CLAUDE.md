@@ -428,7 +428,8 @@ all of them.
      says "Unsaved changes" while the draft is dirty (`panel(..., dirty = ...)`). A draft too long for its footer to
      stay in sight uses a sticky `SaveBar` instead, as the copy editor does for a copy file.
    - **Live**: each button acts at once and is labeled with its verb ("Send invitation", "Create key"); the panel
-     says so under its heading ("Changes here take effect immediately.").
+     says so under its heading ("Changes here take effect immediately."), or what is true instead where its buttons act
+     at once but change nothing in force (`liveNote`: the assistant's conversation, whose result is a draft).
    - **A panel may change kind with its state, never be both at once.** Profile's Sign-in is live (ask for a code,
      remove the password) until a code is sent, then a draft (the code and the new password) until it is saved or
      canceled.

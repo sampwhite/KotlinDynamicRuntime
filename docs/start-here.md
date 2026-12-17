@@ -83,8 +83,8 @@ For a person who sets up a client and looks after it: its forms and workflows, i
    person, choose who sees the workflow, and read its report.
 2. **The Getting started checklist,** on a new client's home page, which lists the first things a client needs before
    its people use it, and checks each one off once it is done.
-3. **The Clients page's "What is this?" links.** Each panel of the page explains itself: the sandbox and publishing,
-   the workflows, the menu, the words and images a client shows, and the rest.
+3. **The "What is this?" links on your client's page.** Each panel of **My client** explains itself: the
+   sandbox and publishing, the workflows, the menu, the words and images a client shows, and the rest.
 4. **[What a client is](reference/what-a-client-is.md),** a client as a whole, in the order to read it: its
    definition, its people and forms, its configuration, its sandbox and publishing, and its pages.
 5. **[Making changes](reference/making-changes.md),** for each kind of change to a client: the editor that makes it,

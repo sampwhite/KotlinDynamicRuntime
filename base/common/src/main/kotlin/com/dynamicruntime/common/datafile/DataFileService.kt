@@ -162,8 +162,8 @@ object DataFileService {
      * room for it.
      */
     fun begin(cxt: KdrCxt, fileName: String?, mimeType: String, declaredSize: Long): Map<String, Any?> {
-        // A guest uploads nothing (issue #1993); removing a file it has stays its own to do.
-        GuestRules.requireNotGuest(cxt, GuestRules.ACT.uploadFiles)
+        // A guest attaches no file to a form (issue #1993); removing a file it has stays its own to do.
+        GuestRules.requireNotGuest(cxt, GuestRules.ACT.attachFiles)
         val kind = FileKinds.declaredKind(mimeType) ?: throw KdrException.mkInput(
             "A file may be one of these kinds: ${FileKinds.kinds.joinToString(", ") { it.label }}. This one was sent as '$mimeType'.",
         )
@@ -312,7 +312,7 @@ object DataFileService {
      * would gain nothing for. Answers the file's record; refused as the three are, and a file refused leaves nothing.
      */
     fun uploadWhole(cxt: KdrCxt, fileName: String?, mimeType: String, bytes: ByteArray): Map<String, Any?> {
-        GuestRules.requireNotGuest(cxt, GuestRules.ACT.uploadFiles)
+        GuestRules.requireNotGuest(cxt, GuestRules.ACT.attachFiles)
         if (bytes.size > DFILE.chunkBytes) {
             throw KdrException(
                 "A file sent in one request is at most ${DFILE.chunkBytes} bytes; upload this one in chunks.", code = EXC.payloadTooLarge,

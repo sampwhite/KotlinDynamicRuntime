@@ -34,9 +34,10 @@ A client whose forms are claims or applications says so once: the `home` file's 
 
 - **Keys of their own**, each a template over `${form}`, `${forms}`, and `${aForm}`, with a `none` copy note since they
   follow the words: **New form** (`newForm`, also a creation workflow's title while it loads), **Edit form**
-  (`editForm`), **View form** and **Delete form** (`viewForm`, `deleteForm`), the empty list's **Create a form**
-  (`createFirst`), and its empty lines (`noneYet`, `noneToList`, `noneMatch`, and a workflow listing's `noneInState`,
-  over `${state}` too). A client's template that names something it is not given falls back to the shipped sentence.
+  (`editForm`), **View form** and **Delete form** (`viewForm`, `deleteForm`), the empty list's button (`createFirst`,
+  **New form** too, so the button has one name and the page it opens has it, issue #2153), and its empty lines
+  (`noneYet`, `noneToList`, `noneMatch`, and a workflow listing's `noneInState`, over `${state}` too). A client's
+  template that names something it is not given falls back to the shipped sentence.
 - **Words in code**, never keys: the count and "Show more" (`listingCountText`, `showMoreBar`, given the two words), the
   saved note (`savedNotShownNote`), the delete questions (`deleteFormQuestion`, `deleteRowQuestion`), the errors, a
   workflow's page's notes (`workflowNote`, `coreDetailsNote`), the core details page, the raw edit page a form's own page
@@ -237,7 +238,7 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   button, since a new form is in no workflow yet. The exception is the listing of every form the workflow applies to (no
   state chosen, nothing narrowing it, every row loaded) where none is one the workflow can start on
   (`workflowLacksForm`): it says the workflow runs on a form already made, or can start on none of those listed
-  (`workflowNeedsFormNote`), over **Create a form** or **New form**. The new form comes back to this listing, flashed,
+  (`workflowNeedsFormNote`), over **New form**. The new form comes back to this listing, flashed,
   with the workflow's Start in its row. It is offered only for a workflow a new form may start (`startsOnNewForm`:
   normal, and in its engagement window), read from the workflow view with no form; that view also gives the heading its
   label when no listed form shows the workflow, as the summary then does not name it.
@@ -422,7 +423,8 @@ approve gates apply, narrowed to the person the step names:
   may engage is the eligibility tests' alone, and no CTA filter applies before the form is in. To anyone the first task
   does not ask, such a Start is **waiting** rather than available (issue #1690): the summary says the workflow
   highlights its Start (`highlightStart`), and `waitingReasons` gives the first task's reason, so nobody is invited to
-  begin another person's work.
+  begin another person's work. A Start the workflow does not highlight is **not counted**, though its row shows a
+  Start button: the toggle's tooltip says so (`forms.waitingHint`), and the page's "What is this?" (issue #2153).
 
 And a save waits on nobody the owner-only rule (issue #1433) keeps out: an editor, on a form kept to its owner, who is
 neither its owner nor a reviewer of its current work. An approval is not a change to the form, so that rule never keeps

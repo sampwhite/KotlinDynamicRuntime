@@ -159,6 +159,10 @@ ID gets the same account, which ends some days after it is made. For an account 
    added after it, "Waiting on you (3)". -/
 /-where Forms: the filter above the list onto the forms waiting on you. -/
 # +waitingToggle Waiting on you
+/- What the filter counts, as its tooltip (issue #2153): a workflow a person may start shows a Start button on its row,
+   and is counted only where the workflow highlights its Start. Plain text. -/
+/-where none: the tooltip of the filter onto the forms waiting on you; what it says holds for every client. -/
+# +waitingHint Forms with a step that is yours to take now. A workflow you can start, but do not have to, is not counted.
 /- The forms listing's "What is this?" (issue #1337): what a form is, and the workflows it may be in. -/
 /-where Forms: what "What is this?" beside the heading explains. -/
 # +whatIsThis
@@ -170,7 +174,8 @@ A **workflow** is a process a form goes through, such as a review or a follow-up
 step that somebody does: filling in part of the form, or approving it. One form can be in several workflows at once,
 since each one works on the parts of the form it needs. Where the listing shows workflows, a column of the steps
 waiting on you comes first, and **Workflows** shows where the form stands in the rest; a client may show them all in
-one **Workflows** column.
+one **Workflows** column. A workflow you can start, but do not have to, is not waiting on you, and has **Start** beside
+its name.
 
 /- What the client calls a form (issue #1940): the word, its plural, and with its article. The app's sentences about
    forms use them -- the keys after them, a count ("1 form", "12 forms"), a confirmation, an error -- so a client whose
@@ -183,8 +188,7 @@ one **Workflows** column.
 /-where Forms: the word for forms, in the forms list's count and what it says when it is empty, and on the Files
    page. -/
 # +forms forms
-/-where Forms: the word for a form with its article, in the forms list's Create a form button and on a workflow's
-   page. -/
+/-where Forms: the word for a form with its article, in what a workflow's page and the Files page say of one. -/
 # +aForm a form
 /-where none: follows the client's word for a form; the forms list's button that makes one. -/
 # +newForm New ${form}
@@ -194,8 +198,10 @@ one **Workflows** column.
 # +viewForm View ${form}
 /-where none: follows the client's word for a form; the button that deletes a form opened from the list. -/
 # +deleteForm Delete ${form}
+/- The same words as `newForm`, so the button has one name and the page it opens has it too (issue #2153). A client may
+   still give an empty list's its own. -/
 /-where none: follows the client's word for a form; the button an empty forms list offers. -/
-# +createFirst Create ${aForm}
+# +createFirst New ${form}
 /-where none: follows the client's word for a form; the list of a person's own forms, while it has none. -/
 # +noneYet You haven't created any ${forms} yet.
 /-where none: follows the client's word for a form; the list, for an account that may list no forms at all. -/

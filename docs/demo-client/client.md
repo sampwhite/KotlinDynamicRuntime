@@ -84,7 +84,7 @@ and the introduction, so that its home page says what the demo is and where to s
   "content": {
     "home": {
       "title": "Conference demo",
-      "intro": "The **Conference demo** is a small conference's call for talks. Speakers submit the talks they want to give, a committee reviews and accepts each one, and an organizer confirms it for the program. The demo is shared with everyone who joins it, so you see the talks other visitors add, and they see yours.\n\nAs a speaker, open **My forms** from the menu, and choose **Create a form** to submit a talk. As a member of the committee, once a talk is ready for your review, this page lists it under **Waiting on you**, and as an organizer, so does each talk the committee has accepted, for you to confirm. [Part 2 of the walk-through](/docs/walk-through.md#part-2-the-conference-demo) takes you through all three, a step at a time."
+      "intro": "The **Conference demo** is a small conference's call for talks. Speakers submit the talks they want to give, a committee reviews and accepts each one, and an organizer confirms it for the program. The demo is shared with everyone who joins it, so you see the talks other visitors add, and they see yours.\n\nAs a speaker, open **My forms** from the menu, and choose **New form** to submit a talk. As a member of the committee, once a talk is ready for your review, this page lists it under **Waiting on you**, and as an organizer, so does each talk the committee has accepted, for you to confirm. [Part 2 of the walk-through](/docs/walk-through.md#part-2-the-conference-demo) takes you through all three, a step at a time."
     }
   }
 }

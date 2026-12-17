@@ -109,7 +109,7 @@ open the forms list, and rewords two of Home's cards, as the end of [The words](
 | Forms: the filter above the list onto the forms waiting on you. | `home: forms.waitingToggle` | Waiting on you | Needs you |
 | Forms: the word for a form in the forms list's buttons, its count, and what it says when it is empty, and on a workflow's page and the Files page. | `home: forms.form` | form | application |
 | Forms: the word for forms, in the forms list's count and what it says when it is empty, and on the Files page. | `home: forms.forms` | forms | applications |
-| Forms: the word for a form with its article, in the forms list's Create a form button and on a workflow's page. | `home: forms.aForm` | a form | an application |
+| Forms: the word for a form with its article, in what a workflow's page and the Files page say of one. | `home: forms.aForm` | a form | an application |
 | Forms: what "What is this?" beside the heading explains. | `home: forms.whatIsThis` | A **form** is one document: what was entered… | Each row is one **application**: a request for… |
 | Forms: the link in the workflow column that starts a workflow on a form, and the button that starts it on the workflow's page. | `home: workflowCell.start` | Start | Begin |
 | Forms: the link in the workflow column to a workflow that is your turn, when its step names nothing more specific. | `home: workflowCell.continue` | Continue | Pick up |
@@ -187,10 +187,10 @@ says them when a type can't be changed once saved. The demo's applications have 
 these words. It rewords them anyway, as it rewords every key a client is likely to reword.
 
 **One word for a form.** The keys `forms.form`, `forms.forms`, and `forms.aForm` are what the app calls a form, and
-the sentences an applicant or a reviewer meets that name one are made from them: the forms list's **Create an
-application** and **New application**, its count of applications, what it says when it is empty, and a step's page. So
-the demo sets the three rather than each sentence. Several of those sentences are keys too (each one's note says it
-follows the word), for a client that wants one worded otherwise.
+the sentences an applicant or a reviewer meets that name one are made from them: the forms list's **New application**,
+its count of applications, what it says when it is empty, and a step's page. So the demo sets the three rather than each
+sentence. Several of those sentences are keys too (each one's note says it follows the word), for a client that wants
+one worded otherwise.
 
 **Some words are not copy.** The menu's **My forms** is a menu item, not copy, so the bundle renames it in a
 `kdr:uiBlockDef` slot instead: **My applications** for an applicant, and **Applications** for a reviewer, who lists every
@@ -205,7 +205,7 @@ which it replaces whole.
 
 Join the demo as an applicant (see [Try it](README.md#try-it)), and open **My applications** from the menu.
 
-1. Choose **Create an application**, and type a project's name and an amount. Under **Proposal**, choose its **Kind of
+1. Choose **New application**, and type a project's name and an amount. Under **Proposal**, choose its **Kind of
    project** and say **Why it matters** (both required here), and choose **Create the application**.
 2. In the forms list, the application's workflow column offers **Begin** on its **Budget** step, and says its
    **Review** is **With someone else**. On a narrow screen the column folds to counts: **1 ready to begin · 1 with

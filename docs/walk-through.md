@@ -98,7 +98,7 @@ what you leave out, and you can ask for changes, within the monthly allowance th
 ### Try it
 
 Under the draft marked **workflows**, choose **Try it in the sandbox**. The page lists the forms the new workflow can
-run on. There are none yet, so it offers **Create a form**. Choose it, and type
+run on. There are none yet, so it offers **New form**. Choose it, and type
 
 <!-- kdr-walk: aiSandboxForm -->
 | Field | What to type |
@@ -131,7 +131,7 @@ So far, only your sandbox has the workflow. The assistant cannot publish anythin
 ### Use it
 
 In the bar, choose **Book Club Sandbox**, and then **Back to Book Club**. Open **Forms** from the menu, and choose
-**Create a form**. This list is your client's own, so the form you made in the sandbox is not in it:
+**New form**. This list is your client's own, so the form you made in the sandbox is not in it:
 
 <!-- kdr-walk: aiForm -->
 | Field | What to type |
@@ -199,7 +199,7 @@ Speaker]**. The menu and your home page are now the conference demo's.
 
 ### Submit a talk
 
-Open **My forms** from the menu, and choose **Create a form**. The form that opens is **Start a talk submission**.
+Open **My forms** from the menu, and choose **New form**. The form that opens is **Start a talk submission**.
 It shows the talk's id, such as **T-007**, which the conference gives it, and asks for one thing:
 
 <!-- kdr-walk: workflow=createTalk -->
@@ -440,8 +440,7 @@ template collects to start with. Then choose **Book suggestion**. Leave **Seen b
 
 ### Try it in the sandbox
 
-Open **Forms** from the menu, and choose **Create a form**, or **New form** if the sandbox has a form already. The form
-that opens is **New form**:
+Open **Forms** from the menu, and choose **New form**. The form that opens has the same name:
 
 <!-- kdr-walk: sandboxForm -->
 | Field | What to type |
@@ -565,7 +564,7 @@ saying what the account is. Choose **Accept and sign in**, and you are signed in
 
 As a guest, you have no invitation to open. Choose your name in the bar, and choose **Book Club · Member**.
 
-As that user, open **My forms**, and choose **Create a form**:
+As that user, open **My forms**, and choose **New form**:
 
 <!-- kdr-walk: invitedForm -->
 | Field | What to type |
@@ -751,7 +750,7 @@ Choose **Save the review**. If the workflow is not what you wanted, tell the ass
 JSON in the bundle editor, and try it again.
 
 This workflow runs on a form that already exists. If your sandbox has none, the list that the assistant takes you to says
-so and offers **Create a form**. Once the form is made, you are back at the list, ready to start the workflow.
+so and offers **New form**. Once the form is made, you are back at the list, ready to start the workflow.
 
 ### Add an approval
 

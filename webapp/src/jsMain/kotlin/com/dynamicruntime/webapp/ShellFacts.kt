@@ -14,7 +14,8 @@ import react.use
  * - [formsEntryLabel] is the label of **the menu entry that opens the forms listing**, as this caller's menu has it
  *   -- the shipped words, or a client's own if its configuration renamed the entry. The page takes its name from
  *   that, so the two cannot differ. Null when the caller's menu has no such entry (a client hid it), or the shell
- *   has not been told. [filesEntryLabel] is the same for the entry that opens the Files page (issue #1940).
+ *   has not been told. [filesEntryLabel] is the same for the entry that opens the Files page (issue #1940), and [clientsEntryLabel]
+ *   for the one that opens the Clients page (issue #2153).
  * - [seesClientForms] is whether the caller's listings reach beyond their own rows (`HFEAT.seesClientForms`): what
  *   the name falls back on. True for a client's administrator and for an editor (issue #1432), false for everyone
  *   else -- and **null until the shell has been told**, which is a moment after a hard reload, or for good when its
@@ -47,6 +48,7 @@ data class ShellFacts(
     val seesClientForms: Boolean? = null,
     val formsEntryLabel: String? = null,
     val filesEntryLabel: String? = null,
+    val clientsEntryLabel: String? = null,
     val docs: List<HomeLink> = emptyList(),
     val sourceRepoBase: String? = null,
     val privacyPolicy: String? = null,
@@ -117,6 +119,7 @@ fun shellFactsOf(config: HomeConfig, shellCopy: Copy? = null): ShellFacts = Shel
     seesClientForms = config.seesClientForms,
     formsEntryLabel = menuLabelOf(config, HMENU.pageForms),
     filesEntryLabel = menuLabelOf(config, HMENU.pageFiles),
+    clientsEntryLabel = menuLabelOf(config, HMENU.pageClients),
     docs = config.links,
     sourceRepoBase = config.sourceRepoBase,
     privacyPolicy = config.privacyPolicy,
@@ -191,6 +194,13 @@ fun formsListingName(facts: ShellFacts): String =
  */
 fun filesPageName(facts: ShellFacts): String =
     facts.filesEntryLabel ?: if (facts.seesClientForms == true) "Files" else "My files"
+
+/**
+ * What the Clients page is called for this caller (issue #2153), where a sentence sends them to it: the menu entry's own
+ * label, as [formsListingName] does for the forms list. Otherwise the shipped words: "Clients" for an administrator who
+ * sees every client, and "My client" for one who administers only theirs. Pure, covered under `jsNodeTest`.
+ */
+fun clientsPageName(facts: ShellFacts): String = facts.clientsEntryLabel ?: if (facts.reach.allClients) "Clients" else "My client"
 
 /** The label of the caller's menu entry that routes to [page], or null where the menu has none. */
 private fun menuLabelOf(config: HomeConfig, page: String): String? =

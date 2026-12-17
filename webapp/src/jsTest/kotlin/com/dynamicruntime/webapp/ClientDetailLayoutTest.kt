@@ -13,9 +13,12 @@ import kotlin.test.assertTrue
 
 /** The client page's layout (issue #1397): its header, the definition's groups, and the Menu panel's filter. */
 class ClientDetailLayoutTest {
-    private fun row(sandboxOf: String? = null, hasSandbox: Boolean = false, staticHere: Boolean = false) = ClientOverview(
+    private fun row(
+        sandboxOf: String? = null, hasSandbox: Boolean = false, staticHere: Boolean = false, sandboxOfName: String? = null,
+    ) = ClientOverview(
         "acme", "Acme", ClientStatus.present.name, GedraConfigOrigin.stored.name, 1, 3, 5, 2, 4, true, emptyList(), 0, 0,
         sandboxOf = sandboxOf, hasSandbox = hasSandbox, publishedOnly = hasSandbox || sandboxOf != null, staticHere = staticHere,
+        sandboxOfName = sandboxOfName,
     )
 
     private fun definition() = parseClientDefinition(
@@ -79,6 +82,9 @@ class ClientDetailLayoutTest {
         assertEquals(listOf("Loaded"), clientStatusChips(row(), 0))
         assertEquals(listOf("Loaded, 2 issues forgiven", "Has a sandbox"), clientStatusChips(row(hasSandbox = true), 2))
         assertEquals(listOf("Loaded", "Sandbox of acme"), clientStatusChips(row(sandboxOf = "acme"), 0))
+        // By its name where the row has one (issue #2153): a self-serve client's ID is generated.
+        val named = row(sandboxOf = "free_bc1", sandboxOfName = "Book Club")
+        assertEquals(listOf("Loaded", "Sandbox of Book Club"), clientStatusChips(named, 0))
         assertEquals(emptyList(), clientStatusChips(null, 0))
 
         fun line(row: ClientOverview?, defSandbox: Boolean = false) = clientSaveEffectLine(row, pageEditing("acme", row, defSandbox))
@@ -86,6 +92,7 @@ class ClientDetailLayoutTest {
         // A client with a sandbox is changed there (issue #1824), and its page leads there after the line.
         assertEquals(true, line(row(hasSandbox = true))!!.contains("changed in its sandbox"))
         assertEquals(true, line(row(sandboxOf = "acme"))!!.contains("acme's configuration"))
+        assertEquals(true, line(row(sandboxOf = "free_bc1", sandboxOfName = "Book Club"))!!.contains("Book Club's configuration"))
         // A client that takes nothing stored here saves nothing from this page.
         assertNull(line(row(staticHere = true)))
     }

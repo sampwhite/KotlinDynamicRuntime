@@ -496,13 +496,13 @@ object AssistantTools {
         AssistantTool(
             ATOOL.readWebAssets,
             "Reads the client's web assets -- its favicon and brand mark -- each with what image it shows now, if any. " +
-                "Images are uploaded by a person on the Clients page, never by you.",
+                "Images are uploaded by a person on the client's page, never by you.",
             objectSchema(), HttpMethod.GET, UADEP.clientWeb,
         ) { run, _ -> run.call(HttpMethod.GET, UADEP.clientWeb) },
         AssistantTool(
             ATOOL.readFileRefs,
             "Reads the client's file refs: the named images its copy may show as ![alt](ref:<name>), each with the file it " +
-                "names. Files are uploaded by a person on the Clients page, never by you.",
+                "names. Files are uploaded by a person on the client's page, never by you.",
             objectSchema(), HttpMethod.GET, UADEP.clientFiles,
         ) { run, _ -> run.call(HttpMethod.GET, UADEP.clientFiles) },
         AssistantTool(
