@@ -33,7 +33,7 @@ class HomePageDocumentTest : StringSpec({
             .map { it.widget ?: "copy:${it.copy}" }
         widgets shouldBe listOf(
             PageWidgets.testAccess.name, PageWidgets.hero.name, PageWidgets.pageTitle.name, PageWidgets.jumpLinks.name,
-            PageWidgets.cardsBlock.name, "copy:home.intro", PageWidgets.cardsBlock.name,
+            PageWidgets.cardsBlock.name, "copy:publicHome.assistantIntro", "copy:home.intro", PageWidgets.cardsBlock.name,
             "copy:publicHome.walkThrough", PageWidgets.joinableDemos.name, PageWidgets.createOwnClient.name,
             PageWidgets.docLinks.name,
         )

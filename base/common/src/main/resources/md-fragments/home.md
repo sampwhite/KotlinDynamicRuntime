@@ -58,6 +58,10 @@ section, and says what to read for what you want to do.
  "$comment": "The new client's checklist, above the introduction: for an administrator of a self-serve client while a step is left."}
 ```
 ```kdr-ui
+{"id": "assistantIntro", "copy": "publicHome.assistantIntro", "cfactExpression": "kdr:anonymous",
+ "$comment": "That an AI can set the reader's client up, for a visitor not signed in; empty where no assistant is offered."}
+```
+```kdr-ui
 {"id": "intro", "copy": "home.intro"}
 ```
 ```kdr-ui
@@ -104,6 +108,10 @@ section, and says what to read for what you want to do.
 # @publicHome
 /- The public home page (issue #1324): for a person signed in to `public`, under the intro, what they can do next --
    try a demo, or make a client of their own. Their other users are in the account menu (issue #1672). -/
+/- Above the introduction, for a visitor who has not signed in (issue #2151): that an AI sets up what they describe.
+   Empty as shipped; the assistant's module fills it, only where a client a visitor makes is offered the assistant, so a
+   site without one never promises it. -/
+# +assistantIntro
 /- Above the sections (issue #1429). Empty as shipped; the `reference` flavor links its walk-through here. -/
 # +walkThrough
 /- Above the demo cards (issue #1794): the demos' heading, introduction, and note, each its own key below, so whoever

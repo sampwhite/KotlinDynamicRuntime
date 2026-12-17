@@ -2,6 +2,7 @@ package com.dynamicruntime.assistant
 
 import com.dynamicruntime.common.assistant.ACNV
 import com.dynamicruntime.common.assistant.ASST
+import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.content.UIC
 import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.context.ENV
@@ -10,6 +11,7 @@ import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.flavor.FLV
 import com.dynamicruntime.common.gedra.CLD
 import com.dynamicruntime.common.gedra.CUST
 import com.dynamicruntime.common.gedra.ClientAudience
@@ -17,6 +19,7 @@ import com.dynamicruntime.common.gedra.ClientUsageType
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
+import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.homeCardDeadLinks
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.sql.PF
@@ -29,6 +32,7 @@ import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
+import com.dynamicruntime.common.webasset.SiteLinkPreview
 import com.dynamicruntime.kdn.Startup
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
@@ -103,6 +107,30 @@ class AssistantSelfServeTest : StringSpec({
         cardIds(person) shouldBe emptyList()
         // An ordinary member of a client is offered neither.
         cardIds(TestUser.create(cxt, "member@asst1636.test", userClient = CL.hub)) shouldBe emptyList()
+    }
+
+    "a reference deployment tells a signed-out visitor that an AI sets it up, only where it offers that (issue #2151)" {
+        val reference = FLV.deployFlavorsEnvVar.name to FLV.reference
+        fun home(on: KdrCxt, ns: String, key: String) =
+            MarkdownFragmentService.get(on).resolveFragment(on, HFRAG.home, ns, key).orEmpty()
+        fun says(on: KdrCxt) = listOf(home(on, "publicHome", "assistantIntro"), SiteLinkPreview.description(on, CL.public))
+            .map { "an AI sets" in it.replace('\n', ' ') }
+        val offered = boot("assistantAi2151", selfServe = true, extra = mapOf(reference))
+        AssistantService.get(offered).offersSelfServe() shouldBe true
+        says(offered) shouldBe listOf(true, true)
+        // Each half of the offer missing: not offered to visitors' clients, and offered with nothing to answer.
+        val notOffered = listOf(
+            boot("assistantAi2151Off", selfServe = false, extra = mapOf(reference)),
+            boot("assistantAi2151NoModel", selfServe = true, withModel = false, extra = mapOf(reference)),
+        )
+        for (on in notOffered) {
+            AssistantService.get(on).offersSelfServe() shouldBe false
+            says(on) shouldBe listOf(false, false)
+            // The site still says what it is, in the flavor's own words.
+            SiteLinkPreview.description(on, CL.public) shouldContain "Gedra"
+        }
+        // A deployment that is no reference site says nothing of it, whatever it offers.
+        says(cxt) shouldBe listOf(false, false)
     }
 
     "a self-serve client's administrator switches the assistant on, acknowledging the data notice, at the self-serve budget" {
