@@ -61,6 +61,18 @@ class SchFormOptionsTest : StringSpec({
             emptyList()
     }
 
+    "a number field's list leaves out what is no number of its kind, so the page can still read it" {
+        val mixed: SchOptionsProvider = { _, _ -> listOf(SchOption("3", "Three"), SchOption("special", "Special"), SchOption("2.5", "Half")) }
+        fun served(type: String) = resolveOptionsSources(
+            cxt,
+            linkedMapOf(SCH.type to SCT.kObject, SCH.properties to linkedMapOf("n" to linkedMapOf(SCH.type to type, SCH.optionsSource to "mixed"))),
+            mapOf("mixed" to mixed),
+        )[SCH.properties].toJsonMapOrEmpty()["n"].toJsonMapOrEmpty()[SCH.options].toJsonListOfMaps().map { it[SCH.value] }
+        served(SCT.integer) shouldBe listOf("3")
+        served(SCT.number) shouldBe listOf("3", "2.5")
+        served(SCT.string) shouldBe listOf("3", "special", "2.5")
+    }
+
     "a module declares one beside the lists that read no form" {
         val module = schemaModule(cxt, "test.mod") {
             formOptionsProvider("byForm", provider = byForm)

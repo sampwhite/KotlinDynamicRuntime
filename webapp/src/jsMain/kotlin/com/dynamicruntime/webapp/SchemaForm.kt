@@ -1317,7 +1317,7 @@ private fun ChildrenBuilder.renderField(
             // The form's own choices (issue #1022), when its layout restates them; else, for choices that follow another
             // field of the object (issue #2169), those for its value.
             choices = copy?.entry?.choices?.let { formChoiceList(vt, copy.entry, value) }
-                ?: vt.takeIf { it.optionsBy != null }?.choicesIn(siblings),
+                ?: siblingChoices(vt, siblings),
             zoneNoteId = fieldZoneNoteId(path),
             lines = copy?.entry?.lines,
             path = path,
@@ -1609,8 +1609,11 @@ private fun ChildrenBuilder.prefillControls(
  */
 internal fun ChildrenBuilder.readOnlyValue(
     vt: SchType, value: Any?, presentation: String? = vt.presentation, opts: FormOpts = FormOpts(),
-    /** The choices that name [value] (issue #2169): those of its object's value of the field they follow, when they follow one. */
-    choices: List<SchOption>? = vt.options,
+    /**
+     * The choices that name [value] (issue #2169): those of its object's value of the field they follow, when they follow
+     * one; a list's, its items'.
+     */
+    choices: List<SchOption>? = vt.options ?: vt.itemType?.options,
 ) {
     // A table field (issue #1884) shows as its table, with its columns' summaries and a guarded download.
     if (vt.isDataTable()) {
@@ -1903,15 +1906,28 @@ internal fun typeHint(vt: SchType): String? = when {
  * report's say it, and a choice by its label, each of a list of them too; a moment in [zone], labeled with it, as
  * [formatTimestamp] has it. Anything else, and a choice the schema does not list, reads as [displayValue] has it.
  */
+/**
+ * The choices a field of an object holding [siblings] offers, when they follow another of its fields (issue #2169): its own,
+ * or a list's items'. Null when they follow none, so the field's own list stands.
+ */
+internal fun siblingChoices(vt: SchType, siblings: Map<String, Any?>): List<SchOption>? = when {
+    vt.optionsBy != null -> vt.choicesIn(siblings)
+    vt.jsonType == SCT.array && vt.itemType?.optionsBy != null -> vt.itemType?.choicesIn(siblings)
+    else -> null
+}
+
 internal fun friendlyValueText(
     vt: SchType,
     value: Any?,
     zone: String = DisplayZone.current,
-    /** The choices that name [value]: a row's, for choices that follow another field (issue #2169). */
-    choices: List<SchOption>? = vt.options,
+    /** The choices that name [value], a list's its items': a row's, for choices that follow another field (issue #2169). */
+    choices: List<SchOption>? = vt.options ?: vt.itemType?.options,
 ): String = when (value) {
     is Boolean -> if (value) "Yes" else "No"
-    is List<*> -> value.joinToString(", ") { element -> vt.itemType?.let { friendlyValueText(it, element, zone) } ?: displayValue(element) }
+    is List<*> -> value.joinToString(", ") { element ->
+        vt.itemType?.let { item -> friendlyValueText(item, element, zone, choices.takeIf { item.options != null } ?: item.options) }
+            ?: displayValue(element)
+    }
     // A moment reads as the editable field shows it, in the client's zone and naming it (issue #1876), not as stored.
     is String if vt.format == SFMT.dateTime -> formatTimestamp(value, zone)
     // A number's choice by its text (issue #2169), which is how a choice holds it.

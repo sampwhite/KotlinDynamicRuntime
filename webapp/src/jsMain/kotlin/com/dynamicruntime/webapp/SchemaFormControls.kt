@@ -160,7 +160,8 @@ internal fun ChildrenBuilder.widget(
         ControlKind.ReadOnly -> readOnlyValue(vt, value, presentation, opts, choices ?: vt.options)
         ControlKind.MultiSelect, ControlKind.MultiSelectOpen -> Select {
             mode = if (kind == ControlKind.MultiSelectOpen) "tags" else "multiple"
-            options = optionsToJs(vt.itemType?.options.orEmpty())
+            // An object's choices, when they follow another of its fields (issue #2169).
+            options = optionsToJs(choices ?: vt.itemType?.options.orEmpty())
             this.value = value.toJsonListOfStrings().toTypedArray()
             placeholder = "(choose)"
             style = choiceStyle()

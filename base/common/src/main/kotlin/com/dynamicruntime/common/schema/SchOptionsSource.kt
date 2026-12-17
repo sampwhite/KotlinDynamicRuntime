@@ -92,12 +92,46 @@ private fun resolveOptionsOnNode(
         // a store assembled by hand in a test has no such pass, and a silent empty choice list is exactly the
         // failure this whole feature makes hard to see.
         ?: throw KdrException("No options provider is registered under '$source' (for property '$name').")
-    val choices = provider(cxt, name).map { it.toSchemaMap() }
+    val choices = numberChoicesOnly(cxt, node, name, source, provider(cxt, name)).map { it.toSchemaMap() }
     val result = LinkedHashMap<String, Any?>()
     for ((key, value) in node) {
         if (key == SCH.optionsSource) result[SCH.options] = choices else result[key] = value
     }
     return result
+}
+
+/**
+ * [choices] a provider answered for the property [name], less any a number field cannot hold (issue #2169): on an
+ * `integer` field one that is no whole number, on a `number` field one that is no number. The page parses the served
+ * schema, which refuses such a choice, so one bad answer would cost the page rather than the choice. Logged, since it is
+ * the provider's fault and nothing else would say so.
+ */
+private fun numberChoicesOnly(
+    cxt: KdrCxt,
+    node: Map<String, Any?>,
+    name: String,
+    source: String,
+    choices: List<SchOption>,
+): List<SchOption> {
+    val whole = when (node[SCH.type]) {
+        SCT.integer -> true
+        SCT.number -> false
+        else -> return choices
+    }
+    fun fits(value: String): Boolean {
+        val text = value.trim()
+        if (text.toLongOrNull() != null) return true
+        val number = text.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return false
+        return !whole || number == kotlin.math.floor(number)
+    }
+    val (kept, dropped) = choices.partition { fits(it.value) }
+    if (dropped.isNotEmpty()) {
+        LogSchema.warn(cxt) {
+            "Options provider '$source' offered ${dropped.joinToString { "'${it.value}'" }} for the number field '$name', " +
+                "which ${if (whole) "are not whole numbers" else "are not numbers"}; left out."
+        }
+    }
+    return kept
 }
 
 /**

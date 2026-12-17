@@ -61,6 +61,41 @@ class RowChoicesGridTest {
     }
 
     @Test
+    fun aFormsFieldsFollowTheirObjectsSection() {
+        val tags = parseSchemaTypes(
+            mapOf(
+                "ns.Note" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "section" to mapOf(SCH.type to SCT.integer),
+                        "tags" to mapOf(
+                            SCH.type to SCT.array,
+                            SCH.items to mapOf(
+                                SCH.type to SCT.string,
+                                SCH.optionsBy to "section",
+                                SCH.options to listOf(
+                                    mapOf(SCH.value to "a", SCH.label to "Alpha", SCH.optionOf to 1L),
+                                    mapOf(SCH.value to "a", SCH.label to "Apple", SCH.optionOf to 2L),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Note").properties.getValue("tags").valueType
+        // A list of choices offers, and names its values by, its object's section's.
+        val inTwo = siblingChoices(tags, mapOf("section" to 2L))
+        assertEquals(listOf("Apple"), inTwo.orEmpty().map { it.label })
+        assertEquals("Apple", friendlyValueText(tags, listOf("a"), choices = inTwo))
+        // With no section, every choice; a field following nothing, its own list.
+        assertEquals(2, siblingChoices(tags, emptyMap()).orEmpty().size)
+        assertEquals(null, siblingChoices(reading.properties.getValue("section").valueType, mapOf("chapter" to 1L)))
+        val chapter = reading.properties.getValue("chapter").valueType
+        assertEquals(listOf("1 · Return"), siblingChoices(chapter, mapOf("section" to 2L)).orEmpty().map { it.label })
+        assertEquals("1 · Return", friendlyValueText(chapter, 1L, choices = siblingChoices(chapter, mapOf("section" to 2L))))
+    }
+
+    @Test
     fun theHeaderSaysTheChoicesFollowTheSection() {
         val g = grid()
         assertEquals("Suggestions: those of the row's Section; or type your own", choicesTitle(g.columns[1], g.columns))
