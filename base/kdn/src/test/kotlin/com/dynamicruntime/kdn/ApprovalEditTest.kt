@@ -155,6 +155,9 @@ class ApprovalEditTest : StringSpec({
     fun editReverses(answer: Map<String, Any?>): Map<String, List<String>> = answer[WVF.editReverses].toJsonListOfMaps()
         .groupBy({ it[WFD.traitId].toOptStr()!! }, { it[WVF.approvalName].toOptStr()!! })
 
+    // A reviewer has approved a form's notes, and then signed the form off in two steps. Its owner corrects the notes. Nobody has
+    // approved the notes as they now are, so that approval is taken back, and the sign-off that rested on it. The form goes back
+    // to waiting for the first approval, no longer counts as finished, and says who changed what. Pages say so beforehand.
     "a change to what an approval shows reverses it and every later one, whoever saves, and says what changed" {
         val gid = approvedForm()
         approvalKeys(gid) shouldBe setOf("a", "b.look", "b.sign")
@@ -204,9 +207,21 @@ class ApprovalEditTest : StringSpec({
         steps(owner, gid, "b").map { it[WVF.reversedEdited] } shouldBe listOf(listOf("More"), listOf("More"))
     }
 
-    "a change no approval shows, and a re-sent entry, reverse nothing" {
+    // A fully approved form has an aside that no approval shows. Its owner changes the aside, and every approval stands.
+    "a change no approval shows reverses nothing" {
         val gid = approvedForm()
         edit(owner, gid, "aside", "Changed.")
+        dataOf(gid, WFS.workflowApproval).size shouldBe 3
+        approvalKeys(gid) shouldBe setOf("a", "b.look", "b.sign")
+        reversals(gid) shouldBe emptyList()
+        facts(gid) shouldContain WSC.finished
+    }
+
+    // Two other people open the approved notes and save them without changing anything. One sends the text alone; the other sends the
+    // whole entry, its fields in another order, with a blank for one that has no answer. Nothing was changed, so the approvals
+    // stand, and neither person is added to those who wrote the notes.
+    "an entry sent back unchanged reverses nothing" {
+        val gid = approvedForm()
         // The same notes, saved by someone else, and again whole with their fields in another order and a null for one
         // left empty (issue #2060): neither changes anything, so neither adds its saver to who saved them, which is judged
         // on the rest.

@@ -153,6 +153,9 @@ class PageFieldsTest : StringSpec({
         "address" to mapOf("city" to "Oslo", "zip" to "0150", "country" to "se"),
     )
 
+    // A website's page has boxes for two of an entry's fields, and says so in its save. While a visitor fills them in, somebody else
+    // changes a third field. The page sends the whole entry as it read it, the old third value included. Only the two
+    // fields the page has are written, so the other person's change survives.
     "the fields a page has are written, and the others stay as stored, whatever the page thinks they are" {
         val form = newForm(entry("notes", full))
         // The page read the form before somebody else changed `extra`; what it sends for that is not written.
@@ -171,6 +174,9 @@ class PageFieldsTest : StringSpec({
         stored(form) shouldBe listOf(mapOf("kind" to "special", "address" to full["address"]))
     }
 
+    // The stored note is of a `special` kind, and its address is in Sweden. Both fields must have an answer, with the defaults
+    // `plain` and Norway. A page without boxes for them sends an entry without them. The stored answers stay: the page
+    // did not say that they are gone, so there is nothing for a default to fill in.
     "a default is not stored over an answer the page does not show" {
         val form = newForm(entry("notes", full))
         // Sent without them, the required `kind` and `address.country` are given their defaults on the way in.
@@ -208,6 +214,9 @@ class PageFieldsTest : StringSpec({
         user.expectError(EXC.badInput, savePath, withUrgent).toString() shouldContain "does not show 'urgent'"
     }
 
+    // A reviewer's workflow has locked a form's notes while its owner is on a page that shows both the notes and a yearly goal. The
+    // owner changes the goal, and the page sends the notes back as they were. That is no change to the notes, so the lock has
+    // nothing to refuse, and the goal is saved. Had the owner changed the note, the save would have been refused.
     "a locked trait the visitor did not change does not refuse the save" {
         val form = newForm(entry("notes", full), entry("yearly", mapOf("year" to 2024, "goal" to "a")))
         user.postData(clientPath(GEP.workflowEngage, client), mapOf(WFD.workflowId to "held", GDF.gedraId to form))
@@ -221,18 +230,27 @@ class PageFieldsTest : StringSpec({
         stored(form) shouldBe listOf(full)
     }
 
+    // A form says that there was a problem, and why. A page that asks only whether there was one saves "no". The explanation no
+    // longer applies, and the visitor has no box to clear it in, so the save clears it. Refusing would leave them stuck.
     "an answer that rules out a field the page does not show clears it, where it would otherwise refuse the save" {
-        val form = newForm(
-            entry("problem", mapOf("any" to true, "why" to "Rain")),
-            entry("spend", mapOf("amount" to 500, "approver" to "Kim")),
-        )
+        val form = newForm(entry("problem", mapOf("any" to true, "why" to "Rain")))
         user.postData(savePath, edit(form, listOf(entry("problem", mapOf("any" to false))), mapOf("problem" to listOf("any"))))
         stored(form, "problem") shouldBe listOf(mapOf("any" to false))
-        // By a value the save computes too, which the page cannot know.
+    }
+
+    // A purchase over 100 names who approved it, and whether it is over 100 is computed by the server. A page that has only the
+    // amount lowers it to 50. The approver no longer applies, by a value the page cannot know, and is cleared in the same way.
+    "a computed value that rules out a field the page does not show clears it too" {
+        val form = newForm(entry("spend", mapOf("amount" to 500, "approver" to "Kim")))
         val spend = entry("spend", mapOf("amount" to 50, "approver" to "Kim"))
         user.postData(savePath, edit(form, listOf(spend), mapOf("spend" to listOf("amount"))))
         stored(form, "spend") shouldBe listOf(mapOf("amount" to 50L, "large" to false))
-        // A page that shows the field is told of it instead, at its own control.
+    }
+
+    // The same lowered amount, from a page that does show the approver, still filled in. The save is refused, naming the approver,
+    // so the page can say so beside the box. An answer a person can see is theirs to take away.
+    "a page that shows the field an answer rules out is refused instead" {
+        val form = newForm(entry("spend", mapOf("amount" to 50)))
         val both = entry("spend", mapOf("amount" to 50, "approver" to "Kim"))
         user.expectError(EXC.badInput, savePath, edit(form, listOf(both), mapOf("spend" to listOf("amount", "approver"))))
     }
@@ -246,10 +264,16 @@ class PageFieldsTest : StringSpec({
         stored(form) shouldBe listOf(full)
     }
 
-    "without the page's fields an entry is replaced, and fields of a trait that is not sent are refused" {
+    // A save of a workflow's whole form, which names no fields of a page, sends an entry holding only a note. It replaces what is
+    // stored: the optional answers are gone, and the required `kind`, which was `special`, is its default again.
+    "without the page's fields an entry is replaced" {
         val form = newForm(entry("notes", full))
         user.postData(savePath, edit(form, listOf(entry("notes", mapOf("note" to "only"))), null))
         stored(form) shouldBe listOf(mapOf("note" to "only", "kind" to "plain"))
+    }
+
+    "fields of a trait that is not sent are refused" {
+        val form = newForm(entry("notes", full))
         val fields = mapOf("notes" to listOf("note"), "yearly" to listOf("goal"))
         user.expectError(EXC.badInput, savePath, edit(form, listOf(entry("notes", full)), fields))
             .toString() shouldContain "no entry of it is sent"

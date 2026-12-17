@@ -23,6 +23,7 @@ import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 
@@ -63,21 +64,38 @@ class GatedDateWriteTest : StringSpec({
         return mapOf(GPF.targets to mapOf(GedraDataType.formDoc.name to listOf(target)))
     }
 
-    // The client's own endpoint coerces a patch's data by the client's types, so a date reaches the gate as a day or a
-    // moment; the shared one leaves it as the text sent. Both are compared with the stored text.
-    for (path in listOf(GEP.patch, clientPath(GEP.patch, client))) {
-        "a hidden day and moment sent back as stored are kept, and a change to either is refused: $path" {
-            val entry = mapOf(GE.traitId to "visit", GE.data to mapOf("note" to "Roof."))
-            val gid = owner.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry)))[GDF.gedraId].toOptStr()!!
-            admin.postItems(path, patch(gid, mapOf("note" to "Roof.", "due" to "2026-12-09", "seen" to "2026-12-09T18:30:00Z")))
-            val stored = visit(gid)
+    // A patch's data is coerced by the client's types before the gate sees it, so a date reaches the gate as a day or a moment, and
+    // is compared with the stored text. On the shared endpoint and the client's own alike.
+    val paths = listOf(GEP.patch, clientPath(GEP.patch, client))
 
+    /** The id of a visit of the owner's, whose hidden dates an administrator has set through [path]. */
+    fun datedVisit(path: String): String {
+        val entry = mapOf(GE.traitId to "visit", GE.data to mapOf("note" to "Roof."))
+        val gid = owner.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry)))[GDF.gedraId].toOptStr()!!
+        admin.postItems(path, patch(gid, mapOf("note" to "Roof.", "due" to "2026-12-09", "seen" to "2026-12-09T18:30:00Z")))
+        return gid
+    }
+
+    // Only administrators see when a visit's report is due, and when it was looked at. A program run by the visit's owner reads the
+    // entry whole, changes the note, and sends everything back. The two dates come back as they were stored, which is no
+    // attempt to change them, so the note is saved and the dates stay.
+    "a hidden day and moment sent back as stored are kept" {
+        for (path in paths) withClue(path) {
+            val gid = datedVisit(path)
+            val stored = visit(gid)
             owner.postItems(path, patch(gid, stored + ("note" to "Roof and gutters.")))
             visit(gid) shouldBe stored + ("note" to "Roof and gutters.")
+        }
+    }
 
+    // The owner sends another day, or another moment, for a date they may not see. The save is refused, and nothing is written.
+    "a change to a hidden day or moment is refused" {
+        for (path in paths) withClue(path) {
+            val gid = datedVisit(path)
+            val stored = visit(gid)
             owner.expectError(EXC.notAuthorized, path, patch(gid, stored + ("due" to "2026-12-10")))
             owner.expectError(EXC.notAuthorized, path, patch(gid, stored + ("seen" to "2026-12-09T18:31:00Z")))
-            visit(gid) shouldBe stored + ("note" to "Roof and gutters.")
+            visit(gid) shouldBe stored
         }
     }
 })

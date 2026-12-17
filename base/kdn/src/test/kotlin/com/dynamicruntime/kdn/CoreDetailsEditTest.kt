@@ -2,6 +2,7 @@ package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.gedra.ClientAudience
@@ -15,8 +16,10 @@ import com.dynamicruntime.common.gedra.GPF
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraId
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.FSV
@@ -167,9 +170,12 @@ private fun coreDetailsEditTests() = stringSpec {
         view.containsKey(WVF.focusTask) shouldBe false
     }
 
-    "a schema narrowed after capture makes a task invalid, with the failure's friendly wording (#700)" {
-        // Its own client: narrowing the shared client's schema would break the sibling tests' longer values.
-        val nClient = "svyinvalid700"
+    /**
+     * A form of [nClient]'s, with the user who made it, whose one answer was fine when it was written and is too long since:
+     * the schema was narrowed under it. A client of its own, since narrowing the shared one's schema would break the sibling
+     * tests' longer values.
+     */
+    fun narrowedForm(nClient: String): Pair<TestUser, String> {
         fun writeN(maxLen: Int?) {
             val config = gedraConfig(cxt, "${nClient}cfg", clientNamespace(nClient), nClient) {
                 defineClient(
@@ -200,6 +206,14 @@ private fun coreDetailsEditTests() = stringSpec {
         // Narrow the schema after capture, live: the stored value now fails its content check -- the design's
         // own case for how a form becomes invalid (a create validates, so it never stores one).
         writeN(maxLen = 3)
+        return nUser to gid
+    }
+
+    // A client's rule is tightened, so an answer already stored is now too long. Nobody has saved the form since. Its owner opens it,
+    // and the page checks the answers as it draws them: the task says that it has an answer, and that the answer will not do.
+    "a schema narrowed after capture makes a task invalid, with the failure's friendly wording (#700)" {
+        val nClient = "svyinvalid700"
+        val (nUser, gid) = narrowedForm(nClient)
         val v = nUser.getData(clientPath(GEP.workflowView, nClient), mapOf(GDF.gedraId to gid))
         val status = v[WFD.tasks].toJsonListOfMaps().single()[WVF.status].toJsonMapOrEmpty()
         // Present, so complete; failing on content, so invalid -- absence and invalidity are kept apart.
@@ -214,14 +228,21 @@ private fun coreDetailsEditTests() = stringSpec {
         (problems.first()[EP.failurePath] as String).isNotBlank() shouldBe true
         // Invalid is "needs action" too, so the task is the focus even though it is complete.
         v[WVF.focusTask] shouldBe "only"
+    }
 
-        // The listing's status filter (#695) reads the STORED state, which is re-derived on a write and
-        // not by a view -- so the form still lists as valid until its next write. That write is taken, the long value
-        // not being its doing (issue #2139), and records what the view already says: `StoredProblemTest`.
+    // The same form, in the list. The list reads the state stored with each form, which is worked out when the form is saved, so the
+    // form is still listed as valid, although its own page says otherwise. Its next save corrects that (`StoredProblemTest`),
+    // and so does the nightly recompute.
+    "a schema narrowed after capture leaves the form listed as valid until it is next saved" {
+        val (nUser, gid) = narrowedForm("svyinvalid2141")
         fun listed(status: String): List<Any?> = nUser.getItems(GEP.formDocs,
             mapOf(GDF.formStatus to status)).map { it[GDF.gedraId] }
         listed(FSV.valid) shouldContain gid
         listed(FSV.invalid) shouldNotContain gid
+        // What the nightly run does.
+        GedraDataService.get(cxt).recomputeDerivedState(cxt, GedraId.parse(gid), ReadScope.unrestricted)
+        listed(FSV.invalid) shouldContain gid
+        listed(FSV.valid) shouldNotContain gid
     }
 
     "the listing filters by core details status over the states cache, and counts what matched (#695)" {
@@ -300,6 +321,8 @@ private fun coreDetailsEditTests() = stringSpec {
         coreDetailsCompletion(gid)[CDF.missingTraits].toJsonListOrEmpty() shouldContain "detail"
     }
 
+    // A form lacks a required answer, so it reads as incomplete. A program supplies the answer by a plain edit. The form reads as
+    // complete, as it would had a person saved it on the page.
     "a raw patch that completes the core details refreshes core details state -- not only the core details save (#675)" {
         // Created without the required `detail`: incomplete.
         val gid = create("note", "aside")

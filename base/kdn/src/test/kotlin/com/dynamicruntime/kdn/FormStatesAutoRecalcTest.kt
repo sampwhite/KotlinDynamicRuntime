@@ -104,6 +104,8 @@ class FormStatesAutoRecalcTest : StringSpec({
 
     fun auto(result: Map<String, Any?>): Map<String, Any?> = result[FSR.auto].toJsonMapOrEmpty()
 
+    // An administrator adds a workflow to a client that has few forms. The forms are brought up to date in the same request, and the
+    // answer says how many, so whoever designs a client sees the change on its forms without asking for it.
     "a workflow added to a small client reaches its forms at once, and the result says so" {
         val client = "fsaAdd1741"
         val admin = defineClient(client)
@@ -149,6 +151,8 @@ class FormStatesAutoRecalcTest : StringSpec({
         gids.forEach { storedWorkflows(sandbox, it) shouldContain "review" }
     }
 
+    // The same change to a client with more forms than the server brings up to date on the spot. The change is made, its forms keep the
+    // state they had, and the answer says that the nightly run will reach them.
     "a client holding more forms than the limit is left for the nightly run, and the result says how many and the limit" {
         val client = "fsaOver1741"
         val admin = defineClient(client)

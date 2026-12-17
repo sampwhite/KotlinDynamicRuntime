@@ -52,8 +52,10 @@ class SchemaWriteFunctionsTest : StringSpec({
         target: String = "total",
         reload: Boolean = true,
         kinds: List<String> = listOf("travel", "meals"),
-        /** The most the total may be, which it then has to have. */
+        /** The most the total may be. */
         most: Number? = null,
+        /** Whether there has to be a total, as there does wherever it has a most unless said otherwise. */
+        required: Boolean = most != null,
     ) {
         val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
             defineClient(
@@ -66,7 +68,7 @@ class SchemaWriteFunctionsTest : StringSpec({
                 property("a", "Amount per item.") { type = SCT.number }
                 property("b", "How many items.") { type = SCT.number }
                 property("kind", "What the expense is for.") { for (k in kinds) option(k) }
-                property("total", "The total; computed, not supplied.", required = most != null) {
+                property("total", "The total; computed, not supplied.", required = required) {
                     type = SCT.number
                     derived = true
                     if (most != null) maximum = most
@@ -106,11 +108,12 @@ class SchemaWriteFunctionsTest : StringSpec({
         stored(read(client, gid))["total"].shouldBeNull()
     }
 
-    "a changed script reaches stored forms through the recompute, and the impact report counts them first" {
-        val client = "onwrite1501b"
+    // A total is worked out wrongly, and an administrator has written the corrected formula but not yet made it live. The publish
+    // report, which says what a change would do to the forms a client holds, says that stored values would be recomputed.
+    "the impact report says that a changed script would recompute stored values" {
+        val client = "onwrite1501e"
         writeClient(client)
-        val gid = create(client, mapOf("a" to 2.0, "b" to 3.0)).gedraId
-        stored(read(client, gid))["total"] shouldBe 6.0
+        create(client, mapOf("a" to 2.0, "b" to 3.0))
 
         // Written, not yet reloaded: the report judges the candidate against what the client runs.
         writeClient(client, script = "a * b * 10", reload = false)
@@ -118,9 +121,17 @@ class SchemaWriteFunctionsTest : StringSpec({
         val latest = GedraConfigService.get(cxt).readLatest(asClient(client), configId)!!
         val report = ConfigImpact.reportFor(cxt, client, listOf(latest), anyTier = true)
         report.findings.map { it.kind } shouldContain ImpactKind.valuesRecomputed
+    }
 
-        // Reloaded: stored values are stale until a write or the recompute.
-        GedraConfigReload.reloadClient(cxt, client)
+    // The corrected formula goes live. A form saved before it still has the total the old one gave, and counts as out of date, until
+    // somebody saves that entry or the recompute reaches the form. Then it has the new total, with nobody's answers changed.
+    "a changed script reaches stored forms through the recompute" {
+        val client = "onwrite1501b"
+        writeClient(client)
+        val gid = create(client, mapOf("a" to 2.0, "b" to 3.0)).gedraId
+        stored(read(client, gid))["total"] shouldBe 6.0
+
+        writeClient(client, script = "a * b * 10")
         val row = read(client, gid)
         service().computedDataCurrent(cxt, row) shouldBe false
         service().recomputeDerivedState(cxt, row)
@@ -144,6 +155,10 @@ class SchemaWriteFunctionsTest : StringSpec({
         service().computedDataCurrent(cxt, after) shouldBe true
     }
 
+    // A revision both corrects the formula and says that every expense has a total of at most 50. One stored expense would now come
+    // to 60. That total would be cleared as more than its field takes, and a total is required, so the recompute would break
+    // a form that was sound. It leaves the old total of 6, and the form counts as up to date, so the nightly run does not try
+    // again every night.
     "a recompute that would itself leave a problem is left out, the values staying as stored" {
         val client = "onwrite1501d"
         writeClient(client)
@@ -154,6 +169,21 @@ class SchemaWriteFunctionsTest : StringSpec({
         service().computedDataCurrent(cxt, row) shouldBe true
         service().recomputeDerivedState(cxt, row)
         stored(read(client, gid))["total"] shouldBe 6.0
+    }
+
+    // A total may be at most 50, and the items somebody enters come to 60. The save is taken, and the total is left empty, with only a
+    // line in the server's log to say so. A figure the form cannot do without is made required, and then the save is refused.
+    "a computed total over its limit is cleared, and the save refused only where a total is required" {
+        val client = "onwrite2141a"
+        writeClient(client, most = 50, required = false)
+        val gid = create(client, mapOf("a" to 2.0, "b" to 3.0)).gedraId
+        stored(read(client, gid))["total"] shouldBe 6.0
+        merge(client, gid, mapOf("b" to 30.0))
+        stored(read(client, gid)) shouldBe mapOf("a" to 2.0, "b" to 30.0)
+
+        val strict = "onwrite2141b"
+        writeClient(strict, most = 50)
+        shouldThrow<KdrException> { create(strict, mapOf("a" to 2.0, "b" to 30.0)) }.message.orEmpty() shouldContain "total"
     }
 
     "a usage that cannot run on its type is refused when the configuration loads" {

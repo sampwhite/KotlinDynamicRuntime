@@ -148,10 +148,22 @@ class ConditionDefaultsTest : StringSpec({
         }
     }
 
-    "an edit leaves a stored answer alone, whatever its default, and a replacement takes the default" {
+    // A refund was declined (`flag` is yes, where the default is no). Somebody adds a note, sending the note alone as a merge.
+    // A merge says nothing about the fields it leaves out, so the answer stays yes and no default is filled in.
+    "a merge leaves a stored answer alone, whatever its default" {
         for (path in patchPaths) withClue(path) {
             val declined = save(GEP.workflowSave, "refund", mapOf("flag" to true))
             edit(path, declined, "refund", mapOf("note" to "Not covered."))
+            stored(declined) shouldBe mapOf("flag" to true, "note" to "Not covered.")
+        }
+    }
+
+    // The same declined refund, but a program sends the whole entry as a replacement, and leaves out `flag`. A replacement says
+    // "this is all of it", so the stored yes is gone, and since the field must have an answer, its default, no, takes
+    // its place. The program is told nothing. One that means to keep the answer sends it, or sends a merge.
+    "a replacement that leaves an answer out stores its default over it" {
+        for (path in patchPaths) withClue(path) {
+            val declined = save(GEP.workflowSave, "refund", mapOf("flag" to true, "note" to "Not covered."))
             stored(declined) shouldBe mapOf("flag" to true, "note" to "Not covered.")
             edit(path, declined, "refund", mapOf("amount" to 7), GedraEditAction.addOrReplace)
             stored(declined) shouldBe mapOf("amount" to 7L, "flag" to false)
@@ -201,6 +213,8 @@ class ConditionDefaultsTest : StringSpec({
         (numbers + stored(save(GEP.workflowSave, "receipt", emptyMap()))["number"]) shouldBe listOf("RC-01", "RC-02", "RC-03")
     }
 
+    // An administrator imports a document whose refund says nothing about `flag`. The field must have an answer, so the form is
+    // stored with the default, no. Nothing stored says that the document was silent, and not that someone answered no.
     "an import stores the default too" {
         val admin = TestUser.createFullAdmin(cxt, "chief@conddefault2087.test")
         val document = mapOf(GDF.entries to listOf(mapOf(GE.traitId to "refund", GE.data to mapOf("amount" to 5))))

@@ -169,6 +169,8 @@ class FormCountersTest : StringSpec({
         outcomes.filter { it != 200 }.toSet() shouldBe setOf(EXC.badInput)
     }
 
+    // A receipt has its number. The clerk who made it changes the note on it, twice, and may send the number back as it is. They
+    // then try to give it another number, one the counter really issued to them, and are refused: others may have the first.
     "a stored id does not change, and the rest of the entry still does" {
         val clerk = createStore("store1849c")
         val (value, token) = clerk.issue("receipt")
@@ -193,6 +195,9 @@ class FormCountersTest : StringSpec({
             .toString() shouldContain "does not change"
     }
 
+    // A clerk makes receipts and orders without numbers, and each is given the next one as it is saved, whether or not the number was
+    // required. It is the same count however the form is made: by a plain create, through a workflow, beside a number the
+    // clerk asked for beforehand, or by an administrator on the clerk's behalf. The answer has the number, to show at once.
     "a create leaving a counter's field out is given the next id, on each create path, and answers with it" {
         val client = "store1852a"
         val clerk = createStore(client)
@@ -234,6 +239,8 @@ class FormCountersTest : StringSpec({
         idIn(forClerk, "receipt", "number") shouldBe "R$day-0004"
     }
 
+    // A create sends a field that a receipt does not have, and is refused. The number is taken only once the form has been found
+    // sound, so the next receipt has the first number, and the run of receipts has no gap to explain.
     "a create refused by its check uses up no id" {
         val client = "store1852b"
         val clerk = createStore(client)
@@ -375,6 +382,8 @@ class FormCountersTest : StringSpec({
         clerk.expectError(EXC.badInput, path, save("check", "save", bare))[EP.errorMessage].toString() shouldContain "orderNo"
     }
 
+    // A form holds an order, and the clerk adds a receipt to it. This is an edit, and an edit is given no number: left out, the save
+    // is refused as missing it. The clerk's page first asks the counter for one, and sends it with the token that proves it.
     "an edit adding a counter's field still sends an issued id with its token" {
         val clerk = createStore("store1849d")
         // A form holding only an order, its id given at the create.

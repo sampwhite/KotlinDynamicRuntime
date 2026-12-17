@@ -87,6 +87,7 @@ val embedDocs = tasks.register<Copy>("embedDocs") {
         "docs/design/gedra/config-and-data.md" to "gedra-config-and-data",
         "docs/design/gedra/entry.md" to "gedra-entry",
         "docs/design/gedra/states.md" to "gedra-states",
+        "docs/design/gedra/value-timing.md" to "gedra-value-timing",
         "docs/design/ui-block.md" to "ui-block",
         "docs/design/reporting.md" to "reporting",
         "docs/design/config-file-refs.md" to "config-file-refs",
@@ -233,21 +234,28 @@ tasks.named("processResources") {
 class RepoDocsArgument(
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) val docs: FileCollection,
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) val linkTargets: FileCollection,
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) val testSources: FileCollection,
 ) : CommandLineArgumentProvider {
-    override fun asArguments() = listOf("-Dkdr.repoDocs=" + docs.files.sorted().joinToString(File.pathSeparator))
+    override fun asArguments() = listOf(
+        "-Dkdr.repoDocs=" + docs.files.sorted().joinToString(File.pathSeparator),
+        "-Dkdr.testSources=" + testSources.files.sorted().joinToString(File.pathSeparator),
+    )
 }
 
 val docLinksTestClass = "com.dynamicruntime.common.content.RepoDocLinksTest"
+// What runs beside it, over the same documents: the tests a document names, by their file and name (issue #2141).
+val namedTestsTestClass = "com.dynamicruntime.common.content.NamedTestsTest"
 val docTrees = listOf("docs", "examples", ".claude/skills")
 // Resolved from this module's own directory (base/common -> the repo root), as `embedDocs` is.
 val repoRoot = layout.projectDirectory.dir("../..")
 
 val docLinksTest = tasks.register<Test>("docLinksTest") {
-    description = "Checks that every link in the repository's documentation resolves."
+    description = "Checks that every link in the repository's documentation resolves, and every test it names exists."
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     filter.includeTestsMatching(docLinksTestClass)
+    filter.includeTestsMatching(namedTestsTestClass)
     jvmArgumentProviders.add(
         RepoDocsArgument(
             // Every Markdown file at the repository's root, `webapp/CLAUDE.md`, the Markdown of the trees, and the copy
@@ -262,6 +270,10 @@ val docLinksTest = tasks.register<Test>("docLinksTest") {
                 },
             ),
             linkTargets = files(docTrees.map { tree -> fileTree(repoRoot.dir(tree)) { exclude("**/*.md") } }),
+            // Where a test a document names is looked for, on every platform the runtime's modules test on.
+            testSources = fileTree(repoRoot.dir("base")) {
+                include("*/src/test/kotlin/**/*Test.kt", "*/src/*Test/kotlin/**/*Test.kt")
+            },
         ),
     )
 }
@@ -324,6 +336,7 @@ val copyNotesTest = tasks.register<Test>("copyNotesTest") {
 
 tasks.named<Test>("test") {
     filter.excludeTestsMatching(docLinksTestClass)
+    filter.excludeTestsMatching(namedTestsTestClass)
     filter.excludeTestsMatching(themeTagsTestClass)
     filter.excludeTestsMatching(copyNotesTestClass)
 }

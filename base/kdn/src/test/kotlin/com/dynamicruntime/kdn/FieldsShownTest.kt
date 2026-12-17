@@ -113,6 +113,9 @@ class FieldsShownTest : StringSpec({
         admin.getItem(clientPath(GEP.formDoc, client), mapOf(GDF.gedraId to gedraId))[GDF.entries].toJsonListOfMaps()
             .single { it[GE.traitId] == "questions" }[GE.data].toJsonMapOrEmpty()
 
+    // One long questionnaire is filled in by two groups of people, each with a workflow whose form shows its own questions. Group
+    // A leaves its second question empty and saves: that answer is cleared, since their form shows it. The questions their
+    // form does not show keep their answers, although the save says nothing about them. Group B's save leaves A's alone.
     "each workflow's save writes the fields its form shows, and leaves the other workflow's answers" {
         val form = newForm()
         // Part A answers q1 and leaves q2 empty: q2 is cleared, and everything part A does not show stays.

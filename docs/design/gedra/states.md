@@ -6,7 +6,9 @@ form was put into a workflow or that a reviewer approved it. State is held as en
 own, and written by different code under different rules. This document says why state is kept apart from data, how a
 state trait is declared, how each class of state is written and kept current, who reads it, and what is not built.
 
-It complements [`entry.md`](entry.md), which describes the data side: entries, traits, and the unions they form.
+It complements [`entry.md`](entry.md), which describes the data side: entries, traits, and the unions they form. How state and
+data move together, when a form is edited or its rules change, is told case by case in
+[`value-timing.md`](value-timing.md#the-forms-state).
 
 **Status: built**, under the tracking issue #595:
 

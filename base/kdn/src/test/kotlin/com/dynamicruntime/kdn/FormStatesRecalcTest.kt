@@ -107,6 +107,9 @@ class FormStatesRecalcTest : StringSpec({
     fun recalc(admin: TestUser, client: String): Map<String, Any?> =
         admin.postData(UADEP.clientFormStatesRecalc, mapOf(CLD.client to client))
 
+    // A client has three forms when a workflow is added to its configuration. Nobody has saved the forms since, so their stored state
+    // says nothing of the workflow. An administrator presses Recalculate, and all three have it. Pressed again, it finds
+    // nothing to do.
     "a workflow added after forms exist reaches them once their states are recalculated, and a second run finds them current" {
         val client = "fsrAdd1412"
         val admin = defineClient(client)

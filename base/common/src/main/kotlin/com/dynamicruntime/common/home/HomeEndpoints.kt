@@ -809,6 +809,8 @@ fun coreDocs(): List<MarkdownDocDef> = listOf(
         "The design of the universal stored entity and the schema constructs it needs.", listed = false),
     MarkdownDocDef(HDOC.gedraStates, "Gedra states", "docs/design/gedra/states.md",
         "What a gedra records beyond its data: derived and asserted state, and who writes and reads it.", listed = false),
+    MarkdownDocDef(HDOC.gedraValueTiming, "When values and state change", "docs/design/gedra/value-timing.md",
+        "How defaults, computed values, and a form's state behave when a form is edited or its rules change.", listed = false),
     MarkdownDocDef(HDOC.uiBlock, "UI block", "docs/design/ui-block.md",
         "The menu and Home's cards as data: a guide to changing and declaring a block, then why blocks are built as they are.",
         listed = false),

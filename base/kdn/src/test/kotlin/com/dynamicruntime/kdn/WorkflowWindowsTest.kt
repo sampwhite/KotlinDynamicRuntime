@@ -229,7 +229,10 @@ class WorkflowWindowsTest : StringSpec({
         user.postData(GEP.workflowSave, saveBody(engagedForm))
     }
 
-    "past relevancy an engaged form's state is frozen and read-only, and an unengaged one's is gone" {
+    // An inspection workflow has closed for good, and one form had finished it. Somebody then changes the notes that made it finished.
+    // The form still counts as finished: a closed workflow is no longer worked out, so its last answer stands. A form that was
+    // never in the workflow has nothing to keep, and loses its entry.
+    "past relevancy an engaged form's state is frozen, and an unengaged one's is gone" {
         moveTo(60)
         val before = entry(recompute(engagedForm)).shouldNotBeNull()
         before[WFS.formFacts] shouldBe listOf(WSC.finished, WSC.needsReview)
@@ -258,6 +261,11 @@ class WorkflowWindowsTest : StringSpec({
         listing[EP.summary].toJsonMapOrEmpty()[WCOL.workflows].toJsonListOfMaps().single { it[WFD.workflowId] == "inspection" }
             .let { it[WCOL.closedAt].toOptInstant() shouldBe t0 + 80.minutes; it[WCOL.opensAt].shouldBeNull() }
         listing[EP.items].toJsonListOfMaps().single { it[GDF.gedraId] == engagedForm }[GDF.waitingReasons] shouldBe emptyList<Any>()
+    }
+
+    // In the same closed workflow, nobody may save its tasks or give its approval, and an administrator may not take back an
+    // approval either: what the workflow recorded is kept as it was when it closed.
+    "past relevancy nothing is saved, approved, or taken back in the workflow" {
         user.expectError(EXC.conflict, GEP.workflowSave, saveBody(engagedForm))["errorMessage"].toOptStr()
             .orEmpty() shouldContain "closed at ${at(80)}"
         user.expectError(

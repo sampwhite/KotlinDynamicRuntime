@@ -169,6 +169,8 @@ class TraitWriteRuleTest : StringSpec({
         heldSays(gid) shouldBe says
     }
 
+    // A new form is in no workflow, and nothing has been approved, so nobody may create one that has a release already: not by a
+    // plain create, not through the creation workflow, and not in an imported file, none of whose forms is then stored.
     "a new form may not hold the trait, whichever way it is made" {
         fun forms() = owner.getItems(GEP.formDocs).size
         val before = forms()
@@ -194,6 +196,9 @@ class TraitWriteRuleTest : StringSpec({
         owner.catalogLookup(clientPath(GEP.formDocCreate, client), HttpMethod.POST)[EI.notAtCreation].toJsonListOfStrings() shouldBe listOf("rel")
     }
 
+    // A piece's release is set only once the piece is approved. Before that, its owner and an administrator are refused alike,
+    // however they write it. Approved, it is set and changed. The approval is then taken back: the release that was set stays,
+    // and nobody may change or remove it, while the rest of the form is edited as before.
     "the trait is written only while the form is approved" {
         val gid = create()
         refusedEverywhere(gid)
@@ -402,8 +407,12 @@ class TraitWriteRuleTest : StringSpec({
         GedraConfigReload.reloadClient(cxt, id).issues.shouldBeEmpty()
     }
 
-    "a computed value gone stale is no change to a held trait, and keeps no other trait from being refreshed" {
-        val id = "wrcomputed"
+    /**
+     * A client [id] with a title anyone may write and a release only an approved piece may have, each with a `shown` computed
+     * from its text, in capitals until [stale]. One form has both: it was approved, released, and then taken out of the workflow, so
+     * its release may no longer be written.
+     */
+    class HeldRelease(private val id: String) {
         fun load(script: String) {
             val config = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
                 defineClient(clientDef(id))
@@ -420,37 +429,60 @@ class TraitWriteRuleTest : StringSpec({
             GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 20656L }, config)
             GedraConfigReload.reloadClient(cxt, id)
         }
-        load("upper(text)")
+
+        init {
+            load("upper(text)")
+        }
+
         val user = TestUser.create(cxt, "user@$id.test", userClient = id)
-        val chief = TestUser.create(cxt, "chief@$id.test", level = ROLE.admin, userClient = id)
-        chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to chief.userId, ADF.labels to listOf("reviewer")))
+        private val chief = TestUser.create(cxt, "chief@$id.test", level = ROLE.admin, userClient = id).also {
+            it.postData(UADEP.userSetLabels, mapOf(ADF.userId to it.userId, ADF.labels to listOf("reviewer")))
+        }
         val gid = user.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(entry("title", "One"))))[GDF.gedraId].toOptStr()!!
         fun shown(traitId: String) = user.getItem(GEP.formDoc, mapOf(GDF.gedraId to gid))[GDF.entries].toJsonListOfMaps()
             .first { it[GE.traitId] == traitId }[GE.data].toJsonMapOrEmpty()["shown"].toOptStr()
-        fun engaged(on: Boolean) =
-            user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId, WFS.engaged to on))
-        engaged(true)
-        chief.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to workflowId, GDF.taskId to "approve"))
-        user.postData(GEP.patch, patch(gid, edit("rel", "Out now.")))
-        engaged(false)
-        shown("rel") shouldBe "OUT NOW."
 
-        // The script changes, so both stored values are stale: the recompute refreshes the one it may, and then is done.
-        load("lower(text)")
+        private fun engaged(on: Boolean) =
+            user.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId, WFS.engaged to on))
+
+        init {
+            engaged(true)
+            chief.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to workflowId, GDF.taskId to "approve"))
+            user.postData(GEP.patch, patch(gid, edit("rel", "Out now.")))
+            engaged(false)
+            shown("rel") shouldBe "OUT NOW."
+        }
+
+        /** Changes the formula, so both stored values are stale. */
+        fun stale() = load("lower(text)")
+    }
+
+    // The formula behind two computed values is corrected, and the release, approved and set, may no longer be written. The
+    // recompute corrects the title's value and leaves the release's as it was approved. The form then counts as up to date,
+    // so nothing lists it as holding a value the formula no longer gives.
+    "a recompute leaves a held trait's computed value as it was, and refreshes the others" {
+        val held = HeldRelease("wrcomputed")
+        held.stale()
         val service = GedraDataService.get(cxt)
-        fun row() = service.queryGedra(cxt, gid, GedraDataType.formDoc, ReadScope.unrestricted)!!
+        fun row() = service.queryGedra(cxt, held.gid, GedraDataType.formDoc, ReadScope.unrestricted)!!
         service.computedDataCurrent(cxt, row()) shouldBe false
         service.recomputeDerivedState(cxt, row())
-        shown("title") shouldBe "one"
-        shown("rel") shouldBe "OUT NOW."
+        held.shown("title") shouldBe "one"
+        held.shown("rel") shouldBe "OUT NOW."
         service.computedDataCurrent(cxt, row()) shouldBe true
+    }
 
-        // Sent back as it was, with another trait changed, it stays as stored; changed by a person, it is refused.
-        user.postData(GEP.patch, patch(gid, edit("title", "Two"), edit("rel", "Out now.")))
-        shown("title") shouldBe "two"
-        shown("rel") shouldBe "OUT NOW."
-        user.expectError(EXC.conflict, GEP.patch, patch(gid, edit("title", "Three"), edit("rel", "Out later.")))
-        shown("title") shouldBe "two"
+    // The same form, before or after that recompute. Its owner changes the title, and the page sends the release back as it was read.
+    // The corrected formula would give the release another value now, but the owner changed nothing of it, so the title is
+    // saved and the release stays. Had they changed the release itself, the save would have been refused, title and all.
+    "a held trait sent back as it was is no change, though its computed value is out of date" {
+        val held = HeldRelease("wrcomputed2")
+        held.stale()
+        held.user.postData(GEP.patch, patch(held.gid, edit("title", "Two"), edit("rel", "Out now.")))
+        held.shown("title") shouldBe "two"
+        held.shown("rel") shouldBe "OUT NOW."
+        held.user.expectError(EXC.conflict, GEP.patch, patch(held.gid, edit("title", "Three"), edit("rel", "Out later.")))
+        held.shown("title") shouldBe "two"
     }
 
     "a shared trait's rule is judged against each client's workflows" {

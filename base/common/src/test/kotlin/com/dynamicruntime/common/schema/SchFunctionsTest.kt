@@ -77,6 +77,8 @@ class SchFunctionsTest : StringSpec({
         runWriteFunctions(cxt, functions(nullable), mapOf("total" to 1.0), null).containsKey("total") shouldBe false
     }
 
+    // A formula gives a number, and the field it fills takes text. The number is not stored, and neither is the label that was there
+    // before, which belonged to other answers: the field is left empty, and the save goes on.
     "a value the target's type does not take is cleared" {
         // Text does not coerce by default, so a number computed into it is refused and the target left empty.
         val type = dataType(computeValue("label", "a * 2"))

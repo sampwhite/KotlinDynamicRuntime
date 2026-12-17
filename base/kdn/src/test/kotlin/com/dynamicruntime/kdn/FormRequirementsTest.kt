@@ -109,6 +109,8 @@ class FormRequirementsTest : StringSpec({
     fun plainForm(vararg data: Pair<String, Any?>): String =
         user.postItem(GEP.formDocCreate, mapOf(GDF.entries to event(*data)))[GDF.gedraId].toOptStr()!!
 
+    // The workflow that plans an event asks for the number of attendees. The client's schema does not. A plan saved without it is
+    // refused, and an event created some other way is saved without it.
     "a field the form requires is refused missing on its save, and only there" {
         user.expectError(400, savePath, saveArgs("plan", "venue" to "office")).toString() shouldContain "attendees"
         user.postData(savePath, saveArgs("plan", "venue" to "office", "attendees" to 12))["saved"] shouldBe true
@@ -142,6 +144,8 @@ class FormRequirementsTest : StringSpec({
         user.postData(savePath, saveArgs("plan", "venue" to "park", "attendees" to 3, "rainPlan" to "The hall"))["saved"] shouldBe true
     }
 
+    // An event was created without its attendees, which its schema allows. The review workflow asks for them, so its task reads as
+    // unfinished, while nothing is wrong with the event itself. Somebody at the review is asked for the number, and gives it.
     "data saved elsewhere that misses a form's requirements leaves that form's task unfinished" {
         val formId = plainForm("venue" to "park", "rainPlan" to "Tents")
         val review = WorkflowService.get(cxt).forClient(client).workflow("review")!!
