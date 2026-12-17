@@ -499,7 +499,7 @@ class MemberSitesTest : StringSpec({
         val second = TestUser.create(cxt, address, userClient = staffClient, personaSuffix = "B")
         users.updateUser(cxt, users.queryByUserId(cxt, first.userId).shouldNotBeNull().also { it.username = "severalfirst" })
         val client = browserAt("10.214.5.2")
-        fun landsOn(): Any? = userOf(client).userId
+        fun landsOn(): Any = userOf(client).userId
 
         // The one last acted as, then the chosen default.
         signIn(client, address, "staff").rptStatusCode shouldBe 200
