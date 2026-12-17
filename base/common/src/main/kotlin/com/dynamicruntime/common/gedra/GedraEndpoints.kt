@@ -1591,13 +1591,14 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         mapOf(CTR.value to issued.value, CTR.token to issued.token)
     }
 
+    val heldShown = "Absent when you may not read the trait on that form."
     type(GEP.uniqueCheckType) {
         type = SCT.kObject
         description = "Whether another of an owner's forms holds a unique field's value."
         property(UNQ.taken, "Whether another of the owner's forms holds the value.", required = true) { type = SCT.boolean }
         property(UNQ.message, "When taken: that it is, in words for the person who typed it.")
-        property(UNQ.heldAs, "When taken: the value as the other form holds it, which may differ in case or punctuation.")
-        property(GDF.gedraId, "When taken: the form that holds it.")
+        property(UNQ.heldAs, "When taken: the value as the other form holds it, which may differ in case or punctuation. $heldShown")
+        property(GDF.gedraId, "When taken: the form that holds it. $heldShown")
     }
 
     // Whether a unique field's value is taken (issue #1851), asked by a form as the field is left, so the person learns
@@ -1608,7 +1609,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             "(`${SCH.unique}`), compared without regard to case or punctuation -- or, given `${UNQ.values}`, the values of " +
             "a key over several fields (`${SCH.uniqueTogether}`) the field is one of. The owner is the named form's, or you " +
             "-- or, for an administrator or editor making a form for someone, the user named. A field that need not be " +
-            "unique is never taken.",
+            "unique is never taken, nor is one of a trait you may not read.",
         HttpMethod.GET,
         outputRef = GEP.uniqueCheckType,
         inputFields = {
@@ -1631,7 +1632,6 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         // A named form is read in the caller's own scope, so one out of reach answers 404; its owner is whose forms count.
         val row = gedraId?.let { coreDetailsFormRow(c, it) }
         val owner = row?.userId ?: createForUserCxt(c, request).userId
-        // A field a gate hides from the caller says nothing of what another form holds.
         val values = request[UNQ.values].toOptStr()?.let {
             it.jsonMapOrNull() ?: throw KdrException.mkInput("'${UNQ.values}' must be a JSON object of the trait's data.")
         }
@@ -1639,14 +1639,19 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             UniqueClaims.keySlotFor(c, c.client, formDoc, asked(UNQ.traitId), asked(UNQ.field), values)
         } else {
             UniqueClaims.slotFor(c, c.client, formDoc, asked(UNQ.traitId), asked(UNQ.field), asked(UNQ.value))
-        }?.takeIf { s -> s.fields.all { GedraDataService.get(c).offersField(c, formDoc, s.traitId, it) } }
+        }?.takeIf { s ->
+            // A trait the caller may not read, or a field a gate hides from them, says nothing of what another form holds
+            // (issue #2159). Theme: #RDRUL.
+            s.traitId !in (row?.let { TraitReadRules.hiddenOn(c, it) } ?: TraitReadRules.hiddenAtCreation(c, c.client)) &&
+                s.fields.all { GedraDataService.get(c).offersField(c, formDoc, s.traitId, it) }
+        }
         val held = slot?.let { UniqueClaims.heldElsewhere(c, c.client, owner, it, gedraId) }
         buildMap {
             put(UNQ.taken, held != null)
             if (slot != null && held != null) {
                 put(UNQ.message, UniqueClaims.takenText(c, owner, slot, held.value))
-                put(UNQ.heldAs, held.value)
-                put(GDF.gedraId, held.gedraId)
+                held.value?.let { put(UNQ.heldAs, it) }
+                held.gedraId?.let { put(GDF.gedraId, it) }
             }
         }
     }

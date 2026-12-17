@@ -251,7 +251,8 @@ class CommonComponent : ComponentDefinition {
         // one kept to its owner (issue #1433) -- the whole form, not one trait -- and only then a trait's lock.
         collector.addWriteGuard(EditorDeleteGuard)
         collector.addWriteGuard(OwnerOnlyGuard)
-        // A trait the caller may not read (issue #2077), which they may not write either, before what its rules say of it.
+        // A trait the caller may not read (issue #2077), which they may not write either, before what its rules say of it. An
+        // edit has been asked already, of every trait it names (issue #2159).
         collector.addWriteGuard(TraitReadGuard)
         // A trait's write rule (issue #2065) before the locks, since nobody may override it.
         collector.addWriteGuard(TraitWriteGuard)

@@ -303,17 +303,22 @@ Nor can a rule say "only by a reviewer": a task that restricts who may save it s
 rule or without one. Use both for "only once approved, and then only by a publisher".
 
 <!-- Theme: #RDRUL -->
-A trait's **read rule** (`GedraTrait.readWhen`, #2077) answers a third question: who is given the trait at all. It is judged
-against what a write rule sees and the caller's own facts too (the request's, a user label's, and `kdr:isOwner`), and a
-client's administrators always pass. A caller it leaves out gets the form without the trait's entry, and may not write the
-trait, since someone who may not read a value has no business changing it. It covers a whole trait, so a reviewer's private
-notes are a trait of their own. The forms list shows each row as the single read would (#2078), so a hidden trait's column
-is empty and its value finds nothing in a search, a sort, or a field's suggestions, nor does a step assigned from its user
-field say whom to them. A site's forms (`SiteForms`) are read the same way. A file is read through a form only when a trait
-the caller may read there links it, and one that only hidden traits link is kept from an editor, whose scope is every file
-of the client, though not from the person who uploaded it. What the server reads for itself stays whole, so a task's status and a
-guard still judge the whole form; and a fact worked out from a hidden trait is the form's, which can give its value away,
-so keeping it from those the trait is hidden from is the configuration's to do.
+A trait's **read rule** (`GedraTrait.readWhen`, #2077) answers a third question: who is given the trait at all. It is
+judged against what a write rule sees and the caller's own facts too (the request's, a user label's, and `kdr:isOwner`),
+and a client's administrators always pass. A caller it leaves out gets the form without the trait's entry, and may not
+write the trait, since someone who may not read a value has no business changing it. The refusal says nothing of what is
+stored: an edit is refused for naming the trait, whether or not it would change anything, find an entry to delete, or
+name the entry's id (#2159), and the check for a unique value already taken answers nothing about such a trait. A trait
+a caller may read on one form may be hidden on another, since a rule may name a form's fact: a value the other form
+holds is then said to be taken, as a save of it would be refused, but not by which form. It covers a whole trait, so a
+reviewer's private notes are a trait of their own. The forms list shows each row as the single read would (#2078), so a
+hidden trait's column is empty and its value finds nothing in a search, a sort, or a field's suggestions, nor does a
+step assigned from its user field say whom to them. A site's forms (`SiteForms`) are read the same way. A file is read
+through a form only when a trait the caller may read there links it, and one that only hidden traits link is kept from
+an editor, whose scope is every file of the client, though not from the person who uploaded it. What the server reads
+for itself stays whole, so a task's status and a guard still judge the whole form; and a fact worked out from a hidden
+trait is the form's, which can give its value away, so keeping it from those the trait is hidden from is the
+configuration's to do.
 
 **The rule tests a name, and the relationship behind the name is worked out elsewhere.** Whether a form is approved may
 depend on data in several places. Whatever works that out (an approval, a `cfactCalc` function) gives the form or its

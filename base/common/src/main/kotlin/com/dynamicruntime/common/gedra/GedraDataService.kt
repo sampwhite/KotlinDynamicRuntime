@@ -1300,7 +1300,12 @@ class GedraDataService : ServiceInitializer {
         for (doc in docs) {
             val survivors = mutableListOf<Map<String, Any?>>()
             val excluded = LinkedHashSet<String>()
-            for (entry in doc[GDF.entries].toJsonListOfMaps()) {
+            val sent = doc[GDF.entries].toJsonListOfMaps()
+            // The read rules of every trait it has (issue #2077), for whoever imports: an administrator passes them. No option
+            // forgives a refusal: the entry is not invalid but not allowed. Before any entry's unique values are asked
+            // about, whose answer would say what is stored (issue #2159).
+            TraitReadRules.requireAtCreation(cxt, cxt.client, sent)
+            for (entry in sent) {
                 val traitId = (entry[GE.traitId] as? String)?.ifBlank { null }
                 if (traitId == null) {
                     if (!opts.forgiveInvalidEntries) {
@@ -1435,8 +1440,6 @@ class GedraDataService : ServiceInitializer {
             // And its traits' write rules (issue #2065), as on a create: an imported form is a new one, with no facts. No
             // option forgives this either, since the entry is not invalid but not allowed.
             TraitWriteRules.requireAtCreation(cxt, cxt.client, survivors)
-            // And their read rules (issue #2077), for whoever imports: an administrator passes them.
-            TraitReadRules.requireAtCreation(cxt, cxt.client, survivors)
             // And the components' create checks (issue #2114), here as well as at the write, so a refused document leaves
             // no earlier one of the import stored: each is handed the documents validated before it, which are not stored
             // yet, as a clash with one of them is a clash all the same. No option forgives a refusal: the form is not
@@ -1869,6 +1872,9 @@ class GedraDataService : ServiceInitializer {
                     ?.get(GD.data).toJsonMapOrEmpty()[GD.entries].toJsonListOfMaps()
             }
             target.underLock?.let { check -> check(row, statesNow) }
+            // A trait hidden from the caller, named at all (issue #2159): before the form's entries are read for the edits,
+            // since whether one changes anything, or finds its entry, would say what is stored. Theme: #RDRUL.
+            TraitReadRules.requireEdit(txCxt, row, target.edits.mapTo(LinkedHashSet()) { it.traitId }, target.grant) { statesNow }
             // Keyed by trait -- plus its primary-key value when the trait declares one (issue #487) -- because
             // that is how an edit names an entry, and the address is unique. Order is preserved so an unrelated
             // entry does not move when its neighbor changes.

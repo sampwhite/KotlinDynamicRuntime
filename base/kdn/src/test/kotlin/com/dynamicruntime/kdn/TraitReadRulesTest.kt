@@ -28,6 +28,7 @@ import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.UF
+import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.WFC
@@ -40,6 +41,7 @@ import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UADEP
@@ -247,6 +249,176 @@ class TraitReadRulesTest : StringSpec({
             .entries.map { it[GE.traitId] } shouldContain "notes"
     }
 
+    "a refusal says nothing of what a hidden trait holds, nor whether the form has it" {
+        val id = "readwhen2159"
+        write(cxt, id) {
+            defineClient(clientDef(id))
+            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer", scope = CScope.caller)
+            trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
+            trait("ScoreEntry", "score", setOf(GedraDataType.formDoc), "The reviewer's score.", readWhen = "isReviewer") {
+                property("points", "From 1 to 5.") { type = SCT.integer }
+                property("text", "Why.")
+                property("code", "The review's code.") { unique = UNQ.owner }
+            }
+            trait("YearEntry", "year", setOf(GedraDataType.formDoc), "A year's score.", readWhen = "isReviewer") {
+                primaryKey("year")
+                property("year", "The year.", required = true)
+                property("text", "How it went.")
+            }
+            workflow("edit", WfEntry.coreDetails) {
+                task("all", "All of it") {
+                    for (t in listOf("ask", "score", "year")) trait(t, required = false)
+                    save("save", "Save", WfSaveKind.edit)
+                }
+            }
+        }
+        GedraConfigReload.reloadClient(cxt, id)
+        val chief = TestUser.create(cxt, "admin@$id.test", level = ROLE.admin, userClient = id)
+        val owner = TestUser.create(cxt, "owner@$id.test", userClient = id)
+        fun data(traitId: String, vararg data: Pair<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to mapOf(*data))
+        val score = data("score", "points" to 4, "text" to "Strong", "code" to "R1")
+        val year = data("year", "year" to "2025", "text" to "Good")
+        fun made(vararg entries: Map<String, Any?>): Map<String, Any?> =
+            chief.postItem(GEP.formDocCreate, mapOf(GDF.entries to entries.toList(), EI.user to owner.userId.toString()))
+        val scored = made(data("ask", "text" to "A demo?"), score, year)
+        val plain = made(data("ask", "text" to "A call?"))
+        fun patch(form: Map<String, Any?>, edit: Map<String, Any?>, action: GedraEditAction, more: Map<String, Any?> = emptyMap()) = mapOf(
+            GPF.targets to mapOf(
+                GedraDataType.formDoc.name to listOf(
+                    mapOf(GDF.gedraId to form[GDF.gedraId], GPF.edits to listOf(edit + more + (GED.action to action.name))),
+                ),
+            ),
+        )
+        fun told(path: String, body: Map<String, Any?>) = owner.expectError(EXC.notAuthorized, path, body)[EP.errorMessage]
+        fun entryId(traitId: String) = scored[GDF.entries].toJsonListOfMaps().single { it[GE.traitId] == traitId }[GE.entryId]
+
+        // On the shared endpoint and on the client's own.
+        fun both(path: String) = listOf(path, clientPath(path, id))
+        val (replace, merge, delete) = listOf(GedraEditAction.addOrReplace, GedraEditAction.addOrMerge, GedraEditAction.deleteOrNoOp)
+        for (path in both(GEP.patch)) {
+            val scores = listOf(
+                patch(scored, score, replace), // what it holds
+                patch(scored, data("score", "points" to 1), replace),
+                patch(scored, data("score", "points" to 4), merge), // one field of it
+                patch(scored, data("score", "points" to 5), merge),
+                patch(scored, data("score"), delete),
+                patch(scored, data("score", "points" to 4), merge, mapOf(GE.entryId to entryId("score"))),
+                patch(scored, data("score", "points" to 4), merge, mapOf(GE.entryId to "another")),
+                patch(plain, data("score"), delete), // a form without it
+                patch(plain, score, replace),
+                patch(plain, data("score", "points" to 4), merge, mapOf(GE.entryId to "another")),
+            )
+            scores.map { told(path, it) }.toSet() shouldBe setOf("You can't change Score, since it isn't shown to you.")
+            val years = listOf(
+                patch(scored, year, merge), patch(scored, data("year", "year" to "2025"), delete),
+                patch(scored, data("year", "year" to "2024"), delete), patch(plain, data("year", "year" to "2025"), delete),
+            )
+            years.map { told(path, it) }.toSet() shouldBe setOf("You can't change Year, since it isn't shown to you.")
+            // A patch is refused whole, whatever else it asks.
+            val mixed = data("ask", "text" to "Both?") + (GED.action to merge.name)
+            val asked = listOf(mixed, score + (GED.action to replace.name))
+            told(
+                path,
+                mapOf(GPF.targets to mapOf("formDoc" to listOf(mapOf(GDF.gedraId to scored[GDF.gedraId], GPF.edits to asked)))),
+            ) shouldBe scores.map { told(path, it) }.first()
+        }
+        // And by a workflow's save.
+        fun save(form: Map<String, Any?>, entry: Map<String, Any?>) = mapOf(
+            WFD.workflowId to "edit", GDF.taskId to "all", GDF.saveId to "save", GDF.gedraId to form[GDF.gedraId],
+            GDF.entries to listOf(entry),
+        )
+        for (path in both(GEP.workflowSave)) {
+            listOf(save(scored, score), save(scored, data("score", "points" to 1)), save(plain, score)).map { told(path, it) }.toSet()
+                .size shouldBe 1
+        }
+
+        // Nor is it told whether another of their forms holds a unique value of it: asked outright, or as a form is imported.
+        val ask = mapOf(UNQ.traitId to "score", UNQ.field to "code", UNQ.value to "R1")
+        for (more in listOf(emptyMap(), mapOf(GDF.gedraId to plain[GDF.gedraId]))) {
+            owner.getData(GEP.uniqueCheck, ask + more)[UNQ.taken] shouldBe false
+            chief.getData(GEP.uniqueCheck, ask + more + (EI.user to owner.userId.toString()))[UNQ.taken] shouldBe true
+        }
+        for (forgive in listOf(false, true)) {
+            listOf("R1", "R2").map { code ->
+                val doc = mapOf(GDF.entries to listOf(data("ask", "text" to "Copied"), data("score", "code" to code)))
+                told(GEP.formDocImport, mapOf(GIF.data to doc, GIF.forgiveInvalidEntries to forgive))
+            }.toSet().size shouldBe 1
+        }
+        // Which names every hidden trait a document has, one with an invalid entry among them.
+        val invalid = mapOf(GDF.entries to listOf(data("score", "points" to "many"), year))
+        told(GEP.formDocImport, mapOf(GIF.data to invalid, GIF.forgiveInvalidEntries to true)) shouldBe
+            "You can't change Score and Year, since they aren't shown to you."
+
+        // Whoever it is shown to is answered as before, and nothing above changed the form.
+        fun TestUser.applied(body: Map<String, Any?>) =
+            postItems(GEP.patch, body).single()[GPF.outcomes].toJsonListOfMaps().single()[GPF.applied]
+        chief.applied(patch(scored, score, replace)) shouldBe false
+        chief.applied(patch(plain, data("score"), delete)) shouldBe false
+        chief.expectError(EXC.badInput, GEP.patch, patch(scored, data("score", "points" to 4), merge, mapOf(GE.entryId to "another")))
+        chief.applied(patch(scored, data("score", "points" to 5), merge)) shouldBe true
+        owner.applied(patch(scored, data("ask", "text" to "A demo?"), replace)) shouldBe false
+    }
+
+    "a value another form holds is taken, but not said by which form when the trait is hidden on that one" {
+        val id = "readheld2159"
+        write(cxt, id) {
+            defineClient(clientDef(id))
+            cfact("signed", "Review", "The review was signed off.", scope = CScope.engagement)
+            trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
+            trait("GradeEntry", "grade", setOf(GedraDataType.formDoc), "The grade, shown once signed off.", readWhen = "signed") {
+                property("code", "Its code.") { unique = UNQ.owner }
+            }
+            workflow("review", WfEntry.normal) {
+                task("sign", "Sign it off") {
+                    approval("signed", "Read it, then sign it off.", "Sign off", showTraits = listOf("ask"))
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        }
+        GedraConfigReload.reloadClient(cxt, id)
+        val chief = TestUser.create(cxt, "admin@$id.test", level = ROLE.admin, userClient = id)
+        val owner = TestUser.create(cxt, "owner@$id.test", userClient = id)
+        chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to chief.userId, ADF.labels to listOf("reviewer")))
+        fun grade(code: String) = mapOf(GE.traitId to "grade", GE.data to mapOf("code" to code))
+        fun made(vararg entries: Map<String, Any?>): String = chief.postItem(
+            GEP.formDocCreate, mapOf(GDF.entries to entries.toList(), EI.user to owner.userId.toString()),
+        )[GDF.gedraId].toOptStr()!!
+        fun sign(gid: String) {
+            owner.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "review"))
+            chief.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to "review", GDF.taskId to "sign"))
+        }
+        val signed = made(entry("ask", "A demo?")).also { sign(it) }
+        val unsigned = made(entry("ask", "A call?"), grade("A-One"))
+
+        fun TestUser.asked() = getData(
+            GEP.uniqueCheck, mapOf(UNQ.traitId to "grade", UNQ.field to "code", UNQ.value to "a one", GDF.gedraId to signed),
+        )
+        fun TestUser.refused(): Map<String, Any?> {
+            val edit = grade("a one") + (GED.action to GedraEditAction.addOrReplace.name)
+            return expectError(
+                EXC.badInput, GEP.patch,
+                mapOf(GPF.targets to mapOf("formDoc" to listOf(mapOf(GDF.gedraId to signed, GPF.edits to listOf(edit))))),
+            )
+        }
+        fun TestUser.isTold(by: String?, heldAs: String?) {
+            val told = "Value 'a one' is already used by another of ${if (this === owner) "your" else "their"} forms" +
+                heldAs?.let { ", as '$it'" }.orEmpty() + ". Choose a different one."
+            val answer = asked()
+            answer[UNQ.taken] shouldBe true
+            answer[UNQ.message] shouldBe told
+            answer[UNQ.heldAs] shouldBe heldAs
+            answer[GDF.gedraId] shouldBe by
+            val refusal = refused()
+            refusal[EP.errorMessage].toString() shouldContain told
+            refusal[EP.extraData].toJsonMapOrEmpty()[GDF.gedraId] shouldBe by
+        }
+        owner.isTold(by = null, heldAs = null)
+        chief.isTold(by = unsigned, heldAs = "A-One")
+        // Signed off, the other form shows its grade, and may be named.
+        sign(unsigned)
+        owner.isTold(by = unsigned, heldAs = "A-One")
+    }
+
     "the forms list shows no caller a trait it hides from them, nor finds or orders their forms by its value" {
         val gid = reviewedLead()
         val theirs = reviewer.listed().single { it.first == gid }
@@ -365,8 +537,8 @@ class TraitReadRulesTest : StringSpec({
         chief.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "handle"))
         fun TestUser.row() = getItems(clientPath(GEP.formDocs, id), mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }
         fun Map<String, Any?>.assignee() = this[GDF.waitingReasons].toJsonListOfMaps().single()[WFS.ctaAssignee]
-        fun Map<String, Any?>.stored() = this[GDF.states].toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }
-            .get(GE.data).toJsonMapOrEmpty()[WFS.ctaAssignee]
+        fun Map<String, Any?>.stored() = this[GDF.states].toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }[GE.data]
+            .toJsonMapOrEmpty()[WFS.ctaAssignee]
         // Another reviewer reads the claim, so is told whom the step waits on, and their name.
         val theirs = peer.row()
         theirs.assignee() shouldBe handler.userId.toString()
