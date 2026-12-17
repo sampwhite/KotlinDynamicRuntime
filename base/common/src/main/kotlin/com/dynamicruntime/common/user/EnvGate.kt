@@ -467,10 +467,10 @@ object EnvGate {
         if (focus == ContextFocus.app && isEmbedScript(handler)) return false
         if (focus == ContextFocus.api && handler.section == EGATE.openSection) return false
         if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in allowList(config)) return false
-        // A live member site's calls, and the pages of the one the node serves under its content root (issue #2006):
-        // what a site's visitors use, who are not the deployment's people.
+        // A live member site's calls, and the pages of those the node serves under its content root (issue #2006): what a
+        // site's visitors use, who are not the deployment's people. Every path there is one of those sites' (issue #2144).
         if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in siteCalls(config)) return false
-        if (focus == ContextFocus.content && MemberSites.pagesSite(config) != null) return false
+        if (focus == ContextFocus.content && MemberSites.pagesSites(config).isNotEmpty()) return false
         // A page -- the web app's or the content root's, the documents among them -- is a visit a browser makes, so it goes to
         // Google; anything else is answered with the 401 a page's own code follows.
         if ((focus == ContextFocus.app || focus == ContextFocus.content) && (handler.method == "GET" || handler.method == "HEAD")) {
@@ -863,13 +863,13 @@ object EnvGate {
             val (method, path) = it.substringBefore(' ') to it.substringAfter(' ')
             AnonymousPath(method, api + path, EGATE.sourceAllowList, addedBy[it], actsAs(method, path))
         }
-        // A live member site's calls, and the pages of the one served under the content root (issue #2006).
+        // A live member site's calls, and the pages of each served under the content root (issues #2006, #2144).
         val sites = siteCalls(config).map { (call, names) ->
             val (method, path) = call.substringBefore(' ') to call.substringAfter(' ')
             AnonymousPath(method, api + path, EGATE.sourceSite, names.joinToString(", "), actsAs(method, path))
-        } + listOfNotNull(
-            MemberSites.pagesSite(config)?.let { AnonymousPath(EGATE.anyMethod, "${contentRoot(config)}/*", EGATE.sourceSite, it.name) },
-        )
+        } + MemberSites.pagesSites(config).map {
+            AnonymousPath(EGATE.anyMethod, "${contentRoot(config)}${it.root}/*", EGATE.sourceSite, it.def.name)
+        }
         return buildList {
             addAll(gatePaths)
             addAll(health)

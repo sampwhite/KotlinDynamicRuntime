@@ -38,9 +38,10 @@ object SITE {
             "components declare, each naming the client its visitors join. A page of a live site names it when its " +
             "visitor registers or signs in, and the visitor joins the site's client, unless the site is only for " +
             "those who already have a user there. On a node behind the env gate " +
-            "(`KDR_ENV_GATE`), a live site's calls pass without env access. At most one live site may serve pages, " +
-            "which the node serves under its content root (`/cp`); with none, `/cp` opens the web application. A " +
-            "flavor may set it.",
+            "(`KDR_ENV_GATE`), a live site's calls pass without env access. The node serves the live sites' pages under " +
+            "its content root (`/cp`): those of the first site named here that has any at `/cp/` itself, and each other " +
+            "site's at `/cp/<name>/`. With none, `/cp` opens the web application. A flavor may set it, but two flavors " +
+            "that each do are not added up: a deployment with both names its sites here.",
     )
 
     /** What a name of a site, as declared, may look like: one word, starting with a letter. */
@@ -107,8 +108,8 @@ enum class SiteSignIn {
  * (`ComponentDefinition.sites`), and a deployment makes it live by naming it in `KDR_SITES`.
  *
  * **A site is declared apart from where its pages are served.** Its pages may be on the business's own web server,
- * behind an edge, or, with [pages], served by the node under its content root (`/cp`): that is for local development
- * and small deployments. Wherever they are, a page names its site when its visitor registers or signs in, and the
+ * behind an edge, or, with [pages], served by the node under its content root (`/cp`, [MemberSites.pagesSites]): that is
+ * for local development and small deployments. Wherever they are, a page names its site when its visitor registers or signs in, and the
  * visitor joins [client] as [member] describes, unless the site is only for those who already have a user there
  * ([signIn]). A page cannot name a client, only a live site, so a client takes visitors who register themselves only
  * by a site that names it.
@@ -132,14 +133,15 @@ class SiteDef(
      */
     val publicCalls: List<String> = emptyList(),
     /**
-     * What the node serves under its content root (`/cp`) while this site is live, or null for a site whose pages
-     * are served elsewhere. It is offered every request under that root, with the root stripped from its path.
+     * What the node serves at the site's address under its content root (`/cp`) while this site is live, or null for a
+     * site whose pages are served elsewhere. It is offered every request under that address, with the address stripped from
+     * its path (`RequestHandler.appPath`), so it need not know which the deployment gave it ([MemberSites.pagesSites]).
      */
     val pages: ContentServer? = null,
     /**
      * The page of the site's own shown to a visitor signed in to another client in place of each of its pages (issue
-     * #2023), by its path under the content root: `/elsewhere.html`. It is served at the address the visitor asked for,
-     * so its links to the site's files are best written from the root, or the site kept to one folder. Null for the
+     * #2023), by its path under the site's address: `/elsewhere.html`. It is served at the address the visitor asked for,
+     * so a site that names one is best kept to one folder, where its relative links work from every page. Null for the
      * default placeholder ([SitePlaceholder]), in the words of the site's client. Only for [pages] that are [SitePages].
      */
     val placeholderPage: String? = null,
@@ -171,10 +173,22 @@ class SiteDef(
 interface SitePages : ContentServer {
     /** Serves the page [appPath] in answer to [handler]'s request; false when the site has no such page. */
     fun servePage(cxt: KdrCxt, handler: RequestHandler, appPath: String): Boolean
+
+    /**
+     * Whether the site has a folder [name] at its top, which another site's address would hide (issue #2144,
+     * [MemberSites.checkBoot]). False from pages that cannot say.
+     */
+    fun hasFolder(name: String): Boolean = false
 }
 
 /** A [SiteDef] with the [component] that declared it. */
 class DeclaredSite(val def: SiteDef, val component: String)
+
+/**
+ * A live site whose pages the node serves, and where (issue #2144): its [root] under the content root, empty for the site
+ * at the content root itself, and `/staff` for one at `/cp/staff/`.
+ */
+class PlacedSite(val def: SiteDef, val root: String)
 
 /**
  * The member sites of a deployment (issue #2006): those its components declare, the live ones `KDR_SITES` names, and a
@@ -196,8 +210,29 @@ object MemberSites {
     fun liveNames(config: KdrInstanceConfig): List<String> =
         config.getEnvVar(SITE.liveEnvVar).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
-    /** The live site whose pages the node serves under its content root, or null when none serves any. */
-    fun pagesSite(config: KdrInstanceConfig): SiteDef? = live(config).firstOrNull { it.def.pages != null }?.def
+    /**
+     * The live sites whose pages the node serves, each with its address under the content root (issue #2144): the first one
+     * `KDR_SITES` names that has pages is at the content root itself, and each other one is under it, by name. Empty when
+     * none has any.
+     */
+    fun pagesSites(config: KdrInstanceConfig): List<PlacedSite> =
+        live(config).filter { it.def.pages != null }.mapIndexed { i, site -> PlacedSite(site.def, if (i == 0) "" else "/${site.def.name}") }
+
+    /**
+     * The site that answers for [path], as it is under the content root (`/staff/rota.html`): the one whose address it is
+     * at or under, and otherwise the one at the content root. Null when no site's pages are served.
+     */
+    fun pagesSiteAt(config: KdrInstanceConfig, path: String): PlacedSite? {
+        val placed = pagesSites(config)
+        return placed.drop(1).firstOrNull { path == it.root || path.startsWith("${it.root}/") } ?: placed.firstOrNull()
+    }
+
+    /**
+     * Where under the content root the node serves the pages of the site [name] ([PlacedSite.root]), or null when it serves
+     * none of it: for whatever links to the site. The live sites are resolved before a component contributes its copy and
+     * UiBlocks, so those may ask.
+     */
+    fun pagesRootOf(config: KdrInstanceConfig, name: String): String? = pagesSites(config).firstOrNull { it.def.name == name }?.root
 
     /**
      * The calls a node behind the env gate passes for its live sites, as `<METHOD> <path>` under the API root, each
@@ -224,9 +259,10 @@ object MemberSites {
      * not one word or declared twice; a client that is `public`, `hub`, or a sandbox; a member whose persona is unknown
      * or above an ordinary user, or whose role is privileged, or of a site that makes none; a public call that is not
      * `<METHOD> <path>`; a live name no component declared; a placeholder page that is not a page's path, or of pages that
-     * cannot serve one; a site shown to everyone that serves no pages, or also names a placeholder page; and more than one
-     * live site serving pages. Called once the components' declarations are collected. Whether a site's client is on the node is asked
-     * when a visitor uses it, since a demo's client may be provisioned after the boot.
+     * cannot serve one; a site shown to everyone that serves no pages, or also names a placeholder page; and a live site
+     * whose address would hide a folder of the one at the content root (issue #2144). Called once the components'
+     * declarations are collected. Whether a site's client is on the node is asked when a visitor uses it, since a demo's
+     * client may be provisioned after the boot.
      */
     fun checkBoot(config: KdrInstanceConfig, declared: List<DeclaredSite>) {
         fun refuse(why: String): Nothing = throw KdrException("Member sites: $why")
@@ -270,7 +306,7 @@ object MemberSites {
                 if (def.pages !is SitePages) refuse("$who: it names a placeholder page, '$page', but serves no pages it can name one of.")
                 if (!page.startsWith("/") || !page.endsWith(".html")) {
                     refuse(
-                        "$who: its placeholder page is '$page', which is not a page's path under the content root, such as " +
+                        "$who: its placeholder page is '$page', which is not a page's path under the site's address, such as " +
                             "'/elsewhere.html'.",
                     )
                 }
@@ -289,14 +325,18 @@ object MemberSites {
                     "The declared sites are ${byName.keys.joinToString(", ").ifEmpty { "none" }}.",
             )
         }
-        val serving = live.filter { it.def.pages != null }
-        if (serving.size > 1) {
-            refuse(
-                "${serving.joinToString(" and ") { "'${it.def.name}'" }} both serve pages, and the node serves one site's " +
-                    "pages under its content root. Make one of them live, or serve the other's pages elsewhere.",
-            )
-        }
         config.put(SITE.liveKey, live)
+        val placed = pagesSites(config)
+        val atRoot = placed.firstOrNull()
+        for (site in placed.drop(1)) {
+            if ((atRoot?.def?.pages as? SitePages)?.hasFolder(site.def.name) == true) {
+                refuse(
+                    "'${site.def.name}' would be served at '${site.root}/' under the content root, which hides the folder of " +
+                        "that name in the pages of '${atRoot.def.name}', the site served at the content root. Rename one of " +
+                        "them, or name '${site.def.name}' first in ${SITE.liveEnvVar}.",
+                )
+            }
+        }
     }
 
     /**

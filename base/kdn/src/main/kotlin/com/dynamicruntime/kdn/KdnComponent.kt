@@ -118,8 +118,8 @@ class KdnComponent : ComponentDefinition {
     override fun uiBlocks(cxt: KdrCxt): List<UiBlockSource> =
         buildList {
             if (GrantsSite.isLive(cxt)) {
-                add(grantsSiteCard(providerName))
-                add(grantsSiteClientCard(providerName))
+                add(grantsSiteCard(providerName, GrantsSite.address(cxt)))
+                add(grantsSiteClientCard(providerName, GrantsSite.address(cxt)))
             }
             if (GrantsSite.isReachedByJoining(cxt)) add(grantsSiteFeatureCard(providerName))
         }

@@ -74,15 +74,25 @@ class RequestHandler : WebRequest {
     /** Everything after the context root, without a leading slash (e.g. `user/profile`). */
     val subTarget: String
 
+    /**
+     * Where under the context root the pages answering this request are, such as `/staff` for a member site at
+     * `/cp/staff/` (issue #2144): set by the content server that hands the request to them, once it is under there, so
+     * [appPath] is then the path within them. Empty for every other request.
+     */
+    var pagesRoot: String = ""
+
     /** The application path used to look up an endpoint: the request path with the context root stripped
-     *  (e.g. `/user/profile`, or `/` when nothing followed the context root). */
-    val appPath: String get() = if (subTarget.isEmpty()) "/" else "/$subTarget"
+     *  (e.g. `/user/profile`, or `/` when nothing followed the context root), and [pagesRoot] too once it is set. */
+    val appPath: String get() = "/$subTarget".removePrefix(pagesRoot)
 
     /** The section: the first path segment after the context root (e.g. `user`), used to select the
      *  [SectionRules] access rules. Derived by the shared [sectionOf], so a request and the endpoint catalog
      *  cannot disagree about which section a path belongs to. */
     val section: String get() = sectionOf(appPath)
     val method: String
+
+    /** Whether this is a GET or a HEAD, which is all that files and pages answer. */
+    val isRead: Boolean get() = method.equals("GET", ignoreCase = true) || method.equals("HEAD", ignoreCase = true)
     val uri: String
     /** The raw query string. Set after construction by the no-HTTP callers, so setting it re-derives [logRequestUri]. */
     var queryStr: String? = null

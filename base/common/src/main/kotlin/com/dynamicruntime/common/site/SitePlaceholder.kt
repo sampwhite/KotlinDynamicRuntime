@@ -70,10 +70,8 @@ object SITEPH {
  */
 object SitePlaceholder {
     /** Whether [handler]'s request is for a page, which the rule applies to: a path ending in `/` or `.html`. */
-    fun isPage(handler: RequestHandler): Boolean {
-        val read = handler.method.equals("GET", ignoreCase = true) || handler.method.equals("HEAD", ignoreCase = true)
-        return read && (handler.target.endsWith("/") || handler.appPath.endsWith(".html", ignoreCase = true))
-    }
+    fun isPage(handler: RequestHandler): Boolean =
+        handler.isRead && (handler.target.endsWith("/") || handler.appPath.endsWith(".html", ignoreCase = true))
 
     /**
      * Whether [cxt]'s visitor is shown [site]'s pages: anyone, for a site shown to everyone ([SiteDef.shownToEveryone],
