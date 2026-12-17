@@ -57,6 +57,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldContain
 
 /**
  * A trait's read rule (issue #2077): a reviewer's notes on a lead, which only a holder of the reviewer label (and the
@@ -344,6 +345,10 @@ class TraitReadRulesTest : StringSpec({
                 told(GEP.formDocImport, mapOf(GIF.data to doc, GIF.forgiveInvalidEntries to forgive))
             }.toSet().size shouldBe 1
         }
+        // Which names every hidden trait a document has, one with an invalid entry among them.
+        val invalid = mapOf(GDF.entries to listOf(data("score", "points" to "many"), year))
+        told(GEP.formDocImport, mapOf(GIF.data to invalid, GIF.forgiveInvalidEntries to true)) shouldBe
+            "You can't change Score and Year, since they aren't shown to you."
 
         // Whoever it is shown to is answered as before, and nothing above changed the form.
         fun TestUser.applied(body: Map<String, Any?>) =
@@ -353,6 +358,66 @@ class TraitReadRulesTest : StringSpec({
         chief.expectError(EXC.badInput, GEP.patch, patch(scored, data("score", "points" to 4), merge, mapOf(GE.entryId to "another")))
         chief.applied(patch(scored, data("score", "points" to 5), merge)) shouldBe true
         owner.applied(patch(scored, data("ask", "text" to "A demo?"), replace)) shouldBe false
+    }
+
+    "a value another form holds is taken, but not said by which form when the trait is hidden on that one" {
+        val id = "readheld2159"
+        write(cxt, id) {
+            defineClient(clientDef(id))
+            cfact("signed", "Review", "The review was signed off.", scope = CScope.engagement)
+            trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
+            trait("GradeEntry", "grade", setOf(GedraDataType.formDoc), "The grade, shown once signed off.", readWhen = "signed") {
+                property("code", "Its code.") { unique = UNQ.owner }
+            }
+            workflow("review", WfEntry.normal) {
+                task("sign", "Sign it off") {
+                    approval("signed", "Read it, then sign it off.", "Sign off", showTraits = listOf("ask"))
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        }
+        GedraConfigReload.reloadClient(cxt, id)
+        val chief = TestUser.create(cxt, "admin@$id.test", level = ROLE.admin, userClient = id)
+        val owner = TestUser.create(cxt, "owner@$id.test", userClient = id)
+        chief.postData(UADEP.userSetLabels, mapOf(ADF.userId to chief.userId, ADF.labels to listOf("reviewer")))
+        fun grade(code: String) = mapOf(GE.traitId to "grade", GE.data to mapOf("code" to code))
+        fun made(vararg entries: Map<String, Any?>): String = chief.postItem(
+            GEP.formDocCreate, mapOf(GDF.entries to entries.toList(), EI.user to owner.userId.toString()),
+        )[GDF.gedraId].toOptStr()!!
+        fun sign(gid: String) {
+            owner.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "review"))
+            chief.postData(GEP.workflowApprove, mapOf(GDF.gedraId to gid, GDF.workflowId to "review", GDF.taskId to "sign"))
+        }
+        val signed = made(entry("ask", "A demo?")).also { sign(it) }
+        val unsigned = made(entry("ask", "A call?"), grade("A-One"))
+
+        fun TestUser.asked() = getData(
+            GEP.uniqueCheck, mapOf(UNQ.traitId to "grade", UNQ.field to "code", UNQ.value to "a one", GDF.gedraId to signed),
+        )
+        fun TestUser.refused(): Map<String, Any?> {
+            val edit = grade("a one") + (GED.action to GedraEditAction.addOrReplace.name)
+            return expectError(
+                EXC.badInput, GEP.patch,
+                mapOf(GPF.targets to mapOf("formDoc" to listOf(mapOf(GDF.gedraId to signed, GPF.edits to listOf(edit))))),
+            )
+        }
+        fun TestUser.isTold(by: String?, heldAs: String?) {
+            val told = "Value 'a one' is already used by another of ${if (this === owner) "your" else "their"} forms" +
+                heldAs?.let { ", as '$it'" }.orEmpty() + ". Choose a different one."
+            val answer = asked()
+            answer[UNQ.taken] shouldBe true
+            answer[UNQ.message] shouldBe told
+            answer[UNQ.heldAs] shouldBe heldAs
+            answer[GDF.gedraId] shouldBe by
+            val refusal = refused()
+            refusal[EP.errorMessage].toString() shouldContain told
+            refusal[EP.extraData].toJsonMapOrEmpty()[GDF.gedraId] shouldBe by
+        }
+        owner.isTold(by = null, heldAs = null)
+        chief.isTold(by = unsigned, heldAs = "A-One")
+        // Signed off, the other form shows its grade, and may be named.
+        sign(unsigned)
+        owner.isTold(by = unsigned, heldAs = "A-One")
     }
 
     "the forms list shows no caller a trait it hides from them, nor finds or orders their forms by its value" {

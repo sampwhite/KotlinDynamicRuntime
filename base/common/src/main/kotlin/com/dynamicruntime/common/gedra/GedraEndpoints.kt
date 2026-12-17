@@ -1591,13 +1591,14 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         mapOf(CTR.value to issued.value, CTR.token to issued.token)
     }
 
+    val heldShown = "Absent when you may not read the trait on that form."
     type(GEP.uniqueCheckType) {
         type = SCT.kObject
         description = "Whether another of an owner's forms holds a unique field's value."
         property(UNQ.taken, "Whether another of the owner's forms holds the value.", required = true) { type = SCT.boolean }
         property(UNQ.message, "When taken: that it is, in words for the person who typed it.")
-        property(UNQ.heldAs, "When taken: the value as the other form holds it, which may differ in case or punctuation.")
-        property(GDF.gedraId, "When taken: the form that holds it.")
+        property(UNQ.heldAs, "When taken: the value as the other form holds it, which may differ in case or punctuation. $heldShown")
+        property(GDF.gedraId, "When taken: the form that holds it. $heldShown")
     }
 
     // Whether a unique field's value is taken (issue #1851), asked by a form as the field is left, so the person learns
@@ -1649,8 +1650,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             put(UNQ.taken, held != null)
             if (slot != null && held != null) {
                 put(UNQ.message, UniqueClaims.takenText(c, owner, slot, held.value))
-                put(UNQ.heldAs, held.value)
-                put(GDF.gedraId, held.gedraId)
+                held.value?.let { put(UNQ.heldAs, it) }
+                held.gedraId?.let { put(GDF.gedraId, it) }
             }
         }
     }

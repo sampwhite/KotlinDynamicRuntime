@@ -1293,8 +1293,6 @@ class GedraDataService : ServiceInitializer {
         val plans = mutableListOf<Pair<List<Map<String, Any?>>, List<String>>>()
         // The unique values the documents planned so far hold (issue #1851), by claim kind and key.
         val importedUnique = HashSet<Pair<String, String>>()
-        // The traits whoever imports may not read on a new form (issue #2077): an administrator, and the server, may read all.
-        val hiddenTraits by lazy { if (TraitReadRules.isServer(cxt)) emptySet() else TraitReadRules.hiddenAtCreation(cxt, cxt.client) }
 
         // Phase one -- validate everything, write nothing. An unforgivable fault throws here, before any insert,
         // which is what makes "reject the entire call" true across documents rather than only within one: a bad
@@ -1302,7 +1300,12 @@ class GedraDataService : ServiceInitializer {
         for (doc in docs) {
             val survivors = mutableListOf<Map<String, Any?>>()
             val excluded = LinkedHashSet<String>()
-            for (entry in doc[GDF.entries].toJsonListOfMaps()) {
+            val sent = doc[GDF.entries].toJsonListOfMaps()
+            // The read rules of every trait it has (issue #2077), for whoever imports: an administrator passes them. No option
+            // forgives a refusal: the entry is not invalid but not allowed. Before any entry's unique values are asked
+            // about, whose answer would say what is stored (issue #2159).
+            TraitReadRules.requireAtCreation(cxt, cxt.client, sent)
+            for (entry in sent) {
                 val traitId = (entry[GE.traitId] as? String)?.ifBlank { null }
                 if (traitId == null) {
                     if (!opts.forgiveInvalidEntries) {
@@ -1404,9 +1407,6 @@ class GedraDataService : ServiceInitializer {
                     excluded.add(traitId)
                     continue
                 }
-                // One of a trait hidden from whoever imports refuses the import, whatever the options say: it is not invalid but
-                // not allowed. Before its unique values are asked about, whose answer would say what is stored (issue #2159).
-                if (traitId in hiddenTraits) TraitReadRules.refuse(cxt, cxt.client, setOf(traitId))
                 // A value one of the owner's forms already holds (issue #1851), or an earlier document of this import does, is an
                 // invalid entry like any other. The write's own check decides a race.
                 val shared = UniqueClaims.slotsOf(union, listOf(stored)).values.filter { slot ->

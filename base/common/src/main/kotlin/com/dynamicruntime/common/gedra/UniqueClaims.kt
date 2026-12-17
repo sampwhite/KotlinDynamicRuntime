@@ -4,6 +4,7 @@ import com.dynamicruntime.common.annotation.KdrPrivate
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.workflow.TraitReadRules
 import com.dynamicruntime.common.job.JobDef
 import com.dynamicruntime.common.job.JobProfile
 import com.dynamicruntime.common.job.JobRunCxt
@@ -195,11 +196,19 @@ object UniqueClaims {
             row.client, slot.claimKind, scopeOf(row), slot.key, slot.value, gedraId, slot.traitId, slot.field,
             sharedBy = if (shared) gedraId else VCL.notShared,
         )
-        ValueClaims.claim(cxt, sqlCxt, listOf(claim)) { _, holder -> taken(cxt, row, slot, holder, null) }
+        // The holder was looked for already ([holderOf]), so this is a write racing another: its form is not read here to judge
+        // what the caller may be told of it, so one held to a read rule is told nothing.
+        ValueClaims.claim(cxt, sqlCxt, listOf(claim)) { _, holder ->
+            taken(cxt, row, slot, holder?.takeUnless { TraitReadRules.holdsCaller(cxt, row.client) }, null)
+        }
     }
 
-    /** Another gedra holding a value: its id, and the value as it holds it. */
-    class Holder(val gedraId: String, val value: String)
+    /**
+     * Another gedra holding a value, as the caller may be told of it: its id, and the value as it holds it. Both are null
+     * when the trait is hidden from them on that gedra (issue #2159), though they may read it on their own: that the value is
+     * taken has to be said, since a write of it is refused, but not by which form, nor how it is written there.
+     */
+    class Holder(val gedraId: String?, val value: String?)
 
     /**
      * The gedra of [scope]'s owner other than [except] that holds [slot]'s value, read in [sqlCxt]'s session; null when
@@ -227,14 +236,26 @@ object UniqueClaims {
         )
         for (held in rows) {
             val id = held[VCL.gedraId].toOptStr()?.takeIf { it != except } ?: continue
-            val value = heldValue(cxt, sqlCxt, client, scope, slot, id)
-            if (value != null) return Holder(id, value)
+            val found = heldValue(cxt, sqlCxt, client, scope, slot, id)
+            if (found != null) return if (mayBeTold(cxt, found.first, slot.traitId)) Holder(id, found.second) else Holder(null, null)
             if (SqlSession.get(cxt)?.inTran == true) releaseRow(cxt, sqlCxt, held)
         }
         return null
     }
 
-    /** The value the live gedra [gedraId] holds in [slot]'s field, when it is [slot]'s value and [scope]'s owner's; else null. */
+    /**
+     * Whether the caller may read [traitId] on [row], the form holding a value they ask about, judged on its state whoever
+     * may read that: the form may be out of their reach. Theme: #RDRUL.
+     */
+    private fun mayBeTold(cxt: KdrCxt, row: GedraDataRow, traitId: String): Boolean = TraitReadRules.isServer(cxt) ||
+        traitId !in TraitReadRules.hidden(cxt, row.client, row.userId) {
+            GedraDataService.get(cxt).readState(cxt, row.gedraId, ReadScope.unrestricted)
+        }
+
+    /**
+     * The live gedra [gedraId] and the value it holds in [slot]'s field, when it is [slot]'s value and [scope]'s owner's;
+     * else null.
+     */
     private fun heldValue(
         cxt: KdrCxt,
         sqlCxt: SqlCxt,
@@ -242,14 +263,14 @@ object UniqueClaims {
         scope: String,
         slot: UniqueSlot,
         gedraId: String,
-    ): String? {
+    ): Pair<GedraDataRow, String>? {
         val table = GedraDataService.get(cxt).gedraDataTable(cxt)
         val raw = sqlCxt.sqlDb.queryOneEnabled(cxt, SqlTopicUtil.mkTableSelectStmt(sqlCxt, table), mapOf(GD.gedraId to gedraId))
             ?: return null
         val row = GedraDataRow.extract(GedraService.get(cxt), raw)
         if (row.client != client || scopeOf(row) != scope) return null
         val union = GedraDataService.get(cxt).entryUnion(cxt, client, row.kind)
-        return slotsOf(union, row.entries)[slot.claimKind]?.takeIf { it.key == slot.key }?.value
+        return slotsOf(union, row.entries)[slot.claimKind]?.takeIf { it.key == slot.key }?.let { row to it.value }
     }
 
     // --- asking ----------------------------------------------------------------------------------------------------

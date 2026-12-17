@@ -48,7 +48,8 @@ import com.dynamicruntime.common.util.toOptStr
  *
  * **A refusal says nothing of what is stored** (issue #2159). An edit is judged by the traits it names, before it is
  * compared with the form, so guessing a hidden value, deleting an entry that may not be there, and naming an entry's id are
- * all answered alike. For the same reason, whether a unique value is taken is told only of a trait the caller may read.
+ * all answered alike. For the same reason, whether a unique value is taken is told only of a trait the caller may read, and
+ * which form holds it, and how it is written there, only when they may read the trait on that form too.
  *
  * **Over many forms** (issue #2078), a [Reader] judges each: the forms list shows its rows as [shown] would, before its
  * search, its sort, or its field-value suggestions read them, and names no step's assignee a hidden trait chose; a site's
