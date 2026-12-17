@@ -1309,6 +1309,8 @@ val Users = FC<Props> {
                             key = "keys-${open.userId}".unsafeCast<Key>()
                             // One's own keys are managed as on Profile, through the self endpoints.
                             ownerId = open.userId.takeIf { it != config?.user?.userId }
+                            // To a visitor of a shared demo, another person's: the address is hidden for the same reason.
+                            revokeOnly = open.addressHidden
                         }
                     }
                 }

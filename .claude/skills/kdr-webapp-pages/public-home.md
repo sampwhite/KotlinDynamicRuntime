@@ -94,7 +94,8 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
     was), a form's owner prefill, and a report's columns. The Users page says the name is absent as it does of anyone with none.
 
   A shared demo's stored report snapshots have no address at all (`VisitorPrivacy.reportAddress`), since visitors read them
-  later. Invite, remind, and creating a user at another address are refused, and not offered. A
+  later. Invite, remind, and creating a user at another address are refused, and not offered. So is an API key
+  that acts as another person (`VisitorPrivacy.requireMayKey`, `api-keys.md`), which would read their address as they do. A
   further user a visitor makes for themselves in the demo is a visitor's too (`ClientJoin.joinedDemoName` asks the
   person, not only the user), so switching to it is no way out. Profile's name help says a visitor with no name is shown
   as one (`profile.nameHelpVisitor`). A session with env auth is never veiled, even acting as a visitor: it is the

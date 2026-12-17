@@ -131,8 +131,8 @@ A fourth is **belonging**, and behaves unlike the other three:
   `public-home.md`.
   **A visitor of a shared demo** (issue #2039, `HomeConfig.demoVisitor`) sees other people's users by name, never by
   address (`AdminUser.addressHidden`, shown as `hiddenAddressText`, named by `AdminUser.ref`), and is offered no
-  "Create user", invitation, or reminder (`mayCreateForOthers` and `userMailOffer`'s `mailsNobody`), all of which the
-  backend refuses them (`VisitorPrivacy`). See `public-home.md`.
+  "Create user", invitation, or reminder (`mayCreateForOthers` and `userMailOffer`'s `mailsNobody`), nor a key for
+  another person's user (`api-keys.md`), all of which the backend refuses them (`VisitorPrivacy`). See `public-home.md`.
   **A guest** (issue #1995, `HomeConfig.guest`) is offered less again, in a client it made too: no "Create user",
   no invitation or sign-in reminder (`userMailOffer`'s `mailsNobody`), and no API keys panel, all of which the backend
   refuses a guest (`GuestRules`); "Create a user for me" stays.

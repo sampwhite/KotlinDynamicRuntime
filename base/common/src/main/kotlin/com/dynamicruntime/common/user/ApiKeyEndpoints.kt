@@ -110,7 +110,7 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
     generalEndpoint(
         AKEY.adminCreate,
         "Makes an API key for a user the caller administers. The key acts as that user, never as the caller; the answer " +
-            "carries the whole key, the one time it is sent.",
+            "carries the whole key, the one time it is sent. A visitor of a shared demo makes none for another person.",
         HttpMethod.POST, outputRef = ApiKeyInfo.createdTypeName, sessionOnly = true,
         inputFields = {
             field(AKEY.userId, "The user the key acts as.", required = true) { type = SCT.integer }
@@ -120,15 +120,19 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
         refusePublicAdmin(c)
         val owner = UserService.get(c).queryAdministrableUser(c, req.getReqLong(AKEY.userId), ReadScopeRules.forUserAdmin(c))
             ?: throw KdrException("No user ${req.getReqLong(AKEY.userId)} is within your administration.", code = EXC.notFound)
+        VisitorPrivacy.requireMayKey(c, owner, "making a key for user ${owner.userId}")
         requireMayActAs(c, owner)
         createdOf(c, ApiKeyService.get(c).create(c, owner, req.getOptStr(AKEY.name), req.getOptStr(AKEY.access), optInt(req, AKEY.days)))
     }
     generalEndpoint(
-        AKEY.adminExtend, "Extends the API key of a user the caller administers, by days or by months.",
+        AKEY.adminExtend,
+        "Extends the API key of a user the caller administers, by days or by months. Refused to a visitor of a shared demo " +
+            "when the key is another person's.",
         HttpMethod.POST, outputRef = ApiKeyInfo.infoTypeName, inputFields = { extendFields() }, sessionOnly = true,
     ) { c, req ->
         refusePublicAdmin(c)
         val (row, owner) = administeredKey(c, req.getReqStr(AKEY.keyId))
+        VisitorPrivacy.requireMayKey(c, owner, "extending this key")
         ApiKeyService.get(c).extend(c, row, optInt(req, AKEY.days), optInt(req, AKEY.months)).withOwner(c, owner).toInfo(c.now())
     }
     generalEndpoint(
@@ -142,7 +146,10 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
         val access = req.getReqStr(AKEY.access)
         // Widening hands an existing secret more than it had, which is acting as the owner as making a key is.
         // Narrowing only takes away, as a revoke does.
-        if (access == AKEY.full) requireMayActAs(c, owner)
+        if (access == AKEY.full) {
+            VisitorPrivacy.requireMayKey(c, owner, "giving this key full access")
+            requireMayActAs(c, owner)
+        }
         ApiKeyService.get(c).setAccess(c, row, access).withOwner(c, owner).toInfo(c.now())
     }
     generalEndpoint(

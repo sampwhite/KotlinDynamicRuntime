@@ -506,6 +506,38 @@ class ClientJoinTest : StringSpec({
         users.queryByUserId(reference, dee.userId).shouldNotBeNull().let { it.name to it.isEntity } shouldBe ("dee$domain" to true)
     }
 
+    "a visitor has no API key that acts as another person, whatever their role, and may still revoke theirs (issue #2039)" {
+        val domain = "@keys2039.test"
+        fun joined(local: String, role: String): TestUser =
+            TestUser.create(reference, "$local$domain").also { join(it, ConfDemo.client, role, name = local) }
+        fun idOf(user: TestUser) = user.getData(AEP.selfInfo)[UPF.userId].toOptLong().shouldNotBeNull()
+        val ada = joined("Ada", ConfDemo.organizerRole)
+        val bob = joined("Bob", ConfDemo.speakerRole)
+        val fay = joined("Fay", ConfDemo.committeeRole)
+        val eve = joined("Eve", ConfDemo.organizerRole)
+        // A member of the demo who never joined it, and Eve once Ada has made her an ordinary user, are no way around it.
+        val own = TestUser.create(reference, "staff$domain", userClient = ConfDemo.client, name = "Staff")
+        ada.postData(UADEP.userSetRoles, mapOf(ADF.userId to idOf(eve), ADF.roles to listOf(ROLE.user)))
+        fun ask(userId: Long) = mapOf(AKEY.userId to userId, AKEY.name to "a program", AKEY.access to AKEY.read)
+        for (other in listOf(bob, fay, eve, own)) withClue(other.userId) {
+            ada.expectError(EXC.notAuthorized, AKEY.adminCreate, ask(idOf(other))).toString() shouldContain "as a visitor"
+        }
+
+        // Nor may she add to a key Bob made. She may take from it, and the answer says as little of him as the listing.
+        val made = bob.postData(AKEY.selfCreate, mapOf(AKEY.name to "his own"))[AKEY.key].toJsonMapOrEmpty()
+        val bobsKey = mapOf(AKEY.keyId to made[AKEY.keyId])
+        ada.expectError(EXC.notAuthorized, AKEY.adminAccess, bobsKey + (AKEY.access to AKEY.full))
+        ada.expectError(EXC.notAuthorized, AKEY.adminExtend, bobsKey + (AKEY.days to 5))
+        ada.postData(AKEY.adminAccess, bobsKey + (AKEY.access to AKEY.read)).toString() shouldNotContain domain
+        ada.postData(AKEY.adminRevoke, bobsKey)[AKEY.status] shouldBe AKEY.revoked
+
+        // Her own keys are hers, on either surface, and the demo's own administrator is no visitor.
+        ada.postData(AKEY.selfCreate, mapOf(AKEY.name to "mine"))[AKEY.secret].shouldNotBeNull()
+        ada.postData(AKEY.adminCreate, ask(idOf(ada)))[AKEY.secret].shouldNotBeNull()
+        val chief = TestUser.create(reference, "chief$domain", level = ROLE.admin, userClient = ConfDemo.client)
+        chief.postData(AKEY.adminCreate, ask(idOf(bob)))[AKEY.secret].shouldNotBeNull()
+    }
+
     "a join sent no name takes the person's own, as the role shows it, and one sent is kept as it is (issue #2125)" {
         val users = UserService.get(reference)
         val address = "pat@names2125.test"

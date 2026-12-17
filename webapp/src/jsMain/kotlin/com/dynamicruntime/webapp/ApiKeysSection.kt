@@ -43,8 +43,9 @@ external interface ApiKeysTableProps : Props {
 /**
  * A listing of API keys (issue #1402): what each is for, its access, when it was made and by whom, when it expires and
  * was last used, and whether it still works -- with **Extend…**, a change of access (**Make read-only** or **Allow
- * changes**) and **Revoke** on each that has not been revoked. The extension's date is shown before it is saved, worked
- * out by the same kernel rule the server applies.
+ * changes**) and **Revoke** on each that has not been revoked. A visitor of a shared demo is offered only what takes away
+ * from another person's ([apiKeyRevokeOnly]). The extension's date is shown before it is saved, worked out by the same
+ * kernel rule the server applies.
  */
 val ApiKeysTable = FC<ApiKeysTableProps> { props ->
     val now = useRelativeClock()
@@ -118,26 +119,32 @@ val ApiKeysTable = FC<ApiKeysTableProps> { props ->
                         if (status != AKEY.revoked) {
                             div {
                                 className = ClassName("api-key-actions")
-                                Button {
-                                    this.type = "link"
-                                    size = "small"
-                                    disabled = working != null
-                                    onClick = { extendFor = if (extendFor == info.keyId) null else info.keyId }
-                                    +"Extend…"
-                                }
-                                val change = apiKeyAccessChange(info)
-                                Popconfirm {
-                                    title = change.question
-                                    description = change.consequence
-                                    okText = change.label
-                                    cancelText = "Cancel"
-                                    placement = "left"
-                                    onConfirm = { act(info.keyId) { ApiKeysApi.setAccess(props.asAdmin, info.keyId, change.access) } }
+                                // Another person's key, to a visitor of a shared demo: only what takes away. Theme: #VPRIV.
+                                val revokeOnly = apiKeyRevokeOnly(info, props.asAdmin)
+                                if (!revokeOnly) {
                                     Button {
                                         this.type = "link"
                                         size = "small"
                                         disabled = working != null
-                                        +change.label
+                                        onClick = { extendFor = if (extendFor == info.keyId) null else info.keyId }
+                                        +"Extend…"
+                                    }
+                                }
+                                val change = apiKeyAccessChange(info)
+                                if (!revokeOnly || change.access == AKEY.read) {
+                                    Popconfirm {
+                                        title = change.question
+                                        description = change.consequence
+                                        okText = change.label
+                                        cancelText = "Cancel"
+                                        placement = "left"
+                                        onConfirm = { act(info.keyId) { ApiKeysApi.setAccess(props.asAdmin, info.keyId, change.access) } }
+                                        Button {
+                                            this.type = "link"
+                                            size = "small"
+                                            disabled = working != null
+                                            +change.label
+                                        }
                                     }
                                 }
                                 Popconfirm {
@@ -250,6 +257,8 @@ private fun ChildrenBuilder.extendEditor(
 external interface ApiKeysSectionProps : Props {
     /** The user whose keys these are, for an administrator; null for the signed-in user's own. */
     var ownerId: Long?
+    /** Whether the caller may not make one for them: a visitor of a shared demo, and another person's user. Theme: #VPRIV. */
+    var revokeOnly: Boolean?
 }
 
 /**
@@ -286,7 +295,7 @@ val ApiKeysSection = FC<ApiKeysSectionProps> { props ->
         className = ClassName("api-keys-in-panel")
         p {
             className = ClassName("subtitle")
-            +"${apiKeysIntro(forSelf)} "
+            +"${apiKeysIntro(forSelf, props.revokeOnly == true)} "
             a {
                 href = docHref(HDOC.apiKeysAndTokens)
                 +"How a program uses a key"
@@ -306,7 +315,7 @@ val ApiKeysSection = FC<ApiKeysSectionProps> { props ->
             }
         }
 
-        if (loaded != null) {
+        if (loaded != null && props.revokeOnly != true) {
             val block = apiKeyCreateBlock(loaded.limits, forSelf)
             if (block != null) {
                 p { className = ClassName("subtitle"); +block }

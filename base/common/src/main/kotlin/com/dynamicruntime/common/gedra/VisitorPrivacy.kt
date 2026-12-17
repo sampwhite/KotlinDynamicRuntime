@@ -17,7 +17,8 @@ object VPRV {
 }
 
 /**
- * What a visitor of a shared demo may learn of the other people there, and whom they may mail (issue #2039).
+ * What a visitor of a shared demo may learn of the other people there, whom they may mail, and whose API keys they may make
+ * (issue #2039).
  *
  * A shared demo (issue #1248) is one client every visitor joins, so the people a visitor administers there are
  * strangers to them. So a visitor -- the caller acting as a user of a person who joined the demo
@@ -115,6 +116,22 @@ object VisitorPrivacy {
         throw KdrException(
             "You joined ${veil.demo} as a visitor, and a visitor of a shared demo sends no mail to other people. So $what " +
                 "is refused.",
+            code = EXC.notAuthorized,
+        )
+    }
+
+    /**
+     * Refuses a visitor [what], which gives them or keeps alive an API key that acts as [owner], another person. Whoever
+     * makes a key holds it, and acts through it as [owner] does: it reads their address, which is hidden from the visitor,
+     * and works as them. Their own users' keys stay theirs, and taking a key's access away, or revoking it, is refused to
+     * nobody.
+     */
+    fun requireMayKey(cxt: KdrCxt, owner: AuthUserRow, what: String) {
+        val veil = veilOf(cxt) ?: return
+        if (!hidesAddressOf(cxt, owner)) return
+        throw KdrException(
+            "You joined ${veil.demo} as a visitor, and a visitor of a shared demo has no API key that acts as another person. " +
+                "So $what is refused.",
             code = EXC.notAuthorized,
         )
     }

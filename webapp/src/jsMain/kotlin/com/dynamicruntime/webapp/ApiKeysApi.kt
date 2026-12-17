@@ -70,15 +70,27 @@ fun apiKeyAccessSentence(access: String): String = if (access == AKEY.read) "It 
 /** The title of the guide to using a key or a token (`docs/api-keys-and-tokens.md`), as the key screens link to it. */
 const val apiKeysGuideTitle = "API keys and access tokens"
 
-/** What the API keys section says a key is, to its owner ([forSelf]) or to their administrator. Pure. */
-fun apiKeysIntro(forSelf: Boolean): String = if (forSelf) {
-    "An API key lets a script or another program use this site as you, without signing in. Keep it secret, as you " +
+/**
+ * What the API keys section says a key is, to its owner ([forSelf]) or to their administrator -- who, as a visitor of a
+ * shared demo, may only take away from another person's keys ([revokeOnly], [apiKeyRevokeOnly]). Pure.
+ */
+fun apiKeysIntro(forSelf: Boolean, revokeOnly: Boolean = false): String = when {
+    forSelf -> "An API key lets a script or another program use this site as you, without signing in. Keep it secret, as you " +
         "would a password. A read-only key can look at things but not change them."
-} else {
-    "An API key lets a script or another program use this site as this user, with this user's permissions, without " +
+    revokeOnly -> "An API key lets a script or another program use this site as this user. As a visitor here you can't make one " +
+        "for somebody else, but you can make one of theirs read-only, or revoke it."
+    else -> "An API key lets a script or another program use this site as this user, with this user's permissions, without " +
         "signing in. Give it only to the program that needs it, and keep it secret, as you would a password. A " +
         "read-only key can look at things but not change them."
 }
+
+/** What the API keys page says its list is, and where a key is made: for a visitor of a shared demo, only their own. Pure. */
+fun apiKeysPageIntro(demoVisitor: Boolean): String = "The keys of the users you administer. A key acts as its user, so " +
+    if (demoVisitor) {
+        "each person makes their own, on their profile. As a visitor here you can make somebody else's read-only, or revoke it."
+    } else {
+        "make one from that user's page under Users, or its owner makes one on their profile."
+    }
 
 /** A lifetime in days as a person says it: "1 year", "2 years", "90 days". Pure. */
 fun apiKeyLifetimeText(days: Int): String = when {
@@ -152,6 +164,16 @@ fun apiKeyAccessChange(info: ApiKeyInfo): ApiKeyAccessChange = if (info.access =
         "Anything using it can still look at things, but is refused at once when it tries to change one.",
     )
 }
+
+/**
+ * Whether the caller may only take away from [info], on a listing read as an administrator ([asAdmin]): they are a visitor
+ * of a shared demo and it is another person's, which the server says by sending no address for its owner. Such a key is
+ * revoked or made read-only, and not extended or given full access, which the server refuses
+ * (`VisitorPrivacy.requireMayKey`). Pure.
+ *
+ * Theme: #VPRIV.
+ */
+fun apiKeyRevokeOnly(info: ApiKeyInfo, asAdmin: Boolean): Boolean = asAdmin && info.ownerAddress == null
 
 /** A change of a key's access, as [apiKeyAccessChange] offers it. */
 data class ApiKeyAccessChange(val access: String, val label: String, val question: String, val consequence: String)

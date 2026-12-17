@@ -20,6 +20,12 @@ component, `ApiKeysSection.kt`, with its pure half in `ApiKeysApi.kt` (covered b
   for a visitor of a shared demo, who sees no other person's address (issue #2039, `public-home.md`). A key is
   made from its user's page, not here: a key belongs to someone. Offered by the same fact as Reports (`administersClient`).
 
+- **A visitor of a shared demo has no key that acts as another person** (issue #2039, `VisitorPrivacy.requireMayKey`), even
+  as the demo's administrator: whoever makes a key holds it, and would read that person's address and work as them. So on
+  another person's keys they are offered **Make read-only** and **Revoke** alone (`apiKeyRevokeOnly`, which reads that the
+  server sent no address for the owner), and the Users editor's panel has no form to make one (`revokeOnly`). The two intros
+  say so (`apiKeysIntro`, `apiKeysPageIntro`).
+
 What the component holds to:
 
 - **The new key is shown once**, in `ApiKeySecretDialog`, with a `CopyButton` and a `curl` command to try it

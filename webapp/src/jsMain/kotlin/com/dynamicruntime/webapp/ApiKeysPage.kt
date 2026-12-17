@@ -25,10 +25,12 @@ private const val allStatuses = ""
 /**
  * Every API key of the users the caller administers (issue #1402), soonest to expire first: who each acts as (linked to
  * the Users page), what it is for, and whether it still works, to be extended or revoked from here. A key is made from
- * its user's page in the Users editor, or by its owner on Profile, since a key belongs to someone.
+ * its user's page in the Users editor, or by its owner on Profile, since a key belongs to someone. A visitor of a shared
+ * demo makes and extends only their own ([apiKeyRevokeOnly]).
  */
 val ApiKeysPage = FC<Props> {
     val generation = useRefreshGeneration()
+    val demoVisitor = useShellFacts().demoVisitor
     var status by useState(allStatuses)
     var page by useState<ApiKeyPage?>(null)
     var loadError by useState<DisplayError?>(null)
@@ -50,10 +52,7 @@ val ApiKeysPage = FC<Props> {
         h1 { +"API keys" }
         p {
             className = ClassName("subtitle")
-            +(
-                "The keys of the users you administer. A key acts as its user, so make one from that user's page under " +
-                    "Users, or its owner makes one on their profile. "
-            )
+            +"${apiKeysPageIntro(demoVisitor)} "
             a {
                 href = docHref(HDOC.apiKeysAndTokens)
                 +"How a program uses a key"

@@ -101,8 +101,8 @@ A signed-in caller at the `admin` level or above may call these.
 | Method | Path | Notes | What it does |
 |---|---|---|---|
 | POST | `/clientAdmin/apiKey/access` | session only | Makes the API key of a user the caller administers read-only, or gives it full access. Giving it full access is held to what making a key for that user is. |
-| POST | `/clientAdmin/apiKey/create` | session only | Makes an API key for a user the caller administers. The key acts as that user, never as the caller; the answer carries the whole key, the one time it is sent. |
-| POST | `/clientAdmin/apiKey/extend` | session only | Extends the API key of a user the caller administers, by days or by months. |
+| POST | `/clientAdmin/apiKey/create` | session only | Makes an API key for a user the caller administers. The key acts as that user, never as the caller; the answer carries the whole key, the one time it is sent. A visitor of a shared demo makes none for another person. |
+| POST | `/clientAdmin/apiKey/extend` | session only | Extends the API key of a user the caller administers, by days or by months. Refused to a visitor of a shared demo when the key is another person's. |
 | POST | `/clientAdmin/apiKey/revoke` | session only | Revokes the API key of a user the caller administers, at once and for good. |
 | GET | `/clientAdmin/apiKeys` | session only | Lists the API keys of the users the caller administers, soonest to expire first. |
 | POST | `/clientAdmin/assistant/cancel` | session only | Asks the turn running in one of the caller's conversations to stop: it stops at its next step, answering any tool call it had not run. Says whether there was a turn to stop. |
