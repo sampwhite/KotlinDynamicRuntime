@@ -32,7 +32,7 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 | `description` | What the site is for, for whoever runs the deployment. |
 | `member` | The user a visitor gets in the client: its `persona` (`member` unless you say otherwise), `personaSuffix`, the `userLabels` it has, and one `role` beside the persona's own. Only for a site that `anyone` may sign in through, since no other makes a user. |
 | `publicCalls` | The calls the site's pages make, beyond registering and signing in, that a node behind the env gate lets a visitor make. Each is a method and a path under the API root. |
-| `pages` | What the node serves under its content root, `/cp`, while the site is live: usually a folder of plain files ([below](#pages-the-node-serves)). Leave it out when the site's pages are served elsewhere. |
+| `pages` | What the node serves at the site's address, `/cp/` or `/cp/<name>/`, while the site is live: usually a folder of plain files ([below](#pages-the-node-serves)). Leave it out when the site's pages are served elsewhere. |
 | `placeholderPage` | One of the site's pages, such as `/elsewhere.html`, shown in place of each page to a visitor signed in to another client ([below](#who-is-shown-its-pages)). Leave it out for the default placeholder. |
 | `shownToEveryone` | True to show the site's pages to every visitor, whatever client they are signed in to, with no placeholder ([below](#who-is-shown-its-pages)). For plain public pages that read nothing for the visitor. Only with `pages`, and not with `placeholderPage`. |
 | `signIn` | Who signs in through the site: `anyone`, its client's `existingUsers`, or `nobody` ([below](#who-signs-in-through-it)). `anyone` when left out. |
@@ -83,8 +83,16 @@ SiteDef(
 flavor's. A site that is declared but not named is not live: a page naming it is refused, and the node opens nothing for
 it.
 
-The boot refuses a live name no loaded component declares. At most one live site may serve its pages under `/cp`,
-since the node has one content root; the others' pages are served elsewhere.
+**Each live site with pages has one address** under the node's content root, `/cp`. The first that `KDR_SITES` names is
+at `/cp/` itself, and each other one is at `/cp/<name>/`. With `KDR_SITES=grants,staff`, the `grants` site is at `/cp/`
+and the `staff` site at `/cp/staff/`. A site whose pages are served elsewhere takes no address, wherever it is named.
+
+**Two flavors that each set `KDR_SITES` are not added up**: the later one's value replaces the other's. A deployment
+with both names its sites itself, in the order that gives each the address it should have.
+
+The boot refuses a live name no loaded component declares. It also refuses a site whose address would hide a folder of
+the site at `/cp/`: a site named `staff` beside one with a `staff` folder. Pages that are not `StaticSitePages` are
+checked only if they can say what folders they have (`SitePages.hasFolder`).
 
 Whether the site's client is on the node is checked when a visitor uses the site, not at boot, because a demo's client
 may be made after the node starts. A visitor to a site whose client is missing is told so.
@@ -107,16 +115,17 @@ may be made after the node starts. A visitor to a site whose client is missing i
 - **A shared demo space.** When the client lets visitors join it as a demo, where other visitors see what they do, the
   visitor must acknowledge that the first time they join it, as the web application's Join page asks.
 - **The env gate.** On a node behind the env gate, a visitor needs no env access for the site's registering and signing
-  in calls, its `publicCalls`, its [copy](embed-guide.md#the-clients-words-on-the-page), or its pages under `/cp`. The
+  in calls, its `publicCalls`, its [copy](embed-guide.md#the-clients-words-on-the-page), or its pages. The
   operator's view of what a gated node answers without env access lists each of them with the site it is for.
 - **Which of those calls it opens.** Opening the registering calls lets anyone with an email address make a user on a
   gated node, and opening the signing in ones lets them have the node mail a code to an address that has an account. So
   a site opens only what [its `signIn`](#who-signs-in-through-it) has a use for: a site for existing users opens none
   that registers, and one that signs nobody in, since its pages only show things, opens neither kind. A request naming
   the site for what it does not do is refused, on any node. Another live site may open the same calls all the same.
-- **The content root.** With a live site serving its pages, `/cp` and everything under it are the site's, and its pages
-  are shown only to the site's own visitors, unless it is shown to everyone ([below](#who-is-shown-its-pages)). With
-  none, `/cp` opens the web application.
+- **The content root.** With one live site serving its pages, `/cp` and everything under it are the site's. With more,
+  `/cp/<name>/` and everything under it are that site's, and the rest is the first one's. Each site's pages are shown only
+  to its own visitors, unless it is shown to everyone ([below](#who-is-shown-its-pages)). With none, `/cp` opens the web
+  application.
 
 ## Pages the node serves
 
@@ -124,9 +133,12 @@ A site whose pages are a plain website, HTML, stylesheets, scripts, and images w
 folder on the component's classpath and declares them with `StaticSitePages`, naming the folder. The grants demo's site
 is one: its pages are in `base/kdn/src/main/resources/grants-site/`.
 
+- **It works at either address.** A site does not know whether the deployment put it at `/cp/` or `/cp/<name>/`, so write
+  the links between its pages, and to its files, as relative ones: `apply.html`, not `/cp/apply.html`. Links to the
+  application and to `embed.js` still start at the root: `/wa/`, `/wa/embed.js`.
 - **A path names a file.** `/cp/apply.html` is the folder's `apply.html`, and a path ending in `/` is that folder's
-  `index.html`. A folder named without its slash, `/cp` itself among them, is sent to the address with one, as any web
-  server does, so a page's relative links work. A path with an empty, hidden, or parent segment is not found, and so is
+  `index.html`. A folder named without its slash, `/cp` and `/cp/<name>` among them, is sent to the address with one, as
+  any web server does, so a page's relative links work. A path with an empty, hidden, or parent segment is not found, and so is
   a file that is not one of a website's types.
 - **Every file is revalidated.** Each goes out with `Cache-Control: no-cache` and an `ETag` of its bytes, so the
   browser keeps it, asks each time whether it is current, and is answered with a 304 and no body when it is.
@@ -138,7 +150,7 @@ is one: its pages are in `base/kdn/src/main/resources/grants-site/`.
 
   As the node serves the page, it replaces that `src` with the script's hashed address and adds its integrity hash, so
   the browser keeps the script for good and runs it only while it is the one the page was served with. The rest of the
-  tag stays as written. A marked tag that names no site, or another site than the one serving pages, is pinned all the
+  tag stays as written. A marked tag that names no site, or another site than the one whose page it is, is pinned all the
   same, and logged as a warning, since its visitors would not join the site's client.
 
 The same folder works from any other web server, unchanged: there the bare tag loads the node's current script, which
@@ -169,7 +181,8 @@ or an env login vouched for, rather than one signed in to a user, has no session
 - **A page varies by who asks.** Every page goes out with `Vary: Cookie`, so a cache in front of the node never hands
   one visitor's answer to another, and each answer has an `ETag` of its own bytes.
 
-The rule holds for every page under `/cp`, whatever content server a component serves them with. A site whose pages are
+The rule holds for every page under `/cp`, whatever content server a component serves them with, and goes by the site the
+page belongs to: a person signed in to one site's client is shown that site, and another site's placeholder. A site whose pages are
 served elsewhere decides for itself: its page can ask `kdr.me()` which client the visitor is signed in to.
 
 ### A site shown to everyone

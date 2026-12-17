@@ -532,7 +532,9 @@ class RequestService : ServiceInitializer {
         val appPath = handler.appPath
         val method = handler.method
 
-        handler.sectionRules = sectionRulesMap[handler.section]
+        // A section is the API's. Under the content root a path names a member site's pages, which answer for who sees them
+        // themselves, so a site or a folder that shares a section's name is not held to its roles (issue #2144).
+        if (focus != ContextFocus.content) handler.sectionRules = sectionRulesMap[handler.section]
         // How large the body may be (issue #1446), judged on the method and path alone, before anything is read.
         if (focus == ContextFocus.api && takesLargeBody(appPath, method)) {
             handler.bodyLimit = largeBodyMaxBytes

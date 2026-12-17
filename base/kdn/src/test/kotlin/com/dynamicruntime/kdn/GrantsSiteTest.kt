@@ -6,6 +6,7 @@ import com.dynamicruntime.common.context.CL
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.endpoint.HttpMethod
+import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
@@ -27,7 +28,10 @@ import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.site.EmbedScripts
+import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.site.SITEDBG
+import com.dynamicruntime.common.site.SiteDef
+import com.dynamicruntime.common.site.StaticSitePages
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
 import com.dynamicruntime.common.user.PERSONA
@@ -349,6 +353,21 @@ class GrantsSiteTest : StringSpec({
             results(c.sendGetRequest(HEP.homeUiConfig))[UIC.state].toJsonMapOrEmpty()[HCARD.cards].toJsonListOfMaps().map { it[HFLD.id] }
         cardIds(browser()) shouldContain GrantsSite.homeCard
         cardIds(TestHttpClient(TestInstances.default("grantsSiteElsewhere").instanceConfig)) shouldNotContain GrantsSite.homeCard
+    }
+
+    "the card links to the site's own address, which follows the site named first when there is another (issue #2144)" {
+        fun cardText(of: KdrCxt): String =
+            results(TestHttpClient(of.instanceConfig).sendGetRequest(HEP.homeUiConfig))[UIC.state].toJsonMapOrEmpty()[HCARD.cards]
+                .toJsonListOfMaps().single { it[HFLD.id] == GrantsSite.homeCard }[HCARD.text].toString()
+        cardText(cxt) shouldContain "(/cp/)"
+        val front = SiteDef("front", "gsfront2144", "The site named first.", pages = StaticSitePages("ms2144-front"))
+        val second = Startup.mkTestBootCxt(
+            "gsSecond2144", "gsSecond2144", mapOf(SITE.liveEnvVar.name to "front,${GrantsSite.name}"),
+            additionalComponents = listOf(SiteFixture(listOf(front))),
+        )
+        cardText(second) shouldContain "(/cp/grants/)"
+        // The site's pages are the same there.
+        TestHttpClient(second.instanceConfig).sendGetRequestRaw("/cp/grants/").rptResponseData.orEmpty() shouldContain script.src
     }
 
     "the demo's own home page points its people to the site, and no other client's does" {

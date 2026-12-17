@@ -23,13 +23,16 @@ object SITEDBG {
 
 /**
  * A member site's pages as a plain static website (issue #2007): the files under [resourceDir] on the classpath, which
- * a component ships, served under the node's content root (`/cp`) while the site is live. A component that has a website
- * of plain files declares it as its site's pages with this, and ships the files and nothing else:
+ * a component ships, served at the site's address under the node's content root (`/cp`) while the site is live. A
+ * component that has a website of plain files declares it as its site's pages with this, and ships the files and nothing
+ * else:
  *
  * ```kotlin
  * SiteDef(name = "grants", client = "grantsdemo", description = "...", pages = StaticSitePages("grants-site"))
  * ```
  *
+ * - **It may be at either address**, `/cp/` or `/cp/<name>/` (issue #2144), so its pages link to each other, and to their
+ *   files, by relative links.
  * - **A path names a file**, `/cp/apply.html`; one ending in `/` names that folder's `index.html`, and a folder named
  *   without its slash is sent to the address with one, as a web server does. A file whose type
  *   is not one of a website's ([mimeTypes]) is not served, nor is a path with an empty, hidden, or parent segment.
@@ -52,14 +55,14 @@ class StaticSitePages(private val resourceDir: String) : SitePages {
     private val served = ConcurrentHashMap<String, Served>()
 
     override fun serve(cxt: KdrCxt, handler: RequestHandler): Boolean {
-        if (!handler.method.equals("GET", ignoreCase = true) && !handler.method.equals("HEAD", ignoreCase = true)) return false
+        if (!handler.isRead) return false
         // A folder named without its slash, `/cp` or `/cp/help`, is sent to the address with it, which its index page's
         // relative links are written against.
         val last = handler.appPath.substringAfterLast('/')
         if (!handler.target.endsWith("/") && '.' !in last) {
             val index = fileOf(handler.appPath.trimEnd('/') + "/") ?: return false
             if (javaClass.getResource(resourceOf(index)) == null) return false
-            handler.sendRedirect(handler.target + "/")
+            handler.sendRedirectToFolder()
             return true
         }
         return servePage(cxt, handler, handler.appPath)
@@ -73,21 +76,25 @@ class StaticSitePages(private val resourceDir: String) : SitePages {
         val key = (if (raw) "raw:" else "pinned:") + file
         val response = served[key] ?: run {
             val bytes = javaClass.getResourceAsStream(resourceOf(file))?.use { it.readBytes() } ?: return false
-            make(cxt, file, bytes, mimeType, raw).also { served[key] = it }
+            make(cxt, handler, file, bytes, mimeType, raw).also { served[key] = it }
         }
         handler.setResponseHeader(ContentResources.cacheControlHeader, revalidate)
         handler.sendContentResponse(response.content, EXC.ok)
         return true
     }
 
+    override fun hasFolder(name: String): Boolean = javaClass.getResource(resourceOf("$name/")) != null
+
     /** The classpath resource holding [file] of the site. */
     private fun resourceOf(file: String): String = "/${resourceDir.trim('/')}/$file"
 
-    private fun make(cxt: KdrCxt, file: String, bytes: ByteArray, mimeType: String, raw: Boolean): Served {
+    private fun make(cxt: KdrCxt, handler: RequestHandler, file: String, bytes: ByteArray, mimeType: String, raw: Boolean): Served {
         if (mimeType !in textTypes) return Served(ContentData(bytes, mimeType, hash = bytes.sha256Hex()))
         var text = bytes.toString(Charsets.UTF_8)
         if (mimeType == htmlType && !raw) {
-            val pinned = EmbedPin.pin(text, EmbedScripts.of(cxt), MemberSites.pagesSite(cxt.instanceConfig)?.name)
+            // The site at the address asked for, which the page's script tag should name.
+            val site = MemberSites.pagesSites(cxt.instanceConfig).firstOrNull { it.root == handler.pagesRoot }?.def
+            val pinned = EmbedPin.pin(text, EmbedScripts.of(cxt), site?.name)
             for (problem in pinned.problems) LogRequest.warn(cxt, "Member site page '$file': $problem")
             text = pinned.html
         }

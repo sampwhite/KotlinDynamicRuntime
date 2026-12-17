@@ -447,6 +447,29 @@ class EnvGateTest : StringSpec({
         surface.first { it.path == "/cp/*" }.source shouldBe EGATE.sourceSite
     }
 
+    "each live site's pages pass the gate, listed under their own address (issue #2144)" {
+        val pages = object : ContentServer {
+            override fun serve(cxt: KdrCxt, handler: RequestHandler): Boolean {
+                handler.sendStringResponse("<p>Page ${handler.appPath}</p>", EXC.ok, "text/html; charset=utf-8")
+                return true
+            }
+        }
+        val sites = listOf("gateFirst", "gateSecond").map {
+            SiteDef(it, "${it.lowercase()}2144", "A site beside a gated node.", pages = pages)
+        }
+        val cxt = Startup.mkTestBootCxt(
+            "gateTwoSites", "envGateTwoSites", gateSettings(mapOf(SITE.liveEnvVar.name to "gateFirst,gateSecond")),
+            additionalComponents = listOf(SiteFixture(sites)),
+        )
+        val visitor = TestHttpClient(cxt.instanceConfig)
+        visitor.sendGetRequestRaw("/cp/apply").rptResponseData.orEmpty() shouldContain "Page /apply"
+        visitor.sendGetRequestRaw("/cp/gateSecond/apply").rptResponseData.orEmpty() shouldContain "Page /apply"
+        visitor.sendGetRequest(AEP.createToken).rptStatusCode shouldBe EXC.ok
+        visitor.sendGetRequestRaw("/wa/forms").rptStatusCode shouldBe 303
+        val surface = EnvGate.anonymousSurface(cxt).filter { it.path.startsWith("/cp") }
+        surface.map { it.path to it.component }.toSet() shouldBe setOf("/cp/*" to "gateFirst", "/cp/gateSecond/*" to "gateSecond")
+    }
+
     "a site for its client's existing users opens the calls that sign in, and none that registers (issue #2145)" {
         val site = SiteDef("gateStaff", "gatestaff2145", "A site for people with an account.", signIn = SiteSignIn.existingUsers)
         val cxt = Startup.mkTestBootCxt(

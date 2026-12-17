@@ -148,6 +148,11 @@ object InstanceRegistry {
             for (component in loaded) {
                 component.applyInstanceConfig(cxt)
             }
+            // The member sites (issue #2006), each with who declared it, checked and the live ones resolved: before the
+            // components contribute anything else, so one may ask where a site's pages are to link to them (issue #2144).
+            val sites = loaded.flatMap { component -> component.sites(cxt).map { DeclaredSite(it, component.providerName) } }
+            config.put(SITE.registryKey, sites)
+            MemberSites.checkBoot(config, sites)
             // Fragment layers are collected alongside schema and for the same reason: a component knows what
             // it ships, and nothing else can find out (the classpath is not enumerable here).
             val fragmentSources = mutableListOf<FragmentSource>()
@@ -156,7 +161,6 @@ object InstanceRegistry {
             val debugTags = mutableListOf<DebugTagDef>()
             val images = mutableListOf<DeclaredComponentImage>()
             val webResources = mutableListOf<DeclaredWebResources>()
-            val sites = mutableListOf<DeclaredSite>()
             val principals = mutableListOf<DeclaredPrincipal>()
             for (component in loaded) {
                 // With the component in hand, so what it contributes is held to its owner root (issue #950).
@@ -172,8 +176,6 @@ object InstanceRegistry {
                     component.webResources(cxt).mapTo(webResources) {
                         DeclaredWebResources(it, component.providerName, component.ownerRoot)
                     }
-                    // The member sites it declares (issue #2006), with who declared them.
-                    component.sites(cxt).mapTo(sites) { DeclaredSite(it, component.providerName) }
                     // The service principals it declares (issue #2033), with who declared them.
                     component.servicePrincipals(cxt).mapTo(principals) { DeclaredPrincipal(it, component.providerName) }
                     // Same loop, so every config is present before any service binds -- which is what lets
@@ -218,9 +220,6 @@ object InstanceRegistry {
             config.put(DebugTags.registryKey, DebugTags.of(debugTags))
             config.put(IMGS.registryKey, images.toList())
             config.put(WRES.registryKey, webResources.toList())
-            // The member sites (issue #2006), checked and the live ones resolved, before any service reads them.
-            config.put(SITE.registryKey, sites.toList())
-            MemberSites.checkBoot(config, sites)
             // The service principals (issue #2033), checked as declared; against the clients and endpoints by their service.
             ServicePrincipals.checkDeclared(principals)
             config.put(SVCP.registryKey, principals.toList())

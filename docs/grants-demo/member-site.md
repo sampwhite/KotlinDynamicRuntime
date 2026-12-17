@@ -30,8 +30,8 @@ The site has seven pages, each plain HTML with no build step:
 
 They are in `base/kdn/src/main/resources/grants-site/`, beside `site.css` and `site.js`, which the pages share, and
 `samples.js`, the sample applications (below). A node
-serves them at `/cp/` when the deployment makes the site live, which a public reference site does. The same files work
-from any other web server, as the [member sites
+serves them at `/cp/` when the deployment makes the site live, which a public reference site does, or at `/cp/grants/`
+when the deployment puts another site first. The same files work from any other web server, as the [member sites
 page](https://github.com/sampwhite/KotlinDynamicRuntime/blob/main/docs/member-sites.md#pages-the-node-serves) explains.
 
 Each page loads the script with one tag, which names the site, so that a visitor who signs up joins the fund:

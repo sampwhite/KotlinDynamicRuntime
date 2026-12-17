@@ -321,16 +321,6 @@ back (issue #2022). For a page that does not:
   for is not shown to a visitor who is not signed in. A page could check what was typed before sending the visitor to
   sign up if it were.
 
-## When one node must serve more than one member site
-
-A member site (issue #2006) is declared apart from where its pages are served, and a node serves one of them under
-`/cp`, the one a setting chooses. That is for local development and small deployments; a large one puts each member
-app behind its edge. When one node must serve several sites' pages at once:
-
-- **Sites under `/cp` by name** (`/cp/<site>/`), with the chosen one still at `/cp`. One content root, not a root per
-  site: the dispatcher, the env gate, and the deploy docs each know the roots, and an edge already maps host names to
-  paths.
-
 ## When a client wants its members kept out of the full application
 
 A member who finds `/wa` gets the full application's view of their own forms, with an ordinary user's access. A member

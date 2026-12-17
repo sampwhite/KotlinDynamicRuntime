@@ -102,9 +102,9 @@ class MemberSitesTest : StringSpec({
 
     fun createClient(
         client: String, joinRoles: List<ClientJoinRole> = emptyList(), copy: Map<String, Map<String, String>>? = null,
-        mailCopy: Map<String, Map<String, String>>? = null,
+        mailCopy: Map<String, Map<String, String>>? = null, on: KdrCxt = cxt,
     ) {
-        val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
+        val config = gedraConfig(on, "${client}cfg", clientNamespace(client), client) {
             defineClient(
                 ClientDef(
                     clientId = client, name = "Client $client", usageType = ClientUsageType.dev,
@@ -115,8 +115,8 @@ class MemberSitesTest : StringSpec({
             copy?.let { fragmentOverlay(AFRAG.auth, it) }
             mailCopy?.let { fragmentOverlay(AFRAG.mail, it) }
         }
-        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
-        GedraConfigReload.reloadClient(cxt, client)
+        GedraConfigService.get(on).writeConfig(on.mkSubContext("setup", client), config)
+        GedraConfigReload.reloadClient(on, client)
     }
     // The site's client rewords its placeholder's title (issue #2023), which a visitor of another client then reads, and
     // its body with a value the page does not supply, whose shipped words are shown instead.
@@ -210,7 +210,7 @@ class MemberSitesTest : StringSpec({
     "the live sites are the ones KDR_SITES names, among those the components declare" {
         val live = MemberSites.live(cxt.instanceConfig).map { it.def.name }
         live shouldBe listOf("applicants", "shared", "reading", "staff")
-        MemberSites.pagesSite(cxt.instanceConfig)?.name shouldBe "applicants"
+        MemberSites.pagesSites(cxt.instanceConfig).map { it.def.name to it.root } shouldBe listOf("applicants" to "")
     }
 
     "the boot refuses a site it cannot run" {
@@ -218,8 +218,9 @@ class MemberSitesTest : StringSpec({
             shouldThrow<KdrException> { boot(instance, sites, live) }.message.orEmpty()
 
         refusal("msUnknown2006", listOf(grantsSite), "applicants,nosuch") shouldContain "'nosuch'"
-        val twoPages = SiteDef("other", "msother2006", "A second site with pages.", pages = pages)
-        refusal("msTwoPages2006", listOf(grantsSite, twoPages), "applicants,other") shouldContain "both serve pages"
+        val front = SiteDef("front", "msfront2144", "A site with a 'help' folder.", pages = StaticSitePages("ms2144-front"))
+        val help = SiteDef("help", "mshelp2144", "A site whose address would hide it.", pages = pages)
+        refusal("msHides2144", listOf(front, help), "front,help") shouldContain "hides the folder of that name in the pages of 'front'"
         refusal("msAdminRole2006", listOf(SiteDef("x", "msx2006", "x", member = SiteMember(role = "admin")))) shouldContain
             "no visitor may give themselves"
         refusal("msAdminPersona2006", listOf(SiteDef("x", "msx2006", "x", member = SiteMember(persona = PERSONA.admin)))) shouldContain
@@ -307,6 +308,11 @@ class MemberSitesTest : StringSpec({
         // A folder's page is a page too.
         other.sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "<title>$placeholderTitle</title>"
 
+        // And so is the content root without its slash, which is sent to the address with it before anything is shown.
+        val bare = other.sendGetRequestRaw("/cp")
+        bare.rptResponseHeaders["location"] shouldBe mutableListOf("/cp/")
+        bare.rptResponseData.orEmpty() shouldNotContain "Member page"
+
         // What is not a page is served to everyone, so a placeholder can use the site's look.
         val style = other.sendGetRequestRaw("/cp/site.css")
         style.rptResponseData.orEmpty() shouldContain "Member page /site.css"
@@ -338,7 +344,7 @@ class MemberSitesTest : StringSpec({
         )
         SitePlaceholder.admits(elsewhere, everyone) shouldBe true
 
-        // An instance of its own, since a node serves one site's pages, and the shared one serves the applicants'.
+        // An instance of its own, where the site is the one at the content root, which the applicants' is on the shared one.
         val open = boot("msOpen2094", listOf(everyone), "open")
         val visitor = TestUser.create(open, "elsewhere@ms2094.test", userClient = CL.public)
         results(visitor.client.sendGetRequest(AEP.selfInfo))["client"] shouldBe CL.public
@@ -348,6 +354,72 @@ class MemberSitesTest : StringSpec({
         TestHttpClient(open.instanceConfig).sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "Member page /"
         // Signing nobody in, it opens only its copy and its own calls behind the env gate, none of the sign-in ones.
         MemberSites.publicCalls(open.instanceConfig).keys shouldBe setOf(SITE.copyCall, "GET /health")
+    }
+
+    "two live sites serve their pages from one node, each at its own address and by its own rule (issue #2144)" {
+        val front = SiteDef("applicants", grantsClient, "At the content root.", pages = StaticSitePages("ms2144-front"))
+        val staff = SiteDef(
+            "staff", staffClient, "At its own address.", pages = StaticSitePages("ms2144-staff"), placeholderPage = "/elsewhere.html",
+        )
+        // Named as a section of the API is, whose roles its pages are not held to.
+        val operator = SiteDef(
+            "operator", "msopen2144", "Shown to everyone.", pages = pages, shownToEveryone = true, signIn = SiteSignIn.nobody,
+        )
+        val both = boot("msBoth2144", listOf(staff, operator, sharedSite, front), "shared,applicants,staff,operator")
+        // A site with no pages takes no address, so the first with some is at the content root.
+        MemberSites.pagesSites(both.instanceConfig).map { it.def.name to it.root } shouldBe
+            listOf("applicants" to "", "staff" to "/staff", "operator" to "/operator")
+        MemberSites.pagesRootOf(both.instanceConfig, "staff") shouldBe "/staff"
+        MemberSites.pagesRootOf(both.instanceConfig, "shared") shouldBe null
+
+        fun get(client: TestHttpClient, path: String): RequestHandler = client.sendGetRequestRaw(path)
+        fun title(client: TestHttpClient, path: String): String =
+            get(client, path).rptResponseData.orEmpty().substringAfter("<title>", "").substringBefore("</title>")
+
+        // Signed out, each site's pages at its own address, and no page at two.
+        val anyone = TestHttpClient(both.instanceConfig)
+        title(anyone, "/cp/") shouldBe "Front home"
+        title(anyone, "/cp/help/") shouldBe "Front help"
+        title(anyone, "/cp/staff/") shouldBe "Staff home"
+        title(anyone, "/cp/staff/more/") shouldBe "Staff more"
+        get(anyone, "/cp/applicants/").rptStatusCode shouldBe EXC.notFound
+        get(anyone, "/cp/rota.html").rptStatusCode shouldBe EXC.notFound
+        // Only the whole name is the site's address.
+        get(anyone, "/cp/staffing.html").rptStatusCode shouldBe EXC.notFound
+        get(anyone, "/cp/operator/about.html").rptResponseData.orEmpty() shouldContain "Member page /about.html"
+
+        // An address without its slash goes to the one with it, a folder's within a site among them.
+        for (path in listOf("/cp", "/cp/staff", "/cp/staff/more", "/cp/operator")) {
+            get(anyone, path).rptResponseHeaders["location"] shouldBe mutableListOf("$path/")
+            // With what the link said after it.
+            anyone.sendGetRequestRaw(path, mapOf("ref" to "mail")).rptResponseHeaders["location"] shouldBe mutableListOf("$path/?ref=mail")
+        }
+
+        // A page's script tag is checked against the site it is a page of.
+        fun log(path: String): String = get(anyone, path).logCapture.shouldNotBeNull().text()
+        log("/cp/staff/index.html") shouldNotContain "names the site"
+        log("/cp/staff/rota.html") shouldContain "names the site 'applicants', but the page is served for 'staff'"
+
+        // Signed in to one site's client, a visitor is shown that site, and the other's placeholder.
+        createClient(grantsClient, on = both)
+        createClient(staffClient, on = both)
+        val applicant = TestUser.create(both, "applicant@ms2144.test", userClient = grantsClient).client
+        title(applicant, "/cp/") shouldBe "Front home"
+        title(applicant, "/cp/staff/rota.html") shouldBe "Staff elsewhere"
+        get(applicant, "/cp/staff/site.css").rptResponseData.orEmpty() shouldContain "color"
+        get(applicant, "/cp/operator/about.html").rptResponseData.orEmpty() shouldContain "Member page /about.html"
+        val worker = TestUser.create(both, "worker@ms2144.test", userClient = staffClient).client
+        title(worker, "/cp/staff/rota.html") shouldBe "Staff rota"
+        get(worker, "/cp/").rptResponseData.orEmpty() shouldContain "id=\"signOut\""
+        title(worker, "/cp/") shouldNotBe "Front home"
+    }
+
+    "the order KDR_SITES names the sites in decides which is at the content root (issue #2144)" {
+        val front = SiteDef("front", "msfront2144", "A site.", pages = StaticSitePages("ms2144-front"))
+        val staff = SiteDef("staff", staffClient, "Another.", pages = StaticSitePages("ms2144-staff"))
+        val swapped = TestHttpClient(boot("msSwapped2144", listOf(front, staff), "staff,front").instanceConfig)
+        swapped.sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "Staff home"
+        swapped.sendGetRequestRaw("/cp/front/help/").rptResponseData.orEmpty() shouldContain "Front help"
     }
 
     "a landingFocus naming neither the application nor the content root refuses the start" {

@@ -217,7 +217,7 @@ How long a node being stopped waits for the requests in progress, and the mail t
 
 **Default when unset:** unset: no site is live
 
-The member sites this deployment runs (issue #2006), by name, comma-separated: sites the loaded components declare, each naming the client its visitors join. A page of a live site names it when its visitor registers or signs in, and the visitor joins the site's client, unless the site is only for those who already have a user there. On a node behind the env gate (`KDR_ENV_GATE`), a live site's calls pass without env access. At most one live site may serve pages, which the node serves under its content root (`/cp`); with none, `/cp` opens the web application. A flavor may set it.
+The member sites this deployment runs (issue #2006), by name, comma-separated: sites the loaded components declare, each naming the client its visitors join. A page of a live site names it when its visitor registers or signs in, and the visitor joins the site's client, unless the site is only for those who already have a user there. On a node behind the env gate (`KDR_ENV_GATE`), a live site's calls pass without env access. The node serves the live sites' pages under its content root (`/cp`): those of the first site named here that has any at `/cp/` itself, and each other site's at `/cp/<name>/`. With none, `/cp` opens the web application. A flavor may set it, but two flavors that each do are not added up: a deployment with both names its sites here.
 
 ### `KDR_TAGS`
 
