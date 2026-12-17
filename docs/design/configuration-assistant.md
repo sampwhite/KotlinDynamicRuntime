@@ -417,7 +417,9 @@ notice. Its panels:
   to each call and its result. The model's notes show muted. It polls every 1.5 seconds while a turn runs, reading only
   the messages after the last it has, backing off after a failed read rather than stopping, and nothing when idle.
 - **Drafts from this conversation**: each bundle a write made, and the included traits, with **Try it in the sandbox**
-  (opening it at the workflow's forms) and **Check impact and publish**, a link to the Clients page's publishing panel.
+  (opening it where the draft's workflow is tried: a creation workflow's own form, a core details workflow's forms, or
+  the list of forms another workflow runs on, which offers to make one when there is none) and **Check impact and
+  publish**, a link to the Clients page's publishing panel.
   The page has no Publish button.
 - **Allowance**: the share used, and once it is used up, when it starts again and that an operator can raise it.
 

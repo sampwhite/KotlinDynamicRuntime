@@ -55,6 +55,13 @@ object WorkflowApi {
                 .toJsonMapOrEmpty(),
         )
 
+    /**
+     * The workflow [workflowId] as the caller's client defines it (issue #2149), with no form: what kind it is, what it is
+     * called, and its phase. Refused with a 404 when the caller's client runs no such workflow, or shows them none.
+     */
+    suspend fun fetchDefinedView(workflowId: String): WorkflowView? =
+        viewOf(Http.getApi(GEP.workflowView + queryString(mapOf(WFD.workflowId to workflowId)))[EP.results].toJsonMapOrEmpty())
+
     /** Puts form [gedraId] into normal workflow [workflowId] (issue #791); refused with the reasons when it is not eligible. */
     suspend fun engage(gedraId: String, workflowId: String, client: String? = null) {
         Http.sendApi("POST", pathFor(GEP.workflowEngage, client), mapOf(GDF.gedraId to gedraId, WFD.workflowId to workflowId))

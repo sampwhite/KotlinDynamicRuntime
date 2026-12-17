@@ -19,6 +19,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import com.dynamicruntime.common.gedra.workflow.WfWeight
 import com.dynamicruntime.common.gedra.workflow.formWorkflowWeights
+import com.dynamicruntime.common.gedra.workflow.formWorkflowsOf
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.endpoint.EP
@@ -1446,14 +1447,54 @@ fun keywordCountWords(keyword: String, whose: String, keywords: List<CtaKeywordW
 
 /**
  * What the workflow's listing is headed (issue #792): the workflow's label from the listing's [summary] when it names
- * the workflow -- under the listing's client, across clients -- else its id. Null when the search names no workflow.
+ * the workflow -- under the listing's client, across clients -- else its label as the client [defined] it, since a summary
+ * names no workflow that no form shows (issue #2149), else its id. Null when the search names no workflow.
  * Pure, and covered under `jsNodeTest`.
  */
-fun workflowDrillLabel(applied: Map<String, Any?>, summary: List<WorkflowSummaryEntry>): String? {
+fun workflowDrillLabel(applied: Map<String, Any?>, summary: List<WorkflowSummaryEntry>, defined: WorkflowView? = null): String? {
     val (id, _) = workflowDrillOf(applied) ?: return null
     val client = applied[EI.client]?.toString()
-    return summary.firstOrNull { it.workflowId == id && (client == null || it.client == client) }?.label ?: id
+    return summary.firstOrNull { it.workflowId == id && (client == null || it.client == client) }?.label
+        ?: defined?.takeIf { it.workflowId == id }?.label?.ifBlank { null }
+        ?: id
 }
+
+/**
+ * Whether a workflow's listing has **no form the workflow runs on** (issue #2149): it lists every form the workflow applies
+ * to -- no state, filter, user, or client narrowing it, and every row loaded -- and each, if there is any, is one the
+ * workflow cannot start on. Where this holds the listing offers to make a form ([workflowNeedsFormNote]), provided the
+ * workflow is one a new form may start ([startsOnNewForm]). Pure, and covered under `jsNodeTest`.
+ */
+fun workflowLacksForm(
+    applied: Map<String, Any?>,
+    rows: List<Map<String, Any?>>,
+    numAvailable: Int,
+    summary: List<WorkflowSummaryEntry>,
+): Boolean {
+    val (id, state) = workflowDrillOf(applied) ?: return false
+    if (state != null || (applied - formsDrillKeys).isNotEmpty() || rows.size < numAvailable) return false
+    return rows.none { row ->
+        val client = row[GDF.client].toOptStr()
+        formWorkflowsOf(row[GDF.states].toJsonListOfMaps()) { wf ->
+            summary.firstOrNull { it.workflowId == wf && it.client == client }?.phase
+        }.any { it.workflowId == id && it.category != WfColumnCategory.ineligible }
+    }
+}
+
+/** Whether a form made now may be put into [workflow] (issue #2149): a normal workflow, in its engagement window. */
+fun startsOnNewForm(workflow: WorkflowView?): Boolean = workflow?.isNormal == true && workflow.phase == WfPhase.engageable.name
+
+/**
+ * What a workflow's listing says where no form can start it (issue #2149), over the button that makes one: that the
+ * workflow runs on a form already made, or -- with forms listed ([hasForms]) -- that it can start on none of them.
+ * Pure, and covered under `jsNodeTest`.
+ */
+fun workflowNeedsFormNote(hasForms: Boolean, words: FormWords = FormWords()): String =
+    if (hasForms) {
+        "This workflow can't start on any of these ${words.forms}. Make another, then start the workflow on it."
+    } else {
+        "This workflow runs on ${words.aForm} that already exists. Make one first, then start the workflow on it."
+    }
 
 /**
  * The line under the workflow's listing's heading (issue #792): which forms these are, `The forms engaged with

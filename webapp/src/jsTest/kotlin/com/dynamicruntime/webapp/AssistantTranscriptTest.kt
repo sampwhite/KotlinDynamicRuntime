@@ -12,13 +12,18 @@ import com.dynamicruntime.common.gedra.CPY
 import com.dynamicruntime.common.gedra.CUS
 import com.dynamicruntime.common.gedra.CLD
 import com.dynamicruntime.common.gedra.CIT
+import com.dynamicruntime.common.gedra.CWF
 import com.dynamicruntime.common.gedra.report.RDEF
+import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.DSV
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.util.toJsonStr
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -144,6 +149,52 @@ class AssistantTranscriptTest {
         assertEquals(listOf("`gone`", "The included traits"), made.map { it.title })
         assertEquals(emptyList(), made[0].workflowIds)
         assertNull(made[0].version)
+    }
+
+    @Test
+    fun aTemplatesWorkflowIsInItsDraftUntilItIsRemoved() {
+        // Issue #2149: a new workflow's id is the answer's, since the assistant gives only its name.
+        val slots = mapOf(CWF.slots to mapOf(WFD.label to "Suggest a book"))
+        val answer = mapOf(COV.configName to "wf-suggestABook", CWF.slots to mapOf(WFD.workflowId to "suggestABook")).toJsonStr()
+        val made = listOf(
+            person(1, text("Collect a suggestion.")),
+            model(2, use("a", ATOOL.saveTemplateWorkflow, slots + (CFEP.dryRun to true))),
+            person(3, result("a", answer)),
+            model(4, use("b", ATOOL.saveTemplateWorkflow, slots + (CFEP.dryRun to false))),
+            person(5, result("b", answer)),
+        )
+        assertEquals(emptyList(), draftsOf(made.take(3)))
+        assertEquals(listOf("suggestABook"), draftsOf(made).single().workflowIds)
+        val removed = made + listOf(
+            model(6, use("c", ATOOL.removeTemplateWorkflow, mapOf(WFD.workflowId to "suggestABook", CFEP.dryRun to false))),
+            person(7, result("c", "{\"${COV.configName}\":\"wf-suggestABook\"}")),
+        )
+        assertEquals(emptyList(), draftsOf(removed).single().workflowIds)
+        // As is one written whole and then deleted.
+        val patched = listOf(
+            person(1, text("Go.")),
+            model(2, use("a", ATOOL.patchConfig, patch("flows", dryRun = false))),
+            person(3, result("a", "{}")),
+            model(4, use("b", ATOOL.patchConfig, patch("flows", dryRun = false, action = GedraEditAction.deleteOrNoOp))),
+            person(5, result("b", "{}")),
+        )
+        assertEquals(emptyList(), draftsOf(patched).single().workflowIds)
+    }
+
+    @Test
+    fun aDraftIsTriedWhereItsKindOfWorkflowStarts() {
+        // Issue #2149: none of these is a page with nothing to do on it, in a sandbox with no forms.
+        val draft = AssistantDraft("flows", 1L, listOf("rsvp", "other"))
+        val forms = listOf(HP.page to HMENU.pageForms)
+        val listing = listOf(HP.page to pageWorkflowForms, WAGG.workflowId to "rsvp")
+        assertEquals(listOf(HP.page to HMENU.pageNewForm), tryDraftRoute(draft, WfEntry.creation.name))
+        assertEquals(forms, tryDraftRoute(draft, WfEntry.coreDetails.name))
+        assertEquals(listing, tryDraftRoute(draft, WfEntry.normal.name))
+        // A kind that could not be read opens the workflow's own listing.
+        assertEquals(listing, tryDraftRoute(draft, null))
+        // No workflow in it: wording, a menu item, a report, or the included traits.
+        assertEquals(forms, tryDraftRoute(AssistantDraft("copy", null, emptyList()), null))
+        assertEquals(forms, tryDraftRoute(AssistantDraft(null, null, emptyList(), isTraits = true), null))
     }
 
     @Test
