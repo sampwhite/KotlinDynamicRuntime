@@ -57,7 +57,6 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
-import io.kotest.matchers.string.shouldContain
 
 /**
  * A trait's read rule (issue #2077): a reviewer's notes on a lead, which only a holder of the reviewer label (and the
@@ -538,8 +537,8 @@ class TraitReadRulesTest : StringSpec({
         chief.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "handle"))
         fun TestUser.row() = getItems(clientPath(GEP.formDocs, id), mapOf(GDF.withStates to true)).single { it[GDF.gedraId] == gid }
         fun Map<String, Any?>.assignee() = this[GDF.waitingReasons].toJsonListOfMaps().single()[WFS.ctaAssignee]
-        fun Map<String, Any?>.stored() = this[GDF.states].toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }
-            .get(GE.data).toJsonMapOrEmpty()[WFS.ctaAssignee]
+        fun Map<String, Any?>.stored() = this[GDF.states].toJsonListOfMaps().single { it[GE.traitId] == WFS.workflowState }[GE.data]
+            .toJsonMapOrEmpty()[WFS.ctaAssignee]
         // Another reviewer reads the claim, so is told whom the step waits on, and their name.
         val theirs = peer.row()
         theirs.assignee() shouldBe handler.userId.toString()
