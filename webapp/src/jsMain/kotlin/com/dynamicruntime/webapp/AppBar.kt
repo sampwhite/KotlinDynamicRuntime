@@ -701,9 +701,11 @@ val AppBar = FC<AppBarProps> { props ->
                     className = ClassName("bar-badge sandbox-chip")
                     asDynamic()["aria-haspopup"] = "dialog"
                     asDynamic()["aria-expanded"] = sandboxInfoOpen
-                    title = "You are in a sandbox. Click for what that means, and the way back."
+                    title = "${sandboxChipLabel(inSandbox)}: you are in a sandbox. Click for what that means, and the way back."
                     onClick = { sandboxInfoOpen = !sandboxInfoOpen }
-                    +sandboxChipLabel(inSandbox)
+                    // The label in two parts, so a name too long for the bar is cut short and "Sandbox" never is.
+                    span { className = ClassName("sandbox-chip-name"); +inSandbox.name }
+                    span { className = ClassName("sandbox-chip-word"); +sandboxChipWord }
                 }
                 if (sandboxInfoOpen) {
                     div {

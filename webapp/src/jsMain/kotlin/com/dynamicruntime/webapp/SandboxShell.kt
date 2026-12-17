@@ -69,7 +69,10 @@ fun showOpenSandbox(config: HomeConfig?): Boolean = config != null && config.can
  * The bar's chip while in a sandbox -- "Acme Sandbox" -- in the place "Open sandbox" takes outside one: always on
  * screen, as the bar is, so nobody mistakes the sandbox for the real client. Clicked, it explains itself.
  */
-fun sandboxChipLabel(of: SandboxOf): String = "${of.name} Sandbox"
+fun sandboxChipLabel(of: SandboxOf): String = of.name + sandboxChipWord
+
+/** The end of [sandboxChipLabel], which the bar keeps whole where it cuts a long client name short (issue #2148). */
+const val sandboxChipWord = " Sandbox"
 
 /**
  * What the chip's popover says, above its way back: whose sandbox this is, what it runs, and what an edit here does --

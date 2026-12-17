@@ -639,7 +639,7 @@ private fun ChildrenBuilder.conversationPicker(
             disabled = held
             asDynamic()["aria-label"] = "Conversation"
             options = (listOf(option("", "New conversation")) + groups).toTypedArray()
-            style = js("({ minWidth: 320, maxWidth: '100%' })")
+            style = js("({ minWidth: 'min(320px, 100%)', maxWidth: '100%' })")
             onChange = { v -> onOpen((v as String).ifEmpty { null }) }
         }
         if (openId != null) {
