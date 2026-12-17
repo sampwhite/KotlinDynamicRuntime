@@ -356,7 +356,7 @@ what it likes. A sandbox is on its parent's plan and holds its own forms and use
   customer may have is the plan's to say instead: a future paid plan will cap it (a few), and a person starting
   from `public` makes one (#1113). The free plan makes no clients, so it needs no such cap yet.
 - **Shown.** The Clients overview carries a client's plan and usage (`planUsage`), and its page says it on one
-  row: "Free: 12 of 100 forms, 3 of 20 users, 1 of 4 workflows, 2 of 10 schemas".
+  row: "Free: 12 of 100 forms, 3 of 20 users, 1 of 6 workflows, 2 of 10 schemas".
 
 **A customer has a page** (issue #1114). An administrator who sees every client lists the deployment's customers
 (`GET /clientAdmin/customers`: each one's plan, root client, and client count) and opens any one; an administrator

@@ -504,6 +504,19 @@ class PublicWalkThroughTest : StringSpec({
         )
     }
 
+    // A visitor's client is on the free plan: what the whole page makes must fit it (issue #2170).
+    "a client the reader makes holds the workflows of parts 1, 3, and 4, and one more of the reader's own" {
+        val founder = TestUser.create(cxt, "room@walk1429.test")
+        founder.postData(AEP.createOwnClient, mapOf(CLD.name to walk.cell("client", "Name")))
+        founder.postData(AEP.openSandbox, emptyMap())
+        for (label in listOf("Offer to host", walk.cell("newWorkflow", "Name"), "Review the book", "One of my own")) {
+            val slots = WfTemplateSlots(
+                null, WFT.collect, label, listOf(WfTaskSlot(collectTask, label, listOf(WfTraitRef(GT.name)))),
+            )
+            founder.postData(UADEP.clientWorkflowSave, mapOf(CWF.slots to slots.toInfo()))
+        }
+    }
+
     "part 4, in the bundle editor: the page's JSON, saved as the editor saves it, runs in the sandbox as a draft" {
         val founder = TestUser.create(cxt, "editor@walk1429.test")
         val client = founder.postData(AEP.createOwnClient, mapOf(CLD.name to walk.cell("client", "Name")))[CLD.client].toOptStr()

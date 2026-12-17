@@ -241,20 +241,20 @@ private fun clientWorkflowTemplateTests() = stringSpec {
             mapOf(
                 CLD.clientId to client, CLD.name to "Client $client", CLD.usageType to ClientUsageType.dev.name,
                 CLD.audience to ClientAudience.customer.name, CLD.enabledEnvironments to listOf(ENV.unit, ENV.local),
-                // Without the starter workflows (issue #1346): the case writes the four it counts itself.
+                // Without the starter workflows (issue #1346): the case writes the six it counts itself.
                 CLD.starterWorkflows to false,
             ),
         )
         val flows = gedraConfig(cxt, "flows", clientNamespace(client), client) {
             trait("QEntry", "q", setOf(GedraDataType.formDoc)) { property("a", "A.") }
-            for (w in 1..4) {
+            for (w in 1..6) {
                 workflow("w$w", WfEntry.normal) { task("t", "T") { trait("q"); save("s", "S", WfSaveKind.edit) } }
             }
         }
         GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client).also { it.userId = 11200L }, flows, trial = true)
         GedraConfigReload.reloadClient(cxt, client)
         val templates = operator.getItem(UADEP.clientWorkflows, mapOf(CLD.client to client))[CWF.templates].toJsonListOfMaps()
-        templates.map { it[CWF.refusal].toOptStr() }.forEach { it.shouldNotBeNull() shouldContain "The free plan allows 4 workflows, and this client has 4." }
+        templates.map { it[CWF.refusal].toOptStr() }.forEach { it.shouldNotBeNull() shouldContain "The free plan allows 6 workflows, and this client has 6." }
     }
 
     // On an instance that forgives stored configuration, as production does.

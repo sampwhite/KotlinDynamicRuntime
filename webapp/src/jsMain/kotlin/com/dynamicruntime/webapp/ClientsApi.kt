@@ -148,7 +148,7 @@ fun parseClientOverview(items: List<Map<String, Any?>>): List<ClientOverview> = 
 
 /**
  * A client's plan as its summary says it (issue #1109): the plan's name, then how much of each measure it limits the
- * client holds -- `Free: 12 of 100 forms, 3 of 20 users, 1 of 4 workflows, 2 of 10 schemas`. A plan that limits
+ * client holds -- `Free: 12 of 100 forms, 3 of 20 users, 1 of 6 workflows, 2 of 10 schemas`. A plan that limits
  * nothing reads as its name alone. Pure, and covered under `jsNodeTest`.
  */
 fun planUsageText(usage: PlanUsage): String {

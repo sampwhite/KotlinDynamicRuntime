@@ -435,21 +435,21 @@ class AssistantTurnsTest : StringSpec({
 
     "the client's plan refuses the assistant's change as it would a person's" {
         val client = "${CUST.free}_asst1526"
-        val admin = clientWithAssistant(cxt, client, workflows = 4)
+        val admin = clientWithAssistant(cxt, client, workflows = 6)
         val flows = admin.getItem(CFEP.bundle, mapOf(CFEP.name to "flows"))[CFEP.slots].toJsonMapOrEmpty()[CCT.workflowDef]
             .toJsonListOfMaps()
-        val fifth = renamed(flows.first(), "review", "review5")
+        val seventh = renamed(flows.first(), "review", "review7")
         val configs = listOf(
             mapOf(
                 CFEP.name to "flows",
-                CFEP.edits to listOf(workflowEdit(fifth)),
+                CFEP.edits to listOf(workflowEdit(seventh)),
             ),
         )
         model.add(
             { ScriptedModel.toolResponse(ATOOL.patchConfig to mapOf(CFEP.configs to configs, CFEP.dryRun to true)) },
-            { ScriptedModel.textResponse("Your plan allows four workflows.") },
+            { ScriptedModel.textResponse("Your plan allows six workflows.") },
         )
-        val conversationId = send(admin, "Add a fifth workflow.")
+        val conversationId = send(admin, "Add a seventh workflow.")
         val refused = results(messagesOf(admin, conversationId)[2]).single()
         refused[TOOL.isError] shouldBe true
         refused[TOOL.content].toString() shouldContain "free plan"

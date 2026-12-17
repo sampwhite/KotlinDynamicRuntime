@@ -19,9 +19,12 @@ object PLAN {
     /** Every plan, in the order a chooser offers them. */
     val names: List<String> = listOf(free, unlimited)
 
-    /** What the free plan holds: what keeps an advertisement's infrastructure cost bounded. */
+    /**
+     * What the free plan holds: what keeps an advertisement's infrastructure cost bounded. Its workflows have room for
+     * the two a client starts with, the three the walk-through makes, and one of the visitor's own (issue #2170).
+     */
     val freeQuotas = PlanQuotas(
-        forms = 100, users = 20, workflows = 4, tasksPerWorkflow = 2, schemas = 10, attributesPerSchema = 10, fileMegabytes = 500,
+        forms = 100, users = 20, workflows = 6, tasksPerWorkflow = 2, schemas = 10, attributesPerSchema = 10, fileMegabytes = 500,
     )
 
     /**
