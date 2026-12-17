@@ -2,6 +2,7 @@ package com.dynamicruntime.embed
 
 import com.dynamicruntime.common.gedra.FTYPE
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GSRC
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WVF
@@ -35,6 +36,8 @@ class EmbedTask(
      * what the page's controls are filled from. Empty for a view with no form.
      */
     val entries: Map<String, Map<String, Any?>> = emptyMap(),
+    /** Those of [entries] the form has stored (issue #2140): not a default the view only suggests for a trait it has none of. */
+    val stored: Map<String, Map<String, Any?>> = emptyMap(),
 )
 
 /**
@@ -69,13 +72,17 @@ fun embedViewOf(results: Map<String, Any?>): EmbedView? {
         val type = refName(ref)?.let { types[it] } ?: error("The workflow view's trait '$traitId' names no type it carries ('$ref').")
         EmbedTrait(traitId, tr[WFD.required] == true, type)
     }
+    fun dataOf(entries: List<Map<String, Any?>>) =
+        entries.associate { it[GE.traitId].toOptStr().orEmpty() to it[GE.data].toJsonMapOrEmpty() }
     val tasks = results[WFD.tasks].toJsonListOfMaps().map { t ->
+        val entries = t[WVF.entries].toJsonListOfMaps()
         EmbedTask(
             id = t[WFD.id].toOptStr().orEmpty(),
             traits = traitsOf(t[WFD.traits]),
             saves = t[WFD.saves].toJsonListOfMaps().map { EmbedSave(it[WFD.id].toOptStr().orEmpty(), it[WFD.kind].toOptStr().orEmpty()) },
             byFtype = t[WVF.byFtype].toJsonListOfMaps().associate { it[FTYPE.ftypeId].toOptStr().orEmpty() to traitsOf(it[WFD.traits]) },
-            entries = t[WVF.entries].toJsonListOfMaps().associate { it[GE.traitId].toOptStr().orEmpty() to it[GE.data].toJsonMapOrEmpty() },
+            entries = dataOf(entries),
+            stored = dataOf(entries.filter { it[GE.source] != GSRC.prefill }),
         )
     }
     return EmbedView(
@@ -89,7 +96,8 @@ fun embedViewOf(results: Map<String, Any?>): EmbedView? {
  * What a site's form submits through (issue #1977): the workflow, the task and the save that create the form, the traits
  * that task collects ([traits], and [byFtype] for a task that collects by the form's type), the layouts they are held to,
  * and the type the page fixes ([ftype]), if any. For a form that edits one that exists (issue #2029), that form's id
- * ([gedraId]), its current data ([current]), and whether it must be engaged with the workflow before the save ([engage]).
+ * ([gedraId]), its current data ([current], and [stored]), and whether it must be engaged with the workflow before the save
+ * ([engage]).
  */
 class EmbedPlan(
     val workflowId: String,
@@ -104,6 +112,8 @@ class EmbedPlan(
     val gedraId: String? = null,
     /** The form's current data for the task's traits, by trait id ([EmbedTask.entries]); empty for a create. */
     val current: Map<String, Map<String, Any?>> = emptyMap(),
+    /** What the form has stored for them ([EmbedTask.stored]), which an edit keeps of the fields the page has no control for. */
+    val stored: Map<String, Map<String, Any?>> = emptyMap(),
     /**
      * Whether the form is still to be engaged with the workflow before it saves: a `normal` workflow it is not in yet.
      * Cleared once it is, so a form is engaged once however often it is saved.
@@ -115,12 +125,12 @@ class EmbedPlan(
 
     /**
      * The traits the task collects while the form's type is the one [ftype] fixes, else the one [data] holds (its
-     * `kdr:ftype` trait, a control of the page's): that type's, as the web app draws them, or [traits] when the task
-     * offers no such type.
+     * `kdr:ftype` trait, a control of the page's), else the one the form it edits has: that type's, as the web app draws
+     * them, or [traits] when the task offers no such type.
      */
     fun traitsFor(data: Map<String, Map<String, Any?>>): List<EmbedTrait> {
         if (byFtype.isEmpty()) return traits
-        val chosen = ftype ?: data[GT.ftype]?.get(GT.ftypeField).toOptStr().orEmpty()
+        val chosen = ftype ?: (data[GT.ftype] ?: stored[GT.ftype])?.get(GT.ftypeField).toOptStr().orEmpty()
         return byFtype[chosen] ?: traits
     }
 
@@ -157,6 +167,7 @@ fun planOf(view: EmbedView, taskId: String?, saveId: String?, ftype: String?, ge
         view.workflowId, task.id, save.id, task.traits, view.layouts, ftype, task.byFtype,
         gedraId = gedraId,
         current = if (gedraId == null) emptyMap() else task.entries,
+        stored = if (gedraId == null) emptyMap() else task.stored,
         engage = gedraId != null && view.entry == WfEntry.normal.name && view.engaged != true,
     )
 }

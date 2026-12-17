@@ -716,6 +716,15 @@ the verb does, because a primary key lives in `data`.
 | `overrideReason` (request) | Asks to override the workflow trait locks the edits touch, for a caller a lock allows to override. The reason is recorded with the write (#857). |
 | `underLock` (service) | A check a calling service supplies, run on the gedra and its state under the lock before any edit (#856). The workflow save uses it; it is not a request field. |
 
+A workflow's `edit` save replaces each entry it is sent, with two exceptions, in which it writes some of the entry's
+fields, clears the ones of those it is not given, and leaves the others as stored:
+
+- **The form shows only the fields its layout lists** (an `authoritative` layout, #1071). Those are the fields written.
+- **The page says which fields it has** (`pageFields`, #2140), as `embed.js` does for a form in a site's own markup. The
+  entry is still sent whole, what the page read with the visitor's answers over it, so that every check on the way in
+  reads a whole entry; only the named fields of it are written. A part of an object is named by a path, `address.city`,
+  and a list is named whole.
+
 The answer is one result per target: `{"gedraId": …, "outcomes": [{"traitId": …, "applied": true}]}`.
 
 ### How a patch runs

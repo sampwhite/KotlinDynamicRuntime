@@ -2126,7 +2126,7 @@ class GedraDataService : ServiceInitializer {
      * compiled entry union, from each trait's data type's `g-primaryKey` (issue #1521), so an entry keys the way
      * the schema that validated it declares, and a reload's types take effect with it.
      */
-    private fun pkFieldsOf(cxt: KdrCxt, kind: GedraDataType): (String) -> List<String> {
+    internal fun pkFieldsOf(cxt: KdrCxt, kind: GedraDataType): (String) -> List<String> {
         val union = SchemaService.get(cxt).storeFor(cxt.client).types["${GCFG.globalNamespace}.${GU.unionName(kind)}"]
         return { traitId -> traitKeyIn(union, traitId) }
     }

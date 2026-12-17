@@ -254,8 +254,9 @@ with the calls below before they submit it. Submitted with nobody signed in, it 
 
 **Check your markup while you build the page.** With `data-kdr-dev` on the form, the first check (a submit, or
 `kdr.checkForm`) reports on the console the required fields your page has no control for, and the controls whose names
-the workflow does not know. `kdr.checkForm(form)` resolves with the same report at any time once someone is signed in,
-and shows the form's problems on the page as a submit would.
+the workflow does not know. For a form that edits one, a required field that form already has is not reported.
+`kdr.checkForm(form)` resolves with the same report at any time once someone is signed in, and shows the form's problems
+on the page as a submit would.
 
 **A form your page adds later** is picked up when your code calls `kdr.attachForms()`. The script picks up the forms
 already on the page by itself.
@@ -296,6 +297,24 @@ form.addEventListener("kdr:loaded", e => {
 **A `normal` workflow the form is not in yet is engaged first.** Such a workflow saves a form only once it is engaged
 with it, so the first submit engages the form, then saves it. A form already engaged is not engaged again. The
 workflow's eligibility tests still apply: a form that fails them is not engaged, and the form fails with the reasons.
+
+**It changes only the fields it has controls for.** Every other field of a trait keeps what the form has, so a page can
+show two questions of ten and leave the rest alone, and a field the workflow requires is not asked for while the form
+has it. Where a visitor leaves one of your controls blank, the field's answer is cleared. That holds for a whole
+section too: empty every control of a trait the task does not require, and its answers are cleared, though a field the
+trait itself requires is still asked for. A trait your page has no control for is not sent.
+
+Three things decide what counts as a field your page has:
+
+- **A part of an object is a field of its own.** With a control for `contact.city` and none for `contact.zip`, the zip
+  stays as it is.
+- **A list is your page's whole.** Rows have nothing to match them by, so the rows your page sends replace the ones the
+  form has, and a part of a row that your page has no control for is lost: give each row a control for everything it
+  holds, hidden if the visitor is not to see it. Your page has to fill a hidden control itself, from `kdr:loaded`, since
+  the script does not change one.
+- **A disabled control is not read**, as a browser sends nothing for one, and its field stays as it is. To clear a field,
+  leave its control enabled and blank. A control your page had when the form was loaded and has since removed still
+  counts, so a visitor who removes every row of a list clears it.
 
 **It submits as a form that creates does**: the same check, the same problems shown on the same fields, and the same
 events, but `kdr:saved` names the form saved rather than holding it.

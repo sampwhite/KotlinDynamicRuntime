@@ -14,8 +14,11 @@ interface FormCalls {
     /** Engages the form [gedraId] in [client] with its `normal` workflow [workflowId]. */
     suspend fun engage(client: String, workflowId: String, gedraId: String)
 
-    /** Runs [plan]'s save in [client] with [entries], each trait's id to its data, and returns the save's answer. */
-    suspend fun save(client: String, plan: EmbedPlan, entries: Map<String, Map<String, Any?>>): Map<String, Any?>
+    /**
+     * Runs [plan]'s save in [client] with what [check] found the page holds, each trait's id to its data and, for an edit, the
+     * fields of it the page speaks for, and returns the save's answer.
+     */
+    suspend fun save(client: String, plan: EmbedPlan, check: FormCheck): Map<String, Any?>
 }
 
 /** What came of sending a form. */
@@ -31,15 +34,22 @@ sealed class FormSent {
 }
 
 /**
- * Sends the page's [values] (its controls' values, by name) through [plan]'s save in [client] (issues #1977, #2029):
- * checks them, with the page's lists closed up ([RowIndexes]); for a form that edits one in a `normal` workflow it is
+ * Sends the page's [values] (its controls' values, by name, all of them in [names]) through [plan]'s save in [client]
+ * (issues #1977, #2029): checks them, with the page's lists closed up ([RowIndexes]); for a form that edits one, which
+ * changes only the fields the page has controls for ([fieldsOf], issue #2140), in a `normal` workflow it is
  * not in yet ([EmbedPlan.engage]), engages it, once; then saves. A save the server refuses over particular fields is
  * [FormSent.Invalid], at those fields; any other failure, such as an engage the workflow's eligibility tests refuse, is
  * thrown.
  */
-suspend fun sendForm(calls: FormCalls, client: String, plan: EmbedPlan, values: Map<String, Any?>): FormSent {
+suspend fun sendForm(
+    calls: FormCalls,
+    client: String,
+    plan: EmbedPlan,
+    values: Map<String, Any?>,
+    names: PageNames,
+): FormSent {
     val rows = RowIndexes.of(values)
-    val check = checkForm(plan, rows.dataOf(values))
+    val check = checkForm(plan, rows.dataOf(values), fieldsOf(plan, names))
     if (check.problems.isNotEmpty()) return FormSent.Invalid(rows.onPage(check.problems))
     val answer = try {
         val id = plan.gedraId
@@ -47,7 +57,7 @@ suspend fun sendForm(calls: FormCalls, client: String, plan: EmbedPlan, values: 
             calls.engage(client, plan.workflowId, id)
             plan.engage = false
         }
-        calls.save(client, plan, check.entries)
+        calls.save(client, plan, check)
     } catch (e: ApiError) {
         val refused = refusedProblems(e.extraData[EP.failures].toJsonListOfMaps())
         if (refused.isEmpty()) throw e

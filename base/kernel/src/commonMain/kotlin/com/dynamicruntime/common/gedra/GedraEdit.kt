@@ -4,6 +4,7 @@ import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchTypeBuilder
 import com.dynamicruntime.common.util.deepClone
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 
 /** The fields an *edit* carries that a stored entry does not (issue #337). */
 @Suppress("ConstPropertyName")
@@ -66,14 +67,60 @@ sealed interface KeyedEdit {
  *
  * [owned], for a merge (issue #1071), are the keys the edit **speaks for**: a form that shows exactly those fields
  * owns their answers, so one it does not supply was left empty and is cleared, while every other key stays as stored.
- * Null -- the ordinary merge -- speaks only for the keys supplied.
+ * A dotted one names a part of an object ([mergePaths]). Null -- the ordinary merge -- speaks only for the keys supplied.
  */
 fun GedraEditAction.applyTo(existing: Map<String, Any?>?, supplied: Map<String, Any?>, owned: Set<String>? = null): KeyedEdit =
     when (this) {
         GedraEditAction.deleteOrNoOp -> if (existing == null) KeyedEdit.NoOp else KeyedEdit.Remove
         GedraEditAction.addOrReplace -> KeyedEdit.Put(supplied)
-        GedraEditAction.addOrMerge -> KeyedEdit.Put(existing.orEmpty() - owned.orEmpty() + supplied)
+        GedraEditAction.addOrMerge -> KeyedEdit.Put(mergePaths(existing.orEmpty(), supplied, owned.orEmpty()))
     }
+
+/**
+ * [supplied] over [existing], for an edit that speaks for the fields [owned] (issues #1071, #2140): an owned field not
+ * supplied is cleared, every other one left out stays as stored, and one supplied is written whether owned or not.
+ *
+ * **A dotted path owns a part of an object**: `address.city` writes or clears the city and leaves the rest of the address
+ * as stored, whatever else of the address is supplied. An object left with nothing in it is removed. A path never reaches
+ * into a list, whose rows have nothing to match them by: a list is owned whole, under its own name.
+ */
+fun mergePaths(existing: Map<String, Any?>, supplied: Map<String, Any?>, owned: Set<String>): Map<String, Any?> {
+    val parts = owned.filter { '.' in it && it.substringBefore('.') !in owned }
+        .groupBy({ it.substringBefore('.') }, { it.substringAfter('.') })
+    val out = LinkedHashMap(existing - owned + (supplied - parts.keys))
+    for ((name, paths) in parts) {
+        val given = supplied[name]
+        if (given != null && given !is Map<*, *>) {
+            // Not the object the type asks for: kept as it was sent, for the check that refuses it.
+            out[name] = given
+            continue
+        }
+        val held = (existing[name] as? Map<*, *>)?.toJsonMapOrEmpty().orEmpty()
+        val within = paths.toSet()
+        val inside = mergePaths(held, keepPaths(given.toJsonMapOrEmpty(), within), within)
+        if (inside.isNotEmpty()) out[name] = inside else if (held.isNotEmpty()) out.remove(name)
+    }
+    return out
+}
+
+/**
+ * The part of [data] that [paths] name (issue #2140): a property by its name, or a part of an object by a dotted path
+ * (`address.city`), as [mergePaths] reads them. An object none of whose named parts is there is left out.
+ */
+fun keepPaths(data: Map<String, Any?>, paths: Set<String>): Map<String, Any?> {
+    val out = LinkedHashMap<String, Any?>()
+    for ((name, value) in data) {
+        if (name in paths) {
+            out[name] = value
+            continue
+        }
+        val within = paths.filter { it.startsWith("$name.") }.mapTo(HashSet()) { it.substring(name.length + 1) }
+        if (within.isEmpty()) continue
+        val part = if (value is Map<*, *>) keepPaths(value.toJsonMapOrEmpty(), within) else value
+        if (part != emptyMap<String, Any?>()) out[name] = part
+    }
+    return out
+}
 
 /**
  * The fields of the key [pkFields] that an edit's [data] does not supply. The entry an edit names is its

@@ -44,6 +44,40 @@ class KeyedEditTest {
     }
 
     @Test
+    fun aMergeThatOwnsAPartOfAnObjectLeavesTheRestOfIt() {
+        val held = mapOf("note" to "old", "address" to mapOf("city" to "Oslo", "zip" to "0150"))
+        fun merged(supplied: Map<String, Any?>, vararg owned: String, over: Map<String, Any?> = held) =
+            assertIs<KeyedEdit.Put>(GedraEditAction.addOrMerge.applyTo(over, supplied, owned.toSet())).data
+        fun address(vararg parts: Pair<String, Any?>) = mapOf("note" to "old", "address" to mapOf(*parts))
+
+        // Only the part it owns is written, whatever else of the object it supplies.
+        val supplied = mapOf("address" to mapOf("city" to "Bergen", "zip" to "stale"))
+        assertEquals(address("city" to "Bergen", "zip" to "0150"), merged(supplied, "address.city"))
+        // Not supplied, it is cleared, and an object left with nothing goes.
+        assertEquals(address("zip" to "0150"), merged(emptyMap(), "address.city"))
+        assertEquals(mapOf("note" to "old"), merged(emptyMap(), "address.city", "address.zip"))
+        // Owned by name as well, it is the edit's whole.
+        assertEquals(mapOf("note" to "old", "address" to supplied["address"]), merged(supplied, "address", "address.city"))
+        // Nothing stored and nothing supplied stores nothing, and an empty object already there stays.
+        assertEquals(mapOf("note" to "old"), merged(emptyMap(), "address.city", over = mapOf("note" to "old")))
+        val empty = mapOf("address" to emptyMap<String, Any?>())
+        assertEquals(empty, merged(emptyMap(), "address.city", over = empty))
+        // What is not an object is kept as sent, for the check that refuses it.
+        assertEquals(mapOf("note" to "old", "address" to "Oslo"), merged(mapOf("address" to "Oslo"), "address.city"))
+        // A deeper path, with nothing there yet.
+        val deep = mapOf("place" to mapOf("at" to mapOf("x" to 1L)))
+        assertEquals(held + deep, merged(deep, "place.at.x"))
+    }
+
+    @Test
+    fun thePartOfDataThatPathsNameIsKept() {
+        val data = mapOf("note" to "a", "extra" to "b", "address" to mapOf("city" to "Oslo", "zip" to "0150"), "lines" to listOf(1L))
+        assertEquals(mapOf("note" to "a", "lines" to listOf(1L)), keepPaths(data, setOf("note", "lines", "absent")))
+        assertEquals(mapOf("address" to mapOf("zip" to "0150")), keepPaths(data, setOf("address.zip", "address.other")))
+        assertEquals(emptyMap(), keepPaths(data, setOf("address.other", "addr")))
+    }
+
+    @Test
     fun anEditNamesItsEntryByEveryKeyField() {
         val pk = listOf("year", "region")
         assertEquals(listOf("region"), missingKeyFields(pk, mapOf("year" to 2024L)))

@@ -1,8 +1,11 @@
 package com.dynamicruntime.embed
 
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.keepPaths
+import com.dynamicruntime.common.gedra.mergePaths
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
@@ -225,13 +228,49 @@ class RowIndexes private constructor(private val kept: Map<String, Map<Int, Int>
 }
 
 /**
- * The page's [values] checked against [plan] as [checkForm] checks them, with its lists closed up ([RowIndexes]) and
- * each problem at its field as the page numbers it: what a submit sends, and shows.
+ * The names of a page's controls (issue #2140), which say what a form that edits one that exists speaks for ([fieldsOf]):
+ * those it has [now]; those it had [before], when its data was loaded or it was last sent; and those it has now but
+ * [disabled]. One it no longer has at all, such as the rows of a list the visitor removed, is still the page's, and is
+ * cleared; one it has disabled is not read, as a browser sends none, and what is stored for it is kept.
  */
-fun checkPage(plan: EmbedPlan, values: Map<String, Any?>): FormCheck {
+class PageNames(val now: Set<String>, val before: Set<String> = emptySet(), val disabled: Set<String> = emptySet()) {
+    /** Every name the page speaks under: what it has had [before], the next time it is sent. */
+    val all: Set<String> get() = now + before
+
+    companion object {
+        /** The names of the [controls] that hold a field's value, so not a button's, nor a file input's. */
+        fun of(controls: List<FormControl>): Set<String> =
+            controls.filter { it.name.isNotEmpty() && it.kind !in notRead }.mapTo(LinkedHashSet()) { it.name }
+    }
+}
+
+/**
+ * The fields a page with controls [names] speaks for, by trait id (issue #2140), as [GDF.pageFields] names them: each field's
+ * path in its trait's data, down to a list, which is the page's whole, since its rows have nothing to match them by. The
+ * form type a page fixes ([EmbedPlan.ftype]) is the page's too.
+ */
+fun fieldsOf(plan: EmbedPlan, names: PageNames): Map<String, Set<String>> {
+    fun byTrait(of: Set<String>): Map<String, Set<String>> = of.mapNotNull(::splitName).groupBy({ it.first }) { (_, path) ->
+        pathOf(pathSegments(path)!!.takeWhile { it is String })
+    }.mapValues { it.value.toSet() }
+    val disabled = byTrait(names.disabled)
+    val out = byTrait(names.now).toMutableMap()
+    for ((traitId, fields) in byTrait(names.before)) {
+        val still = fields - disabled[traitId].orEmpty()
+        if (still.isNotEmpty()) out[traitId] = out[traitId].orEmpty() + still
+    }
+    if (plan.ftype != null && plan.traitOf(GT.ftype) != null) out[GT.ftype] = setOf(GT.ftypeField)
+    return out
+}
+
+/**
+ * The page's [values] checked against [plan] as [checkForm] checks them, with its lists closed up ([RowIndexes]) and
+ * each problem at its field as the page numbers it: what a submit sends, and shows. [names] are the page's controls'.
+ */
+fun checkPage(plan: EmbedPlan, values: Map<String, Any?>, names: PageNames): FormCheck {
     val rows = RowIndexes.of(values)
-    val check = checkForm(plan, rows.dataOf(values))
-    return FormCheck(check.entries, rows.onPage(check.problems))
+    val check = checkForm(plan, rows.dataOf(values), fieldsOf(plan, names))
+    return FormCheck(check.entries, rows.onPage(check.problems), check.fields)
 }
 
 /** A problem with a form's data: the control [name] it is about, and the [message] to show. */
@@ -239,9 +278,14 @@ class FormProblem(val name: String, val message: String)
 
 /**
  * A form's data checked (issue #1977): what each trait the form sends holds, coerced as the schema says ([entries]), and
- * what is wrong with it ([problems]). Nothing is sent while there are problems.
+ * what is wrong with it ([problems]). Nothing is sent while there are problems. For an edit, [fields] are those the page
+ * speaks for in each of the [entries], by trait id (issue #2140), which are all its save writes; none for a create.
  */
-class FormCheck(val entries: Map<String, Map<String, Any?>>, val problems: List<FormProblem>)
+class FormCheck(
+    val entries: Map<String, Map<String, Any?>>,
+    val problems: List<FormProblem>,
+    val fields: Map<String, Set<String>> = emptyMap(),
+)
 
 /**
  * Checks [data] (by trait id, as [dataByTrait] gives it) against [plan]: each trait the task collects for the form's type
@@ -254,8 +298,15 @@ class FormCheck(val entries: Map<String, Map<String, Any?>>, val problems: List<
  * **An optional trait whose controls the visitor left blank is not given**: empty text and an unchecked lone checkbox
  * hold no answer, so it is not sent, and its own required fields are not asked for. A required trait is sent as it is,
  * so an unchecked box there is its answer, no.
+ *
+ * **A form that edits one** speaks only for the [fields] the page has controls for (issue #2140): each trait is checked, and
+ * sent, as what is stored with the page's answers over it ([mergePaths]), the entry the save will leave. So a required field
+ * the page does not show is not asked for while the form has it, and a trait with no control on the page is not sent. An
+ * optional trait left blank is not given only where nothing was stored for those fields: one the visitor emptied is sent, so
+ * that its answers are cleared.
  */
-fun checkForm(plan: EmbedPlan, data: Map<String, Map<String, Any?>>): FormCheck {
+fun checkForm(plan: EmbedPlan, data: Map<String, Map<String, Any?>>, fields: Map<String, Set<String>> = emptyMap()): FormCheck {
+    if (plan.gedraId != null) return checkEdit(plan, data, fields)
     val entries = LinkedHashMap<String, Map<String, Any?>>()
     val problems = mutableListOf<FormProblem>()
     for (trait in plan.traitsFor(data)) {
@@ -269,6 +320,25 @@ fun checkForm(plan: EmbedPlan, data: Map<String, Map<String, Any?>>): FormCheck 
         failures.second.mapTo(problems) { FormProblem(nameOf(trait.traitId, it.path), it.userMessage ?: it.message) }
     }
     return FormCheck(entries, problems)
+}
+
+/** [checkForm] of a form that edits one, whose page speaks for [fields]. */
+private fun checkEdit(plan: EmbedPlan, data: Map<String, Map<String, Any?>>, fields: Map<String, Set<String>>): FormCheck {
+    val entries = LinkedHashMap<String, Map<String, Any?>>()
+    val problems = mutableListOf<FormProblem>()
+    val sent = LinkedHashMap<String, Set<String>>()
+    for (trait in plan.traitsFor(data)) {
+        val own = fields[trait.traitId] ?: continue
+        val given = data[trait.traitId].orEmpty() +
+            (if (trait.traitId == GT.ftype && plan.ftype != null) ftypeData(plan.ftype) else emptyMap())
+        val stored = plan.stored[trait.traitId].orEmpty()
+        if (!trait.required && !holdsAnswer(given) && !holdsAnswer(keepPaths(stored, own))) continue
+        val (entry, failures) = failuresOf(trait.type, mergePaths(stored, given, own), plan)
+        entries[trait.traitId] = entry
+        sent[trait.traitId] = own
+        failures.mapTo(problems) { FormProblem(nameOf(trait.traitId, it.path), it.userMessage ?: it.message) }
+    }
+    return FormCheck(entries, problems, sent)
 }
 
 /**
@@ -325,7 +395,8 @@ class FormMismatch(val missing: List<String>, val unknown: List<String>) {
 /**
  * [plan] against the control [names] a page's form has: see [FormMismatch]. The required fields are those of the form
  * type the page's [data] holds now, of the traits the task requires and those the page has a control for; a name is
- * known when any type's traits have its field.
+ * known when any type's traits have its field. For a form that edits one, a field the form already has is not missed (issue
+ * #2140), since the save keeps it.
  */
 fun mismatchOf(plan: EmbedPlan, names: Collection<String>, data: Map<String, Map<String, Any?>> = emptyMap()): FormMismatch {
     val missing = mutableListOf<String>()
@@ -333,11 +404,12 @@ fun mismatchOf(plan: EmbedPlan, names: Collection<String>, data: Map<String, Map
         if (plan.ftype != null && trait.traitId == GT.ftype) continue
         // An optional trait the page has no control for is one it does not offer; its own required fields are not missed.
         if (!trait.required && names.none { splitName(it)?.first == trait.traitId }) continue
-        val required = failuresOf(trait.type, emptyMap(), plan).second
+        val stored = plan.stored[trait.traitId]
+        val required = failuresOf(trait.type, stored.orEmpty(), plan).second
             .filter { it.code == SchFailCode.missingRequired }
             .map { nameOf(trait.traitId, it.path) }
             .distinct()
-        val wanted = required.ifEmpty { if (trait.required) listOf(trait.traitId) else emptyList() }
+        val wanted = required.ifEmpty { if (trait.required && stored == null) listOf(trait.traitId) else emptyList() }
         wanted.filterTo(missing) { field -> names.none { it == field || it.startsWith("$field.") || it.startsWith("$field[") } }
     }
     return FormMismatch(missing, unknownNames(plan, names))

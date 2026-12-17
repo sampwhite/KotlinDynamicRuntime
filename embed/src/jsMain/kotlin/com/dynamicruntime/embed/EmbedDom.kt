@@ -89,8 +89,8 @@ private class FormTarget(val client: String, val plan: EmbedPlan, val key: Strin
 private object ServerCalls : FormCalls {
     override suspend fun engage(client: String, workflowId: String, gedraId: String) = EmbedApi.engage(client, workflowId, gedraId)
 
-    override suspend fun save(client: String, plan: EmbedPlan, entries: Map<String, Map<String, Any?>>): Map<String, Any?> =
-        EmbedApi.saveForm(client, plan.workflowId, plan.taskId, plan.saveId, plan.gedraId, entries)
+    override suspend fun save(client: String, plan: EmbedPlan, check: FormCheck): Map<String, Any?> =
+        EmbedApi.saveForm(client, plan.workflowId, plan.taskId, plan.saveId, plan.gedraId, check.entries, check.fields)
 }
 
 /**
@@ -158,6 +158,8 @@ object EmbedDom {
         val data = targetOf(form).plan.current
         dispatch(form, KDRE.loaded, mapOf("data" to data))
         fill(form, controlValuesOf(data))
+        // What the page has now is what it speaks for, though a row of it be removed before it is sent (issue #2140).
+        form.asDynamic().kdrNames = PageNames.of(controlsOf(form))
         return data
     }
 
@@ -189,7 +191,7 @@ object EmbedDom {
         val plan = targetOf(form).plan
         val controls = controlsOf(form)
         val values = valuesOf(plan, controls)
-        val problems = checkPage(plan, values).problems
+        val problems = checkPage(plan, values, namesOf(form, controls)).problems
         show(form, problems)
         val mismatch = mismatchOf(plan, controls.map { it.name }.filter { it.isNotEmpty() }, RowIndexes.of(values).dataOf(values))
         return mapOf(
@@ -198,6 +200,17 @@ object EmbedDom {
             "missing" to mismatch.missing,
             "unknown" to mismatch.unknown,
         )
+    }
+
+    /**
+     * The names [form] speaks for, its enabled [controls]' among them: with those it had when it was loaded or last read, and
+     * those it has but disabled. Remembered on the form, for the next time it is read.
+     */
+    private fun namesOf(form: HTMLFormElement, controls: List<FormControl>): PageNames {
+        val now = PageNames.of(controls)
+        val before = form.asDynamic().kdrNames.unsafeCast<Set<String>?>().orEmpty()
+        val disabled = namedControls(form, null).map { it.name as String }.toSet() - now
+        return PageNames(now, before, disabled).also { form.asDynamic().kdrNames = it.all }
     }
 
     /** [controls]' values by name, a lone checkbox read as [plan]'s field under it holds (a list, or yes or no). */
@@ -211,7 +224,9 @@ object EmbedDom {
     private suspend fun submit(form: HTMLFormElement) {
         try {
             val target = targetOf(form)
-            when (val sent = sendForm(ServerCalls, target.client, target.plan, valuesOf(target.plan, controlsOf(form)))) {
+            val controls = controlsOf(form)
+            val values = valuesOf(target.plan, controls)
+            when (val sent = sendForm(ServerCalls, target.client, target.plan, values, namesOf(form, controls))) {
                 is FormSent.Invalid -> {
                     show(form, sent.problems)
                     invalid(form, sent.problems)

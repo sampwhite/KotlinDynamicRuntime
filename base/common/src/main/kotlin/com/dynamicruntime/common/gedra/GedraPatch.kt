@@ -23,8 +23,9 @@ class GedraEdit(
     val data: Map<String, Any?>? = null,
     /**
      * For a merge, the fields it speaks for (issue #1071): one it does not supply is cleared, rather than left as
-     * stored -- a workflow form that shows exactly these fields. Null for the ordinary merge. Never read off a request:
-     * set by the workflow save, from the layout its pages draw.
+     * stored -- a workflow form that shows exactly these fields, a part of an object named by a dotted path ([mergePaths]).
+     * Null for the ordinary merge. Never read off a patch: set by the workflow save, from the layout its pages draw or the
+     * fields its page says it has ([GDF.pageFields], issue #2140).
      */
     val owns: Set<String>? = null,
 ) {
