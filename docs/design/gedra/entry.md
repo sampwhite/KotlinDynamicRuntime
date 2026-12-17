@@ -7,7 +7,8 @@ schema work it called for. Most of it has since been built, and each section say
 It is a companion to [`docs/development/code-guide.md`](../../development/code-guide.md) (that file says how we write
 code, this one says what one particular subsystem is), and to [`config-and-data.md`](config-and-data.md), which
 describes ids, visibility, and everything around an entry. State entries, the second family of entries a gedra
-carries, have their own document: [`states.md`](states.md).
+carries, have their own document: [`states.md`](states.md). What happens to defaults, computed values, and state when a form
+is edited, or its rules change, is told case by case in [`value-timing.md`](value-timing.md).
 
 Decisions are stated plainly. Where something is genuinely unsettled it appears under
 [Open questions](#open-questions) rather than being papered over. Where something was considered and postponed it
@@ -766,6 +767,9 @@ A client's own endpoint checks trait data on the way in, before the gedra is rea
 gedra as the caller may read it, and the check under the lock still decides.
 
 ### How a patch runs
+
+What this comes to for defaults, computed values, and the form's state is told by example in
+[`value-timing.md`](value-timing.md).
 
 **First, admit every target before writing any.** For each target: its kind matches its id; the gedra exists and the
 caller's read scope reaches it, or the answer is a 404 naming only the id, so absent and out of reach look alike;

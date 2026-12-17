@@ -6,7 +6,8 @@ arrives six months from now wondering why an id looks like that.
 
 It is a companion to [`docs/design/gedra/entry.md`](entry.md), which describes the shape of a single stored entry.
 This one is about everything around one: which family it belongs to, whose it is, who may see it, and what
-happens when two definitions disagree.
+happens when two definitions disagree. What a change of definitions does to values and state already stored is told
+case by case in [`value-timing.md`](value-timing.md).
 
 Unlike `docs/design/gedra/entry.md`, this document describes a mixture of what exists and what is intended. Each section
 says which, and [What is real today](#what-is-real-today) collects the answer in one place. A rule that is not

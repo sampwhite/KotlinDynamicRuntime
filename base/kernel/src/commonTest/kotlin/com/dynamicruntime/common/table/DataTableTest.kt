@@ -86,11 +86,23 @@ class DataTableTest {
         assertEquals(3.3, worked.values["amount"])
         assertEquals("3.3", worked.texts["amount"])
         assertEquals(3.96, worked.values["withTax"])
-        // A whole result is whole; one an integer column cannot hold is the cell's problem.
-        assertEquals("works out to 0.75, which is not a whole number.", worked.problems["boxes"])
+        // A whole result is whole.
         assertEquals(2L, computeRow(itemColumns, mapOf("quantity" to 8L, "unitPrice" to 1L)).values["boxes"])
+    }
+
+    // A quote's line counts boxes of four, and somebody enters three. Three quarters of a box is no whole number, so the cell says
+    // what it came to and why that will not do, and the form is not saved until the line is put right. A form's own computed
+    // field, in the same place, is left empty instead.
+    @Test
+    fun aComputedCellItsColumnCannotHoldIsAProblem() {
+        val worked = computeRow(tableColumns(item), mapOf("description" to "Paper", "quantity" to 3L, "unitPrice" to 1.10))
+        assertEquals("works out to 0.75, which is not a whole number.", worked.problems["boxes"])
+    }
+
+    @Test
+    fun aComputedCellWaitsOnAnInputNotFilledIn() {
         // An input not filled in leaves the cell empty, waiting on it -- no problem -- and what depends on it too.
-        val partial = computeRow(itemColumns, mapOf("description" to "Paper", "quantity" to 4L))
+        val partial = computeRow(tableColumns(item), mapOf("description" to "Paper", "quantity" to 4L))
         assertNull(partial.values["amount"])
         assertEquals(listOf("Unit price"), partial.waiting["amount"])
         assertTrue(partial.problems.isEmpty())

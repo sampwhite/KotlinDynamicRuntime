@@ -163,6 +163,8 @@ class CfactCalcTest : StringSpec({
         storedCfacts(gid) shouldNotContain "projectB"
     }
 
+    // Somebody who signed up for project A changes to project B, by a program's edit and not a workflow's save. The facts about the
+    // form follow at once: it is no longer a project A form. Nobody has to run anything.
     "a later edit recomputes the derived cfacts from the new data" {
         val gid = create("projectAForClient")
         storedCfacts(gid) shouldContain "projectA"

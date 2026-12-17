@@ -1040,6 +1040,7 @@ object HDOC {
     const val gedraConfigAndData = "gedra-config-and-data"
     const val gedraEntry = "gedra-entry"
     const val gedraStates = "gedra-states"
+    const val gedraValueTiming = "gedra-value-timing"
     const val userSearch = "user-search"
     const val gedraWorkflow = "gedra-workflow"
     const val uiBlock = "ui-block"

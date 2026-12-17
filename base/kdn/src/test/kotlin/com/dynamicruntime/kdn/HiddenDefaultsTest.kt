@@ -138,6 +138,8 @@ class HiddenDefaultsTest : StringSpec({
         }
     }
 
+    // Only administrators see whether a report is flagged, and one has flagged this one. Its author, who cannot see that, rewords the
+    // report and saves, sending no `flagged`. The flag stays. The author could not have known to send it.
     "a save by someone not offered the field keeps its stored value" {
         for (path in both(GEP.workflowSave)) withClue(path) {
             val id = create(GEP.workflowSave, "report", other)
@@ -148,6 +150,8 @@ class HiddenDefaultsTest : StringSpec({
         }
     }
 
+    // A report that is not an incident has no flag. Its author changes it to an incident, which has to have one. They cannot see the
+    // field, so they are not asked for it: the default, not flagged, is stored for them.
     "a change of answer by someone not offered the field stores its default" {
         for (path in both(GEP.workflowSave)) withClue(path) {
             val id = create(GEP.workflowSave, "report", other)
@@ -164,12 +168,34 @@ class HiddenDefaultsTest : StringSpec({
         }
     }
 
-    "the maker of an entry may delete it with its hidden default, but not once someone has answered" {
+    // A report's author deletes it. It holds a flag they cannot see, but only its default, which nobody chose, so nothing anyone said
+    // is lost with it.
+    "the maker of an entry may delete it with its hidden default" {
         for (path in both(GEP.patch)) withClue(path) {
             val id = create(GEP.workflowSave, "report", incident)
             patch(user, path, id, GedraEditAction.deleteOrNoOp, "report", null)
             entriesOf(id) shouldBe emptyList()
+        }
+    }
 
+    // An administrator has looked at the report, and decided that it needs no flag. That answer is the default, and once stored the
+    // two are the same, so the author may delete the report as if nobody had looked. A client to whom the difference matters
+    // gives the field no default, and asks for an answer.
+    "an answer that happens to be the default does not keep the entry from being deleted" {
+        for (path in both(GEP.patch)) withClue(path) {
+            val id = create(GEP.workflowSave, "report", mapOf("kind" to "incident"))
+            for (answer in listOf(true, false)) {
+                patch(admin, GEP.patch, id, GedraEditAction.addOrMerge, "report", mapOf("flagged" to answer))
+            }
+            patch(user, path, id, GedraEditAction.deleteOrNoOp, "report", null)
+            entriesOf(id) shouldBe emptyList()
+        }
+    }
+
+    // An administrator has flagged the report. Its author may not delete it, since that would take away an answer they cannot see.
+    // They are told so, though not what the answer is.
+    "the maker of an entry may not delete it once someone has given a hidden answer" {
+        for (path in both(GEP.patch)) withClue(path) {
             val answered = create(GEP.workflowSave, "report", mapOf("kind" to "incident"))
             patch(admin, GEP.patch, answered, GedraEditAction.addOrMerge, "report", mapOf("flagged" to true))
             val delete = patchBody(answered, GedraEditAction.deleteOrNoOp, "report", null)

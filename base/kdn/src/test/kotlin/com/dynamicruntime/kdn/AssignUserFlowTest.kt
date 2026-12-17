@@ -50,7 +50,7 @@ import io.kotest.matchers.string.shouldContain
 class AssignUserFlowTest : StringSpec({
     val cxt = TestInstances.default("assignUser2050")
     val client = "assign2050"
-    val regions = listOf("northwest", "southwest", "east", "west", "north", "south", "central", "coast")
+    val regions = listOf("northwest", "southwest", "east", "west", "north", "south", "central", "coast", "midlands")
 
     val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
         defineClient(
@@ -185,6 +185,8 @@ class AssignUserFlowTest : StringSpec({
         adjusterOf(claim(mapOf("region" to "west", "autoAssign" to false))) shouldBe null
     }
 
+    // A manager gives a claim to Ned, who adjusts in its region, although Nora has less to do. Ned keeps it, then and when
+    // somebody adds a note. The server looks for an adjuster only when the claim has none who qualifies.
     "a named user who still qualifies is kept" {
         // Ned named by hand while Nora has less open: kept.
         val gid = claim(mapOf("region" to "northwest", "autoAssign" to true, "adjuster" to ned.userId.toString()))
@@ -195,6 +197,8 @@ class AssignUserFlowTest : StringSpec({
         adjusterOf(gid) shouldBe ned.userId.toString()
     }
 
+    // A claim moves to another region, where its adjuster does not work. It goes to one who does, whether or not the page cleared
+    // the old one. On a claim that does not ask for an adjuster to be chosen, the move is refused until a person names another.
     "a user of the old region is replaced when the claim moves" {
         val expected = leastLoaded(nora, ned)
         val gid = auto("northwest")
@@ -211,6 +215,8 @@ class AssignUserFlowTest : StringSpec({
             "does not hold 'region-southwest'"
     }
 
+    // Wes gives a claim back, so anybody in the region may take it. A note added later does not give it to Wes again. A manager who
+    // turns the choosing off and on again asks for an adjuster, and gets one.
     "a field given back stays clear through later edits, until the claim is routed again" {
         val gid = auto("west")
         adjusterOf(gid) shouldBe wes.userId.toString()
@@ -226,6 +232,9 @@ class AssignUserFlowTest : StringSpec({
         adjusterOf(gid) shouldBe wes.userId.toString()
     }
 
+    // A claim came in for a region without an adjuster, so nobody was named. One is then hired there. The claim is not given to
+    // them by the nightly recompute, nor by a save that changes nothing the choice depends on, since people may have made
+    // arrangements in the meantime. A manager who asks for an adjuster again gets one.
     "a recompute, or a save changing nothing, names nobody new" {
         val gid = auto("south")
         adjusterOf(gid) shouldBe null
@@ -245,18 +254,28 @@ class AssignUserFlowTest : StringSpec({
         adjusterOf(gid) shouldBe sue.userId.toString()
     }
 
+    // Cara handles a claim, and then leaves the region. A page sends the claim back exactly as it read it, its due date included.
+    // Nothing changed, so Cara keeps the claim.
     "a date sent back as stored is no change, though the client's own endpoint coerces it (issue #2060)" {
         val cara = adjuster("Cara", "central")
-        val cal = adjuster("Cal", "central")
+        adjuster("Cal", "central")
         val gid = claim(mapOf("region" to "central", "autoAssign" to true, "due" to "2026-12-09"))
         adjusterOf(gid) shouldBe cara.userId.toString()
-        // Cara leaves the region. The claim sent back as it is stored keeps her: nothing was changed.
         Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, cara.userId)!!, listOf("adjuster"))
         manager.postData(clientPath(GEP.patch, client), patchBody(gid, handling(gid)))
         adjusterOf(gid) shouldBe cara.userId.toString()
-        // Another day is a change, so she is replaced.
+    }
+
+    // Cleo handles a claim, and then leaves the region. A manager moves the claim's due date, and says nothing of who should have
+    // it. Cleo no longer qualifies, so the claim goes to somebody who does, in the same save.
+    "an edit of anything else replaces a user who no longer qualifies" {
+        val cleo = adjuster("Cleo", "midlands")
+        val cy = adjuster("Cy", "midlands")
+        val gid = claim(mapOf("region" to "midlands", "autoAssign" to true, "due" to "2026-12-09"))
+        adjusterOf(gid) shouldBe cleo.userId.toString()
+        Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, cleo.userId)!!, listOf("adjuster"))
         manager.postData(clientPath(GEP.patch, client), patchBody(gid, mapOf("due" to "2026-12-10")))
-        adjusterOf(gid) shouldBe cal.userId.toString()
+        adjusterOf(gid) shouldBe cy.userId.toString()
     }
 
     "an empty field stays empty when the date its condition reads is sent back as stored (issue #2060)" {

@@ -351,6 +351,10 @@ intended, because it describes a subsystem partway through being written.
 beside a form's data rather than in it. It sets out the state traits a client declares, the difference between a
 state the platform derives and one a caller asserts, and how states are stored (`GedraDataStates`) and written.
 
+[`docs/design/gedra/value-timing.md`](docs/design/gedra/value-timing.md) says **when values and state change**: what
+becomes of defaults, computed values, issued numbers, and a form's state when somebody edits another part of the form, a
+rule changes, or the nightly recompute runs, with how to configure a client for each case and the tests that hold it.
+
 [`docs/design/client-definition.md`](docs/design/client-definition.md) describes the **client** — the thing whose id
 sits in every `GedraId`, and which turns out to own more than an identifier: which environments it is enabled in, which
 traits it supports, what its callers are shown, and what happens to its content when it is not there. Like the others it

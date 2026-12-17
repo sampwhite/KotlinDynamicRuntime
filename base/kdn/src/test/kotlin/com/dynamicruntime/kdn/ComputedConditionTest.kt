@@ -158,13 +158,23 @@ class ComputedConditionTest : StringSpec({
         }
     }
 
-    "an edit save is judged by the value as computed, not the one stored" {
+    // A purchase over 100 has to say why. Somebody raises a stored purchase from 5 to 500. The page sends back what it read, which
+    // says that the purchase is not large. The server works that out again first, so it asks for the reason, and takes it.
+    "an edit that makes a purchase large is asked for the reason, whatever was stored" {
         for (path in both(GEP.workflowSave)) withClue(path) {
             val id = create(GEP.formDocCreate, "spend", mapOf("amount" to 5))
             user.expectError(EXC.badInput, path, editBody(id, "spend", mapOf("amount" to 500))).toString() shouldContain "data.why"
             // A page sends the whole entry back, the stored answer included.
             user.postData(path, editBody(id, "spend", mapOf("amount" to 500, "why" to "y", "large" to false)))
             stored(id) shouldBe mapOf("amount" to 500L, "why" to "y", "large" to true)
+        }
+    }
+
+    // The large purchase is corrected to 5, with its reason still filled in. A small purchase has no reason, so the save is refused,
+    // naming the reason, until the person clears it. Dropping it for them would lose what they wrote without a word.
+    "an edit that makes a purchase small again is refused until its reason is cleared" {
+        for (path in both(GEP.workflowSave)) withClue(path) {
+            val id = create(GEP.formDocCreate, "spend", mapOf("amount" to 500, "why" to "y"))
             user.expectError(EXC.badInput, path, editBody(id, "spend", mapOf("amount" to 5, "why" to "y"))).toString() shouldContain
                 "data.why"
             // The page sends a box that was cleared as blank.
@@ -207,6 +217,10 @@ class ComputedConditionTest : StringSpec({
         }
     }
 
+    // Somebody typed 500 where they meant 5, and a job over 100 is given a permit number. They correct it, and are refused. An issued
+    // number never goes away, and a small job may not have one, so there is nothing they can send that is accepted. It is the
+    // same where a person's own answer asks for the number. The number is protected, not the answer behind it, so a number that
+    // others act on belongs in a trait of its own, issued once someone has stood by the data.
     "a stored counter's number holds its form to the answer that asked for it, computed or not" {
         for (path in both(GEP.workflowSave)) withClue(path) {
             val work = create(GEP.formDocCreate, "work", mapOf("amount" to 500))
@@ -220,6 +234,15 @@ class ComputedConditionTest : StringSpec({
             for (sent in listOf(mapOf("size" to "small", "permitNo" to saleNo), mapOf("size" to "small"))) {
                 user.expectError(EXC.badInput, path, editBody(sale, "sale", sent)).toString() shouldContain "permitNo"
             }
+        }
+    }
+
+    // The job's 500 becomes 600, which still needs a permit. That is saved, and the number stays as it is, although it was issued for
+    // another amount.
+    "the answer behind a stored number may change while it still asks for one" {
+        for (path in both(GEP.workflowSave)) withClue(path) {
+            val work = create(GEP.formDocCreate, "work", mapOf("amount" to 500))
+            val workNo = stored(work)["permitNo"]
             user.postData(path, editBody(work, "work", mapOf("amount" to 600, "permitNo" to workNo)))
             stored(work) shouldBe mapOf("amount" to 600L, "large" to true, "permitNo" to workNo)
         }

@@ -135,6 +135,9 @@ class StoredProblemTest : StringSpec({
     val title = entry("title", mapOf("text" to "Trip", "owner" to "Pat"))
     val note = entry("note", mapOf("text" to long, "by" to "Pat"))
 
+    // A form's note was fine when it was written, and is too long under a rule made since. Somebody changes the title. The note is not
+    // their doing, so the title is saved. The form's state, worked out after the save, now says that the note's task is not
+    // right, and the list finds the form among the invalid ones. Until that save, the list had it as it was before the rule.
     "an edit of one trait is saved while another holds an old problem, and the form then reads as invalid" {
         val t = tightened("stored2139a", title, note)
         fun listed(status: String) = t.user.getItems(GEP.formDocs, mapOf(GDF.formStatus to status)).map { it[GDF.gedraId] }
@@ -171,6 +174,8 @@ class StoredProblemTest : StringSpec({
         for (path in t.both(GEP.patch)) refusal(t.user, path, patchBody(t.form, "note", mapOf("text" to long)))
     }
 
+    // The same form, and this time somebody shortens the note, but not to within the limit. Whoever changes a value answers for it, so
+    // the save is refused, although the note was worse before.
     "the old value changed to another the rule refuses is refused, however much nearer" {
         val t = tightened("stored2139c", note)
         for (path in t.both(GEP.patch)) refusal(t.user, path, patchBody(t.form, "note", mapOf("text" to "still longer")))
@@ -178,6 +183,9 @@ class StoredProblemTest : StringSpec({
         t.stored("note") shouldBe mapOf("text" to long, "by" to "Pat")
     }
 
+    // A large purchase says why. Somebody sends only the answer that it is not large, as a merge. The reason is still stored, and a
+    // small purchase may not have one, so the save is refused: the form was sound, and this edit would have made it wrong. The
+    // refusal names the reason, and says nothing of the form's other, older problem.
     "an edit that contradicts a stored value is refused, naming it and not the form's old problem" {
         val t = tightened("stored2139d", note, entry("spend", mapOf("large" to true, "reason" to "A roof")))
         for (path in t.both(GEP.patch)) {
