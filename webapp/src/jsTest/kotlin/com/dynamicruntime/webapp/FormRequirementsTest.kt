@@ -53,7 +53,7 @@ class FormRequirementsTest {
     fun anOldProblemInAFieldTheFormDoesNotDrawIsLeftOut() {
         val stored = mapOf("venue" to "boat", "attendees" to 3)
         fun left(values: Map<String, Any?>, vararg drawn: String) =
-            withoutUnseen(checkFormInput(event, values, layouts), event, stored) { it in drawn }.failures.map { it.path }
+            withoutUnseen(checkFormInput(event, values, layouts), event, stored) { it.path in drawn }.failures.map { it.path }
         assertEquals(emptyList(), left(stored + ("attendees" to 4), "attendees"))
         // Drawn, it can be put right; and one the stored data did not have is this edit's.
         assertEquals(listOf("venue"), left(stored, "venue", "attendees"))

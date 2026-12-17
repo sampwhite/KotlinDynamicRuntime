@@ -2426,7 +2426,8 @@ class GedraDataService : ServiceInitializer {
         sent: Map<String, Map<String, Any?>>,
         failures: List<SchFailure>,
     ): List<SchFailure> {
-        if (gedraId == null || sent.isEmpty()) return failures
+        // Before the form is read: a patch may name many, and most have no part in a failure.
+        if (gedraId == null || failures.none { f -> sent.keys.any { isPathAtOrBelow(f.path, it) } }) return failures
         val row = try {
             queryGedra(cxt, gedraId, kind, ReadScopeRules.forCaller(cxt))
         } catch (_: KdrException) {

@@ -66,6 +66,15 @@ class StoredProblemTest : StringSpec({
                 property("text", "The note.") { if (tight) maxLength = 10 }
                 property("by", "Who wrote it.")
                 property("lines", "More of it.") { type = SCT.array; items { type = SCT.string; if (tight) maxLength = 5 } }
+                property("rows", "What it lists.") {
+                    type = SCT.array
+                    items {
+                        type = SCT.kObject
+                        property("item", "What it is.")
+                        property("count", "How many.") { type = SCT.integer }
+                        property("owner", "Whose it is.", required = tight)
+                    }
+                }
             }
             // Only a large purchase is given a reason.
             trait("SpendEntry", "spend", setOf(GedraDataType.formDoc), "A purchase.") {
@@ -200,6 +209,16 @@ class StoredProblemTest : StringSpec({
             t.user.postItems(path, patchBody(t.form, "note", mapOf("lines" to listOf("ok", "too long", "end"))))
             t.user.postItems(path, patchBody(t.form, "note", mapOf("lines" to listOf("fine", "too long"))))
             refusal(t.user, path, patchBody(t.form, "note", mapOf("lines" to listOf("new", "ok", "too long")))) shouldContain "lines[2]"
+        }
+    }
+
+    "a row put in the place of one missing a field has to have it, and the old row may still be edited" {
+        val t = tightened("stored2139i", entry("note", mapOf("rows" to listOf(mapOf("item" to "desk", "count" to 1)))))
+        fun rows(vararg rows: Map<String, Any?>) = patchBody(t.form, "note", mapOf("rows" to rows.toList()))
+        for ((i, path) in t.both(GEP.patch).withIndex()) {
+            t.user.postItems(path, rows(mapOf("item" to "desk", "count" to i + 2)))
+            refusal(t.user, path, rows(mapOf("item" to "lamp", "count" to 9))) shouldContain "rows[0].owner"
+            t.stored("note") shouldBe mapOf("rows" to listOf(mapOf("item" to "desk", "count" to i + 2)))
         }
     }
 

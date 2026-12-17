@@ -92,14 +92,39 @@ fun List<SchFailure>.clearedAt(prefix: String): List<SchFailure> =
  * list is matched by its position, having nothing else to be matched by: a row added above one with a problem moves it, and
  * the problem then counts as new.
  *
+ * A field missing from an element says nothing of which element it is missing from, so it is the same problem only where the
+ * element is still the one that was there, some value in it left as it was ([sharesValue]). An element put in the place of
+ * another has to be whole.
+ *
+ * A failure of an object or a list itself, such as having too few fields, is in a value that any change within it sets. So it
+ * is the change's own even when the change leaves it no worse.
+ *
  * [failuresBefore] is asked only when there are failures to judge, so a change that is fine costs no second validation.
  */
 fun List<SchFailure>.causedBy(before: Any?, after: Any?, failuresBefore: () -> List<SchFailure>): List<SchFailure> {
     if (isEmpty() || before == null) return this
     val had = failuresBefore().map { Triple(it.path, it.code, it.formRequirement) }.toSet()
     return filterNot { f ->
-        Triple(f.path, f.code, f.formRequirement) in had && jsonEquals(valuesAtPath(before, f.path), valuesAtPath(after, f.path))
+        val was = valuesAtPath(before, f.path)
+        Triple(f.path, f.code, f.formRequirement) in had && jsonEquals(was, valuesAtPath(after, f.path)) &&
+            (was.isNotEmpty() || inSameElement(before, after, f.path))
     }
+}
+
+/** Whether the list element [path] is in, the innermost, is the same one in [before] and [after]; true when it is in none. */
+private fun inSameElement(before: Any?, after: Any?, path: String): Boolean {
+    val element = path.substringBeforeLast(']', missingDelimiterValue = "").ifEmpty { return true } + "]"
+    val was = valuesAtPath(before, element)
+    return was.isEmpty() || sharesValue(was, valuesAtPath(after, element))
+}
+
+/** Whether [a] and [b] are equal, or hold an equal value at the same place. */
+private fun sharesValue(a: Any?, b: Any?): Boolean = when {
+    a == null || b == null -> false
+    jsonEquals(a, b) -> true
+    a is Map<*, *> && b is Map<*, *> -> a.any { (key, value) -> sharesValue(value, b[key]) }
+    a is List<*> && b is List<*> -> a.zip(b).any { (x, y) -> sharesValue(x, y) }
+    else -> false
 }
 
 /**

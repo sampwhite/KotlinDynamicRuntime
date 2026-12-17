@@ -118,9 +118,10 @@ fun gedraConfigSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, CFEP.namespace
         property(
             IMP.kind,
             "What would happen to the rows: ${ImpactKind.traitGone} (their trait would no longer be supported), " +
-                "${ImpactKind.dataInvalid} (an entry would no longer validate, so the form reads as invalid until it " +
-                "is put right), ${ImpactKind.workflowGone} (a workflow they take part in would no longer exist) or " +
-                "${ImpactKind.stateStranded} (their recorded state names a task the workflow would no longer define).",
+                "${ImpactKind.dataInvalid} (an entry would no longer validate; for a trait of the core details workflow, " +
+                "the form reads as invalid once it is next saved), ${ImpactKind.workflowGone} (a workflow they " +
+                "take part in would no longer exist) or ${ImpactKind.stateStranded} (their recorded state names a " +
+                "task the workflow would no longer define).",
             required = true,
         )
         property(IMP.traitId, "The trait a trait finding is about.")

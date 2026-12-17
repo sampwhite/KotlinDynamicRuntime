@@ -1819,9 +1819,10 @@ fun impactFindingText(f: ImpactFindingView): String {
     return when (f.kind) {
         ImpactKind.traitGone.name ->
             "$forms ${verb("holds", "hold")} entries of trait ${f.traitId}, which the client would no longer support."
+        // Not that the form would read as invalid: only a core details trait makes it, once the form is next saved (#2139).
         ImpactKind.dataInvalid.name ->
             "$forms ${verb("holds", "hold")} entries of trait ${f.traitId} ${f.field?.let { "whose $it" } ?: "that"} would no " +
-                "longer be valid, and would read as invalid until they are fixed." +
+                "longer be valid. What is stored stays as it is until someone corrects it." +
                 SchFailCode.entries.firstOrNull { it.name == f.code }?.let { " ${it.meaning}" }.orEmpty()
         ImpactKind.valuesShared.name ->
             "$forms ${verb("shares", "share")} a value of ${f.field?.let { "$it of " }.orEmpty()}trait ${f.traitId} with " +

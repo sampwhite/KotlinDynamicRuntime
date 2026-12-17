@@ -741,11 +741,23 @@ the write is refused only for a problem that is new, or that is in a value it ch
   may stay missing.
 - **A value the edit changed has to be valid**, even where the old one was worse. So does a stored value the edit did not
   send but now contradicts.
-- **A list item is matched by its position.** A row added above an invalid one moves it, and the save is refused.
-- **The old problem stays visible.** The form's state is worked out again after the write, so the task reads as invalid and
-  the forms listing's `invalid` filter finds the form. A required field that is missing counts as a problem there.
+- **A list item is matched by its position.** A row added above an invalid one moves it, and the save is refused. A field
+  missing from a row may stay missing only while the row is still the same one, with some other value in it unchanged. A new
+  row put in its place has to be complete.
+- **The old problem stays visible.** The form's state is worked out again after the write, so a task of the core details
+  workflow reads as invalid, and the forms listing's `invalid` filter finds the form. A required field that is missing counts
+  as a problem there. Until that next write, the form is listed as it was before the rule.
 - **A page marks a problem the person can see.** The web app and `embed.js` leave an old problem in a field they do not show
   to this rule, and still ask for one in a field they do show to be put right before saving.
+
+Two old problems do still refuse an edit:
+
+- **A problem of a whole object or list**, such as a trait that now has to have at least three fields (`minProperties`).
+  Any edit inside the object changes the value that is at fault, so each is refused until the object meets the rule, even
+  one that leaves it no worse.
+- **An entry stored before its trait was given a `g-primaryKey`**, with no value for the key. It has no address, so no edit
+  of the gedra is taken, not even one of another trait. Keying a trait that already has data is a migration: give the entry
+  its key before the trait declares it, or delete and recreate the gedra.
 
 The recompute of computed values follows the same rule. A create and an import have nothing stored to compare with, so every
 problem refuses them, as does one in an entry the gedra did not have. What a workflow's form itself asks for is unchanged.

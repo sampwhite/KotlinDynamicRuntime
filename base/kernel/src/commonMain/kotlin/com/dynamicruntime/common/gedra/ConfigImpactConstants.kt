@@ -94,9 +94,10 @@ enum class ImpactKind {
     traitGone,
 
     /**
-     * An entry no longer validates against its trait: a field removed or narrowed, or a required one added. The
-     * form reads as invalid until the entry is fixed. Other edits of it are still taken, since a write answers only for the
-     * problems it causes (issue #2139), but the value itself can only be changed to one the trait accepts.
+     * An entry no longer validates against its trait: a field removed or narrowed, or a required one added. Other edits of
+     * the form are still taken, since a write answers only for the problems it causes (issue #2139), but the value itself can
+     * only be changed to one the trait accepts. The form reads as invalid only where the trait is one its core details workflow
+     * saves, and from its next write, when its state is worked out again.
      */
     dataInvalid,
 
