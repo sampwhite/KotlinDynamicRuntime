@@ -68,6 +68,7 @@ object SITEPH {
  * Decided on the server, by [SiteContentService], which every site's pages pass through, so the visitor never sees the
  * real page first.
  */
+@Suppress("ConstPropertyName")
 object SitePlaceholder {
     /** Whether [handler]'s request is for a page, which the rule applies to: a path ending in `/` or `.html`. */
     fun isPage(handler: RequestHandler): Boolean =
