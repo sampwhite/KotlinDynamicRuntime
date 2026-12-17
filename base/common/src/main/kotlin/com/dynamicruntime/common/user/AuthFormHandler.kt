@@ -247,8 +247,11 @@ class AuthFormHandler(
 
     /**
      * Provisions the initial user row for a freshly verified email [contactAddress], returning its `userId`.
-     * A fresh email inserts a new row; a lingering placeholder (started-but-unfinished) row is re-provisioned.
-     * An active, real user already at that email cannot be recreated.
+     * A fresh email inserts a new row. An active user already at that email who has chosen a username, or set a password,
+     * cannot be recreated. One who has done neither is returned **as it is** (issue #2156), and claimed if nobody had: it may
+     * be a registration started and never finished, but it may as well be a person who has only ever signed in by code, or a
+     * user an administrator made, whose roles a registration must not take away. A disabled one, which is what a
+     * recoverably deleted one is, is re-provisioned.
      *
      * An **`allClients` caller** may say where the new user goes (issue #751): [client], [persona] and
      * [personaSuffix] beside the address, the code arriving at that address as for anyone. That is how an
@@ -326,14 +329,22 @@ class AuthFormHandler(
                 verifiedAt = now, registered = true,
             )
         }
-        return if (existing != null) {
-            // A lingering row (started-but-unfinished, or recoverably deleted) is re-provisioned in place; its
-            // identity is marked verified now, as a fresh one would be.
+        // The person has proven the address: the identity of a user already there is marked verified now, as a fresh one's is.
+        if (existing != null) userService.getOrCreateIdentity(cxt, address, verifiedAt = now)
+        return if (existing != null && existing.enabled) {
+            // Theirs already, or claimed by this. Nothing else of it changes (issue #2156), so a registration repeated after
+            // its first step (issue #1977) is answered with the user that step made.
+            if (!existing.isRegistered) {
+                existing.registeredAt = now
+                userService.updateUser(cxt, existing, isEdit = false) // a registration, not an edit
+            }
+            existing.userId
+        } else if (existing != null) {
+            // A disabled row is re-provisioned in place.
             // So a disabled user comes back by registering, deliberately: disabling is the recoverable delete. Deferred: a
             // state that keeps a person out, see docs/development/deferred-work.md#when-a-customer-needs-to-keep-someone-out
-            // A recoverably deleted row coming back counts against its client's plan as a new user does (issue #1109).
-            if (!existing.enabled) PlanLimits.requireRoomForUser(cxt, existing.client)
-            userService.getOrCreateIdentity(cxt, address, verifiedAt = now)
+            // Its coming back counts against its client's plan as a new user does (issue #1109).
+            PlanLimits.requireRoomForUser(cxt, existing.client)
             existing.username = AuthUserRow.placeholderUsername(address, existing.client, existing.persona, existing.personaSuffix)
             existing.roles = AdminRules.rolesInClient(
                 existing.client, RegistrationClient.withRegistrationRole(cxt, existing.client, initialRoles),

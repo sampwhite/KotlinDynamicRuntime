@@ -62,7 +62,7 @@ object EmbedApi {
      * client, and the visitor must have [acknowledged] a shared demo space; elsewhere the deployment decides.
      *
      * **A failed call may be retried with the same code**, which repeats both steps: the token is kept until the call
-     * succeeds, a second `createInitial` re-provisions the unfinished user the first one left, and a code is not spent by
+     * succeeds, a second `createInitial` answers with the unfinished user the first one left, and a code is not spent by
      * its first use. `AuthFlowTest` holds the backend to that, so a visitor whose connection dropped between the two steps
      * can still finish.
      */
