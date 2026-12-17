@@ -2,9 +2,12 @@ package com.dynamicruntime.common.gedra
 
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchTypeBuilder
+import com.dynamicruntime.common.schema.holdsFields
 import com.dynamicruntime.common.util.deepClone
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import com.dynamicruntime.common.util.toOptStr
 
 /** The fields an *edit* carries that a stored entry does not (issue #337). */
 @Suppress("ConstPropertyName")
@@ -114,12 +117,70 @@ fun keepPaths(data: Map<String, Any?>, paths: Set<String>): Map<String, Any?> {
             out[name] = value
             continue
         }
-        val within = paths.filter { it.startsWith("$name.") }.mapTo(HashSet()) { it.substring(name.length + 1) }
+        val within = pathsWithin(paths, name)
         if (within.isEmpty()) continue
         val part = if (value is Map<*, *>) keepPaths(value.toJsonMapOrEmpty(), within) else value
         if (part != emptyMap<String, Any?>()) out[name] = part
     }
     return out
+}
+
+/**
+ * [data], what an edit that speaks for the fields [owned] leaves ([mergePaths]), an object of [type], without the fields it
+ * kept that the edit's own answers **rule out** (issue #2140): one the type's condition does not allow now, or that the
+ * branch now chosen does not have. A page that asks whether there is a problem, and has no control for what the problem is,
+ * may then answer no: the explanation means nothing any more, and whoever answers has no control to clear it with.
+ *
+ * Only where the answer that decides is the edit's, and only a field the edit says nothing for. One it does supply stays,
+ * for the check that refuses it at its own control. A condition on a computed value decides once the data is [written], with
+ * that value in it; before that it rules out nothing.
+ */
+fun withoutRuledOut(type: SchType, data: Map<String, Any?>, owned: Set<String>, written: Boolean = false): Map<String, Any?> {
+    val variants = type.variants
+    val objectType = if (variants == null) type else variants.select(data[variants.discriminator].toOptStr()) ?: return data
+    fun supplied(name: String) = !holdsNothing(keepPaths(mapOf(name to data[name]), owned))
+    val out = LinkedHashMap(data)
+    objectType.condition?.let { condition ->
+        if (condition.property in owned || written && condition.awaitsWrite(objectType)) {
+            val forbidden = condition.forbiddenOf(objectType, data, written)
+            out.keys.removeAll { it in forbidden && !supplied(it) }
+        }
+    }
+    if (variants != null && variants.discriminator in owned && !objectType.additionalProperties) {
+        // A name starting so is nobody's field, and any object may hold it.
+        out.keys.removeAll { it !in objectType.properties && !it.startsWith("_") && !it.startsWith("$") && !supplied(it) }
+    }
+    for ((name, value) in out.toMap()) {
+        val within = pathsWithin(owned, name)
+        val valueType = objectType.properties[name]?.valueType
+        if (value is Map<*, *> && within.isNotEmpty() && valueType != null) {
+            out[name] = withoutRuledOut(valueType, value.toJsonMapOrEmpty(), within, written)
+        }
+    }
+    return out
+}
+
+/** Whether [value] is no answer: nothing, an empty text, or an object of no more. */
+private fun holdsNothing(value: Any?): Boolean =
+    value == null || value == "" || value is Map<*, *> && value.values.all { holdsNothing(it) }
+
+/** The [paths] that lead into the object [name], as paths within it. */
+private fun pathsWithin(paths: Set<String>, name: String): Set<String> =
+    paths.filter { it.startsWith("$name.") }.mapTo(HashSet()) { it.substring(name.length + 1) }
+
+/**
+ * Whether [path] names a field of an object of [type] as [mergePaths] reads one (issue #2140): a property, or a part of an
+ * object by a dotted path, never of a list. A type whose fields depend on a value (a union) is taken to have whatever is
+ * asked of it, and one open to undeclared properties has any.
+ */
+fun namesField(type: SchType, path: String): Boolean {
+    var at = type
+    for (name in path.split('.')) {
+        if (at.variants != null) return true
+        if (at.jsonType != SCT.kObject && !at.holdsFields()) return false
+        at = at.properties[name]?.valueType ?: at.additionalValueType ?: return name.isNotEmpty() && at.additionalProperties
+    }
+    return true
 }
 
 /**

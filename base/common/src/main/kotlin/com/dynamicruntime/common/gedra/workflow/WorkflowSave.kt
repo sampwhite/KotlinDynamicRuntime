@@ -17,6 +17,7 @@ import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.gedra.entryDataOf
 import com.dynamicruntime.common.gedra.keepPaths
+import com.dynamicruntime.common.gedra.namesField
 
 /**
  * Saves the entries a workflow task collected (issue #535) -- the guarded write the creation page posts to.
@@ -161,8 +162,9 @@ private fun saveTaskOf(
  * entry, the fields it shows written and every other one left as stored, so workflows filling different parts of one
  * form leave each other's answers alone; a field it does not show is refused. The same goes for a trait the page saving
  * says it has only some fields of ([pageFields], issue #2140), a site's own markup: those are written, within the layout's
- * list where it has one, and whatever else its entry holds is the page's copy of what is stored, and is not. The merged
- * entry is validated whole.
+ * list where it has one, and whatever else its entry holds is the page's copy of what is stored, and is not. A field kept
+ * that the page's answers rule out is dropped ([GedraEdit.dropsRuledOut]), since the page has no control to clear it with.
+ * The merged entry is validated whole.
  * The form's derived core details state is recomputed by the patch's own post-write hook (issue #675), inside the
  * same transaction, so this does not recompute it explicitly. It answers with the form's id and nothing of its data (issue #827): the view
  * is the one place a page reads a form's workflow state from, so a save that returned it too would be a second.
@@ -185,6 +187,16 @@ private fun editForm(
     (pageFields.keys - traitIds).firstOrNull()?.let {
         throw KdrException.mkInput("'${GDF.pageFields}' names the fields of '$it', but no entry of it is sent.")
     }
+    // A field misnamed would be dropped from the save without a word, so it is refused.
+    for ((traitId, fields) in pageFields) {
+        val type = svc.dataTypeOf(cxt, GedraDataType.formDoc, traitId) ?: continue
+        fields.firstOrNull { !namesField(type, it) }?.let {
+            throw KdrException.mkInput(
+                "'${GDF.pageFields}' names '$it' of '$traitId', which has no such field. A part of an object is named by its " +
+                    "path, 'address.city', and a list is named whole.",
+            )
+        }
+    }
     // The traits whose form shows only the fields its layout lists (issue #1071): a save writes those, and no others.
     val shown = WorkflowFormRules.shownFields(cxt, cxt.client, declared, traitIds)
     val keyOf = svc.pkFieldsOf(cxt, GedraDataType.formDoc)
@@ -203,7 +215,9 @@ private fun editForm(
         val form = shown[traitId]
         if (form == null) {
             if (page == null) return@map GedraEdit(GedraEditAction.addOrReplace, traitId, data = data)
-            return@map GedraEdit(GedraEditAction.addOrMerge, traitId, data = data.withKey(sent, keyOf(traitId)), owns = page)
+            return@map GedraEdit(
+                GedraEditAction.addOrMerge, traitId, data = data.withKey(sent, keyOf(traitId)), owns = page, dropsRuledOut = true,
+            )
         }
         // A field the form does not show is not this save's to write. A derived one is the server's, dropped as it
         // always is, so it is let through to be.
@@ -218,7 +232,9 @@ private fun editForm(
         // Merged over what is stored: the fields this form shows are its answers -- one not sent was left empty -- and
         // every other field is another form's, kept as it is.
         val owns = page?.filterTo(HashSet()) { it.substringBefore('.') in form.fields } ?: form.fields
-        GedraEdit(GedraEditAction.addOrMerge, traitId, data = data.withKey(sent, keyOf(traitId)), owns = owns)
+        GedraEdit(
+            GedraEditAction.addOrMerge, traitId, data = data.withKey(sent, keyOf(traitId)), owns = owns, dropsRuledOut = page != null,
+        )
     }
     svc.patchGedras(cxt, mapOf(GedraDataType.formDoc to listOf(GedraPatchTarget(id, edits, underLock, checkWritten))), scope)
     return linkedMapOf<String, Any?>(WSF.saved to true, GDF.gedraId to id.fullId)

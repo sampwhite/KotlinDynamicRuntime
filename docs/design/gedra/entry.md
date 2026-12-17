@@ -723,7 +723,9 @@ fields, clears the ones of those it is not given, and leaves the others as store
 - **The page says which fields it has** (`pageFields`, #2140), as `embed.js` does for a form in a site's own markup. The
   entry is still sent whole, what the page read with the visitor's answers over it, so that every check on the way in
   reads a whole entry; only the named fields of it are written. A part of an object is named by a path, `address.city`,
-  and a list is named whole.
+  and a list is named whole; a name the trait has no field for is refused. A field the page did not name is dropped when the
+  answers it did write no longer allow it, such as an explanation once the answer is that there is no problem: the page has
+  no control to clear it with, so keeping it would refuse every such save.
 
 The answer is one result per target: `{"gedraId": …, "outcomes": [{"traitId": …, "applied": true}]}`.
 

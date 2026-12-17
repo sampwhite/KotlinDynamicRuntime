@@ -6,6 +6,8 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.keepPaths
 import com.dynamicruntime.common.gedra.mergePaths
+import com.dynamicruntime.common.gedra.namesField
+import com.dynamicruntime.common.gedra.withoutRuledOut
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
@@ -36,7 +38,18 @@ class FormControl(
     val checked: Boolean = false,
     /** What a `select-multiple` has selected. */
     val selected: List<String> = emptyList(),
+    /** Whether the page has it disabled, so that a form that creates one does not read it. */
+    val disabled: Boolean = false,
+    /** What is stored for its field, when it was filled and could not show it. */
+    val unshown: Unshown? = null,
 )
+
+/**
+ * A field's value its control could not show when it was filled (issue #2140), such as a choice the page's select does not
+ * offer: the value [stored], and what the control [shown] instead, as [valuesOf] reads it. While it still holds that, the
+ * visitor has not answered, so the field is sent as stored rather than cleared.
+ */
+class Unshown(val stored: Any?, val shown: Any?)
 
 /**
  * Control kinds that hold nothing a form's data takes: buttons, a file, which a site's form does not send yet, and the
@@ -55,23 +68,59 @@ private val notRead = setOf("submit", "button", "reset", "image", "file", "field
  * - **anything else** (text, a text area, a single select, a number, a date) is its text, which the field's schema then
  *   coerces: a number field takes `"12"` as 12, and an empty text is no value at all. Several under one name are a list.
  *
- * Buttons and file inputs are not read. Names keep the page's order.
+ * Buttons and file inputs are not read. Names keep the page's order. A field whose controls could not show its stored value,
+ * and still hold what they did then, has that value ([Unshown]).
  */
 fun valuesOf(controls: List<FormControl>, isList: (String) -> Boolean = { false }): Map<String, Any?> {
     val out = LinkedHashMap<String, Any?>()
-    for ((name, group) in controls.filter { it.name.isNotEmpty() && it.kind !in notRead }.groupBy { it.name }) {
-        val kind = group.first().kind
-        val value: Any? = when {
-            kind == "checkbox" && group.size == 1 && !isList(name) -> group.single().checked
-            kind == "checkbox" -> group.filter { it.checked }.map { it.value }.ifEmpty { null }
-            kind == "radio" -> group.firstOrNull { it.checked }?.value
-            kind == "select-multiple" -> group.flatMap { it.selected }.ifEmpty { null }
-            group.size == 1 -> group.single().value
-            else -> group.map { it.value }.filter { it.isNotEmpty() }.ifEmpty { null }
-        }
+    for ((name, group) in byName(controls)) {
+        val unshown = stillUnshown(group, isList(name))
+        val value = if (unshown != null) unshown.stored else valueOf(group, isList(name))
         if (value != null) out[name] = value
     }
     return out
+}
+
+/** The [controls] that hold a field's value, by name. */
+private fun byName(controls: List<FormControl>): Map<String, List<FormControl>> =
+    controls.filter { it.name.isNotEmpty() && it.kind !in notRead }.groupBy { it.name }
+
+/** What the controls of one name, [group], hold, as [valuesOf] says; [isList] is whether their field holds a list. */
+private fun valueOf(group: List<FormControl>, isList: Boolean): Any? = when (group.first().kind) {
+    "checkbox" -> if (group.size == 1 && !isList) group.single().checked else group.filter { it.checked }.map { it.value }.ifEmpty { null }
+    "radio" -> group.firstOrNull { it.checked }?.value
+    "select-multiple" -> group.flatMap { it.selected }.ifEmpty { null }
+    else -> if (group.size == 1) group.single().value else group.map { it.value }.filter { it.isNotEmpty() }.ifEmpty { null }
+}
+
+/** What the controls of one name could not show, while every one of them is as it was then; null otherwise. */
+private fun stillUnshown(group: List<FormControl>, isList: Boolean): Unshown? =
+    group.first().unshown?.takeIf { one -> group.all { it.unshown === one } && one.shown == valueOf(group, isList) }
+
+/** The names of the [controls] whose field has a stored value they could not show, and that still do not answer it. */
+fun unshownNames(controls: List<FormControl>, isList: (String) -> Boolean): List<String> =
+    byName(controls).filter { (name, group) -> stillUnshown(group, isList(name)) != null }.keys.toList()
+
+/**
+ * What the [controls], just filled ([filledControl]), could not show of what is [stored], by control name (issue #2140): a
+ * choice the page does not offer, a list in a text box, a text a date input does not take. A hidden control is the page's own
+ * to fill, so whatever it holds is meant.
+ */
+fun unshownOf(controls: List<FormControl>, stored: Map<String, Any?>, isList: (String) -> Boolean): Map<String, Unshown> = buildMap {
+    for ((name, group) in byName(controls)) {
+        val value = stored[name]
+        if (group.any { it.kind == "hidden" } || value == null || value == "" || value == emptyList<Any?>()) continue
+        val shown = valueOf(group, isList(name))
+        if (!shows(group, shown, value)) put(name, Unshown(value, shown))
+    }
+}
+
+/** Whether the controls of one name, [group], which hold [shown], show the [stored] value. */
+private fun shows(group: List<FormControl>, shown: Any?, stored: Any?): Boolean = when {
+    stored is List<*> -> (shown as? List<*> ?: listOfNotNull(shown)).map(::textOf).sorted() == stored.map(::textOf).sorted()
+    shown is Boolean -> shown == stored || shown && group.single().value == stored
+    // A text area holds its line ends one way, however they were stored.
+    else -> textOf(shown).replace("\r\n", "\n") == textOf(stored).replace("\r\n", "\n")
 }
 
 /** A field's [path] in a trait's data, split: a property's name, or a list index. Null when the path is not well formed. */
@@ -234,6 +283,9 @@ class RowIndexes private constructor(private val kept: Map<String, Map<Int, Int>
  * cleared; one it has disabled is not read, as a browser sends none, and what is stored for it is kept.
  */
 class PageNames(val now: Set<String>, val before: Set<String> = emptySet(), val disabled: Set<String> = emptySet()) {
+    /** The names the page speaks for: those it has, and those it had and has no longer. */
+    val speaking: Set<String> get() = now + (before - disabled)
+
     /** Every name the page speaks under: what it has had [before], the next time it is sent. */
     val all: Set<String> get() = now + before
 
@@ -250,17 +302,38 @@ class PageNames(val now: Set<String>, val before: Set<String> = emptySet(), val 
  * form type a page fixes ([EmbedPlan.ftype]) is the page's too.
  */
 fun fieldsOf(plan: EmbedPlan, names: PageNames): Map<String, Set<String>> {
-    fun byTrait(of: Set<String>): Map<String, Set<String>> = of.mapNotNull(::splitName).groupBy({ it.first }) { (_, path) ->
-        pathOf(pathSegments(path)!!.takeWhile { it is String })
-    }.mapValues { it.value.toSet() }
-    val disabled = byTrait(names.disabled)
-    val out = byTrait(names.now).toMutableMap()
-    for ((traitId, fields) in byTrait(names.before)) {
-        val still = fields - disabled[traitId].orEmpty()
-        if (still.isNotEmpty()) out[traitId] = out[traitId].orEmpty() + still
-    }
+    val out = names.speaking.mapNotNull(::splitName).groupBy({ it.first }) { (_, path) -> wholeOf(path) }
+        .mapValues { it.value.toSet() }.toMutableMap()
     if (plan.ftype != null && plan.traitOf(GT.ftype) != null) out[GT.ftype] = setOf(GT.ftypeField)
     return out
+}
+
+/** The field a page speaks for with a control at [path]: the list it is in a row of, or else itself. */
+private fun wholeOf(path: String): String = pathOf(pathSegments(path)!!.takeWhile { it is String })
+
+/** What a page's controls say: the [values] they hold, by name, and which [names] the page speaks under. */
+class PageRead(val values: Map<String, Any?>, val names: PageNames)
+
+/**
+ * Reads a page's [controls], the disabled ones among them, for [plan]; [before] are the names it had when it was last read
+ * ([PageNames]). A disabled control is not read, but for one in a **list the page speaks for** on a form that edits one
+ * (issue #2140): the list is sent whole, so a row shown but not offered for a change, or a choice so ticked, is sent as the
+ * control has it, where leaving it out would remove it.
+ */
+fun readPage(plan: EmbedPlan, controls: List<FormControl>, before: Set<String> = emptySet()): PageRead {
+    val isList = { name: String -> isListField(plan, name) }
+    val (off, on) = controls.partition { it.disabled }
+    val now = PageNames.of(on)
+    val names = PageNames(now, before, PageNames.of(off) - now)
+    if (plan.gedraId == null) return PageRead(valuesOf(on, isList), names)
+    fun fieldOf(name: String): String? = splitName(name)?.let { (traitId, path) -> nameOf(traitId, wholeOf(path)) }
+    val spoken = names.speaking.mapNotNullTo(HashSet(), ::fieldOf)
+    // The choices of a list, or its texts, share a name; any other control of a name the page has enabled too is a stand-in.
+    val read = controls.filter { c ->
+        val field = fieldOf(c.name)
+        !c.disabled || field in spoken && isList(field!!) && (c.name !in now || isList(c.name) && c.kind != "select-multiple")
+    }
+    return PageRead(valuesOf(read, isList), names)
 }
 
 /**
@@ -301,7 +374,8 @@ class FormCheck(
  *
  * **A form that edits one** speaks only for the [fields] the page has controls for (issue #2140): each trait is checked, and
  * sent, as what is stored with the page's answers over it ([mergePaths]), the entry the save will leave. So a required field
- * the page does not show is not asked for while the form has it, and a trait with no control on the page is not sent. An
+ * the page does not show is not asked for while the form has it, and a trait with no control on the page is not sent. A field
+ * it does not show that its answers rule out is dropped, as the save drops it ([withoutRuledOut]). An
  * optional trait left blank is not given only where nothing was stored for those fields: one the visitor emptied is sent, so
  * that its answers are cleared.
  */
@@ -333,9 +407,11 @@ private fun checkEdit(plan: EmbedPlan, data: Map<String, Map<String, Any?>>, fie
             (if (trait.traitId == GT.ftype && plan.ftype != null) ftypeData(plan.ftype) else emptyMap())
         val stored = plan.stored[trait.traitId].orEmpty()
         if (!trait.required && !holdsAnswer(given) && !holdsAnswer(keepPaths(stored, own))) continue
-        val (entry, failures) = failuresOf(trait.type, mergePaths(stored, given, own), plan)
+        val left = withoutRuledOut(trait.type, mergePaths(stored, given, own), own)
+        val (entry, failures) = failuresOf(trait.type, left, plan)
         entries[trait.traitId] = entry
-        sent[trait.traitId] = own
+        // A name the trait has no field for is this check's to report, or nothing; the save refuses one.
+        sent[trait.traitId] = own.filterTo(LinkedHashSet()) { namesField(trait.type, it) }
         failures.mapTo(problems) { FormProblem(nameOf(trait.traitId, it.path), it.userMessage ?: it.message) }
     }
     return FormCheck(entries, problems, sent)
@@ -492,7 +568,7 @@ fun controlValuesOf(data: Map<String, Map<String, Any?>>): Map<String, Any?> {
  */
 fun filledControl(control: FormControl, value: Any?): FormControl {
     fun with(value: String = control.value, checked: Boolean = control.checked, selected: List<String> = control.selected) =
-        FormControl(control.name, control.kind, value, checked, selected)
+        FormControl(control.name, control.kind, value, checked, selected, control.disabled)
     return when (control.kind) {
         in notRead, "hidden" -> control
         "checkbox" -> {

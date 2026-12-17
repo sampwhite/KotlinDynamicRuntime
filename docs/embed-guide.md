@@ -196,8 +196,9 @@ rows between them were removed. The script closes the gaps: it sends the rows in
 from 0, and leaves out a blank row, such as one the visitor added and left empty: a row whose text is all empty, with
 nothing chosen. A lone checkbox is yes or no either way, so a row that has one is never blank. A problem with a row is
 still shown at the row's own controls, by the number your page gave it, so the error element for `budget.lines[5].item`
-shows the problem the server found with the third line. When every row is left out, the list is not sent at all, and a
-list the workflow requires is reported at the list's own name, `budget.lines`.
+shows the problem the server found with the third line. When every row is left out, a form that creates one does not send
+the list at all, and one that edits one clears it. Either way, a list the workflow requires is reported at the list's own
+name, `budget.lines`.
 
 **A form type can also be chosen on the page.** When the workflow collects different traits for each form type and the
 form has no `data-kdr-ftype`, a control named `kdr:ftype.ftype` (a select or a radio group, say) picks the type. The form
@@ -215,10 +216,11 @@ is then checked and sent with the traits of the type the visitor chose, as the w
 
 Buttons and file inputs are not read, and neither are a named fieldset or output.
 
-**A trait whose controls are all left blank is not sent.** Empty text and an unchecked lone checkbox hold no answer, so
-a trait the task does not require is left out when the visitor fills in none of it, and its own required fields are not
-asked for. Fill in any of it, and the whole trait is checked. A trait the task requires is always sent, so an
-unchecked box there means no.
+**On a form that creates one, a trait whose controls are all left blank is not sent.** Empty text and an unchecked lone
+checkbox hold no answer, so a trait the task does not require is left out when the visitor fills in none of it, and its
+own required fields are not asked for. Fill in any of it, and the whole trait is checked. A trait the task requires is
+always sent, so an unchecked box there means no. On a form that edits one, blank controls clear what the form has
+([below](#a-form-that-edits-one-that-exists)).
 
 **A trait the task only shows is never sent.** A task can list a trait with `onlyWithValue: true`, to show what another
 workflow collected, and its save refuses the trait. Show its data from `kdr:loaded`
@@ -281,7 +283,12 @@ usually sets it from its own address, and then calls `kdr.loadForm(form)`:
 **Its controls are filled from the form's data**, the data of the traits the task collects: a text box with its text, a
 checkbox or radio button checked when the data holds its value, a multi-select with the values the data lists. Only
 controls whose field has a value are changed. A form whose markup already has `data-kdr-id` is filled as it is picked
-up, and `kdr.loadForm(form)` fills one whose page names the form later.
+up, and `kdr.loadForm(form)` fills one whose page names the form later. Each call asks for the data afresh.
+
+**It is sent only once it has been filled.** Until then its controls are blank because nothing was loaded, not because the
+visitor emptied them. If loading failed, such as when nobody was signed in yet, call `kdr.loadForm(form)` again once it can
+work. A submit before that sends nothing: the script fills the form, and fails with a message asking the visitor to check
+the answers and save again.
 
 **A page that draws rows adds them first.** Before it fills the controls, the script dispatches `kdr:loaded` on the
 form, with each trait's data in `detail.data`, by trait id. A listener that adds a row for each line, named `lines[0]`
@@ -304,6 +311,14 @@ has it. Where a visitor leaves one of your controls blank, the field's answer is
 section too: empty every control of a trait the task does not require, and its answers are cleared, though a field the
 trait itself requires is still asked for. A trait your page has no control for is not sent.
 
+**An answer can clear a field your page does not show.** When a field is allowed only with some answer to another, such as
+an explanation only when there is a problem, and your page has the question alone, then answering no clears the
+explanation. Show both if the visitor should see what goes.
+
+**A stored value a control cannot show is kept** until the visitor changes that control: a choice your select does not
+offer, say, which leaves the select blank. With `data-kdr-dev` on the form, the console names such controls as the form is
+filled, and `kdr.checkForm(form)` lists them as `unshown`.
+
 Three things decide what counts as a field your page has:
 
 - **A part of an object is a field of its own.** With a control for `contact.city` and none for `contact.zip`, the zip
@@ -313,8 +328,11 @@ Three things decide what counts as a field your page has:
   holds, hidden if the visitor is not to see it. Your page has to fill a hidden control itself, from `kdr:loaded`, since
   the script does not change one.
 - **A disabled control is not read**, as a browser sends nothing for one, and its field stays as it is. To clear a field,
-  leave its control enabled and blank. A control your page had when the form was loaded and has since removed still
-  counts, so a visitor who removes every row of a list clears it.
+  leave its control enabled and blank. A list is the exception, since it is sent whole: once the visitor can change any
+  part of it, its disabled controls are sent as they stand, so rows shown but locked are kept. The script fills disabled
+  controls like the others.
+- **A control your page has removed still counts** if it was there when the form was loaded, so a visitor who removes every
+  row of a list clears it.
 
 **It submits as a form that creates does**: the same check, the same problems shown on the same fields, and the same
 events, but `kdr:saved` names the form saved rather than holding it.
@@ -340,7 +358,7 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.copy(file)` | A [member site's page](#the-clients-words-on-the-page) only: the client's words in its fragment file `file`, each namespace to its keys' Markdown. |
 | `kdr.fillCopy(file)` | A member site's page only: puts the words of `file` into each element marked `data-kdr-copy`. Resolves with how many it filled. |
 | `kdr.createForm({ client, workflow, task, save, traits })` | Creates a form through a client's creation workflow: its id, the task and save that create, and the data of each trait the save collects, by trait id. Resolves with the save's answer: `saved` says whether the form was created, `item` is the form when it was (its id is `item.gedraId`), and, when it was not, `unmetTraits` lists the traits it still needs. |
-| `kdr.checkForm(form)` | Checks a form your markup gives (above) without sending it, and shows its problems on the page. Resolves with `valid`, `problems` (each a `name` and a `message`), and the development report's `missing` and `unknown`. |
+| `kdr.checkForm(form)` | Checks a form your markup gives (above) without sending it, and shows its problems on the page. Resolves with `valid`, `problems` (each a `name` and a `message`), the development report's `missing` and `unknown`, and `unshown`, the controls of a form that edits one that cannot show the value it has. A form that edits one is filled first if it was not yet. |
 | `kdr.loadForm(form)` | Fills a form that edits one that exists (its `data-kdr-id`, [above](#a-form-that-edits-one-that-exists)) from that form's data, after dispatching `kdr:loaded`. Resolves with the data, each trait's by trait id. |
 | `kdr.attachForms()` | Picks up the forms with `data-kdr-form` your page added since the script loaded. |
 

@@ -31,6 +31,9 @@ sealed class FormSent {
 
     /** Not sent, or refused, over what the visitor entered: [problems], each at its control as the page names it. */
     class Invalid(val problems: List<FormProblem>) : FormSent()
+
+    /** Not sent: the page edits a form whose answers it was never filled with, so a blank control says nothing about them. */
+    object Unfilled : FormSent()
 }
 
 /**
@@ -40,6 +43,9 @@ sealed class FormSent {
  * not in yet ([EmbedPlan.engage]), engages it, once; then saves. A save the server refuses over particular fields is
  * [FormSent.Invalid], at those fields; any other failure, such as an engage the workflow's eligibility tests refuse, is
  * thrown.
+ *
+ * A form that edits one is sent only once its controls were [filled] from it. Until then they are blank because it is not
+ * loaded, and sending them would clear what the visitor never saw.
  */
 suspend fun sendForm(
     calls: FormCalls,
@@ -47,7 +53,9 @@ suspend fun sendForm(
     plan: EmbedPlan,
     values: Map<String, Any?>,
     names: PageNames,
+    filled: Boolean = true,
 ): FormSent {
+    if (plan.gedraId != null && !filled) return FormSent.Unfilled
     val rows = RowIndexes.of(values)
     val check = checkForm(plan, rows.dataOf(values), fieldsOf(plan, names))
     if (check.problems.isNotEmpty()) return FormSent.Invalid(rows.onPage(check.problems))

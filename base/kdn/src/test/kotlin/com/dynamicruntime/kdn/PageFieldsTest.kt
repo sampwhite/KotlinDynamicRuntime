@@ -24,6 +24,7 @@ import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SL
 import com.dynamicruntime.common.schema.SLM
+import com.dynamicruntime.common.schema.computeValue
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -67,8 +68,23 @@ class PageFieldsTest : StringSpec({
             property("goal", "The goal.")
             property("result", "The result.")
         }
+        // `why` is given only when there is a problem, and `approver` only when the amount is over 100.
+        trait("ProblemEntry", "problem", setOf(GedraDataType.formDoc), "Whether something went wrong.") {
+            property("any", "Whether there is a problem.") { type = SCT.boolean }
+            property("why", "What it is.")
+            presentWhen("why", on = "any", value = true)
+        }
+        trait("SpendEntry", "spend", setOf(GedraDataType.formDoc), "A purchase.") {
+            property("amount", "How much.") { type = SCT.integer }
+            property("large", "Whether it is over 100.") { type = SCT.boolean; derived = true }
+            property("approver", "Who approved it.")
+            onWrite(computeValue("large", "amount > 100"))
+            presentWhen("approver", on = "large", value = true)
+        }
         workflow("start", WfEntry.creation) {
             task("all", "All of it") {
+                trait("problem", required = false)
+                trait("spend", required = false)
                 trait("notes", required = false)
                 trait("yearly", required = false)
                 save("create", "Create")
@@ -76,6 +92,8 @@ class PageFieldsTest : StringSpec({
         }
         workflow("edit", WfEntry.coreDetails) {
             task("all", "All of it") {
+                trait("problem", required = false)
+                trait("spend", required = false)
                 trait("notes", required = false)
                 trait("yearly", required = false)
                 save("save", "Save", WfSaveKind.edit)
@@ -200,6 +218,31 @@ class PageFieldsTest : StringSpec({
         stored(form) shouldBe listOf(full)
         stored(form, "yearly") shouldBe listOf(mapOf("year" to 2024L, "goal" to "b"))
         user.expectError(EXC.conflict, savePath, edit(form, listOf(entry("notes", full + ("note" to "new")), yearly), fields))
+        stored(form) shouldBe listOf(full)
+    }
+
+    "an answer that rules out a field the page does not show clears it, where it would otherwise refuse the save" {
+        val form = newForm(
+            entry("problem", mapOf("any" to true, "why" to "Rain")),
+            entry("spend", mapOf("amount" to 500, "approver" to "Kim")),
+        )
+        user.postData(savePath, edit(form, listOf(entry("problem", mapOf("any" to false))), mapOf("problem" to listOf("any"))))
+        stored(form, "problem") shouldBe listOf(mapOf("any" to false))
+        // By a value the save computes too, which the page cannot know.
+        val spend = entry("spend", mapOf("amount" to 50, "approver" to "Kim"))
+        user.postData(savePath, edit(form, listOf(spend), mapOf("spend" to listOf("amount"))))
+        stored(form, "spend") shouldBe listOf(mapOf("amount" to 50L, "large" to false))
+        // A page that shows the field is told of it instead, at its own control.
+        val both = entry("spend", mapOf("amount" to 50, "approver" to "Kim"))
+        user.expectError(EXC.badInput, savePath, edit(form, listOf(both), mapOf("spend" to listOf("amount", "approver"))))
+    }
+
+    "a field the trait does not have, and a part of a list's rows, are refused" {
+        val form = newForm(entry("notes", full))
+        for (path in listOf("adress.city", "address.town", "note.text")) {
+            user.expectError(EXC.badInput, savePath, edit(form, listOf(entry("notes", full)), mapOf("notes" to listOf("note", path))))
+                .toString() shouldContain "names '$path'"
+        }
         stored(form) shouldBe listOf(full)
     }
 

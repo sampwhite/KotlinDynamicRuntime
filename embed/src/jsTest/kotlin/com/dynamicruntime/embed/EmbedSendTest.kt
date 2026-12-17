@@ -226,8 +226,12 @@ class EmbedSendTest {
                     SCH.type to "array",
                     SCH.items to mapOf(SCH.type to "object", SCH.properties to mapOf("item" to text, "cost" to text)),
                 ),
+                "why" to text,
             ),
             SCH.required to listOf("kind"),
+            // `why` is given only when the note is urgent, though it need not be then.
+            SCH.kIf to mapOf(SCH.required to listOf("urgent"), SCH.properties to mapOf("urgent" to mapOf(SCH.const to false))),
+            SCH.kThen to mapOf(SCH.not to mapOf(SCH.required to listOf("why"))),
         )
         val entry = mapOf<String, Any?>(GE.traitId to "notes", GE.data to notes, GE.source to (if (suggested) GSRC.prefill else GSRC.user))
         val view = mapOf<String, Any?>(
@@ -313,6 +317,88 @@ class EmbedSendTest {
         val controls = listOf("notes.note" to "text", "notes.extra" to "file", "go" to "submit")
             .map { (name, kind) -> FormControl(name, kind, "") }
         assertEquals(setOf("notes.note"), PageNames.of(controls))
+    }
+
+    @Test
+    fun aFormNotYetFilledIsNotSentSinceItsBlankControlsSayNothing() = GlobalScope.promise {
+        val calls = Recorded(savedEdit)
+        val plan = notesPlan(mapOf("note" to "old", "kind" to "plain"))
+        assertIs<FormSent.Unfilled>(sendForm(calls, "c", plan, mapOf("notes.note" to ""), names("note"), filled = false))
+        assertEquals(emptyList(), calls.log)
+        // Filled, the same blank is the visitor's, and clears the note.
+        assertIs<FormSent.Saved>(sendForm(calls, "c", plan, mapOf("notes.note" to ""), names("note"), filled = true))
+        assertEquals(mapOf("notes" to mapOf("kind" to "plain")), calls.sent)
+    }
+
+    @Test
+    fun anAnswerThatRulesOutAFieldThePageDoesNotShowDropsIt() {
+        val stored = mapOf("urgent" to true, "why" to "Rain", "kind" to "plain")
+        val check = checkPage(notesPlan(stored), mapOf("notes.urgent" to false), names("urgent"))
+        assertEquals(emptyList(), check.problems)
+        assertEquals(mapOf("notes" to mapOf("urgent" to false, "kind" to "plain")), check.entries)
+        // A page that shows it is told of it there.
+        val both = checkPage(notesPlan(stored), mapOf("notes.urgent" to false, "notes.why" to "Rain"), names("urgent", "why"))
+        assertEquals(listOf("notes.why"), both.problems.map { it.name })
+    }
+
+    private fun control(name: String, value: String = "", kind: String = "text", checked: Boolean = false, disabled: Boolean = false) =
+        FormControl("notes.$name", kind, value, checked, disabled = disabled)
+
+    @Test
+    fun aDisabledRowOfAListThePageSpeaksForIsSentAsItIs() {
+        val lines = listOf(mapOf("item" to "Paint", "cost" to "12"), mapOf("item" to "Tape"))
+        val plan = notesPlan(mapOf("lines" to lines, "topics" to listOf("a"), "extra" to "more", "kind" to "plain"))
+        val locked = listOf(
+            control("lines[0].item", "Paint", disabled = true), control("lines[0].cost", "12", disabled = true),
+            control("lines[1].item", "Tape", disabled = true), control("extra", "stale", disabled = true),
+        )
+        fun check(controls: List<FormControl>, before: Set<String> = emptySet()) =
+            readPage(plan, controls, before).let { checkPage(plan, it.values, it.names) }
+        val added = check(locked + control("lines[2].item", "Glue"))
+        assertEquals(lines + mapOf("item" to "Glue"), added.entries["notes"]!!["lines"])
+        assertEquals(mapOf("notes" to setOf("lines")), added.fields)
+        assertEquals("more", added.entries["notes"]!!["extra"])
+        // Every row disabled, the list is not the page's, until a row it had is removed.
+        assertEquals(emptyMap(), check(locked).fields)
+        val removed = check(locked.drop(2), setOf("notes.lines[0].item", "notes.lines[1].item"))
+        assertEquals(lines.drop(1), removed.entries["notes"]!!["lines"])
+        // A choice ticked and disabled stays with the others.
+        val choices = listOf(
+            control("topics", "a", "checkbox", checked = true, disabled = true),
+            control("topics", "b", "checkbox", checked = true),
+        )
+        assertEquals(listOf("a", "b"), check(choices).entries["notes"]!!["topics"])
+        // Of two controls of one name, the disabled one is a stand-in; and a form that creates one reads none.
+        val twice = listOf(control("lines[0].item", "no", disabled = true), control("lines[0].item", "yes"))
+        assertEquals(listOf(mapOf("item" to "yes")), check(twice).entries["notes"]!!["lines"])
+        val create = EmbedPlan("w", "t", "s", plan.traits, plan.layouts, null)
+        assertEquals(mapOf("notes.lines[2].item" to "Glue"), readPage(create, locked + control("lines[2].item", "Glue")).values)
+    }
+
+    @Test
+    fun aValueItsControlCannotShowIsKeptUntilTheVisitorAnswers() {
+        val stored = mapOf("note" to "refunds", "topics" to listOf("a", "z"), "extra" to "one\r\ntwo", "urgent" to true, "kind" to "plain")
+        val plan = notesPlan(stored)
+        val isList = { name: String -> isListField(plan, name) }
+        // As filled: a select with no such choice, boxes for some of the choices, and a text area with its own line ends.
+        val filled = listOf(
+            control("note", "", "select-one"), control("topics", "a", "checkbox", checked = true), control("topics", "b", "checkbox"),
+            control("extra", "one\ntwo", "textarea"), control("urgent", "on", "checkbox", checked = true), control("kind", "", "hidden"),
+        )
+        val unshown = unshownOf(filled, controlValuesOf(plan.stored), isList)
+        assertEquals(setOf("notes.note", "notes.topics"), unshown.keys)
+
+        fun marked(c: FormControl) = FormControl(c.name, c.kind, c.value, c.checked, unshown = unshown[c.name])
+        val asFilled = filled.map(::marked)
+        assertEquals(listOf("notes.note", "notes.topics"), unshownNames(asFilled, isList))
+        val values = readPage(plan, asFilled).values
+        assertEquals("refunds", values["notes.note"])
+        assertEquals(listOf("a", "z"), values["notes.topics"])
+        // Once a control holds something else, it is the visitor's answer.
+        val ticked = filled.map { marked(if (it.value == "b") control("topics", "b", "checkbox", checked = true) else it) }
+        assertEquals(listOf("a", "b"), readPage(plan, ticked).values["notes.topics"])
+        val chosen = filled.map { marked(if (it.name == "notes.note") control("note", "billing", "select-one") else it) }
+        assertEquals("billing", readPage(plan, chosen).values["notes.note"])
     }
 
     @Test

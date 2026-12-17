@@ -1663,9 +1663,10 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
                 GDF.pageFields,
                 "For an `edit` save from a page that does not show every field (issue #2140): by trait id, the fields it has " +
                     "controls for. The save writes those of the entry, clears one the entry leaves out, and leaves every other " +
-                    "field as stored. A part of an object is named by its path, `address.city`; a list is named whole. Each " +
-                    "entry is still sent whole, as the page believes it will be. Left out for a trait, its entry is " +
-                    "replaced. Not read by a `create` save, which has nothing stored to keep.",
+                    "field as stored, unless the answers written no longer allow it, when it is cleared too. A part of an " +
+                    "object is named by its path, `address.city`; a list is named whole. Each entry is still sent whole, as the page " +
+                    "believes it will be. Left out for a trait, its entry is replaced. Not read by a `create` save, " +
+                    "which has nothing stored to keep.",
             ) {
                 mapOfValues {
                     type = SCT.array
