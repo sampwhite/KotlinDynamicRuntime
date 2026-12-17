@@ -28,7 +28,7 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 | Key | What it means |
 |---|---|
 | `name` | The name a page gives the site by (`data-kdr-site`) and a deployment makes it live by. One word, starting with a lowercase letter, and unique among the sites the deployment's components declare. |
-| `client` | The client the site's visitors join. Never `public`, `hub`, or a sandbox. |
+| `client` | The client the site's visitors join, or already have a user in ([below](#who-signs-in-through-it)). Never `public`, `hub`, or a sandbox. |
 | `description` | What the site is for, for whoever runs the deployment. |
 | `member` | The user a visitor gets in the client: its `persona` (`member` unless you say otherwise), `personaSuffix`, the `userLabels` it has, and one `role` beside the persona's own. Only for a site that `anyone` may sign in through, since no other makes a user. |
 | `publicCalls` | The calls the site's pages make, beyond registering and signing in, that a node behind the env gate lets a visitor make. Each is a method and a path under the API root. |
@@ -63,17 +63,19 @@ SiteDef(
 ```
 
 - **Signing in lands on the user the person already has** in the client, whatever its persona, roles, and labels, and
-  changes none of them. A person with several there gets their chosen default, else the one they last used, else the
-  first. One whose default user is in another client lands in the site's all the same.
+  changes none of them. A person with several there gets one they have claimed before any they have not, and among
+  those their chosen default, else the one they last used, else the first. One whose default user is in another client
+  lands in the site's all the same.
 - **The first sign-in claims the user.** An administrator makes the user on the Users page, naming the site's client,
   since a user made in no named client goes where the deployment puts new ones. The person needs no invitation link: the
-  code mailed from the site proves their address.
+  code mailed from the site proves their address. A further user for a person who has claimed one there does need its
+  link, since signing in keeps landing on the one they have.
 - **Nobody else learns who has an account.** Asking for a code gets the same answer for every address, and one with no
   account anywhere on the deployment is mailed nothing. Only a person who has entered the code mailed to their address is
   told they have no account in the client.
 - **Its pages offer no registering.** The calls that register are refused through it, `kdr.signInOrRegister` among them.
-  A page that leaves out its site's name is not held to this: a visitor who registers from it joins the deployment's
-  default client.
+  A page that leaves out its site's name is not held to this: a visitor with no account who registers from it joins the
+  deployment's default client.
 
 ## Making a site live
 

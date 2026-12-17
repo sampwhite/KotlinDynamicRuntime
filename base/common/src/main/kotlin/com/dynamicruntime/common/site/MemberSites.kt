@@ -36,7 +36,8 @@ object SITE {
         "KDR_SITES", group = ENVGRP.application, defaultDoc = "unset: no site is live",
         description = "The member sites this deployment runs (issue #2006), by name, comma-separated: sites the loaded " +
             "components declare, each naming the client its visitors join. A page of a live site names it when its " +
-            "visitor registers or signs in, and the visitor joins the site's client. On a node behind the env gate " +
+            "visitor registers or signs in, and the visitor joins the site's client, unless the site is only for " +
+            "those who already have a user there. On a node behind the env gate " +
             "(`KDR_ENV_GATE`), a live site's calls pass without env access. At most one live site may serve pages, " +
             "which the node serves under its content root (`/cp`); with none, `/cp` opens the web application. A " +
             "flavor may set it.",
@@ -108,13 +109,14 @@ enum class SiteSignIn {
  * **A site is declared apart from where its pages are served.** Its pages may be on the business's own web server,
  * behind an edge, or, with [pages], served by the node under its content root (`/cp`): that is for local development
  * and small deployments. Wherever they are, a page names its site when its visitor registers or signs in, and the
- * visitor joins [client] as [member] describes. A page cannot name a client, only a live site, so a client takes
- * visitors who register themselves only by a site that names it.
+ * visitor joins [client] as [member] describes, unless the site is only for those who already have a user there
+ * ([signIn]). A page cannot name a client, only a live site, so a client takes visitors who register themselves only
+ * by a site that names it.
  */
 class SiteDef(
     /** The site's name, which a page names it by: one word ([SITE.namePattern]), unique among the declared sites. */
     val name: String,
-    /** The client the site's visitors join. Not `public`, `hub`, or a sandbox. */
+    /** The client the site's visitors join, or already have a user in ([signIn]). Not `public`, `hub`, or a sandbox. */
     val client: String,
     /** What the site is for, for the boot's log and the operator. */
     val description: String,
