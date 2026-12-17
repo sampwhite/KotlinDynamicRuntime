@@ -8,7 +8,7 @@ import com.dynamicruntime.common.content.componentImage
 /**
  * The walk-through (issue #1429): a page for a person signed in to a reference deployment that takes them through the
  * site one step at a time, with what to choose and what to type: a client the configuration assistant builds from a
- * description first (issue #2152), then the conference demo, a client built by hand, and the API. Linked from the
+ * description first (issue #2152), then the conference demo, the client configured by hand, and the API. Linked from the
  * signed-in visitor's home page (the `reference` flavor's `walkThrough` copy), and offered second on the Documents
  * list (issue #1632), as the most approachable way in. On GitHub it reads as a page like any other.
  *
@@ -24,7 +24,7 @@ object WalkThrough {
 
     val doc = MarkdownDocDef(
         docId, "A walk-through", sourcePath,
-        "Try the site one step at a time: have the AI assistant build what you describe, join a demo, and build a client of your own.",
+        "Try the site one step at a time: have the AI assistant build what you describe, join a demo, and configure a client yourself.",
         order = DOCORDER.walkThrough,
     )
 

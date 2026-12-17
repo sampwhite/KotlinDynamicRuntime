@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 160" width="960" height="160" role="img">
-  <title>Part 3 of the walk-through: create a client, open its sandbox, change its words, design a trait, make a workflow, publish, invite somebody, and read the report.</title>
+  <title>Part 3 of the walk-through: go to your client, open its sandbox, change its words, design a trait, make a workflow, publish, invite somebody, and read the report.</title>
   <!-- A banner opening a part of the walk-through (docs/walk-through.md, issue #1429): the part's steps in order.
        Drawn on its own dark ground so it reads on GitHub's light and dark pages as in the app. Generated with the
        other parts' banners from one layout; edit them together. -->
   <rect x="1" y="1" width="958" height="158" rx="14" fill="#1E293B" stroke="#334155" stroke-width="2"/>
   <text x="28" y="36" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="2" fill="#2DD4BF">PART 3</text>
-  <text x="107.52" y="36" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" letter-spacing="1" fill="#CBD5E1">A client of your own</text>
+  <text x="107.52" y="36" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" letter-spacing="1" fill="#CBD5E1">Configure it yourself</text>
   <path d="M116.0 86 H844.0" stroke="#475569" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
   <circle cx="90.0" cy="86" r="26" fill="#2DD4BF" fill-opacity="0.14" stroke="#2DD4BF" stroke-width="2"/>
   <g transform="translate(75.0 71) scale(1.25)" fill="none" stroke="#2DD4BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21 V7 L12 3 L20 7 V21 Z M9 21 V16 H15 V21 M8 9 H10 M14 9 H16 M8 12.5 H10 M14 12.5 H16"/></g>

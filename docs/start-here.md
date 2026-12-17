@@ -76,10 +76,11 @@ For a person who fills in forms, reviews them, or approves them.
 
 For a person who sets up a client and looks after it: its forms and workflows, its people, and its words.
 
-1. **[The walk-through, part 3](walk-through.md#part-3-a-client-of-your-own).** On a reference site, you create a
-   client of your own and open its sandbox, where changes are tried before anyone else sees them. Then you change its
-   words, design the information a form collects, make a workflow, try it, change its form in Design View, and publish
-   it. Last, you add a person, choose who sees the workflow, and read its report.
+1. **[The walk-through, part 3](walk-through.md#part-3-configure-it-yourself).** On a reference site, you use the
+   editors of a client of your own. You open its sandbox, where changes are tried before anyone else sees them, and look
+   at what the AI assistant made in part 1, if you did that part. Then you change the client's words, design the
+   information a form collects, make a workflow, try it, change its form in Design View, and publish it. Last, you add a
+   person, choose who sees the workflow, and read its report.
 2. **The Getting started checklist,** on a new client's home page, which lists the first things a client needs before
    its people use it, and checks each one off once it is done.
 3. **The Clients page's "What is this?" links.** Each panel of the page explains itself: the sandbox and publishing,

@@ -20,7 +20,7 @@ New here? [The walk-through](/docs/walk-through.md) shows you the site a step at
    builds. This is the quickest way to see what the site does.
 2. **The conference demo.** Submit a talk as a speaker, review it and accept it as the committee, and confirm it as an
    organizer.
-3. **A client of your own.** Build a form and a workflow for a book club yourself, try them in a sandbox, publish them, and
-   have one other person try them first.
+3. **Configure it yourself.** Look at what the assistant made in the site's editors. Then build a form and a workflow of
+   your own there, publish them, and have one other person try them first.
 4. **For developers.** Have an AI assistant write a workflow as JSON, or write it by hand, add an approval to it, and
    call the API.

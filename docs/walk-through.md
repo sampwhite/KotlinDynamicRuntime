@@ -19,7 +19,7 @@ can follow along without having to decide anything. The links go to the pages yo
 | --- | --- | --- |
 | [1. Describe it to the AI](#part-1-describe-it-to-the-ai) | You say what you want, and the site's AI assistant builds it: the quickest way to see what the site does. | 10 minutes |
 | [2. The conference demo](#part-2-the-conference-demo) | You submit a form, then review it and approve it, as the people who would do each. | 20 minutes |
-| [3. A client of your own](#part-3-a-client-of-your-own) | You build a form and a workflow yourself, in the site's editors, and let one other person try them first. | 30 minutes |
+| [3. Configure it yourself](#part-3-configure-it-yourself) | In the site's editors, you look at what the AI made, then build a form and a workflow yourself, and let one other person try them first. | 35 minutes |
 | [4. For developers](#part-4-for-developers) | You work with a workflow's JSON, and call the site's API from a program. | 40 minutes |
 
 You can do any of the first three parts without the others. Part 4 goes on from Part 3. If you are on a site other than
@@ -170,7 +170,7 @@ already, there is nothing to save.)
 - **It was tried before anybody had it.** The assistant saved drafts in your sandbox, and you published them and
   chose who sees the workflow.
 - **Nothing was programmed.** What the assistant wrote is configuration, the same kind the site's editors write. Part 3
-  makes some of it by hand, and Part 4 shows you what it looks like.
+  shows it to you in those editors, and Part 4 shows you what it looks like as it is stored.
 
 ---
 
@@ -319,23 +319,28 @@ configuration one workflow at a time.
 
 ---
 
-## Part 3: A client of your own
+## Part 3: Configure it yourself
 
 ![Part 3: client, sandbox, words, trait, workflow, publish, invite, and report](images/walk-part3.svg)
 
-A client is an organization's own corner of the site: its people, its forms, its workflows, and the words its pages
-use. In this part you make one for a small book club, whose members suggest the books it reads next. You build its
-form and its workflow in a sandbox, publish them, and have one other person try the workflow before everyone else sees it.
+In Part 1, you say what you want, and the assistant builds it. In this part you work in the site's editors instead. They
+are where you look at what the assistant made, where you change it by hand, and where you build something without
+the assistant. You do it for the same small book club, whose members now suggest the books it reads next: you build the
+form and the workflow in a sandbox, publish them, and have one other person try the workflow before everyone else sees it.
 
-A person makes one client of their own. If you made the Book Club in Part 1, use it: unless the bar shows that you are its
-**Admin** already, choose your name there, and choose **Book Club · Admin**. Then go on to
-[Open its sandbox](#open-its-sandbox). What you made in Part 1 stays, beside what you make here. If your client has
+Two words come up throughout. A **trait** is one part of a form: a set of fields that belong together. A **workflow** is
+a process a form goes through, made of steps, and a step may ask for one or more traits.
+
+### Go to your Book Club
+
+If you made the Book Club in Part 1, use it. The bar shows which user you are. Unless you are the Book Club's **Admin**
+already, choose your name there, and choose **Book Club · Admin**. Then go on to
+[Open its sandbox](#open-its-sandbox). What you make here is added beside what you made in Part 1. If your client has
 another name, the steps are the same.
 
-### Create the client
-
-Choose your name in the bar at the top of the page, and choose your **Public** user. On your home page, find the
-**Create your own client** card, and type
+If you skipped Part 1, make the client now. A **client** is an organization's own corner of the site: its people, its
+forms, its workflows, and the words its pages use. Choose your name in the bar at the top of the page, and choose your
+**Public** user. On your home page, find the **Create your own client** card, and type
 
 <!-- kdr-walk: client -->
 | Field | What to type |
@@ -357,6 +362,28 @@ Your client's people see only what has been published. A sandbox runs everything
 with users and forms of its own, so you can try a change before anybody else sees it. Every change up to the
 publish step is made here.
 
+### Look at what the assistant made
+
+If you skipped Part 1, go on to [Change its words](#change-its-words). Otherwise, see what your message became. There
+is nothing to change here, only three places to look, and you use each of them again below.
+
+**The trait.** Open **My client** from the menu. Under **Forms and data**, find **Its own traits**, and choose **Edit**
+on **Offer to host**. Its three fields are the ones you asked for, each with its label and its kind. **Required** is
+checked for **Meeting date** alone. The **Preview** beneath is the form they make. Choose **Cancel**.
+
+**The workflow.** Further down, under **Workflows**, choose **Edit…** on **Offer to host**. The assistant made it from
+one of the site's templates, as you will below, so you see the template's few choices filled in: the workflow's name,
+its step, **Your offer**, and the trait the step collects. Choose **Cancel**.
+
+**The form.** Open **Forms** from the menu. In the **Workflows** column of **A first try**, choose **Offer to host**,
+which opens the offer you sent from the sandbox. Choose **Design** at the top of the form, and then choose
+**Meeting date**. The side of the page shows what is behind the field: its type, the trait it belongs to, every workflow
+that uses it, and its definition as it is stored. This is **Design View**, and it works on any form, whoever made it.
+Choose **Design** again to leave it.
+
+The names may differ a little, since the assistant chose some of them. Whatever it made, you can change here by hand.
+It works the other way around too: the assistant sees what you make in the editors, and you can ask it to change that.
+
 ### Change its words
 
 Open **My client** from the menu, and find its **Copy**. The copy is every word the site's pages and mails use, and
@@ -374,7 +401,7 @@ the title of your client's home page, and the second is the subject of the mail 
 
 ### Design a trait
 
-A **trait** is one part of a form: a set of fields that belong together. Under **Forms and data**, find **Its own
+The club's members suggest books, so the form needs a trait for a suggestion. Under **Forms and data**, find **Its own
 traits**, and choose **New trait**:
 
 <!-- kdr-walk: trait -->
@@ -398,7 +425,7 @@ name, `bookSuggestion`, which never changes, even if you rename the trait.
 
 ### Make a workflow
 
-A **workflow** is a process a form goes through, made of steps. Under **Workflows**, open **Make a workflow from a
+A suggestion takes one step: a member fills it in and saves it. Under **Workflows**, open **Make a workflow from a
 template**, and choose **Use…** on **Collect information**:
 
 <!-- kdr-walk: newWorkflow -->
@@ -434,7 +461,7 @@ Choose **Save**.
 
 ### Change the form in Design View
 
-Still on the form, choose **Design** in the bar. Each part of the form is outlined as you point at it, and choosing a
+Still on the form, choose **Design** at the top of it. Each part of the form is outlined as you point at it, and choosing a
 field opens what is behind it at the side of the page. Make two changes to this workflow's form:
 
 <!-- kdr-walk: design -->
@@ -579,6 +606,8 @@ the sandbox is not there: it belongs to the sandbox.
   Design View how that step's form asks for it.
 - **A workflow tried with a few people first.** A label let one person use the workflow before it was opened to
   everyone.
+- **The assistant and the editors work on the same configuration.** You can start with one and finish with the other,
+  and look in the editors at anything the assistant made.
 
 ---
 

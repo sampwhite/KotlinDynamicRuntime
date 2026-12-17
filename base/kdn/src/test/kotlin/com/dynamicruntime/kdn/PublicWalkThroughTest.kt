@@ -101,8 +101,8 @@ import java.io.File
  * review and accept the talk, then join as an organizer and confirm it (issue #1702). A field or a choice the demo
  * renames, a step the demo no longer allows, and a role the page names that the demo does not offer each fail here.
  *
- * Part 3, the reader's own client, is followed the same way, but its forms are read off the workflow view -- each
- * field by the label the form shows and with the choices it offers -- since the reader builds them: create the client,
+ * Part 3, configuring the reader's own client, is followed the same way, but its forms are read off the workflow view --
+ * each field by the label the form shows and with the choices it offers -- since the reader builds them: create the client,
  * change two keys of its copy found by the words they say now, design a trait and a workflow collecting it, try them
  * in the sandbox, change the form in Design View, publish, invite somebody and label them, restrict the workflow to the
  * label, have the invited person suggest a book on the changed form, open the workflow to everyone, and run the report
@@ -700,7 +700,9 @@ private val joinAsRegex = Regex("""\*\*Join as ([^*…]+)\*\*""")
  * The field [label] names on a form whose [fields] are by their labels as the form shows them -- its trait, its key,
  * and its schema among [schemas], which types the value the reader enters. Fails when the form has no such field.
  */
-private fun fieldFor(label: String, fields: Map<String, WalkThroughPage.ShownField>, schemas: Map<String, Map<String, Any?>>): Triple<String, String, Map<String, Any?>> {
+private fun fieldFor(
+    label: String, fields: Map<String, WalkThroughPage.ShownField>, schemas: Map<String, Map<String, Any?>>,
+): Triple<String, String, Map<String, Any?>> {
     val field = fields[label] ?: error("The walk-through's '$label' is not a field of the form, whose fields are ${fields.keys}.")
     val schema = schemas[field.traitId].shouldNotBeNull()[SCH.properties].toJsonMapOrEmpty()[field.key].toJsonMapOrEmpty()
     return Triple(field.traitId, field.key, schema)
