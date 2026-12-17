@@ -63,6 +63,16 @@ class AuthIdentityTest : StringSpec({
         ))
     }
 
+    /** Registers [address] from [browser] in the two steps a page takes, returning who is then signed in. */
+    fun register(browser: TestHttpClient, address: String): Map<String, Any?> {
+        val token = tokenOf(browser)
+        val contact = mapOf(AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to token)
+        results(browser.sendJsonPostRequest(AEP.newContactSendVerify, contact))
+        val code = mapOf(AFLD.formAuthToken to token, AFLD.verifyCode to codeFor(token, address))
+        val userId = results(browser.sendJsonPutRequest(AEP.createInitial, contact + code))[AFLD.userId]
+        return results(browser.sendJsonPutRequest(AEP.setLoginData, code + mapOf(AFLD.userId to userId)))
+    }
+
     /** Sets a password through the code-verified flow, logging [browser] in as [loginId] on the way. */
     fun setPassword(browser: TestHttpClient, loginId: String, address: String, password: String): Map<String, Any?> {
         val token = tokenOf(browser)
@@ -188,6 +198,42 @@ class AuthIdentityTest : StringSpec({
         users.usersOfIdentity(cxt, row.identityId) shouldHaveSize 1
         // The fixture reaches the same rule: becoming the address finds the recovered user.
         TestUser.create(cxt, address).userId shouldBe original.userId
+    }
+
+    "registering at the address of a user an administrator made keeps what the administrator gave it (issue #2156)" {
+        // One whose person has only ever signed in by code, so it has no username of its own, and one nobody has claimed.
+        for ((i, address) in listOf("ident-codeonly@other.test", "ident-notclaimed@other.test").withIndex()) {
+            val made = users.provisionUser(
+                cxt, address, CL.hub, listOf(ROLE.user, ROLE.editor), createdAt = cxt.now(), persona = PERSONA.editor,
+            )
+            users.updateUser(cxt, users.queryByUserId(cxt, made).shouldNotBeNull().also { it.labels = listOf("reviewer") })
+            if (i == 0) loginByCode(mkBrowser("10.48.1.1"), address, address)[UPF.userId] shouldBe made
+            val before = users.queryByUserId(cxt, made).shouldNotBeNull()
+            before.needsRealUsername shouldBe true
+            before.isRegistered shouldBe (i == 0)
+
+            register(mkBrowser("10.48.1.${2 + i}"), address)[UPF.userId] shouldBe made
+            val after = users.queryByUserId(cxt, made).shouldNotBeNull()
+            after.roles shouldBe listOf(ROLE.user, ROLE.editor)
+            after.labels shouldBe listOf("reviewer")
+            after.client shouldBe CL.hub
+            after.isRegistered shouldBe true
+            if (i == 0) after.registeredAt shouldBe before.registeredAt
+            users.queryIdentityByAddress(cxt, address).shouldNotBeNull().verifiedAt.shouldNotBeNull()
+            users.usersOfIdentity(cxt, after.identityId) shouldHaveSize 1
+        }
+    }
+
+    "registering at the address of a disabled user brings it back as a new registrant, not with its old roles" {
+        val address = "ident-comesback@other.test"
+        val made = users.provisionUser(
+            cxt, address, CL.hub, listOf(ROLE.user, ROLE.editor), createdAt = cxt.now(), persona = PERSONA.editor, registered = true,
+        )
+        users.updateUser(cxt, users.queryByUserId(cxt, made).shouldNotBeNull().also { it.enabled = false })
+        register(mkBrowser("10.48.1.5"), address)[UPF.userId] shouldBe made
+        val row = users.queryByUserId(cxt, made).shouldNotBeNull()
+        row.enabled shouldBe true
+        row.roles shouldBe listOf(ROLE.user)
     }
 
     "a permanent delete frees the key, so the person can hold that user again" {

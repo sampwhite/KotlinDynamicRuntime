@@ -203,7 +203,7 @@ class AuthFlowTest : StringSpec({
     "a registration interrupted after createInitial is finished by repeating both steps with the same code" {
         // Issue #1977: embed.js's register retries the whole registration with the token and code it already holds, when
         // the step after createInitial failed -- a dropped connection, say. The first createInitial left a placeholder
-        // user, which a second re-provisions in place; and the code is not spent by its first use. Were codes made
+        // user, which a second answers with; and the code is not spent by its first use. Were codes made
         // single-use, this retry would strand the visitor, and this test says so first.
         val client = mkClient("10.19.77.1")
         val contact = "interrupted1977@example.com"
