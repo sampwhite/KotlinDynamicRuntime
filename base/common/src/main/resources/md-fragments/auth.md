@@ -25,8 +25,9 @@
 # +sendCodeSetPassword Email me a code and set a password
 /- Hedged on purpose (issues #275, #565): the backend answers an unknown address exactly as a known one so that
    asking for a code is not a membership oracle, so this cannot say a code *was* sent. Vague by design: it says
-   to check the address, never that the address has no account. -/
-# +codeSent If `${user.email}` has an account, a code is on its way. Check that the address is correct.
+   to check the address, never that the address has no account. An address past its limit is mailed nothing either, and the
+   page is not told (issue #2157), so it says to wait when none arrives. -/
+# +codeSent If `${user.email}` has an account, a code is on its way. Check that the address is correct. If none arrives in a few minutes, wait a while before asking for another.
 # +newPasswordLabel New password
 # +newPasswordHelp You can use it to sign in from this browser next time.
 # +orDivider or
@@ -53,7 +54,8 @@
 # +personaSuffixLabel Persona suffix
 # +provisionHelp As an administrator across clients, you may place the new account: which client, which persona (it names which of the person's users this is and starts its access), and a short id for a further user of the same persona. Leave them alone for an ordinary registration.
 # +sendCode Send verification code
-# +codeSent A code was sent to `${user.email}`. Enter it below.
+/- Promises no mail (issue #2157): past its limit an address is mailed nothing, and the page is not told. -/
+# +codeSent Enter the code we email to `${user.email}`. If none arrives in a few minutes, wait a while before asking for another.
 # +codeLabel Verification code
 # +passwordLabel Password (optional)
 # +passwordHelp Optional -- you can sign in with an emailed code, and add a password later from your profile.
@@ -72,7 +74,7 @@
 # +personaLabel Persona
 # +personaHelp As the invitation gave it: Admin, or Member B when it named a persona suffix. Leave blank for Member.
 # +sendCode Send verification code
-# +codeSent If `${user.email}` has that account, a code is on its way. Check the address, the client ID, and the persona.
+# +codeSent If `${user.email}` has that account, a code is on its way. Check the address, the client ID, and the persona. If none arrives in a few minutes, wait a while before asking for another.
 # +codeLabel Verification code
 # +finish Claim and sign in
 # +loginLink Claim an account created for you
