@@ -18,6 +18,7 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraGuardAnswer
 import com.dynamicruntime.common.gedra.GedraGuardedWrite
 import com.dynamicruntime.common.gedra.GedraTrait
+import com.dynamicruntime.common.gedra.GedraWriteGrant
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.checkMode
 import com.dynamicruntime.common.gedra.issue
@@ -42,8 +43,12 @@ import com.dynamicruntime.common.util.toOptStr
  * **Where it is held:** one step, [shown], before a form leaves the server -- the single read, a create's answer, a
  * workflow save's answer -- and the workflow view, which draws no task trait and shows no approval's trait it hides. What
  * the server reads for itself stays whole, so a task's status, an approval, and a guard judge the whole form. A caller it
- * does not let in may not write the trait either: [TraitReadGuard] on an edit, [requireAtCreation] on a create and an
+ * does not let in may not write the trait either: [requireEdit] on an edit, [requireAtCreation] on a create and an
  * import. A write the server makes for itself (the system user's) is not a person's, and is not held to it.
+ *
+ * **A refusal says nothing of what is stored** (issue #2159). An edit is judged by the traits it names, before it is
+ * compared with the form, so guessing a hidden value, deleting an entry that may not be there, and naming an entry's id are
+ * all answered alike. For the same reason, whether a unique value is taken is told only of a trait the caller may read.
  *
  * **Over many forms** (issue #2078), a [Reader] judges each: the forms list shows its rows as [shown] would, before its
  * search, its sort, or its field-value suggestions read them, and names no step's assignee a hidden trait chose; a site's
@@ -72,10 +77,11 @@ object TraitReadRules {
         judgeFor(cxt, client)?.hidden(cxt, ownerUserId, states()) ?: emptySet()
 
     /** [row] as the caller may be given it: without the entries of a trait they may not read. [row] itself when none. */
-    fun shown(cxt: KdrCxt, row: GedraDataRow): GedraDataRow = without(
-        row,
-        hidden(cxt, row.client, row.userId) { GedraDataService.get(cxt).readState(cxt, row.gedraId, ReadScopeRules.forCaller(cxt)) },
-    )
+    fun shown(cxt: KdrCxt, row: GedraDataRow): GedraDataRow = without(row, hiddenOn(cxt, row))
+
+    /** The ids of the traits the caller may not read on [row], a form they may, judged on its state as it stands. */
+    fun hiddenOn(cxt: KdrCxt, row: GedraDataRow): Set<String> =
+        hidden(cxt, row.client, row.userId) { GedraDataService.get(cxt).readState(cxt, row.gedraId, ReadScopeRules.forCaller(cxt)) }
 
     /** [row] without the entries of [hidden]; [row] itself when [hidden] is empty. */
     private fun without(row: GedraDataRow, hidden: Set<String>): GedraDataRow =
@@ -179,6 +185,24 @@ object TraitReadRules {
         refuse(cxt, client, hiddenAtCreation(cxt, client).filterTo(LinkedHashSet()) { it in traitIds })
     }
 
+    /**
+     * Refuses an edit of [row] that names one of [traitIds] the caller may not read, judged on the form's [states]. A patch
+     * asks it of every trait it names, under the form's lock and before its edits are applied, so that the answer is the same
+     * whatever the form holds: an edit that turns out to change nothing is refused too (issue #2159). A write the server
+     * sanctions for one field ([grant], issue #1937), such as taking a step from a pool, is the server's.
+     */
+    fun requireEdit(
+        cxt: KdrCxt,
+        row: GedraDataRow,
+        traitIds: Set<String>,
+        grant: GedraWriteGrant?,
+        states: () -> List<Map<String, Any?>>,
+    ) {
+        if (traitIds.isEmpty() || isServer(cxt) || grant?.covers(traitIds) == true) return
+        val hidden = hidden(cxt, row.client, row.userId, states)
+        refuse(cxt, row.client, traitIds.filterTo(LinkedHashSet()) { it in hidden })
+    }
+
     /** Throws for a write to [hidden], traits of [client] the caller may not read; nothing for none. */
     fun refuse(cxt: KdrCxt, client: String, hidden: Set<String>) {
         if (hidden.isEmpty()) return
@@ -254,17 +278,13 @@ object TraitReadRules {
 }
 
 /**
- * Refuses an edit of a trait the caller may not read (issue #2077), under the form's lock, on every edit path; see
- * [TraitReadRules]. First of the trait guards, so a hidden trait is not answered with what its lock or write rule says.
+ * Holds a recompute of a form's computed values to the traits whoever asked for it may read (issue #2077), as the write
+ * guards hold it to a lock; see [TraitReadRules]. Of an edit it finds nothing more to refuse: the patch has already asked
+ * [TraitReadRules.requireEdit] of every trait it names, changed or not.
  */
 object TraitReadGuard : GedraWriteGuard {
     override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
-        if (write.deletesGedra || write.changedTraits.isEmpty() || TraitReadRules.isServer(cxt)) return null
-        // A write the server sanctions for one field (issue #1937), such as taking a step from a pool, is the server's.
-        if (write.grant?.covers(write.changedTraits) == true) return null
-        val client = write.row.client
-        val hidden = TraitReadRules.hidden(cxt, client, write.row.userId) { write.states }
-        TraitReadRules.refuse(cxt, client, write.changedTraits.filterTo(LinkedHashSet()) { it in hidden })
+        if (!write.deletesGedra) TraitReadRules.requireEdit(cxt, write.row, write.changedTraits, write.grant) { write.states }
         return null
     }
 }

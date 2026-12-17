@@ -777,7 +777,8 @@ supported, unless `allowAdditionalTraits` is set; and the trait's save-time func
 request's. Under the gedra's lock:
 
 1. the row is read again, since a merge must work from what is stored now;
-2. the caller's `underLock` check runs;
+2. the caller's `underLock` check runs, and an edit naming a trait its read rule hides from the caller is refused, whatever
+   it would have done (#2159);
 3. each edit is applied by its address, with the staleness and no-op rules and the `g-visibleWhen` gates;
 4. the write guards judge the traits the edits actually change (a trait lock refuses with a 409 naming the trait
    and its workflow, and a trait's write rule, #2065, with its own message);
