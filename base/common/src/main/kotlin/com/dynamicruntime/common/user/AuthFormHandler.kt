@@ -144,6 +144,7 @@ class AuthFormHandler(
         // Before the send is counted, so a page naming a site that is not live spends none of the address's sends.
         val memberSite = site?.let { MemberSites.toRegister(cxt, it) }
         requireSendAllowed(cxt, address)
+        if (!mailboxOpen(cxt, address)) return
         // The site's client (issue #2120), or, with no user yet and so no client the mail is about, the caller's own, which
         // for a registration is none.
         val client = memberSite?.client ?: cxt.client
@@ -163,6 +164,8 @@ class AuthFormHandler(
         requireSignInOpen(cxt, loginId)
         // Before the lookup too, so the refusal says nothing of whether the login id has a user.
         val memberSite = site?.let { MemberSites.toSignIn(cxt, it) }
+        // Counted before the lookup, for a login id with a user and one without alike.
+        requireSendAllowed(cxt, loginId)
         val user = userService.queryByLoginId(cxt, loginId)
         // A username whose user is at example.com, asked for by a caller who may not use that domain (issue #1992), is
         // answered as an unknown one: refusing it here, after the lookup, would say which usernames are developers'.
@@ -170,42 +173,58 @@ class AuthFormHandler(
         if (user != null && (AddressRules.exampleRefused(cxt, user.primaryId) || isGuestAddress(user.primaryId) ||
                 isPrincipalAddress(user.primaryId))
         ) {
-            requireSendAllowed(cxt, loginId)
             return
         }
         if (user == null) {
             // Answer exactly as the success path does, rather than a 404 that would confirm the address has no
             // account (issue #275). The old `noAccount` error made this a free membership oracle: ask for a
-            // code, learn whether the address is registered. Run the same throttle so rate-limit behavior does
-            // not distinguish the two either, then send nothing -- there is no mailbox to send to. The cost is
-            // that a real user who mistypes their address gets no email; that is the accepted price of not
-            // being an oracle, and is why the UI copy is "if that address has an account, a code is on its way".
-            requireSendAllowed(cxt, loginId)
+            // code, learn whether the address is registered. The throttle above has counted it as it would any, so
+            // rate-limit behavior does not distinguish the two either; then send nothing -- there is no mailbox to
+            // send to. The cost is that a real user who mistypes their address gets no email; that is the accepted
+            // price of not being an oracle, and is why the UI copy is "if that address has an account, a code is on
+            // its way".
             LogAuth.info(cxt) { "sendVerify for a login id with no account; answering as success (issue #275)." }
             return
         }
-        requireSendAllowed(cxt, user.primaryId)
+        if (!mailboxOpen(cxt, user.primaryId)) return
         val client = memberSite?.client ?: user.client
         sendVerifyEmail(cxt, user.primaryId, node.computeVerifyCode(formAuthToken, user.primaryId), addPassword, client)
     }
 
     /**
-     * Throttles verification emails per source IP and per targeted contact, to blunt flooding -- the bound a public
-     * test deployment mailing the public for real relies on (issue #1150), which also refuses its sign-in flows to a
-     * caller without env auth first ([requireSignInOpen]).
+     * Throttles verification emails per source IP and per address or login id **as typed**, to blunt flooding -- the bound
+     * a public test deployment mailing the public for real relies on (issue #1150), which also refuses its sign-in flows to
+     * a caller without env auth first ([requireSignInOpen]).
+     *
+     * [typed] is what the caller typed, never the address it was found to belong to (issue #2157): counted under that, the
+     * sends used up by an address would refuse its person's username too, and so say whose it is. What one mailbox gets
+     * is [mailboxOpen]'s to limit, which tells the caller nothing.
      */
-    private fun requireSendAllowed(cxt: KdrCxt, contactAddress: String) {
-        requireSignInOpen(cxt, contactAddress)
+    private fun requireSendAllowed(cxt: KdrCxt, typed: String) {
+        requireSignInOpen(cxt, typed)
         val nowMs = cxt.now().toEpochMilliseconds()
         val ip = cxt.forwardedFor ?: unknownIp
         if (!rateLimiter.allow("svip:$ip", RL.sendPerIpMax, RL.sendPerIpWindowMs, nowMs) ||
-            !rateLimiter.allow("svc:$contactAddress", RL.sendPerContactMax, RL.sendPerContactWindowMs, nowMs)
+            !rateLimiter.allow("svc:$typed", RL.sendPerContactMax, RL.sendPerContactWindowMs, nowMs)
         ) {
             throw KdrException.mkMsg(
                 KdrMsg(AFRAG.auth, AERR.ns, AERR.tooManyVerifyRequests),
                 code = EXC.tooManyRequests,
             )
         }
+    }
+
+    /**
+     * Whether a verification mail may still go to [address], and counts it (issue #2157): no more than
+     * [RL.sendPerContactMax] in the window reach one mailbox, whichever of its person's login ids were typed. Past it the
+     * caller sends nothing and answers **as if it had**, since a refusal would say the login id typed is that address's.
+     * Asked once for each mail about to go, so one held back by [requireSendAllowed] spends none of the mailbox's.
+     */
+    private fun mailboxOpen(cxt: KdrCxt, address: String): Boolean {
+        val nowMs = cxt.now().toEpochMilliseconds()
+        if (rateLimiter.allow("svmb:$address", RL.sendPerContactMax, RL.sendPerContactWindowMs, nowMs)) return true
+        LogAuth.info(cxt) { "No code mailed to '$address': it has had its limit for now. Answering as a success (issue #2157)." }
+        return false
     }
 
     /**
@@ -1105,6 +1124,7 @@ class AuthFormHandler(
         val address = key.address
         if (!address.isEmailAddress()) throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.emailInvalid))
         requireSendAllowed(cxt, address)
+        if (!mailboxOpen(cxt, address)) return
         val user = claimedUser(cxt, key)
         // Which copy (issue #773): the code, or one of three "no match" answers that say as much as the inbox's
         // owner is entitled to. A key that is not made of ids names nobody, so its answer names nothing typed.

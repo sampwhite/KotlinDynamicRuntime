@@ -652,7 +652,9 @@ that:
 - **Anyone can make the node send mail**, to any address typed into the sign-in form. The application limits it:
   20 codes per visitor's network address in 15 minutes, and 5 per mail address in an hour. A visitor's address is
   the one Caddy names in `X-Forwarded-For`, which a visitor cannot set. There is no limit across all visitors
-  together, so watch the provider's dashboard for unusual volume.
+  together, so watch the provider's dashboard for unusual volume. Someone who asks for more codes by their address
+  and their username together is told one is on its way when none is, since a refusal would say whose username it is.
+  The node's log says when it held one back.
 
 Accounts, like everything else, go when the data is cleared. A reference deployment says so on its sign-in page.
 

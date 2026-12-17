@@ -23,7 +23,10 @@ object RL {
     /** The verification-code failure window, in milliseconds (15 minutes). */
     const val verifyWindowMs = 15L * 60 * 1000
 
-    /** Verification emails allowed per contact within [sendPerContactWindowMs]. */
+    /**
+     * Verification emails allowed within [sendPerContactWindowMs], counted twice (issue #2157): per address or login id as
+     * typed, past which the caller is refused, and per mailbox, past which nothing is mailed and the caller is not told.
+     */
     const val sendPerContactMax = 5
 
     /** The per-contact send window, in milliseconds (1 hour). */
