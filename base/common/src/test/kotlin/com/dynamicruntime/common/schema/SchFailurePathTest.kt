@@ -153,4 +153,46 @@ class SchFailurePathTest : StringSpec({
             childPath(indexPath(childPath(root, "contacts"), 0), "handle"),
         )
     }
+
+    // causedBy (issue #2139)
+
+    /** Which of [after]'s failures at [paths] a change from [before], failing at [had], caused. */
+    fun caused(before: Any?, after: Any?, had: List<String>, paths: List<String>) =
+        paths.map { failure(it) }.causedBy(before, after) { had.map { failure(it) } }.map { it.path }
+
+    "a failure the data already had, in a value left as it was, is not the change's" {
+        val before = mapOf("a" to "bad", "b" to 1L, "rows" to listOf(mapOf("x" to 5L)))
+        val after = mapOf("a" to "bad", "b" to 2L, "rows" to listOf(mapOf("x" to 5, "y" to 1)))
+        caused(before, after, listOf("a", "rows[0].x"), listOf("a", "rows[0].x")).shouldBeEmpty()
+        // Changed to another bad value, or not failing before, it is.
+        caused(before, after, listOf("b"), listOf("b")) shouldBe listOf("b")
+        caused(before, after, emptyList(), listOf("a")) shouldBe listOf("a")
+        // A whole list is a value, changed with its rows.
+        caused(before, after, listOf("rows"), listOf("rows")) shouldBe listOf("rows")
+        // With nothing before, all are.
+        caused(null, after, listOf("a"), listOf("a")) shouldBe listOf("a")
+    }
+
+    "the same place failing for another reason is a new failure" {
+        val data = mapOf("a" to "bad")
+        listOf(SchFailure("a", SchFailCode.notAllowed, "no")).causedBy(data, data) { listOf(failure("a")) }.size shouldBe 1
+    }
+
+    "a missing field matches one missing before, null or not there" {
+        caused(mapOf("b" to 1), mapOf("a" to null, "b" to 2), listOf("a"), listOf("a")).shouldBeEmpty()
+        caused(mapOf("a" to "x"), mapOf("b" to 2), listOf("a"), listOf("a")) shouldBe listOf("a")
+    }
+
+    "the data before is judged only when there is something to judge" {
+        emptyList<SchFailure>().causedBy(mapOf("a" to 1), mapOf("a" to 2)) { error("Not asked.") }.shouldBeEmpty()
+    }
+
+    "a path is read as the validator spells it, a key with a dot in it too" {
+        val data = mapOf("a" to listOf(1L, mapOf("b.c" to 7L)), "a1" to 3L)
+        valuesAtPath(data, "a[1].b.c") shouldBe listOf(7L)
+        valuesAtPath(data, "a[0]") shouldBe listOf(1L)
+        for (path in listOf("a[2]", "a[1].b", "a[x]", "a1.b", "z")) valuesAtPath(data, path).shouldBeEmpty()
+        // Read two ways, it is both.
+        valuesAtPath(mapOf("b.c" to 1L, "b" to mapOf("c" to 2L)), "b.c") shouldBe listOf(1L, 2L)
+    }
 })

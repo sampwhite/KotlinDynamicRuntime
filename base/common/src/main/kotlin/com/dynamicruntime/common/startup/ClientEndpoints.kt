@@ -149,5 +149,10 @@ private fun copyFor(endpoint: KdrEndpoint, client: String): KdrEndpoint {
         formBody = endpoint.formBody,
         // And a raw body (issue #1836): the copy declares the same input, the bytes among it.
         rawBodyMaxBytes = endpoint.rawBodyMaxBytes,
+        // And which of its input's failures refuse a request (issue #2139), judged in the client the path names, as the
+        // handler is: it is the copy whose types hold the client's own traits to their rules on the way in.
+        failuresToRefuse = endpoint.failuresToRefuse?.let { judge ->
+            { c, input, failures -> judge(c.mkSubContext("client:$client", client).also { it.clientFromPath = client }, input, failures) }
+        },
     )
 }

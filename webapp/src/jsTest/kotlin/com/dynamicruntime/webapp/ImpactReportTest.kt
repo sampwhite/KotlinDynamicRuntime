@@ -63,7 +63,7 @@ class ImpactReportTest {
         )
         val invalid = ImpactFindingView(ImpactKind.dataInvalid.name, "memo", null, null, 2, emptyList())
         assertEquals(
-            "2 forms hold entries of trait memo that would no longer be valid, and could not be edited until they are fixed.",
+            "2 forms hold entries of trait memo that would no longer be valid, and would read as invalid until they are fixed.",
             impactFindingText(invalid),
         )
         // With the field and why (issue #1918), so it says what to fix.
@@ -79,7 +79,7 @@ class ImpactReportTest {
             ),
         ).findings.map { impactFindingText(it) }
         assertEquals(
-            "1 form holds entries of trait memo whose lines[].amount would no longer be valid, and could not be edited until they " +
+            "1 form holds entries of trait memo whose lines[].amount would no longer be valid, and would read as invalid until they " +
                 "are fixed. ${SchFailCode.belowMinimum.meaning}",
             read[0],
         )

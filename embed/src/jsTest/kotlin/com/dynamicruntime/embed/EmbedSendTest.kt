@@ -341,6 +341,18 @@ class EmbedSendTest {
         assertEquals(listOf("notes.why"), both.problems.map { it.name })
     }
 
+    /** Issue #2139: the save answers for what it causes, and so does the page, but for a field it shows. */
+    @Test
+    fun anOldProblemInAFieldThePageDoesNotShowDoesNotStopItsSave() {
+        // Stored before `why` was ruled out by `urgent`.
+        val stored = mapOf("urgent" to false, "why" to "Rain", "kind" to "plain")
+        val hidden = checkPage(notesPlan(stored), mapOf("notes.note" to "new"), names("note"))
+        assertEquals(emptyList(), hidden.problems)
+        assertEquals(mapOf("notes" to stored + ("note" to "new")), hidden.entries)
+        val shown = checkPage(notesPlan(stored), mapOf("notes.note" to "new", "notes.why" to "Rain"), names("note", "why"))
+        assertEquals(listOf("notes.why"), shown.problems.map { it.name })
+    }
+
     private fun control(name: String, value: String = "", kind: String = "text", checked: Boolean = false, disabled: Boolean = false) =
         FormControl("notes.$name", kind, value, checked, disabled = disabled)
 

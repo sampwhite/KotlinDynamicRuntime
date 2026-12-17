@@ -1821,7 +1821,7 @@ fun impactFindingText(f: ImpactFindingView): String {
             "$forms ${verb("holds", "hold")} entries of trait ${f.traitId}, which the client would no longer support."
         ImpactKind.dataInvalid.name ->
             "$forms ${verb("holds", "hold")} entries of trait ${f.traitId} ${f.field?.let { "whose $it" } ?: "that"} would no " +
-                "longer be valid, and could not be edited until they are fixed." +
+                "longer be valid, and would read as invalid until they are fixed." +
                 SchFailCode.entries.firstOrNull { it.name == f.code }?.let { " ${it.meaning}" }.orEmpty()
         ImpactKind.valuesShared.name ->
             "$forms ${verb("shares", "share")} a value of ${f.field?.let { "$it of " }.orEmpty()}trait ${f.traitId} with " +

@@ -52,6 +52,8 @@ class SchemaWriteFunctionsTest : StringSpec({
         target: String = "total",
         reload: Boolean = true,
         kinds: List<String> = listOf("travel", "meals"),
+        /** The most the total may be, which it then has to have. */
+        most: Number? = null,
     ) {
         val config = gedraConfig(cxt, "${client}cfg", clientNamespace(client), client) {
             defineClient(
@@ -64,9 +66,10 @@ class SchemaWriteFunctionsTest : StringSpec({
                 property("a", "Amount per item.") { type = SCT.number }
                 property("b", "How many items.") { type = SCT.number }
                 property("kind", "What the expense is for.") { for (k in kinds) option(k) }
-                property("total", "The total; computed, not supplied.") {
+                property("total", "The total; computed, not supplied.", required = most != null) {
                     type = SCT.number
                     derived = true
+                    if (most != null) maximum = most
                 }
                 onWrite(computeValue(target, script))
             }
@@ -126,13 +129,27 @@ class SchemaWriteFunctionsTest : StringSpec({
         service().computedDataCurrent(cxt, after) shouldBe true
     }
 
-    "recomputed values the entry would not validate with are left as stored, and not taken up again" {
-        val client = "onwrite1501d"
+    "an old problem elsewhere on the form keeps no computed value from being refreshed (#2139)" {
+        val client = "onwrite2139"
         writeClient(client)
         val gid = create(client, mapOf("a" to 2.0, "b" to 3.0, "kind" to "meals")).gedraId
-        // The script changes and, in the same revision, 'meals' stops being a choice: the entry no longer validates,
-        // so the new total cannot be stored with it.
+        // The script changes and, in the same revision, 'meals' stops being a choice: the entry no longer validates, and
+        // that is not the new total's doing.
         writeClient(client, script = "a * b * 10", kinds = listOf("travel"))
+        val row = read(client, gid)
+        service().computedDataCurrent(cxt, row) shouldBe false
+        service().recomputeDerivedState(cxt, row)
+        val after = read(client, gid)
+        stored(after).let { it["total"] to it["kind"] } shouldBe (60.0 to "meals")
+        service().computedDataCurrent(cxt, after) shouldBe true
+    }
+
+    "a recompute that would itself leave a problem is left out, the values staying as stored" {
+        val client = "onwrite1501d"
+        writeClient(client)
+        val gid = create(client, mapOf("a" to 2.0, "b" to 3.0)).gedraId
+        // The new total is over the most, so the function clears it, and the trait requires one; the stored total was fine.
+        writeClient(client, script = "a * b * 10", most = 50)
         val row = read(client, gid)
         service().computedDataCurrent(cxt, row) shouldBe true
         service().recomputeDerivedState(cxt, row)

@@ -890,11 +890,10 @@ private fun comparableValue(value: Any?): Any? = when (value) {
  * empty required trait is judged like any other, by its schema, rather than counted missing for being empty.
  * Content is the kernel's failures on the data, worded as a reported problem is (the author's `userMessage` first).
  *
- * One reading differs, on purpose. The server sets a `missingRequired` failure aside, because a stored entry
- * passed its save and is present whatever it lacks. Here the data is *unsaved*: a required field left empty is
- * exactly the "needs information" the mark exists to show, so it makes the trait **missing** rather than
- * invalid -- and since the save refuses it, the server never sees that state and the two cannot disagree over
- * a saved form.
+ * One reading differs, on purpose. A stored entry lacking a required field is **invalid** to the server: it was stored
+ * before the field was required (issue #2139), since a save refuses to leave one out. Here the data is *unsaved*: a
+ * required field left empty is exactly the "needs information" the mark exists to show, so it makes the trait
+ * **missing** rather than invalid. Either way the task still asks for something.
  *
  * A task with a rule for when its work is finished ([WfTaskView.doneWhen], issue #2053) is judged by it too, over the values
  * as a save would coerce them.

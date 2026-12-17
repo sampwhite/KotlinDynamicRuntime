@@ -1,0 +1,230 @@
+package com.dynamicruntime.kdn
+
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.cfact.CScope
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GED
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GIF
+import com.dynamicruntime.common.gedra.GPF
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.workflow.CDF
+import com.dynamicruntime.common.gedra.workflow.FSV
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WSF
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.util.toJsonListOfMaps
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.maps.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+
+/**
+ * A save answers for the problems it causes (issue #2139). Forms are stored under loose rules, which are then tightened, so
+ * each holds a problem no save of its own made: an edit elsewhere is taken, and one that makes a problem, or that changes
+ * the old value to another the rule refuses, is not. The rule itself is `causedBy`'s, in the kernel's tests.
+ */
+class StoredProblemTest : StringSpec({
+    val cxt = TestInstances.default("storedProblem2139")
+    val long = "far too long a note"
+
+    /** Writes [client]'s rules, the notes' text and the purchases' amount bounded once [tight]. */
+    fun write(client: String, tight: Boolean) {
+        val config = gedraConfig(cxt, "main", clientNamespace(client), client) {
+            defineClient(
+                ClientDef(
+                    clientId = client, name = client, usageType = ClientUsageType.dev,
+                    audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("reviewer"),
+                ),
+            )
+            trait("TitleEntry", "title", setOf(GedraDataType.formDoc), "What the form is called.") {
+                property("text", "The title.")
+                property("owner", "Whose it is.", required = tight)
+            }
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.") {
+                property("text", "The note.") { if (tight) maxLength = 10 }
+                property("by", "Who wrote it.")
+                property("lines", "More of it.") { type = SCT.array; items { type = SCT.string; if (tight) maxLength = 5 } }
+            }
+            // Only a large purchase is given a reason.
+            trait("SpendEntry", "spend", setOf(GedraDataType.formDoc), "A purchase.") {
+                property("large", "Whether it is large.") { type = SCT.boolean }
+                property("reason", "Why it is large.")
+                presentWhen("reason", on = "large", value = true)
+            }
+            trait("SecretEntry", "secret", setOf(GedraDataType.formDoc), "Not its owner's to read.", readWhen = "isReviewer") {
+                property("text", "The secret.") { if (tight) maxLength = 10 }
+            }
+            cfact("isReviewer", "People", "True when the caller holds the reviewer label.", userLabel = "reviewer", scope = CScope.caller)
+            workflow("start", WfEntry.creation) {
+                task("all", "All of it") {
+                    for (t in listOf("title", "note", "spend")) trait(t, required = false)
+                    save("create", "Create")
+                }
+            }
+            workflow("edit", WfEntry.coreDetails) {
+                task("titles", "Title") { trait("title", required = false); save("save", "Save", WfSaveKind.edit) }
+                task("notes", "Notes") { trait("note", required = false); save("save", "Save", WfSaveKind.edit) }
+                task("spending", "Spending") { trait("spend", required = false); save("save", "Save", WfSaveKind.edit) }
+            }
+        }
+        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
+        GedraConfigReload.reloadClient(cxt, client)
+    }
+
+    fun entry(traitId: String, data: Map<String, Any?>) = mapOf(GE.traitId to traitId, GE.data to data)
+    fun patchBody(gid: String, traitId: String, data: Map<String, Any?>, action: GedraEditAction = GedraEditAction.addOrMerge) = mapOf(
+        GPF.targets to mapOf(
+            GedraDataType.formDoc.name to listOf(
+                mapOf(GDF.gedraId to gid, GPF.edits to listOf(entry(traitId, data) + (GED.action to action.name))),
+            ),
+        ),
+    )
+    fun saveBody(gid: String, task: String, traitId: String, data: Map<String, Any?>) = mapOf(
+        WFD.workflowId to "edit", GDF.taskId to task, GDF.saveId to "save", GDF.gedraId to gid, GDF.entries to listOf(entry(traitId, data)),
+    )
+
+    /** A client whose rules were tightened over one form of [user]'s, [form]. */
+    class Tightened(val client: String, val user: TestUser, val form: String) {
+        fun stored(traitId: String): Map<String, Any?>? = user.getItem(GEP.formDoc, mapOf(GDF.gedraId to form))[GDF.entries]
+            .toJsonListOfMaps().singleOrNull { it[GE.traitId] == traitId }?.get(GE.data)?.toJsonMapOrEmpty()
+
+        /** The shared endpoint at [path], which takes a client's trait as it comes, and the client's own, which checks it. */
+        fun both(path: String) = listOf(path, clientPath(path, client))
+    }
+    fun tightened(client: String, vararg entries: Map<String, Any?>): Tightened {
+        write(client, tight = false)
+        val user = TestUser.create(cxt, "pat@$client.test", userClient = client)
+        val gid = user.postItem(GEP.formDocCreate, mapOf(GDF.entries to entries.toList()))[GDF.gedraId].toString()
+        write(client, tight = true)
+        return Tightened(client, user, gid)
+    }
+    fun refusal(user: TestUser, path: String, body: Map<String, Any?>): String =
+        user.expectError(EXC.badInput, path, body)[EP.errorMessage].toString()
+
+    val title = entry("title", mapOf("text" to "Trip", "owner" to "Pat"))
+    val note = entry("note", mapOf("text" to long, "by" to "Pat"))
+
+    "an edit of one trait is saved while another holds an old problem, and the form then reads as invalid" {
+        val t = tightened("stored2139a", title, note)
+        fun listed(status: String) = t.user.getItems(GEP.formDocs, mapOf(GDF.formStatus to status)).map { it[GDF.gedraId] }
+        listed(FSV.invalid) shouldNotContain t.form // as recorded before the rule
+        for (path in t.both(GEP.patch)) t.user.postItems(path, patchBody(t.form, "title", mapOf("text" to "By patch $path")))
+        for (path in t.both(GEP.workflowSave)) {
+            val data = mapOf("text" to "By save $path", "owner" to "Pat")
+            t.user.postData(path, saveBody(t.form, "titles", "title", data))[WSF.saved] shouldBe true
+            t.stored("title") shouldBe data
+        }
+        t.stored("note") shouldBe mapOf("text" to long, "by" to "Pat")
+
+        listed(FSV.invalid) shouldContain t.form
+        listed(FSV.valid) shouldNotContain t.form
+        val tasks = t.user.getData(clientPath(GEP.workflowView, t.client), mapOf(GDF.gedraId to t.form))[WFD.tasks].toJsonListOfMaps()
+        tasks.associate { it[WFD.id] to it[WVF.status].toJsonMapOrEmpty()[CDF.valid] }
+            .shouldContainExactly(mapOf("titles" to true, "notes" to false, "spending" to true))
+    }
+
+    "within one trait, an old problem is no matter left out of the edit or sent back unchanged" {
+        val t = tightened("stored2139b", note)
+        for ((i, path) in t.both(GEP.patch).withIndex()) {
+            t.user.postItems(path, patchBody(t.form, "note", mapOf("by" to "Left out $i")))
+            t.stored("note") shouldBe mapOf("text" to long, "by" to "Left out $i")
+            t.user.postItems(path, patchBody(t.form, "note", mapOf("text" to long, "by" to "Sent $i"), GedraEditAction.addOrReplace))
+            t.stored("note") shouldBe mapOf("text" to long, "by" to "Sent $i")
+        }
+        for ((i, path) in t.both(GEP.workflowSave).withIndex()) {
+            t.user.postData(path, saveBody(t.form, "notes", "note", mapOf("text" to long, "by" to "Saved $i")))[WSF.saved] shouldBe true
+            t.stored("note") shouldBe mapOf("text" to long, "by" to "Saved $i")
+        }
+        // And put right, it is put right.
+        t.user.postItems(GEP.patch, patchBody(t.form, "note", mapOf("text" to "short")))
+        for (path in t.both(GEP.patch)) refusal(t.user, path, patchBody(t.form, "note", mapOf("text" to long)))
+    }
+
+    "the old value changed to another the rule refuses is refused, however much nearer" {
+        val t = tightened("stored2139c", note)
+        for (path in t.both(GEP.patch)) refusal(t.user, path, patchBody(t.form, "note", mapOf("text" to "still longer")))
+        for (path in t.both(GEP.workflowSave)) refusal(t.user, path, saveBody(t.form, "notes", "note", mapOf("text" to "still longer")))
+        t.stored("note") shouldBe mapOf("text" to long, "by" to "Pat")
+    }
+
+    "an edit that contradicts a stored value is refused, naming it and not the form's old problem" {
+        val t = tightened("stored2139d", note, entry("spend", mapOf("large" to true, "reason" to "A roof")))
+        for (path in t.both(GEP.patch)) {
+            refusal(t.user, path, patchBody(t.form, "spend", mapOf("large" to false))).let {
+                it shouldContain "data.reason"
+                it shouldNotContain "data.text"
+            }
+        }
+        t.stored("spend") shouldBe mapOf("large" to true, "reason" to "A roof")
+    }
+
+    "a field required since may stay missing, and the trait reads as invalid until it is given" {
+        val t = tightened("stored2139e", entry("title", mapOf("text" to "Trip")), entry("note", mapOf("text" to "ok")))
+        fun titles() = t.user.getData(clientPath(GEP.workflowView, t.client), mapOf(GDF.gedraId to t.form))[WFD.tasks].toJsonListOfMaps()
+            .single { it[WFD.id] == "titles" }[WVF.status].toJsonMapOrEmpty()[CDF.valid]
+        for (path in t.both(GEP.patch)) t.user.postItems(path, patchBody(t.form, "note", mapOf("by" to path)))
+        for (path in t.both(GEP.workflowSave)) t.user.postData(path, saveBody(t.form, "titles", "title", mapOf("text" to path)))
+        t.stored("title") shouldBe mapOf("text" to clientPath(GEP.workflowSave, t.client))
+        titles() shouldBe false
+        t.user.postData(GEP.workflowSave, saveBody(t.form, "titles", "title", mapOf("text" to "Trip", "owner" to "Pat")))
+        titles() shouldBe true
+        // Taken away again, it is this save's doing.
+        for (path in t.both(GEP.workflowSave)) refusal(t.user, path, saveBody(t.form, "titles", "title", mapOf("text" to "Trip")))
+    }
+
+    "an item of a list is matched by its place, so a row put above an old problem refuses the save" {
+        val t = tightened("stored2139f", entry("note", mapOf("lines" to listOf("ok", "too long"))))
+        for (path in t.both(GEP.patch)) {
+            t.user.postItems(path, patchBody(t.form, "note", mapOf("lines" to listOf("ok", "too long", "end"))))
+            t.user.postItems(path, patchBody(t.form, "note", mapOf("lines" to listOf("fine", "too long"))))
+            refusal(t.user, path, patchBody(t.form, "note", mapOf("lines" to listOf("new", "ok", "too long")))) shouldContain "lines[2]"
+        }
+    }
+
+    "a new form, an import, and a trait the form did not have are held to the rule" {
+        val t = tightened("stored2139g", title)
+        for (path in t.both(GEP.formDocCreate)) refusal(t.user, path, mapOf(GDF.entries to listOf(note)))
+        refusal(t.user, GEP.formDocImport, mapOf(GIF.data to mapOf(GDF.entries to listOf(note))))
+        for (path in t.both(GEP.patch)) refusal(t.user, path, patchBody(t.form, "note", mapOf("text" to long)))
+        val create = mapOf(WFD.workflowId to "start", GDF.taskId to "all", GDF.saveId to "create", GDF.entries to listOf(note))
+        for (path in t.both(GEP.workflowSave)) refusal(t.user, path, create)
+    }
+
+    "the check of what is sent does not tell what a trait hidden from the caller holds" {
+        val t = tightened("stored2139h", title)
+        write(t.client, tight = false)
+        val admin = TestUser.create(cxt, "admin@${t.client}.test", level = ROLE.admin, userClient = t.client)
+        admin.postItems(GEP.patch, patchBody(t.form, "secret", mapOf("text" to long)))
+        write(t.client, tight = true)
+        t.stored("secret") shouldBe null
+        // On the client's own endpoint, which checks what is sent before the form is read.
+        val path = clientPath(GEP.patch, t.client)
+        fun told(guess: String) = refusal(t.user, path, patchBody(t.form, "secret", mapOf("text" to guess)))
+        told(long) shouldBe told(long.reversed())
+        // Its old problem holds nobody else up.
+        t.user.postItems(path, patchBody(t.form, "title", mapOf("text" to "Mine")))
+        admin.postItems(path, patchBody(t.form, "secret", mapOf("text" to long)))
+    }
+})

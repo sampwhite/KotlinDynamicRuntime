@@ -910,7 +910,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         GEP.patch,
         "Changes entries on one or more gedras, and answers with what became of each edit. Each gedra is changed in " +
             "a transaction of its own, in order; a refusal for one of several says, under its extraData, which were " +
-            "'${GPF.committed}' before it, which it is for ('${GPF.refused}'), and which were '${GPF.notAttempted}'.",
+            "'${GPF.committed}' before it, which it is for ('${GPF.refused}'), and which were '${GPF.notAttempted}'. An edit " +
+            "is refused for a problem it causes, not for one the gedra already had that it leaves as it was.",
         outputRef = GEP.patchedGedra,
         method = HttpMethod.POST,
         // Nothing to truncate: the answer is one result per target supplied.
@@ -929,6 +930,17 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         },
         publicApi = true,
         needsClientConfig = true,
+        failuresToRefuse = { c, input, failures ->
+            val service = GedraDataService.get(c)
+            input[GPF.targets].toJsonMapOrEmpty().entries.fold(failures) { left, (kindName, targets) ->
+                val kind = GedraDataType.entries.firstOrNull { it.name == kindName } ?: return@fold left
+                targets.toJsonListOfMaps().foldIndexed(left) { i, rest, target ->
+                    val edits = target[GPF.edits].toJsonListOfMaps()
+                        .mapIndexed { j, edit -> "${GPF.targets}.$kindName[$i].${GPF.edits}[$j]" to edit }.toMap()
+                    service.failuresOfEdits(c, kind, target[GDF.gedraId].toOptStr(), edits, rest)
+                }
+            }
+        },
     ) { c, request ->
         val gedraService = GedraService.get(c)
         CounterTokens.bind(c, request[CTR.counterTokens])
@@ -1647,7 +1659,8 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         "Saves a workflow task's entries. A `create` save creates the form (or, if incomplete, answers with the " +
             "unmet required traits -- not an error), giving a field a counter fills that an entry leaves out the " +
             "counter's next id; an `edit` save updates the form named by gedraId, recomputes its state and answers with " +
-            "its id, the new state being the workflow view's to show.",
+            "its id, the new state being the workflow view's to show. An `edit` is refused for a problem it causes, not for one " +
+            "the form already had that it leaves as it was.",
         HttpMethod.POST,
         outputRef = GEP.workflowSaveType,
         inputFields = {
@@ -1680,6 +1693,11 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         },
         publicApi = true,
         needsClientConfig = true,
+        // A create has no form to have had a problem, and names none.
+        failuresToRefuse = { c, input, failures ->
+            val entries = input[GDF.entries].toJsonListOfMaps().mapIndexed { i, entry -> "${GDF.entries}[$i]" to entry }.toMap()
+            GedraDataService.get(c).failuresOfEdits(c, formDoc, input[GDF.gedraId].toOptStr(), entries, failures)
+        },
     ) { c, request ->
         CounterTokens.bind(c, request[CTR.counterTokens])
         val workflowId = request[GDF.workflowId].toOptStr()

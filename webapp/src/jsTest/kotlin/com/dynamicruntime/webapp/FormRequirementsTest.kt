@@ -48,6 +48,20 @@ class FormRequirementsTest {
     private val layouts = mapOf("client.demo.Event" to layout)
     private val venue = event.properties.getValue("venue").valueType
 
+    /** Issue #2139: the person can neither see nor have caused it, and the save takes it as it is. */
+    @Test
+    fun anOldProblemInAFieldTheFormDoesNotDrawIsLeftOut() {
+        val stored = mapOf("venue" to "boat", "attendees" to 3)
+        fun left(values: Map<String, Any?>, vararg drawn: String) =
+            withoutUnseen(checkFormInput(event, values, layouts), event, stored) { it in drawn }.failures.map { it.path }
+        assertEquals(emptyList(), left(stored + ("attendees" to 4), "attendees"))
+        // Drawn, it can be put right; and one the stored data did not have is this edit's.
+        assertEquals(listOf("venue"), left(stored, "venue", "attendees"))
+        assertEquals(listOf("venue"), left(mapOf("venue" to "ship", "attendees" to 3), "attendees"))
+        // What the form itself asks for stays, as the save asks for it too.
+        assertEquals(listOf("attendees"), left(mapOf("venue" to "boat")))
+    }
+
     @Test
     fun theFormsRequirementsAreCheckedOnTopOfTheSchema() {
         val check = checkFormInput(event, mapOf("venue" to "hotel"), layouts)

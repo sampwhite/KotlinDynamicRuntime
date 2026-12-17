@@ -481,7 +481,8 @@ published-only client is the promotion step. So the publish endpoints also compu
 configuration the client runs now and under the candidate. Only what the candidate breaks is reported:
 
 - a trait in use the client would no longer support;
-- an entry that would no longer validate, so every later edit of its form is refused;
+- an entry that would no longer validate, so its form reads as invalid until the entry is put right (an edit of something
+  else is still taken, #2139);
 - a workflow a form takes part in that would no longer exist -- one live now: a workflow already past its lifetime is
   as if it were not configured, so deleting it is safe and is not reported (issue #1354);
 - a task a form's recorded state names that its workflow would no longer define.

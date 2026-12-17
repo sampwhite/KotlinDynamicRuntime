@@ -233,7 +233,9 @@ workflow collected, and its save refuses the trait. Show its data from `kdr:load
 **Problems are shown the browser's way**, so your CSS styles them. A control with a problem gets `aria-invalid="true"`
 and the message as its custom validity, which the `:invalid` selector matches, and your `data-kdr-error-for` element
 for it shows the message. A problem with a field your page has no control for goes to your `data-kdr-error` element,
-under the field's name. Editing a control clears what was shown for it. A save the server refuses over a particular
+under the field's name. The exception is a problem the form being edited already had there, such as an answer given before
+a rule was tightened: your visitor can do nothing about it, so the save goes ahead and leaves it as it was. Editing a
+control clears what was shown for it. A save the server refuses over a particular
 field, such as a value another form already holds, is shown the same way. While a control has a problem, the browser
 also stops the form's submit until the visitor changes any control, since a fix may be elsewhere, such as unticking the
 box that made a field required. The submit then checks the whole form again.

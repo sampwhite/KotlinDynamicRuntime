@@ -45,6 +45,7 @@ import com.dynamicruntime.common.exception.KdrException
 import org.eclipse.jetty.server.Handler
 import org.eclipse.jetty.server.Server
 import org.eclipse.jetty.util.component.Graceful
+import com.dynamicruntime.common.schema.SchResult
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.coerceAndValidate
@@ -55,6 +56,7 @@ import com.dynamicruntime.common.schema.validate
 import com.dynamicruntime.common.sql.cache.SqlTableCacheService
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.util.toJsonMap
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toJsonStr
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -829,7 +831,15 @@ class RequestService : ServiceInitializer {
         // from them (issue #254). The same types validate a response elsewhere, where those fields are
         // ordinary values -- which is why the direction is a parameter rather than a property of the type.
         // A day entered into a timestamp field begins at midnight where the caller's client is (issue #1115).
-        val result = cxt.timed("input") { coerceAndValidate(inputType, data, SchOpts(forInput = true, zone = cxt.clientTimeZone)) }
+        val opts = SchOpts(forInput = true, zone = cxt.clientTimeZone)
+        val result = cxt.timed("input") {
+            val checked = coerceAndValidate(inputType, data, opts)
+            val judge = endpoint.failuresToRefuse?.takeIf { checked.failures.isNotEmpty() } ?: return@timed checked
+            // An edit answers for the problems it causes (issue #2139). A field its type no longer declares is kept, so it can
+            // be told from what is stored.
+            val kept = coerceAndValidate(inputType, data, opts.copy(keepAdditionalProperties = true))
+            SchResult(kept.value, judge(cxt, kept.value.toJsonMapOrEmpty(), kept.failures))
+        }
         if (result.failures.isNotEmpty()) {
             // The failures travel STRUCTURED, under extraData, rather than interpolated into the sentence
             // (issue #198). They are already structured -- path, code, message, the schema's own wording, the

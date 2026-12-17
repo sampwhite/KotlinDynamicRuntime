@@ -1,5 +1,8 @@
 package com.dynamicruntime.common.schema
 
+import com.dynamicruntime.common.annotation.KdrPrivate
+import com.dynamicruntime.common.util.jsonEquals
+
 // Treating a SchFailure's `path` as a *location in the data* rather than as text to print.
 //
 // A failure already names where it happened -- `input.contacts[1].handle` -- in the spelling childPath and
@@ -77,3 +80,46 @@ fun List<SchFailure>.atOrBelow(prefix: String): List<SchFailure> =
  */
 fun List<SchFailure>.clearedAt(prefix: String): List<SchFailure> =
     filterNot { isPathAtOrBelow(it.path, prefix) || isPathAtOrBelow(prefix, it.path) }
+
+/**
+ * The failures of this list, found in [after], that changing [before] into it is responsible for (issue #2139): those
+ * [before] did not have, and those in a value the change set. What is left out is a problem that was there already and is
+ * as it was -- data a rule was tightened over, which a change elsewhere neither made nor touched.
+ *
+ * Two failures are the same one when they have the same path and code, and the data there has the same value
+ * ([jsonEquals]); a missing field matches one missing before. So it makes no difference whether an old value was left out
+ * of an edit or sent back unchanged, while one changed to another the rule refuses is the change's own. An element of a
+ * list is matched by its position, having nothing else to be matched by: a row added above one with a problem moves it, and
+ * the problem then counts as new.
+ *
+ * [failuresBefore] is asked only when there are failures to judge, so a change that is fine costs no second validation.
+ */
+fun List<SchFailure>.causedBy(before: Any?, after: Any?, failuresBefore: () -> List<SchFailure>): List<SchFailure> {
+    if (isEmpty() || before == null) return this
+    val had = failuresBefore().map { Triple(it.path, it.code, it.formRequirement) }.toSet()
+    return filterNot { f ->
+        Triple(f.path, f.code, f.formRequirement) in had && jsonEquals(valuesAtPath(before, f.path), valuesAtPath(after, f.path))
+    }
+}
+
+/**
+ * What [data] holds at a failure's [path], as [childPath] and [indexPath] spell one: nothing for a field that is missing or
+ * null. More than one value only where a key holding a `.` or a `[` makes the path read two ways.
+ */
+@KdrPrivate
+fun valuesAtPath(data: Any?, path: String): List<Any> {
+    if (data == null) return emptyList()
+    if (path.isEmpty()) return listOf(data)
+    return when (data) {
+        is Map<*, *> -> data.entries.flatMap { (key, value) ->
+            if (key !is String || key.isEmpty() || !isPathAtOrBelow(path, key)) return@flatMap emptyList()
+            valuesAtPath(value, path.drop(key.length).removePrefix("."))
+        }
+        is List<*> -> {
+            val end = path.indexOf(']')
+            val index = if (path.startsWith("[") && end > 0) path.substring(1, end).toIntOrNull() else null
+            if (index == null) emptyList() else valuesAtPath(data.getOrNull(index), path.drop(end + 1).removePrefix("."))
+        }
+        else -> emptyList()
+    }
+}

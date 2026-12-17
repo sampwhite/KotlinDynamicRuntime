@@ -491,6 +491,14 @@ non-2xx body is a standardized envelope (issue #103), built by `RequestHandler.e
 - **`extraData`** — whatever remains of the exception's bag (e.g. `offset` / `line` / `lineCol`), **nested**
   under its own key so it can never shadow a protocol field. Absent when empty.
 
+### Input that edits stored data (issue #2139)
+
+An endpoint that edits what is stored may pass `failuresToRefuse` to `generalEndpoint` or `listEndpoint`: given the input's
+failures, it returns those to refuse the request for. Sending back a stored value that a since-tightened rule refuses is
+not the request's mistake, so the patch and the workflow save leave those out (`GedraDataService.failuresOfEdits`). It is
+called only when there are failures, and only when it leaves none does the handler run, with the input as sent. Excuse nothing
+the handler does not check again, and read what is stored as the caller may, or the refusal tells what it holds.
+
 ### Request body size (issue #1446)
 
 A JSON or form body is refused with **413** over `BODY.defaultMaxBytes` (16,000 bytes, a little under what a web

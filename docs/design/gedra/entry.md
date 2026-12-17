@@ -713,6 +713,7 @@ the verb does, because a primary key lives in `data`.
 | `entryId` (edit) | A staleness check, never a selector: it must match the entry the address resolves to, or the edit is refused as written against an out-of-date copy. A delete naming an entry that is already gone is a no-op. |
 | no-op | An edit that leaves an entry's data as stored is reported `applied: false`, and the entry's `updated` stamps do not move (#626). |
 | `g-visibleWhen` gates | A field hidden from the caller keeps its stored value. A change to it, or a delete that would take it away, is refused (#830). |
+| problems already stored | An edit is refused only for a problem it causes, and not for one the gedra already had ([below](#an-old-problem-does-not-refuse-an-edit), #2139). |
 | `overrideReason` (request) | Asks to override the workflow trait locks the edits touch, for a caller a lock allows to override. The reason is recorded with the write (#857). |
 | `underLock` (service) | A check a calling service supplies, run on the gedra and its state under the lock before any edit (#856). The workflow save uses it; it is not a request field. |
 
@@ -728,6 +729,29 @@ fields, clears the ones of those it is not given, and leaves the others as store
   no control to clear it with, so keeping it would refuse every such save.
 
 The answer is one result per target: `{"gedraId": …, "outcomes": [{"traitId": …, "applied": true}]}`.
+
+### An old problem does not refuse an edit
+
+A rule may be tightened over data already stored, leaving a gedra with a value the rule now refuses. A write is judged by
+what it changes (#2139): when the entries it would leave have a problem, the entries as stored are checked as well, and
+the write is refused only for a problem that is new, or that is in a value it changed.
+
+- **The same problem** is the same entry, the same field, and the same kind of failure, with the same value there. It makes
+  no difference whether the edit left the old value out or sent it back unchanged. A required field that was missing before
+  may stay missing.
+- **A value the edit changed has to be valid**, even where the old one was worse. So does a stored value the edit did not
+  send but now contradicts.
+- **A list item is matched by its position.** A row added above an invalid one moves it, and the save is refused.
+- **The old problem stays visible.** The form's state is worked out again after the write, so the task reads as invalid and
+  the forms listing's `invalid` filter finds the form. A required field that is missing counts as a problem there.
+- **A page marks a problem the person can see.** The web app and `embed.js` leave an old problem in a field they do not show
+  to this rule, and still ask for one in a field they do show to be put right before saving.
+
+The recompute of computed values follows the same rule. A create and an import have nothing stored to compare with, so every
+problem refuses them, as does one in an entry the gedra did not have. What a workflow's form itself asks for is unchanged.
+
+A client's own endpoint checks trait data on the way in, before the gedra is read. It applies the same rule there, reading the
+gedra as the caller may read it, and the check under the lock still decides.
 
 ### How a patch runs
 

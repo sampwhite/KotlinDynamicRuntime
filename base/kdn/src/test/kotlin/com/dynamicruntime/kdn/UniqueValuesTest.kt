@@ -276,7 +276,7 @@ class UniqueValuesTest : StringSpec({
         mine.refused("four")
     }
 
-    "a value with nothing to compare, stored before its field was unique, is reported, and kept until its form is edited" {
+    "a value with nothing to compare, stored before its field was unique, is reported, and kept until it is changed" {
         val client = "unq1851l"
         setUnique(client, false)
         val mine = owner(client)
@@ -288,7 +288,9 @@ class UniqueValuesTest : StringSpec({
                 it.describe() shouldBe "1 row(s), 'title' of trait 'budget' would no longer validate (noLetterOrDigit)"
             }
         GedraConfigReload.reloadClient(cxt, client)
-        mine.expectError(EXC.badInput, GEP.patch, patchBody(bare, mapOf("note" to "n")))
+        // An edit that leaves the title alone is taken (issue #2139), and one that changes it has to name the form.
+        mine.postItems(GEP.patch, patchBody(bare, mapOf("note" to "n")))
+        mine.expectError(EXC.badInput, GEP.patch, patchBody(bare, mapOf("title" to "???")))
         mine.rename(bare, "Named")
         mine.refused("named")
     }
