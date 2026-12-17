@@ -516,7 +516,7 @@ val FileRefsSection = FC<FileRefsSectionProps> { props ->
                         placeholder = "Optional"
                         maxLength = FREF.maxDescriptionLength
                         disabled = status.running
-                        style = js("({ minWidth: 240 })")
+                        style = js("({ minWidth: 'min(240px, 100%)' })")
                         onChange = { e -> newDescription = e.target.value as String }
                     }
                 }

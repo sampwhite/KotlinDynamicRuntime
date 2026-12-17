@@ -219,9 +219,12 @@ body {
 .update-banner-reload:hover { background: rgba(255, 255, 255, .15); }
 
 /* A jump to an anchor -- an in-page link, or a document opened at a section -- stops below the sticky bar rather than
-   under it (issue #1125). The bar measures 57px at desktop and phone widths; the rest is room above the heading.
-   It applies to the browser's own anchor scroll and to scrollIntoView alike. */
-html { scroll-padding-top: 72px; }
+   under it (issue #1125). The bar measures 57px; the rest is room above the heading. It applies to the browser's own
+   anchor scroll and to scrollIntoView alike. On a narrow screen the session's chips are a second line of the bar
+   (issue #2148), which `--bar-chips` adds wherever something is placed below the bar: the 19px chip and 8px above it. */
+:root { --bar-chips: 0px; }
+@media (max-width: 760px) { :root:has(.app-bar .bar-badge) { --bar-chips: 27px; } }
+html { scroll-padding-top: calc(72px + var(--bar-chips)); }
 
 .app-bar {
     position: sticky;
@@ -324,6 +327,8 @@ html { scroll-padding-top: 72px; }
     letter-spacing: 0.06em;
     text-transform: uppercase;
     white-space: nowrap;
+    /* Whole at any width: a full bar cuts the sandbox chip's client name (`.sandbox-chip`) and the identity badge. */
+    flex: none;
 }
 
 /* The env-auth badge (issue #360), which is also the toggle. Styled as a control rather than a label because
@@ -469,6 +474,22 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 /* `min-width: 0` lets the group shrink below its content on a narrow window (issue #1002), so the identity badge --
    the one item that can -- cuts off with an ellipsis rather than pushing the bar's controls off screen. */
 .app-bar-right { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-bar-right > .hamburger { flex: none; }
+/* A narrow screen has no room for the session's chips beside the rest (issue #2148), so they are a line of their own:
+   the brand, who is signed in, and the menu's button on the first, the chips on the second. The group's box goes, so its
+   children take their places in the bar itself, and the menus then hang from the whole bar. */
+@media (max-width: 760px) {
+    .app-bar { flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; padding: 12px 14px; }
+    .app-bar-right { display: contents; }
+    .app-bar-left { max-width: 55%; }
+    /* From nothing up to its own width, so a long name is cut short rather than wrapping onto a line of its own. */
+    .app-bar .identity-badge { flex: 1 1 0; min-width: 0; max-width: max-content; margin-left: auto; }
+    /* Starts the second line; with no chips after it, it is nothing at all. */
+    .app-bar::after { content: ""; order: 1; flex: 0 0 100%; height: 0; }
+    .app-bar-right > .bar-badge, .app-bar-right > .build-badge, .app-bar-right > .ant-select { order: 2; margin-top: 8px; }
+    .app-bar-right > .bar-badge { letter-spacing: .03em; }
+    .app-bar .app-menu { right: 14px; max-width: calc(100vw - 28px); }
+}
 
 /* Who is signed in, in the bar rather than only inside the menu (issue #276). Quiet by default -- it is
    context, not a call to action -- and set apart when signed out, because that is the state a reader is
@@ -518,10 +539,10 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
     box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
     min-width: 190px;
     /* No taller than the window allows, scrolling within itself past that (issue #1303): it hangs off the sticky
-       bar, so scrolling the page could never reach an item below the window's edge. The 80px is the bar (57px),
-       the 8px gap above, and room below for the shadow. Every `.app-menu` takes it -- the user menu and the
-       sandbox note too, which can run as long. */
-    max-height: calc(100vh - 80px);
+       bar, so scrolling the page could never reach an item below the window's edge. The 80px is the bar (57px, and
+       its line of chips on a narrow screen), the 8px gap above, and room below for the shadow. Every `.app-menu`
+       takes it -- the user menu and the sandbox note too, which can run as long. */
+    max-height: calc(100vh - 80px - var(--bar-chips));
     overflow-y: auto;
     overflow-x: hidden;
 }
@@ -584,6 +605,7 @@ a:not([class]):hover { color: var(--accent-brighter); text-decoration: underline
 .user-menu { min-width: 12rem; }
 /* One line per user, however long its qualifier -- a sandbox client's id is (issue #1002). */
 .user-menu .app-menu-item { white-space: nowrap; }
+@media (max-width: 640px) { .user-menu .app-menu-item { white-space: normal; overflow-wrap: anywhere; } }
 .user-menu .app-menu-item:disabled { cursor: default; }
 
 /* The ↗ affordance on a menu item whose action leaves the app (issue #493) -- a quiet trailing glyph, not a
@@ -792,6 +814,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; }
 /* Adding one, under the list: an id and what it is for, then how -- an upload, or a file the deployment keeps. */
 .file-ref-add { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; }
 .file-ref-add-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.file-ref-add-row > * { max-width: 100%; }
 /* Finding one among many (issue #1190): words in an id or what it is for, and a toggle per mark the list carries. */
 .file-ref-find { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 4px 0 12px; }
 /* A field with its name above it: what a screen reader still says once something is typed. */
@@ -1886,7 +1909,17 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
     border: 1px dashed var(--border-admin);
     color: var(--text);
     cursor: pointer;
+    /* A name too long for the bar is cut short, and "Sandbox" never is (issue #2148): the tooltip and the popover have
+       the whole name. */
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 108px;
+    justify-content: center;
 }
+/* On the line of chips (`.app-bar-right`), from that least width up to its own, so it is cut short before it wraps. */
+@media (max-width: 760px) { .sandbox-chip { flex: 1 1 108px; max-width: max-content; } }
+.sandbox-chip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sandbox-chip-word { flex: none; white-space: pre; }
 /* A shared demo space (issue #1248): a chip on every page that what the caller does here, other visitors see. Dotted,
    in the accent colour, so it reads unlike the sandbox and admin cues -- and in words, not colour alone. */
 .shared-demo-chip {
@@ -1946,7 +1979,7 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
    links, and its one button. Side by side where the page is wide enough, so a few short cards do not make a long page. */
 .home-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     gap: 0 16px;
     align-items: start;
 }
@@ -2310,8 +2343,11 @@ body.dv-resizing, body.dv-resizing * { cursor: col-resize !important; }
    a shade darker than the card as a copy file is. The panels carry the card's vertical rhythm, which a panel's
    children would otherwise lose, not being the card's own. A panel scrolled to by its link clears the fixed app bar. */
 .client-header > * + * { margin-top: 8px; }
+/* A client's ID is one long word, which its title, its chips, and the panels' words name: it may break rather than widen
+   a phone's page (issue #2148). */
+.client-header, .client-def-group, .panel > .subtitle { overflow-wrap: anywhere; }
 .client-header-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.client-header-line .user-mark { margin: 0; }
+.client-header-line .user-mark { margin: 0; white-space: normal; }
 .client-banner {
     padding: 8px 14px;
     border: 1px solid color-mix(in oklab, var(--accent-bright) 50%, var(--border));
@@ -2431,21 +2467,24 @@ body.dv-resizing, body.dv-resizing * { cursor: col-resize !important; }
 .pending-edits-count { color: #fcd34d; font-weight: 600; }
 /* A sticky save bar -- the copy editor's -- holds the window's foot while its changes are pending: the bar goes to the
    top instead, under the app bar, rather than covering its Save. */
-body:has(.save-bar-sticky) .pending-edits-bar { top: 72px; bottom: auto; }
+body:has(.save-bar-sticky) .pending-edits-bar { top: calc(72px + var(--bar-chips)); bottom: auto; }
 /* Inside a long panel (issue #1891): its sections' links under its heading, and at each section's end a link back up. */
 .panel-section-links { font-size: .9rem; color: var(--text-muted); }
 .section-back-link { font-size: .85rem; color: var(--text-muted); text-align: right; }
-.panel h3[id] { scroll-margin-top: 84px; }
+.panel h3[id] { scroll-margin-top: calc(84px + var(--bar-chips)); }
 .panel {
     margin-top: 20px;
     padding: 16px 20px 20px;
     border: 1px solid var(--border);
     border-radius: 12px;
     background: color-mix(in oklab, var(--surface-raised), var(--surface-page) 40%);
-    scroll-margin-top: 84px;
+    scroll-margin-top: calc(84px + var(--bar-chips));
 }
 .card > .panel { margin-top: 20px; }
 .panel > * + * { margin-top: 14px; }
+/* A select is given a least width where it is drawn, often more than a panel has on a phone (issue #2148); there it takes
+   the room its row has instead. `!important` because that width is an inline style. */
+@media (max-width: 480px) { .panel .row > .ant-select { flex: 1 1 140px; min-width: 0 !important; max-width: 100%; } }
 .panel > h3, .panel > .what-is-this-heading:not(:first-child) { margin-top: 24px; }
 .panel > .what-is-this-heading:first-child { margin-top: 0; }
 /* A panel with no explanation of its own (Definition, publishing, Retirement) is headed by a bare h2, whose own top
@@ -2476,7 +2515,7 @@ body:has(.save-bar-sticky) .pending-edits-bar { top: 72px; bottom: auto; }
 .client-def-group > * + * { margin-top: 6px; }
 .client-def-group > .what-is-this-heading { margin-bottom: 4px; }
 .client-def-group .field-label { min-width: 170px; }
-@media (max-width: 560px) { .client-def-groups { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .client-def-groups { grid-template-columns: minmax(0, 1fr); } }
 .disclosure > summary { cursor: pointer; color: var(--accent-bright); }
 .disclosure > summary:hover { color: var(--accent-brighter); }
 /* A summary that is a section's heading (issue #1891) reads as the summary line, not as a heading set apart. */
@@ -2494,7 +2533,10 @@ body:has(.save-bar-sticky) .pending-edits-bar { top: 72px; bottom: auto; }
 .user-structure-person { font-weight: 600; }
 .user-structure-arrow { color: var(--text-faint); }
 .user-structure .user-mark { margin: 0; }
-.user-structure-current { border-color: var(--accent-bright); color: var(--text); }
+/* On more than one line where a long client name needs it (issue #2148), so its corners are a box's, not a pill's. */
+.user-structure .user-structure-current {
+    border-color: var(--accent-bright); border-radius: 10px; color: var(--text); white-space: normal; overflow-wrap: anywhere;
+}
 .user-structure-flag { margin: 0; }
 .api-keys .api-key-dead td { color: var(--text-muted); }
 .api-key-actions { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -2523,7 +2565,7 @@ body:has(.save-bar-sticky) .pending-edits-bar { top: 72px; bottom: auto; }
 .bundle-editor-json pre { margin: 4px 0 12px; padding: 8px 10px; overflow-x: auto; background: var(--surface-raised); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
 /* Editing (issue #1460): the save bar, and what a save answers, stay in view below the app bar while the bundles
    scroll beneath them; a long answer (an impact report) scrolls within. */
-.bundle-editor-save { position: sticky; top: 64px; z-index: 5; margin: 8px 0; padding: 8px 10px; max-height: 50vh; overflow-y: auto; background: var(--surface-raised); border: 1px solid var(--border); border-radius: 6px; }
+.bundle-editor-save { position: sticky; top: calc(64px + var(--bar-chips)); z-index: 5; margin: 8px 0; padding: 8px 10px; max-height: 50vh; overflow-y: auto; background: var(--surface-raised); border: 1px solid var(--border); border-radius: 6px; }
 .bundle-editor-savebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bundle-editor-savebar > span { margin-right: auto; }
 /* An entry's column heading, and beside the first the page's switch to portable form. */

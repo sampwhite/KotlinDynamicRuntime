@@ -337,6 +337,16 @@ the page on screen starts that page over as the menu's entry does. It is a word,
 thin rule it draws itself, underlined when its page is the one on screen, and hidden at 640 pixels and narrower
 (`.app-bar-link`), where the session's chips need the room and the menu has the item. The backend refuses the mark on an item that opens no page (`collectBarIssues`).
 
+**At 760 pixels and narrower the bar has two lines** (issue #2148): the brand, who is signed in, and the menu's button,
+then the session's chips. It is done in `app.css` alone, under `.app-bar-right`, whose box goes so its children are placed
+in the bar itself. The chips stay whole at any width, and what gives way is a client's name in the sandbox's chip (never
+its "Sandbox") and the identity badge. Something placed below the bar adds `--bar-chips`, the second line's height, which
+is zero where there is none. A new chip is checked at 375 pixels beside the others: a third line is not counted there.
+
+**No page scrolls sideways on a phone** (check at 375 and 320 pixels, with a long client name and its ID). A control's
+least width is `min(320px, 100%)` rather than a bare 320, and a grid's column `minmax(min(280px, 100%), 1fr)`. A select in
+a panel's row takes the row's room on a phone whatever its width says.
+
 ## Buttons and links on the form surfaces (issue #726)
 
 The form view and edit pages draw two kinds of control, and which one a control gets is decided **by what it
