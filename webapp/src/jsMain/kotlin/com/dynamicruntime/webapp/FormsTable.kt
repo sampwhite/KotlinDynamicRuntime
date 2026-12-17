@@ -494,10 +494,12 @@ private val FormStatusCell = FC<FormStatusCellProps> { props ->
  * The User column (issue #562), for a caller who sees other users' documents: the owner's name with the email
  * in small type beneath, or either alone. The backend sends `ownerName` only when the account has a name
  * that is not its email, so the cell renders what arrives rather than comparing the two; and to a visitor of a shared
- * demo it sends no other person's email (issue #2039, #VPRIV), so there the name stands alone. After the first line --
+ * demo it sends no other person's email (issue #2039), so there the name stands alone. After the first line --
  * the name, or the email when there is none -- a small tag says which of the person's users owns it (issue #1097):
  * `Admin`, `Member B` (`personaTag`; none for a plain member), a pill rather than bracketed text so it never reads as
  * part of the name, with the full label (`userKeyLabel`) on hover.
+ *
+ * Theme: #VPRIV.
  */
 private fun ownerColumn(sortColumn: String?, descending: Boolean): dynamic {
     // Sortable by the owner name (issue #666); the cell still renders the name-over-email block, so the sort key

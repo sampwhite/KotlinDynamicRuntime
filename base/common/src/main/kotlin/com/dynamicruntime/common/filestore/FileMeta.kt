@@ -60,6 +60,9 @@ class FileMeta(
         return out
     }
 
+    /** This metadata without [key] of its [extra], for a reader who may not be told it. */
+    fun withoutExtra(key: String): FileMeta = FileMeta(mimeType, size, hash, uploadedAt, fileName, uploadedBy, client, extra - key)
+
     /** This metadata as the text of the file kept beside the content. */
     fun toFileText(): String = toJsonMap().toJsonStr()
 

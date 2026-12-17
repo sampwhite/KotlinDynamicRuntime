@@ -220,13 +220,14 @@ class AuthUserRow(
      * beside the fields themselves; `UserService.listUsers` applies it after extraction, since [name] is not an SQL
      * column. A placeholder username is never matched: it holds the client and persona, so a term such as the
      * client's id would match every user who has not chosen one (issue #1298). Without [withAddress] -- for a caller
-     * this user's address is hidden from (issue #2039) -- neither the address nor a public name that is the address
-     * matches, so a search cannot tell them whether somebody's address is there.
+     * this user's address is hidden from (issue #2039) -- neither the address nor a name that is an address matches, so a
+     * search cannot tell them whether somebody's address is there.
      */
     fun matchesSearch(lowerTerm: String, withAddress: Boolean = true): Boolean =
         (withAddress && primaryId.lowercase().contains(lowerTerm)) ||
-            (publicName().let { withAddress || it != primaryId } && publicName().lowercase().contains(lowerTerm)) ||
-            (name?.lowercase()?.contains(lowerTerm) == true)
+            listOfNotNull(publicName(), name).any {
+                (withAddress || !UserFieldUsers.looksLikeAddress(it)) && it.lowercase().contains(lowerTerm)
+            }
 
     /**
      * Loads a [UserProfile] from this row -- the acting/display identity for a logged-in user. A convenience
@@ -278,13 +279,18 @@ class AuthUserRow(
      * [ADF.actsAsClient]). Read through `SandboxAccess`, so the console says what the gate does.
      *
      * A visitor of a shared demo reading another person's user is not told its address (issue #2039,
-     * [VisitorPrivacy]): [ADF.primaryId] is absent -- and a placeholder [ADF.username], which holds it -- and
-     * [ADF.addressHidden] says why.
+     * [VisitorPrivacy]): [ADF.primaryId] is absent -- and a placeholder [ADF.username], which holds it, and an
+     * [ADF.name] that is an address -- and [ADF.addressHidden] says why.
      */
     fun toAdminInfo(cxt: KdrCxt): Map<String, Any?> {
         // A placeholder username holds the address too ([placeholderUsername]), so it goes with it.
         val own = if (VisitorPrivacy.hidesAddressOf(cxt, this)) {
-            ownAdminInfo() - listOfNotNull(ADF.primaryId, ADF.username.takeIf { needsRealUsername }) + (ADF.addressHidden to true)
+            val withheld = listOfNotNull(
+                ADF.primaryId,
+                ADF.username.takeIf { needsRealUsername },
+                ADF.name.takeIf { name?.let(UserFieldUsers::looksLikeAddress) == true },
+            )
+            ownAdminInfo() - withheld + (ADF.addressHidden to true)
         } else {
             ownAdminInfo()
         }

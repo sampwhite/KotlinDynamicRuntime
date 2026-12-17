@@ -717,12 +717,14 @@ private class SubjectReader(val c: KdrCxt, val client: String, val scope: ReadSc
 
     /**
      * The owner as a report reads it: without another person's address for a visitor of a shared demo, nor any address
-     * in a shared demo's snapshot (issue #2039, [VisitorPrivacy.reportAddress]), its public name included.
+     * in a shared demo's snapshot (issue #2039, [VisitorPrivacy.reportAddress]), its names included.
+     *
+     * Theme: #VPRIV.
      */
     private fun ownerOf(user: AuthUserRow): Map<String, Any?> = mapOf(
         RUSR.userId to user.userId,
-        RUSR.name to user.name,
-        RUSR.publicName to VisitorPrivacy.reportPublicName(c, client, user),
+        RUSR.name to VisitorPrivacy.reportName(c, client, user, user.name),
+        RUSR.publicName to VisitorPrivacy.reportName(c, client, user, user.publicName()),
         RUSR.email to VisitorPrivacy.reportAddress(c, client, user),
         RUSR.persona to user.persona,
         RUSR.org to user.org,

@@ -160,7 +160,7 @@ fun apiKeySchema(cxt: KdrCxt): SchModule = schemaModule(cxt, "kdr.apiKey") {
  * -- a visitor of a shared demo, who may join as its administrator, sees no other person's (issue #2039).
  */
 private fun ApiKeyInfo.withOwner(c: KdrCxt, owner: AuthUserRow): ApiKeyInfo =
-    copy(ownerName = owner.name, ownerAddress = VisitorPrivacy.shownAddress(c, owner))
+    copy(ownerName = VisitorPrivacy.nameBesideAddress(c, owner), ownerAddress = VisitorPrivacy.shownAddress(c, owner))
 
 /** How many keys an administrator's listing shows when the request names no `limit`. */
 private const val defaultListLimit = 200
@@ -274,13 +274,13 @@ private fun requireMayActAs(c: KdrCxt, owner: AuthUserRow) {
 /**
  * The names of the users who made [rows]' keys, by id, for those made by somebody other than the owner. [scope] limits
  * whom an administrator's listing names, as it limits whom they see; a person's own listing ([ownerId]) names its
- * makers whoever they are, since an administrator who made a key for you made it in your name. One with no name is
- * named by address, where the caller may see it ([VisitorPrivacy]), and is otherwise left out.
+ * makers whoever they are, since an administrator who made a key for you made it in your name. One with no name of any
+ * kind is named by address, where the caller may see it ([VisitorPrivacy]), and is otherwise left out.
  */
 private fun creatorNamesOf(c: KdrCxt, rows: List<Map<String, Any?>>, ownerId: Long?, scope: ReadScope?): Map<Long, String> {
     val ids = rows.mapNotNull { row -> row[PF.createdBy].toOptLong()?.takeIf { it != row[PF.userId].toOptLong() } }.toSet()
     if (ids.isEmpty()) return emptyMap()
     val users = UserService.get(c).queryUsersByIds(c, ids, scope ?: ReadScope.unrestricted)
     return users.values.filter { ownerId == null || it.userId != ownerId }
-        .mapNotNull { u -> (u.name ?: VisitorPrivacy.shownAddress(c, u))?.let { u.userId to it } }.toMap()
+        .mapNotNull { u -> VisitorPrivacy.shownName(c, u)?.let { u.userId to it } }.toMap()
 }

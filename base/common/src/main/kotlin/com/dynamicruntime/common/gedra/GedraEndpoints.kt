@@ -1997,7 +1997,7 @@ private fun prefillOwnerAttributes(cxt: KdrCxt, declared: WfDeclared, ownerUserI
     // A visitor of a shared demo prefills no other person's address into a form (issue #2039, #VPRIV).
     return mapOf(
         PFO.publicName to VisitorPrivacy.shownPublicName(cxt, owner),
-        PFO.name to owner.name,
+        PFO.name to VisitorPrivacy.shownProfileName(cxt, owner),
         PFO.email to VisitorPrivacy.shownAddress(cxt, owner),
     )
 }
@@ -2205,7 +2205,7 @@ private fun ownerFields(cxt: KdrCxt, owner: AuthUserRow?): Map<String, Any?> =
  */
 private fun userBlockFields(cxt: KdrCxt, user: AuthUserRow): Map<String, Any?> {
     val block = linkedMapOf<String, Any?>()
-    ownerSortName(cxt, user)?.takeIf { it != user.primaryId }?.let { block[DUF.name] = it }
+    VisitorPrivacy.nameBesideAddress(cxt, user)?.let { block[DUF.name] = it }
     VisitorPrivacy.shownAddress(cxt, user)?.let { block[DUF.email] = it }
     block[DUF.persona] = user.persona
     if (user.personaSuffix.isNotEmpty()) block[DUF.personaSuffix] = user.personaSuffix

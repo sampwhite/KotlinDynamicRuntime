@@ -10,6 +10,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.filestore.FMETA
 import com.dynamicruntime.common.filestore.FileMeta
 import com.dynamicruntime.common.filestore.fileMetaEndpoint
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.overseenClient
 import com.dynamicruntime.common.gedra.overseenClientField
 import com.dynamicruntime.common.http.request.ContentData
@@ -175,7 +176,7 @@ fun clientWebSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, WAS.namespace) {
     ) { c, request ->
         val assets = ClientWebAssetService.get(c)
         val named = namedSlot(c, assets, request)
-        assets.meta(c, named.client, named.def.slot) ?: throw named.empty()
+        assets.meta(c, named.client, named.def.slot)?.let { VisitorPrivacy.shownUpload(c, it, WAS.uploadedByName) } ?: throw named.empty()
     }
 
     // What a link to the site shows (issue #1783): the deployment's, the same for every client, so it is read in the
@@ -244,7 +245,11 @@ private fun slotShown(cxt: KdrCxt, assets: ClientWebAssetService, client: String
     val own = assets.ownPackaged(cxt, client, def.slot)?.meta
     val packaged = own ?: assets.defaultPackaged(cxt, def.slot)?.meta
     return when {
-        uploaded != null -> slotItem(def, uploaded, WAS.sourceUpload, packageId, packaged != null)
+        // Without its uploader's address, for a visitor of a shared demo. Theme: #VPRIV.
+        uploaded != null -> {
+            val shown = VisitorPrivacy.shownUpload(cxt, uploaded, WAS.uploadedByName)
+            slotItem(def, shown, WAS.sourceUpload, packageId, packaged != null)
+        }
         own != null -> slotItem(def, own, WAS.sourcePackage, packageId, true)
         else -> slotItem(def, packaged, WAS.sourceDefault, packageId, packaged != null)
     }

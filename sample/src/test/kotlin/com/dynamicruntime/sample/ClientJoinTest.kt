@@ -1,38 +1,73 @@
 package com.dynamicruntime.sample
 
+import com.dynamicruntime.common.cfact.CScope
+import com.dynamicruntime.common.content.UIC
 import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.UPF
-import com.dynamicruntime.common.exception.EXC
-import com.dynamicruntime.common.gedra.ClientService
-import com.dynamicruntime.common.gedra.JOIN
-import com.dynamicruntime.common.gedra.VisitorPrivacy
-import com.dynamicruntime.common.http.request.ROLE
-import com.dynamicruntime.common.simulation.DesignDemo
-import com.dynamicruntime.common.user.ADEP
-import com.dynamicruntime.common.endpoint.clientPath
-import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.datafile.DFILE
 import com.dynamicruntime.common.endpoint.EI
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.fileref.FREF
+import com.dynamicruntime.common.gedra.CCT
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientJoinRole
+import com.dynamicruntime.common.gedra.ClientService
+import com.dynamicruntime.common.gedra.ClientUsageType
 import com.dynamicruntime.common.gedra.DUF
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GSORT
-import com.dynamicruntime.common.endpoint.EP
-import com.dynamicruntime.common.user.AKEY
+import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.JOIN
+import com.dynamicruntime.common.gedra.VisitorPrivacy
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.sandboxOf
+import com.dynamicruntime.common.gedra.workflow.PFO
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFP
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfParams
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.WfWindow
+import com.dynamicruntime.common.gedra.workflow.WfWindows
+import com.dynamicruntime.common.gedra.workflow.prefillFromOwner
+import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.home.HEP
+import com.dynamicruntime.common.home.HFLD
+import com.dynamicruntime.common.http.request.ContentData
+import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.simulation.DesignDemo
 import com.dynamicruntime.common.sql.PF
-import com.dynamicruntime.common.user.USF
+import com.dynamicruntime.common.user.ADEP
 import com.dynamicruntime.common.user.ADF
-import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
+import com.dynamicruntime.common.user.AKEY
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.user.UCF
+import com.dynamicruntime.common.user.USF
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOfStrings
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
+import com.dynamicruntime.common.util.toOptStr
+import com.dynamicruntime.common.webasset.WAS
 import com.dynamicruntime.kdn.confdemo.ConfDemo
 import com.dynamicruntime.sample.gedra.SC
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
@@ -42,11 +77,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
-import com.dynamicruntime.common.home.HEP
-import com.dynamicruntime.common.home.HFLD
-import com.dynamicruntime.common.content.UIC
-import com.dynamicruntime.common.gedra.sandboxOf
-import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import kotlin.time.Duration.Companion.days
 
 /**
  * Joining a demo client from `public` (issue #1248): on a reference deployment, a visitor becomes an administrator of
@@ -365,9 +396,10 @@ class ClientJoinTest : StringSpec({
         bobsKey[AKEY.ownerName] shouldBe "Bob"
         ada.postData(AKEY.adminRevoke, mapOf(AKEY.keyId to bobsKey[AKEY.keyId])).toString() shouldNotContain domain
 
-        // A report's and a prefill's public name go the same way as the address they would repeat.
+        // A report's name goes the same way as the address it would repeat.
         val cyRow = users.queryByUserId(reference, cy.userId).shouldNotBeNull()
-        VisitorPrivacy.reportPublicName(reference.mkSubContext("snapshot", ConfDemo.client), ConfDemo.client, cyRow) shouldBe null
+        val snapshot = reference.mkSubContext("snapshot", ConfDemo.client)
+        VisitorPrivacy.reportName(snapshot, ConfDemo.client, cyRow, cyRow.publicName()) shouldBe null
 
         // The deployment's own administrator is no visitor, and is told each address as before.
         val root = TestUser.createFullAdmin(reference, "root$domain")
@@ -375,6 +407,103 @@ class ClientJoinTest : StringSpec({
             seen[bobId].shouldNotBeNull()[DUF.email] shouldBe "bob$domain"
             seen[cy.userId].shouldNotBeNull()[DUF.email] shouldBe "cy$domain"
         }
+    }
+
+    "nor is a visitor told one by an approval, a prefill, a setting, an image, or a name that is an address (issue #2039)" {
+        val client = "toldby2039"
+        val domain = "@$client.test"
+        val users = UserService.get(reference)
+        val setup = reference.mkSubContext("setup", client).also { it.userId = 20390L }
+        val config = gedraConfig(reference, "main", clientNamespace(client), client) {
+            defineClient(
+                ClientDef(
+                    clientId = client, name = "Named", usageType = ClientUsageType.demo, audience = ClientAudience.internal,
+                    enabledEnvironments = setOf(ENV.unit, ENV.local), includedTraits = listOf(GT.name),
+                    userLabels = listOf("reviewer"),
+                    joinRoles = listOf(ClientJoinRole("organizer", "Organizer", PERSONA.admin, "Run it.")),
+                ),
+            )
+            trait("ContactEntry", "contact", setOf(GedraDataType.formDoc), "Whose form it is.") {
+                property("publicName", "What others call them.")
+            }
+            cfact("accepted", "named", "The form is accepted.", scope = CScope.engagement)
+            workflow("details", WfEntry.coreDetails) {
+                task("fill", "Fill it in") {
+                    trait("contact", required = false)
+                    function(prefillFromOwner { userAttribute = PFO.publicName; targetTrait = "contact"; targetValuePath = "publicName" })
+                    save("go", "Save", WfSaveKind.edit)
+                }
+            }
+            workflow("review", WfEntry.normal) {
+                task("accept", "Accept it") {
+                    approval("accepted", "Accept this form?", "Accept")
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        }
+        GedraConfigService.get(reference).writeConfig(setup, config)
+        GedraConfigReload.reloadClient(reference, client)
+
+        // Cy administers the client with neither a name nor a username. Dee's name is an address, and she has a username.
+        val cy = TestUser.create(reference, "cy$domain", level = ROLE.admin, userClient = client)
+        val dee = TestUser.create(reference, "dee$domain", userClient = client, name = "dee$domain")
+        users.queryByUserId(reference, dee.userId).shouldNotBeNull().let { it.username = "dee2039"; users.updateUser(reference, it) }
+        cy.postData(UADEP.userSetLabels, mapOf(ADF.userId to cy.userId, ADF.labels to listOf("reviewer")))
+        fun form(who: TestUser) = who.postItem(
+            GEP.formDocCreate, mapOf(GDF.entries to listOf(mapOf(GE.traitId to GT.name, GE.data to mapOf(GT.nameField to "A form")))),
+        )[GDF.gedraId].toOptStr().shouldNotBeNull()
+        val cysForm = form(cy)
+        val deesForm = form(dee)
+        dee.postData(GEP.workflowEngage, mapOf(GDF.gedraId to deesForm, WFD.workflowId to "review"))
+        cy.postData(GEP.workflowApprove, mapOf(GDF.gedraId to deesForm, GDF.workflowId to "review", GDF.taskId to "accept"))
+        val windows = WfWindows(lifetime = WfWindow(end = reference.instanceNow() + 30.days))
+        cy.postData(UADEP.clientWorkflowParams, mapOf(WFD.workflowId to "review", WFP.params to WfParams(windows).toInfo()))
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+        val image = ContentData(png, "image/png", saveAsFilename = "icon.png", inLine = false)
+        cy.upload(UADEP.clientWebUpload, mapOf(WAS.slot to WAS.favicon, WAS.file to image))[EP.status] shouldBe null
+        cy.upload(UADEP.clientFilesUpload, mapOf(CCT.refId to "logo", FREF.file to image))[EP.status] shouldBe null
+        dee.postData(AKEY.selfCreate, mapOf(AKEY.name to "a program"))
+
+        // Everything that names either of them, as the page it is on reads it.
+        fun taskOf(who: TestUser, gid: String, workflowId: String) =
+            who.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId))[WFD.tasks].toJsonListOfMaps().single()
+        fun namedTo(who: TestUser): Map<String, Any?> = mapOf(
+            "approval" to taskOf(who, deesForm, "review")[WVF.approval],
+            "prefill" to taskOf(who, cysForm, "details")[WVF.entries],
+            "settings" to who.getItem(UADEP.clientWorkflows),
+            "web images" to who.getItems(UADEP.clientWeb),
+            "a web image's record" to who.getItem(UADEP.clientWebDownloadMeta, mapOf(WAS.slot to WAS.favicon)),
+            "file refs" to who.getItems(UADEP.clientFiles),
+            "a file ref's record" to who.getItem(UADEP.clientFilesDownloadMeta, mapOf(CCT.refId to "logo")),
+        )
+        // Cy, who is no visitor, finds the address in each: so a visitor's not finding it says something.
+        for ((what, read) in namedTo(cy)) withClue(what) { read.toString() shouldContain "cy$domain" }
+
+        val ada = TestUser.create(reference, "ada$domain", name = "Ada")
+        join(ada, client, "organizer", name = null)
+        for ((what, read) in namedTo(ada)) withClue(what) { read.toString() shouldNotContain domain }
+
+        // Dee's name is withheld, being an address, and her username is shown in its place.
+        val owner = ada.getItems(GEP.formDocs, mapOf(EI.includeUsers to true)).first { it[GDF.gedraId] == deesForm }[GDF.owner]
+        owner.toJsonMapOrEmpty()[DUF.name] shouldBe "dee2039"
+        ada.getItems(AKEY.adminKeys).single { it[PF.userId].toOptLong() == dee.userId }[AKEY.ownerName] shouldBe "dee2039"
+        ada.getItems(GEP.formDocUserCandidates, mapOf(EI.q to "dee")).map { it[GDF.shownName] } shouldBe listOf("dee2039")
+
+        // The Files page and a report show the name on the profile alone, so each is sent none.
+        dee.postItem(DFILE.beginPath, mapOf(DFILE.name to "icon.png", DFILE.mimeType to "image/png", DFILE.declaredSize to png.size))
+        dee.getItems(DFILE.listPath).single()[DFILE.ownerName] shouldBe "dee$domain"
+        ada.getItems(DFILE.listPath).single()[DFILE.ownerName] shouldBe null
+        val deeRow = users.queryByUserId(reference, dee.userId).shouldNotBeNull()
+        VisitorPrivacy.reportName(reference.mkSubContext("snapshot", client), client, deeRow, deeRow.name) shouldBe null
+        VisitorPrivacy.reportName(reference.mkSubContext("snapshot", client), client, deeRow, deeRow.publicName()) shouldBe "dee2039"
+
+        // The Users page is sent neither, finds nobody by one, and an edit that sends no name back keeps the one withheld.
+        val listed = ada.getItems(UADEP.users)
+        listed.map { it[ADF.userId].toOptLong() } shouldContainAll listOf(cy.userId, dee.userId)
+        listed.filter { it[ADF.userId].toOptLong() in listOf(cy.userId, dee.userId) }.toString() shouldNotContain domain
+        ada.getItems(UADEP.users, mapOf(ADF.search to "dee$domain")) shouldBe emptyList()
+        ada.postData(UADEP.userSetName, mapOf(ADF.userId to dee.userId, ADF.isEntity to true))
+        users.queryByUserId(reference, dee.userId).shouldNotBeNull().let { it.name to it.isEntity } shouldBe ("dee$domain" to true)
     }
 
     "a join sent no name takes the person's own, as the role shows it, and one sent is kept as it is (issue #2125)" {

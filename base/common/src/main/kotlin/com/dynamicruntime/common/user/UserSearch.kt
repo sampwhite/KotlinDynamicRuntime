@@ -218,11 +218,11 @@ fun searchUserRows(
     hidesAddress: (AuthUserRow) -> Boolean = { false },
 ): UserSearchPage {
     var matched = rows.asSequence()
-    // A row whose address the caller may not see (issue #2039) offers no text that is its address -- the email, or a
-    // public name that is the address -- to any term, and sorts as having none, so neither a match nor an order tells
+    // A row whose address the caller may not see (issue #2039) offers no text that is an address -- the email, or a
+    // name that is one -- to any term, and sorts as having none, so neither a match nor an order tells
     // the caller what the address is.
     fun shownTexts(row: AuthUserRow, texts: List<String>): List<String> =
-        if (hidesAddress(row)) texts.filterNot { it.equals(row.primaryId, ignoreCase = true) } else texts
+        if (hidesAddress(row)) texts.filterNot(UserFieldUsers::looksLikeAddress) else texts
 
     for ((fieldName, term) in criteria.textTerms) {
         val field = userSearchFieldsByName[fieldName]?.takeIf { it.textsOf != null } ?: continue
@@ -264,7 +264,7 @@ fun searchUserRows(
     val field = UserSearchField(
         chosen.name, chosen.textsOf, chosen.substring,
         sortOf = { row ->
-            chosen.sortOf(row).takeUnless { hidesAddress(row) && it is String && it.equals(row.primaryId, ignoreCase = true) }
+            chosen.sortOf(row).takeUnless { it is String && UserFieldUsers.looksLikeAddress(it) && hidesAddress(row) }
         },
         anyTextsOf = chosen.anyTextsOf,
     )

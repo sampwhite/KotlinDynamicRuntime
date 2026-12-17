@@ -531,7 +531,10 @@ private fun userAdminModule(cxt: KdrCxt, namespace: String, published: Boolean, 
         // The name is kept across a change of the flag rather than cleared with it: a personal account has a
         // full name just as a business has a business name, so clearing `isEntity` reclassifies the name
         // instead of discarding it. Sending an empty name is still how a caller unsets it.
-        row.name = request[ADF.name].toOptStr() // the row normalizes
+        val name = request[ADF.name].toOptStr()
+        // A name withheld from the caller, being an address (issue #2039, #VPRIV), reads as none, so none sent back keeps it.
+        val withheld = row.name != null && VisitorPrivacy.shownProfileName(c, row) == null
+        if (!withheld || !name.isNullOrBlank()) row.name = name // the row normalizes
         userService(c).updateUser(c, row)
         LogAuth.info(c) { "Admin ${c.userProfile.userId} set user $userId name/isEntity=$isEntity." }
         row.toAdminInfo(c)

@@ -60,7 +60,15 @@ object UserFieldUsers {
      * falls back to their address -- shown only to a reader who may see it. Null when the reader may be shown no name.
      */
     fun shownName(cxt: KdrCxt, user: AuthUserRow, seesAddresses: Boolean): String? =
-        user.shownName().takeIf { !looksLikeAddress(it) || seesAddressOf(cxt, user, seesAddresses) }
+        nameFor(user) { seesAddressOf(cxt, user, seesAddresses) }
+
+    /**
+     * What [user] is called ([AuthUserRow.shownName]) to a reader who [seesAddress] of theirs or not: the first of their name
+     * and their public name that is no address the reader may not see, so a name that is an address gives way to a username
+     * they chose. Null when neither may be shown.
+     */
+    fun nameFor(user: AuthUserRow, seesAddress: () -> Boolean): String? =
+        listOfNotNull(user.name, user.publicName()).firstOrNull { !looksLikeAddress(it) || seesAddress() }
 
     /**
      * The names the caller on [cxt] is shown for [ids], users of [client] (issue #1937), from one read of them: what a
