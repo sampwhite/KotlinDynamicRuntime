@@ -408,10 +408,12 @@ private fun claimKeyOf(req: Map<String, Any?>): ClaimKey = ClaimKey(
 
 /**
  * The fields a member site's page adds to registering or signing in (issue #2006): the site, whose client the visitor
- * joins, and their acknowledgment of a shared demo space.
+ * joins or already has a user in, and their acknowledgment of a shared demo space.
  */
 private fun InputFieldsBuilder.siteFields() {
-    field(AFLD.site, "The live member site the visitor comes from; they join its client.") { maxLength = siteNameMaxLength }
+    field(AFLD.site, "The live member site the visitor comes from; they join its client, or sign in as the user they have there.") {
+        maxLength = siteNameMaxLength
+    }
     field(AFLD.acknowledged, "With a site whose client is a shared demo space: the visitor acknowledged that others see what they do.") {
         type = SCT.boolean
     }

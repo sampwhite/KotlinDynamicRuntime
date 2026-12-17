@@ -224,7 +224,7 @@ object AuthApi {
     /**
      * Logs a returning user in by verification code. A member site's page names its [site] (issue #2006): the person is
      * signed in as their user in its client, which they get when they have none, with [acknowledged] for a shared demo
-     * space.
+     * space, unless the site is for its client's existing users alone (issue #2145).
      */
     suspend fun loginByCode(
         loginId: String, token: String, code: String, site: String? = null, acknowledged: Boolean = false,

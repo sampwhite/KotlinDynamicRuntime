@@ -36,7 +36,8 @@ object SITE {
         "KDR_SITES", group = ENVGRP.application, defaultDoc = "unset: no site is live",
         description = "The member sites this deployment runs (issue #2006), by name, comma-separated: sites the loaded " +
             "components declare, each naming the client its visitors join. A page of a live site names it when its " +
-            "visitor registers or signs in, and the visitor joins the site's client. On a node behind the env gate " +
+            "visitor registers or signs in, and the visitor joins the site's client, unless the site is only for " +
+            "those who already have a user there. On a node behind the env gate " +
             "(`KDR_ENV_GATE`), a live site's calls pass without env access. At most one live site may serve pages, " +
             "which the node serves under its content root (`/cp`); with none, `/cp` opens the web application. A " +
             "flavor may set it.",
@@ -46,20 +47,24 @@ object SITE {
     val namePattern = Regex("[a-z][A-Za-z0-9]*")
 
     /**
-     * The calls a site's pages make to register and sign a visitor in, and to say who is signed in, as `embed.js` makes
-     * them: what a live site that takes members ([SiteDef.takesMembers]) opens on a node behind the env gate, besides
-     * [copyCall] and its own [SiteDef.publicCalls].
+     * The calls a site's pages make to sign a person in and out, and to say who is signed in, as `embed.js` makes them: what
+     * a live site that signs anyone in ([SiteDef.signIn]) opens on a node behind the env gate, besides [copyCall] and its own
+     * [SiteDef.publicCalls].
      */
-    val authCalls: List<String> = listOf(
+    val signInCalls: List<String> = listOf(
         "GET ${AEP.createToken}",
+        "POST ${AEP.userSendVerify}",
+        "POST ${AEP.loginByCode}",
+        "GET ${AEP.selfInfo}",
+        "GET ${AEP.logout}",
+    )
+
+    /** The calls a site's pages make that may register a visitor, which a site open to [SiteSignIn.anyone] opens as well. */
+    val registerCalls: List<String> = listOf(
         "POST ${AEP.newContactSendVerify}",
         "PUT ${AEP.createInitial}",
         "PUT ${AEP.setLoginData}",
-        "POST ${AEP.userSendVerify}",
-        "POST ${AEP.loginByCode}",
         "POST ${AEP.loginOrRegister}",
-        "GET ${AEP.selfInfo}",
-        "GET ${AEP.logout}",
     )
 
     /** The call reading the site's copy in its client's words (issue #2007), which every live site opens there. */
@@ -79,6 +84,23 @@ class SiteMember(
     val role: String? = null,
 )
 
+/** Who signs in through a member site (issue #2145): [SiteDef.signIn]. */
+@Suppress("EnumEntryName")
+enum class SiteSignIn {
+    /** Anyone: a visitor registers through the site, or signs in, and joins its client either way, as [SiteDef.member] says. */
+    anyone,
+
+    /**
+     * The people who already have a user in the site's client, which an administrator made: each signs in as that user,
+     * whatever its persona, roles, and labels, none of which the site changes. Nobody registers through the site, and it
+     * makes no user, so a person with none there is refused.
+     */
+    existingUsers,
+
+    /** Nobody (issue #2094): its pages only show things. */
+    nobody,
+}
+
 /**
  * A member site (issue #2006): a face of the application for one client's members, simpler than the web application, in
  * the business's own words, and usually part of the business's own website. A component declares it
@@ -87,21 +109,26 @@ class SiteMember(
  * **A site is declared apart from where its pages are served.** Its pages may be on the business's own web server,
  * behind an edge, or, with [pages], served by the node under its content root (`/cp`): that is for local development
  * and small deployments. Wherever they are, a page names its site when its visitor registers or signs in, and the
- * visitor joins [client] as [member] describes. A page cannot name a client, only a live site, so a client takes
- * visitors who register themselves only by a site that names it.
+ * visitor joins [client] as [member] describes, unless the site is only for those who already have a user there
+ * ([signIn]). A page cannot name a client, only a live site, so a client takes visitors who register themselves only
+ * by a site that names it.
  */
 class SiteDef(
     /** The site's name, which a page names it by: one word ([SITE.namePattern]), unique among the declared sites. */
     val name: String,
-    /** The client the site's visitors join. Not `public`, `hub`, or a sandbox. */
+    /** The client the site's visitors join, or already have a user in ([signIn]). Not `public`, `hub`, or a sandbox. */
     val client: String,
     /** What the site is for, for the boot's log and the operator. */
     val description: String,
-    /** The user a visitor gets in [client]. Not used by a site that takes no members ([takesMembers]). */
-    val member: SiteMember = SiteMember(),
     /**
-     * The calls the site's pages make, beyond registering and signing in ([SITE.authCalls]), that a node behind the env
-     * gate passes to them, as `<METHOD> <path>` under the API root: `GET /gedra/<client>/workflow/view`, say.
+     * The user a visitor gets in [client], or null for a plain member. Only for a site open to [SiteSignIn.anyone], since no
+     * other makes a user.
+     */
+    val member: SiteMember? = null,
+    /**
+     * The calls the site's pages make, beyond registering and signing in ([SITE.registerCalls], [SITE.signInCalls]), that a
+     * node behind the env gate passes to them, as `<METHOD> <path>` under the API root: `GET /gedra/<client>/workflow/view`,
+     * say.
      */
     val publicCalls: List<String> = emptyList(),
     /**
@@ -120,19 +147,22 @@ class SiteDef(
      * Whether every visitor is shown the site's pages, whatever client they are signed in to (issue #2094), rather than
      * a placeholder ([SitePlaceholder]). For a site of plain public pages that read nothing per visitor, such as a
      * business's own pages and what they read through a service principal: a placeholder would only hide pages that
-     * work for anyone. Registering or signing in from one of its pages still joins [client], unless the site takes no
-     * members ([takesMembers]), so such a page checks who is signed in itself. Only for a site with [pages], and not
+     * work for anyone. Registering or signing in from one of its pages still moves the visitor to [client], unless nobody
+     * does either there ([signIn]), so such a page checks who is signed in itself. Only for a site with [pages], and not
      * with [placeholderPage], which it would never show.
      */
     val shownToEveryone: Boolean = false,
     /**
-     * Whether visitors register and sign in through the site, joining [client] (issue #2094). False for a site whose
-     * pages only show things: it opens none of [SITE.authCalls] on a node behind the env gate, so making it live does
-     * not let strangers make users there, or have the node mail codes to an address they type, and registering or
-     * signing in through it is refused on any node. Its copy ([SITE.copyCall]) and its [publicCalls] are open all the same.
+     * Who signs in through the site (issues #2094, #2145). What the site does not do is refused on any node, and the calls
+     * for it are not opened on one behind the env gate. So a site for [SiteSignIn.existingUsers] does not let strangers make
+     * users there, nor one for [SiteSignIn.nobody] have the node mail codes to an address they type. The site's copy
+     * ([SITE.copyCall]) and its [publicCalls] are open all the same.
      */
-    val takesMembers: Boolean = true,
-)
+    val signIn: SiteSignIn = SiteSignIn.anyone,
+) {
+    /** The user a visitor gets in [client]: [member], or a plain one. */
+    val joinsAs: SiteMember get() = member ?: SiteMember()
+}
 
 /**
  * A site's [SiteDef.pages] that can serve one of its pages, named by its path, whatever the request asked for: what a
@@ -171,15 +201,15 @@ object MemberSites {
 
     /**
      * The calls a node behind the env gate passes for its live sites, as `<METHOD> <path>` under the API root, each
-     * with the site that opens it: [SITE.copyCall] for every live site, [SITE.authCalls] for each that takes members
-     * ([SiteDef.takesMembers]), and each one's [SiteDef.publicCalls]. Empty when no site is live.
+     * with the site that opens it: [SITE.copyCall] for every live site, [SITE.signInCalls] and [SITE.registerCalls] for each
+     * that does either ([SiteDef.signIn]), and each one's [SiteDef.publicCalls]. Empty when no site is live.
      */
     fun publicCalls(config: KdrInstanceConfig): Map<String, List<String>> {
         val out = LinkedHashMap<String, MutableList<String>>()
         for (site in live(config)) {
-            val joining = if (site.def.takesMembers) SITE.authCalls else emptyList()
             for (call in buildList {
-                addAll(joining)
+                if (site.def.signIn != SiteSignIn.nobody) addAll(SITE.signInCalls)
+                if (site.def.signIn == SiteSignIn.anyone) addAll(SITE.registerCalls)
                 add(SITE.copyCall)
                 addAll(site.def.publicCalls)
             }) {
@@ -192,10 +222,10 @@ object MemberSites {
     /**
      * Refuses sites the components declared badly, and resolves the live ones from `KDR_SITES` (issue #2006): a name
      * not one word or declared twice; a client that is `public`, `hub`, or a sandbox; a member whose persona is unknown
-     * or above an ordinary user, or whose role is privileged; a public call that is not `<METHOD> <path>`; a live name
-     * no component declared; a placeholder page that is not a page's path, or of pages that cannot serve one; a site
-     * shown to everyone that serves no pages, or also names a placeholder page; and more than one live site serving
-     * pages. Called once the components' declarations are collected. Whether a site's client is on the node is asked
+     * or above an ordinary user, or whose role is privileged, or of a site that makes none; a public call that is not
+     * `<METHOD> <path>`; a live name no component declared; a placeholder page that is not a page's path, or of pages that
+     * cannot serve one; a site shown to everyone that serves no pages, or also names a placeholder page; and more than one
+     * live site serving pages. Called once the components' declarations are collected. Whether a site's client is on the node is asked
      * when a visitor uses it, since a demo's client may be provisioned after the boot.
      */
     fun checkBoot(config: KdrInstanceConfig, declared: List<DeclaredSite>) {
@@ -215,11 +245,15 @@ object MemberSites {
                         "'${CL.public}', '${CL.hub}', or a sandbox.",
                 )
             }
-            val persona = PERSONA.def(def.member.persona) ?: refuse("$who: its member's persona '${def.member.persona}' is not a persona.")
+            if (def.member != null && def.signIn != SiteSignIn.anyone) {
+                refuse("$who: it says what user its visitors get, but makes none, since it signs in '${def.signIn}'.")
+            }
+            val member = def.joinsAs
+            val persona = PERSONA.def(member.persona) ?: refuse("$who: its member's persona '${member.persona}' is not a persona.")
             if (persona.defaultRoles.any { RegistrationClient.isPrivileged(it) }) {
                 refuse("$who: its member's persona '${persona.name}' is more than an ordinary user, which no visitor may make themselves.")
             }
-            def.member.role?.let { role ->
+            member.role?.let { role ->
                 if (!RegistrationClient.isRoleName(role)) refuse("$who: its member's role '$role' is not a role's name.")
                 if (RegistrationClient.isPrivileged(role)) refuse("$who: its member's role '$role' is one no visitor may give themselves.")
             }
@@ -266,12 +300,26 @@ object MemberSites {
     }
 
     /**
-     * The live site [name] names, for a visitor registering or signing in through it: as [forVisitor], and refused too
-     * when the site takes no members ([SiteDef.takesMembers], issue #2094).
+     * The live site [name] names, for a person signing in through it: as [forVisitor], and refused too when nobody does
+     * ([SiteDef.signIn], issue #2094).
      */
-    fun toJoin(cxt: KdrCxt, name: String): SiteDef {
-        if (!liveNamed(cxt, name).takesMembers) throw KdrException.mkInput("Nobody registers or signs in through the site '$name'.")
+    fun toSignIn(cxt: KdrCxt, name: String): SiteDef {
+        if (liveNamed(cxt, name).signIn == SiteSignIn.nobody) {
+            throw KdrException.mkInput("Nobody registers or signs in through the site '$name'.")
+        }
         return forVisitor(cxt, name)
+    }
+
+    /**
+     * The live site [name] names, for a visitor registering through it, or by the one call that registers or signs in (issue
+     * #2120): as [toSignIn], and refused too when only its client's existing users sign in through it (issue #2145).
+     */
+    fun toRegister(cxt: KdrCxt, name: String): SiteDef {
+        val site = toSignIn(cxt, name)
+        if (site.signIn != SiteSignIn.anyone) {
+            throw KdrException.mkInput("Nobody registers through the site '$name': it is for people who already have an account there.")
+        }
+        return site
     }
 
     private fun liveNamed(cxt: KdrCxt, name: String): SiteDef =
@@ -292,8 +340,9 @@ object MemberSites {
 
     /** The roles a member of [site] holds: its persona's, and its role beside them. */
     fun rolesOf(site: SiteDef): List<String> {
-        val persona = PERSONA.def(site.member.persona) ?: throw KdrException("Site '${site.name}' names no persona.")
-        return (persona.defaultRoles + listOfNotNull(site.member.role)).distinct()
+        val member = site.joinsAs
+        val persona = PERSONA.def(member.persona) ?: throw KdrException("Site '${site.name}' names no persona.")
+        return (persona.defaultRoles + listOfNotNull(member.role)).distinct()
     }
 
     /**
@@ -305,18 +354,20 @@ object MemberSites {
      * - **A shared demo's disclosure.** A client declaring join roles is a shared demo, where other visitors see what
      *   you do, so the first time the person joins it they must have [acknowledged] that, as the web app's Join page
      *   asks. Their user there is then stamped with the join role it matches, as a joined visitor's is.
+     *
+     * Through a site for its client's existing users ([SiteSignIn.existingUsers]), it is the user they already have there,
+     * untouched ([existingUserFor]).
      */
     fun memberFor(cxt: KdrCxt, site: SiteDef, identity: AuthIdentityRow, acknowledged: Boolean, joinedFrom: AuthUserRow?): AuthUserRow {
+        if (site.signIn == SiteSignIn.existingUsers) return existingUserFor(cxt, site, identity, named = joinedFrom)
         val users = UserService.get(cxt)
-        val member = site.member
+        val member = site.joinsAs
         val mine = users.usersOfIdentity(cxt, identity.identityId)
         val key: (AuthUserRow) -> Boolean = {
             it.client == site.client && it.persona == member.persona && it.personaSuffix == member.personaSuffix && !it.isDeleted
         }
-        val clientName = ClientService.get(cxt).present(site.client)?.name?.ifEmpty { null } ?: site.client
-        if (mine.any { key(it) && !it.enabled }) {
-            throw KdrException.mkInput("Your user in $clientName was disabled by one of its administrators, so it is not signed in.")
-        }
+        val clientName = clientName(cxt, site)
+        if (mine.any { key(it) && !it.enabled }) throw disabledIn(clientName)
         val joinRoles = ClientService.get(cxt).present(site.client)?.joinRoles.orEmpty()
         if (joinRoles.isNotEmpty() && !acknowledged && mine.none { it.client == site.client && !it.isDeleted }) {
             throw KdrException.mkInput(
@@ -349,4 +400,30 @@ object MemberSites {
         }
         return row
     }
+
+    /**
+     * The user the person [identity] already has in [site]'s client (issue #2145), for a site that signs in nobody else: the
+     * one their login id [named] when it is there, else the one a sign-in lands on among those they have there
+     * ([UserService.signsInAsIn]). One nobody has claimed is theirs by this, as by any sign-in with a code. Refused when they
+     * have none, or only disabled ones; they have proven the address by now, so it tells nobody else who is a member.
+     */
+    private fun existingUserFor(cxt: KdrCxt, site: SiteDef, identity: AuthIdentityRow, named: AuthUserRow?): AuthUserRow {
+        if (named != null && named.client == site.client && named.enabled) return named
+        val users = UserService.get(cxt)
+        users.signsInAsIn(cxt, identity, site.client)?.let { return it }
+        val clientName = clientName(cxt, site)
+        // What is there, and not enabled, was disabled; a permanently deleted one is not theirs any more.
+        val disabled = users.usersOfIdentity(cxt, identity.identityId).any { it.client == site.client && !it.isDeleted }
+        if (disabled) throw disabledIn(clientName)
+        throw KdrException.mkInput(
+            "You have no account in $clientName, so you are not signed in. One of its administrators can make you one.",
+        )
+    }
+
+    /** The name of [site]'s client, for a refusal. */
+    private fun clientName(cxt: KdrCxt, site: SiteDef): String =
+        ClientService.get(cxt).present(site.client)?.name?.ifEmpty { null } ?: site.client
+
+    private fun disabledIn(clientName: String): KdrException =
+        KdrException.mkInput("Your user in $clientName was disabled by one of its administrators, so it is not signed in.")
 }

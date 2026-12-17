@@ -98,8 +98,8 @@ object EmbedApi {
 
     /**
      * Signs in [loginId] with the [code] [sendSignInCode] mailed; returns who is now signed in ([me]). On a member site's
-     * page ([site]) that is the person's user in the site's client, which they get when they have none there, having
-     * [acknowledged] a shared demo space.
+     * page ([site]) that is the person's user in the site's client. They get one when they have none there, having
+     * [acknowledged] a shared demo space, unless the site is for its client's existing users alone (issue #2145).
      */
     suspend fun signIn(loginId: String, code: String, acknowledged: Boolean = false): Map<String, Any?> {
         val token = tokenFor(loginId, "sendSignInCode")
