@@ -9,6 +9,7 @@ import com.dynamicruntime.common.flavor.FlavorDef
 import com.dynamicruntime.common.flavor.flavor
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.http.request.ContentServer
@@ -20,6 +21,7 @@ import com.dynamicruntime.common.mail.MAIL
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.site.SiteDef
+import com.dynamicruntime.common.site.SiteSignIn
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.AUTHC
@@ -443,6 +445,24 @@ class EnvGateTest : StringSpec({
         surface.first { it.path == "/kda/auth/ui/config" }.source shouldBe EGATE.sourceSite
         surface.first { it.path == "/kda/auth/ui/config" }.component shouldBe site.name
         surface.first { it.path == "/cp/*" }.source shouldBe EGATE.sourceSite
+    }
+
+    "a site for its client's existing users opens the calls that sign in, and none that registers (issue #2145)" {
+        val site = SiteDef("gateStaff", "gatestaff2145", "A site for people with an account.", signIn = SiteSignIn.existingUsers)
+        val cxt = Startup.mkTestBootCxt(
+            "gateStaffSite", "envGateStaffSite", gateSettings(mapOf(SITE.liveEnvVar.name to site.name)),
+            additionalComponents = listOf(SiteFixture(listOf(site))),
+        )
+        val visitor = TestHttpClient(cxt.instanceConfig)
+        visitor.sendGetRequest(AEP.createToken).rptStatusCode shouldBe EXC.ok
+        visitor.sendGetRequest(AEP.selfInfo).rptStatusCode shouldBe EXC.ok
+        // Refused by the gate itself, before the call is read.
+        for (call in SITE.registerCalls) {
+            val (method, path) = call.split(' ')
+            visitor.sendEditRequest(path, null, emptyMap(), HttpMethod.valueOf(method)).rptStatusCode shouldBe EXC.authNeeded
+        }
+        val fromSite = EnvGate.anonymousSurface(cxt).filter { it.source == EGATE.sourceSite }.map { "${it.method} ${it.path}" }
+        fromSite.toSet() shouldBe (SITE.signInCalls + SITE.copyCall).map { it.replaceFirst(" ", " /kda") }.toSet()
     }
 
     "the operator view shows the anonymous surface, and no gate means no surface" {

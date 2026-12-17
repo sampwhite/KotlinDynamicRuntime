@@ -30,16 +30,50 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 | `name` | The name a page gives the site by (`data-kdr-site`) and a deployment makes it live by. One word, starting with a lowercase letter, and unique among the sites the deployment's components declare. |
 | `client` | The client the site's visitors join. Never `public`, `hub`, or a sandbox. |
 | `description` | What the site is for, for whoever runs the deployment. |
-| `member` | The user a visitor gets in the client: its `persona` (`member` unless you say otherwise), `personaSuffix`, the `userLabels` it has, and one `role` beside the persona's own. |
+| `member` | The user a visitor gets in the client: its `persona` (`member` unless you say otherwise), `personaSuffix`, the `userLabels` it has, and one `role` beside the persona's own. Only for a site that `anyone` may sign in through, since no other makes a user. |
 | `publicCalls` | The calls the site's pages make, beyond registering and signing in, that a node behind the env gate lets a visitor make. Each is a method and a path under the API root. |
 | `pages` | What the node serves under its content root, `/cp`, while the site is live: usually a folder of plain files ([below](#pages-the-node-serves)). Leave it out when the site's pages are served elsewhere. |
 | `placeholderPage` | One of the site's pages, such as `/elsewhere.html`, shown in place of each page to a visitor signed in to another client ([below](#who-is-shown-its-pages)). Leave it out for the default placeholder. |
 | `shownToEveryone` | True to show the site's pages to every visitor, whatever client they are signed in to, with no placeholder ([below](#who-is-shown-its-pages)). For plain public pages that read nothing for the visitor. Only with `pages`, and not with `placeholderPage`. |
-| `takesMembers` | False for a site nobody registers or signs in through ([below](#what-a-live-site-changes)). True when left out. |
+| `signIn` | Who signs in through the site: `anyone`, its client's `existingUsers`, or `nobody` ([below](#who-signs-in-through-it)). `anyone` when left out. |
 
-**A site's visitor is never more than an ordinary user.** The boot refuses a site whose persona or role goes past
-`user`, such as `admin`, `editor`, or `allClients`: anybody with an email address can register through a site, so a site
-cannot give them more than that.
+**A site gives a visitor no more than an ordinary user's access.** The boot refuses a site whose persona or role goes past
+`user`, such as `admin`, `editor`, or `allClients`: anybody with an email address can register through such a site, so it
+cannot give them more than that. A person who signs in through a site for existing users may have more, which an
+administrator gave them.
+
+## Who signs in through it
+
+| `signIn` | Register through it | Sign in through it |
+|---|---|---|
+| `SiteSignIn.anyone` | Yes, joining the site's client. | Yes, as their user in the client, which they get the first time if they have none. |
+| `SiteSignIn.existingUsers` | No. | Yes, as the user they already have in the client. |
+| `SiteSignIn.nobody` | No. | No. |
+
+**A site for existing users** suits a client whose people an administrator makes ahead of time, where nobody else should
+get in:
+
+```kotlin
+SiteDef(
+    name = "staff",
+    client = "grantsdemo",
+    description = "The program's own staff.",
+    signIn = SiteSignIn.existingUsers,
+)
+```
+
+- **Signing in lands on the user the person already has** in the client, whatever its persona, roles, and labels, and
+  changes none of them. A person with several there gets their chosen default, else the one they last used, else the
+  first. One whose default user is in another client lands in the site's all the same.
+- **The first sign-in claims the user.** An administrator makes the user on the Users page, naming the site's client,
+  since a user made in no named client goes where the deployment puts new ones. The person needs no invitation link: the
+  code mailed from the site proves their address.
+- **Nobody else learns who has an account.** Asking for a code gets the same answer for every address, and one with no
+  account anywhere on the deployment is mailed nothing. Only a person who has entered the code mailed to their address is
+  told they have no account in the client.
+- **Its pages offer no registering.** The calls that register are refused through it, `kdr.signInOrRegister` among them.
+  A page that leaves out its site's name is not held to this: a visitor who registers from it joins the deployment's
+  default client.
 
 ## Making a site live
 
@@ -58,8 +92,9 @@ may be made after the node starts. A visitor to a site whose client is missing i
 - **Registering through it.** A visitor whose page names the site registers into its client, as the site's member. The
   deployment's default client and its rule for administrators' addresses play no part: the site decides.
 - **Signing in through it.** A person who signs in from the site's page is signed in as their user in its client. One
-  who has no user there yet gets one, named as the user they signed in as. A user that one of the client's
-  administrators disabled stays disabled, and the sign-in is refused. A page may also leave it to the node whether to
+  who has no user there yet gets one, named as the user they signed in as, unless the site is for
+  [existing users](#who-signs-in-through-it). A user that one of the client's administrators disabled stays disabled,
+  and the sign-in is refused. A page may also leave it to the node whether to
   register or sign in a visitor ([embed guide](embed-guide.md#when-your-page-does-not-ask)), and either way they land in
   the site's client.
 - **The code's mail.** A code sent from the site's page is mailed in its client's words, for a new address and a known one
@@ -72,10 +107,11 @@ may be made after the node starts. A visitor to a site whose client is missing i
 - **The env gate.** On a node behind the env gate, a visitor needs no env access for the site's registering and signing
   in calls, its `publicCalls`, its [copy](embed-guide.md#the-clients-words-on-the-page), or its pages under `/cp`. The
   operator's view of what a gated node answers without env access lists each of them with the site it is for.
-- **A site that takes no members.** Opening the registering and signing in calls lets anyone with an email address make
-  a user on a gated node, and have the node mail codes to an address they type. A site whose pages only show things
-  sets `takesMembers` to false, and then none of those calls is opened for it. A request to register or sign in that
-  names the site is refused, on any node. Another live site that takes members opens them all the same.
+- **Which of those calls it opens.** Opening the registering calls lets anyone with an email address make a user on a
+  gated node, and opening the signing in ones lets them have the node mail a code to an address that has an account. So
+  a site opens only what [its `signIn`](#who-signs-in-through-it) has a use for: a site for existing users opens none
+  that registers, and one that signs nobody in, since its pages only show things, opens neither kind. A request naming
+  the site for what it does not do is refused, on any node. Another live site may open the same calls all the same.
 - **The content root.** With a live site serving its pages, `/cp` and everything under it are the site's, and its pages
   are shown only to the site's own visitors, unless it is shown to everyone ([below](#who-is-shown-its-pages)). With
   none, `/cp` opens the web application.
@@ -141,7 +177,7 @@ a placeholder. It suits a site of plain public pages that read nothing for the v
 and a list they read through a service principal: there a placeholder would only hide pages that work for anyone.
 
 Registering or signing in from one of its pages still joins the site's client, so a page that offers it should ask
-`kdr.me()` who is signed in first. A site whose pages do not offer it sets `takesMembers` to false as well. The boot
+`kdr.me()` who is signed in first. A site whose pages do not offer it sets `signIn` to `SiteSignIn.nobody` as well. The boot
 refuses a site that is shown to everyone and serves no pages, or also names a `placeholderPage`.
 
 ## Where its pages are served

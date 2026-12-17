@@ -401,6 +401,16 @@ class UserService : ServiceInitializer {
     fun userInClient(cxt: KdrCxt, identity: AuthIdentityRow, client: String): AuthUserRow? =
         pickDefault(identity, registeredUsersOf(cxt, identity).filter { it.client == client })
 
+    /**
+     * The user of [identity] a sign-in **confined to [client]** lands on (issue #2145), by the rule [defaultUserOf] uses: among
+     * the registered, enabled users there, or, with none, the enabled ones nobody has claimed, which signing in by code
+     * claims. Null when the person has no enabled user there.
+     */
+    fun signsInAsIn(cxt: KdrCxt, identity: AuthIdentityRow, client: String): AuthUserRow? {
+        val there = usersOfIdentity(cxt, identity.identityId).filter { it.client == client && it.enabled }
+        return pickDefault(identity, there.filter { it.isRegistered }.ifEmpty { there })
+    }
+
     private fun pickDefault(identity: AuthIdentityRow, users: List<AuthUserRow>): AuthUserRow? {
         if (users.isEmpty()) return null
         // The person's own choices first -- the explicit default, then the one they last acted as -- even when

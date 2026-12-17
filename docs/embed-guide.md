@@ -111,9 +111,13 @@ await kdr.signInOrRegister(email, code, { name, acknowledged: true });
 Without it, joining such a client is refused with a message saying why.
 
 On a node behind the env gate, a live site's registering and signing in calls are open to its visitors, and so are its
-copy (below) and the calls the site declares. A page that makes any other call still needs it on the allow list. A site
-whose `takesMembers` is false opens no registering or signing in calls, `kdr.me()` among them, and registering, signing
-in, or having a code mailed through it is refused on any node.
+copy (below) and the calls the site declares. A page that makes any other call still needs it on the allow list.
+
+A site may be [for its client's existing users](member-sites.md#who-signs-in-through-it) only. Its page uses
+`sendSignInCode` and `signIn`, which signs the person in as the user they already have in the client. One who has none is
+refused once they have entered their code, with a message saying so. `sendCode`, `register`, and `signInOrRegister` are
+refused through it, and their calls are not opened behind the env gate. A site that signs nobody in opens none of either
+kind, `kdr.me()` among them, and has no code mailed, on any node.
 
 A visitor signed in to the application in another client is not the site's visitor. A page the node serves under `/cp`
 is not shown to them, and they see a placeholder instead ([Member sites](member-sites.md#who-is-shown-its-pages)),
@@ -313,7 +317,7 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.signInOrRegister(email, code, { name, acknowledged })` | Signs the visitor in with the code `sendCode` mailed, registering the address first when it has no account, so your page need not ask which it is ([below](#when-your-page-does-not-ask)). Takes what `register` takes, and resolves as `me` does. `name` is for a visitor who has no name here yet: one who has a name keeps it. |
 | `kdr.register(email, code, { name, acknowledged })` | Registers the address with the code `sendCode` mailed, which also signs the visitor in. `name` is optional. Resolves with who is now signed in, as `me` does. The deployment decides which client a new user belongs to, or, on a [member site's page](#a-page-of-a-member-site), the site does; `acknowledged` is for a site whose client is a shared demo space. |
 | `kdr.sendSignInCode(email)` | Emails a sign-in code to an address already registered here, for `signIn`. |
-| `kdr.signIn(email, code, { acknowledged })` | Signs the visitor in with the code `sendSignInCode` mailed. Resolves as `me` does. On a [member site's page](#a-page-of-a-member-site), signs them in as their user in the site's client, which they get when they have none. |
+| `kdr.signIn(email, code, { acknowledged })` | Signs the visitor in with the code `sendSignInCode` mailed. Resolves as `me` does. On a [member site's page](#a-page-of-a-member-site), signs them in as their user in the site's client, which they get when they have none, unless the site is for existing users only. |
 | `kdr.me()` | Who is signed in: `authId` (`anonymous` when nobody is), and the `client` and `userId` of whoever is. |
 | `kdr.signOut()` | Signs the visitor out. |
 | `kdr.myForms({ client, limit, offset, withApprovals })` | A page of the forms the visitor sees in a client, most recently changed first: their own, or, for one who is an editor or administrator there, the client's, as the web application's forms list shows them. Resolves with `forms`, `total`, and `hasMore`. Each form has its `id`, `client`, `createdAt`, `updatedAt`, `traits` (its trait data, by trait id), and `columns`, the forms list's columns, each a `label` and the form's `value`. With `withApprovals: true`, each also has `approvals`: every approval step given in a workflow the form is in, as its `workflow`, `task`, and `approvedAt`, counting only those of the form's current time through that workflow, as the web application does. |

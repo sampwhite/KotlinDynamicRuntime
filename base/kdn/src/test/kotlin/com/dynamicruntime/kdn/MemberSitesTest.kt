@@ -32,6 +32,7 @@ import com.dynamicruntime.common.site.SITEPH
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.site.SiteMember
 import com.dynamicruntime.common.site.SitePlaceholder
+import com.dynamicruntime.common.site.SiteSignIn
 import com.dynamicruntime.common.site.StaticSitePages
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.user.AEP
@@ -59,14 +60,16 @@ import java.util.concurrent.Executors
 /**
  * Member sites (issue #2006): which declared sites a deployment makes live, the boot refusing a site declared badly,
  * the content root serving the live site's pages, only to a visitor who is anonymous or of the site's client, with a
- * placeholder for anyone else (issue #2023), and a visitor who registers or signs in through a site joining its client
- * as the site says, or by one call that does either (issue #2120). Its sites are a fixture's own, named apart from the
- * grants demo's `grants`, which kdn declares on every boot.
+ * placeholder for anyone else (issue #2023), a visitor who registers or signs in through a site joining its client
+ * as the site says, or by one call that does either (issue #2120), and a site signing in only the users its client
+ * already has (issue #2145). Its sites are a fixture's own, named apart from the grants demo's `grants`, which kdn
+ * declares on every boot.
  */
 class MemberSitesTest : StringSpec({
 
     val grantsClient = "msgrants2006"
     val sharedClient = "msshared2006"
+    val staffClient = "msstaff2145"
     val applicantLabel = "applicant"
     val applicantRole = "applicant"
 
@@ -84,7 +87,8 @@ class MemberSitesTest : StringSpec({
     )
     val sharedSite = SiteDef("shared", sharedClient, "A shared demo space.")
     val idleSite = SiteDef("idle", "msidle2006", "Declared, never made live here.")
-    val readingSite = SiteDef("reading", grantsClient, "Pages only to read.", takesMembers = false)
+    val readingSite = SiteDef("reading", grantsClient, "Pages only to read.", signIn = SiteSignIn.nobody)
+    val staffSite = SiteDef("staff", staffClient, "For the client's own people.", signIn = SiteSignIn.existingUsers)
 
     fun boot(instance: String, sites: List<SiteDef>, live: String?): KdrCxt = Startup.mkTestBootCxt(
         instance, instance, live?.let { mapOf(SITE.liveEnvVar.name to it) } ?: emptyMap(),
@@ -93,7 +97,8 @@ class MemberSitesTest : StringSpec({
 
     // One instance for the visitor cases, each with its own addresses; the sites' clients are made once, after the boot,
     // as a demo's client is.
-    val cxt = boot("memberSites2006", listOf(grantsSite, sharedSite, idleSite, readingSite), "applicants, shared, reading")
+    val sites = listOf(grantsSite, sharedSite, idleSite, readingSite, staffSite)
+    val cxt = boot("memberSites2006", sites, "applicants, shared, reading, staff")
 
     fun createClient(
         client: String, joinRoles: List<ClientJoinRole> = emptyList(), copy: Map<String, Map<String, String>>? = null,
@@ -125,6 +130,7 @@ class MemberSitesTest : StringSpec({
     createClient(grantsClient, copy = mapOf(SITEPH.namespace to placeholderCopy), mailCopy = codeMailCopy)
     val guideRole = ClientJoinRole("guide", "Guide", PERSONA.editor, "Show others around.", nameSuffix = "Guide")
     createClient(sharedClient, listOf(ClientJoinRole("visitor", "Visitor", PERSONA.member, "Look around."), guideRole))
+    createClient(staffClient)
 
     fun results(h: RequestHandler): Map<String, Any?> = h.rptResponseData?.jsonMap()?.get(EP.results)?.toJsonMap() ?: emptyMap()
     fun browser(): TestHttpClient = TestHttpClient(cxt.instanceConfig)
@@ -158,7 +164,10 @@ class MemberSitesTest : StringSpec({
 
     fun signIn(client: TestHttpClient, address: String, site: String?, acknowledged: Boolean = false): RequestHandler {
         val token = tokenOf(client)
-        client.sendEditRequest(AEP.userSendVerify, null, mapOf(AFLD.loginId to address, AFLD.formAuthToken to token), HttpMethod.POST)
+        client.sendEditRequest(
+            AEP.userSendVerify, null,
+            mapOf(AFLD.loginId to address, AFLD.formAuthToken to token) + siteFields(site, false), HttpMethod.POST,
+        )
         return client.sendEditRequest(
             AEP.loginByCode, null,
             mapOf(AFLD.loginId to address, AFLD.formAuthToken to token, AFLD.verifyCode to codeFor(token, address)) +
@@ -200,7 +209,7 @@ class MemberSitesTest : StringSpec({
 
     "the live sites are the ones KDR_SITES names, among those the components declare" {
         val live = MemberSites.live(cxt.instanceConfig).map { it.def.name }
-        live shouldBe listOf("applicants", "shared", "reading")
+        live shouldBe listOf("applicants", "shared", "reading", "staff")
         MemberSites.pagesSite(cxt.instanceConfig)?.name shouldBe "applicants"
     }
 
@@ -215,6 +224,10 @@ class MemberSitesTest : StringSpec({
             "no visitor may give themselves"
         refusal("msAdminPersona2006", listOf(SiteDef("x", "msx2006", "x", member = SiteMember(persona = PERSONA.admin)))) shouldContain
             "more than an ordinary user"
+        for (signIn in listOf(SiteSignIn.existingUsers, SiteSignIn.nobody)) {
+            val makesNone = SiteDef("x", "msx2006", "x", member = SiteMember(), signIn = signIn)
+            refusal("msMakesNone2145$signIn", listOf(makesNone)) shouldContain "makes none"
+        }
         refusal("msPublic2006", listOf(SiteDef("x", CL.public, "x"))) shouldContain "never '${CL.public}'"
         refusal("msBadCall2006", listOf(SiteDef("x", "msx2006", "x", publicCalls = listOf("/no/method")))) shouldContain "site 'x'"
         refusal("msBadName2006", listOf(SiteDef("Grants Site", "msx2006", "x"))) shouldContain "one word"
@@ -321,7 +334,7 @@ class MemberSitesTest : StringSpec({
         SitePlaceholder.admits(elsewhere, grantsSite) shouldBe false
         val everyone = SiteDef(
             "open", "msopen2094", "Plain public pages.", publicCalls = listOf("GET /health"), pages = pages,
-            shownToEveryone = true, takesMembers = false,
+            shownToEveryone = true, signIn = SiteSignIn.nobody,
         )
         SitePlaceholder.admits(elsewhere, everyone) shouldBe true
 
@@ -333,7 +346,7 @@ class MemberSitesTest : StringSpec({
         page.rptStatusCode shouldBe 200
         page.rptResponseData.orEmpty() shouldContain "Member page /about.html"
         TestHttpClient(open.instanceConfig).sendGetRequestRaw("/cp/").rptResponseData.orEmpty() shouldContain "Member page /"
-        // Taking no members, it opens only its copy and its own calls behind the env gate, none of the sign-in ones.
+        // Signing nobody in, it opens only its copy and its own calls behind the env gate, none of the sign-in ones.
         MemberSites.publicCalls(open.instanceConfig).keys shouldBe setOf(SITE.copyCall, "GET /health")
     }
 
@@ -437,7 +450,7 @@ class MemberSitesTest : StringSpec({
         register(browser(), "idlereg@ms2006.test", "nosuch").rptStatusCode shouldBe EXC.badInput
     }
 
-    "nobody registers or signs in through a site that takes no members, though it is live (issue #2094)" {
+    "nobody registers or signs in through a site that signs nobody in, though it is live (issue #2094)" {
         val client = browser()
         val registering = register(client, "read@ms2094.test", "reading")
         registering.rptStatusCode shouldBe EXC.badInput
@@ -447,10 +460,153 @@ class MemberSitesTest : StringSpec({
         val signingIn = signIn(client, "read@ms2094.test", "reading")
         signingIn.rptStatusCode shouldBe EXC.badInput
         message(signingIn) shouldContain "Nobody registers or signs in through the site 'reading'"
-        // Beside sites that take members, the sign-in calls stay open, and not on its account.
+        // Beside sites that sign people in, the sign-in calls stay open, and not on its account.
         val calls = MemberSites.publicCalls(cxt.instanceConfig)
-        SITE.authCalls.forEach { calls[it].shouldNotBeNull() shouldNotContain "reading" }
+        (SITE.signInCalls + SITE.registerCalls).forEach { calls[it].shouldNotBeNull() shouldNotContain "reading" }
         calls[SITE.copyCall].shouldNotBeNull() shouldContain "reading"
+    }
+
+    // --- a site for its client's existing users (issue #2145) --------------------------------------------------------
+
+    "a site for existing users signs a person in as the user they have in its client, whatever it is" {
+        val users = UserService.get(cxt)
+        val address = "editor@ms2145.test"
+        val made = TestUser.create(cxt, address, capabilities = listOf(ROLE.editor), userClient = staffClient, persona = PERSONA.editor)
+        // Their chosen default, and the user they last acted as, is another client's, where a plain sign-in lands.
+        val elsewhere = TestUser.create(cxt, address, userClient = grantsClient)
+        val identity = users.queryIdentityByAddress(cxt, address).shouldNotBeNull()
+        identity.defaultUserId = elsewhere.userId
+        users.updateIdentity(cxt, identity)
+        val client = browserAt("10.214.5.1")
+        signIn(client, address, null).rptStatusCode shouldBe 200
+        me(client)["client"] shouldBe grantsClient
+        client.sendGetRequest(AEP.logout)
+
+        val before = users.queryByUserId(cxt, made.userId).shouldNotBeNull()
+        signIn(client, address, "staff").rptStatusCode shouldBe 200
+        val row = userOf(client)
+        row.userId shouldBe made.userId
+        row.persona shouldBe PERSONA.editor
+        row.roles shouldBe before.roles
+        row.labels shouldBe before.labels
+        users.usersOfIdentity(cxt, identity.identityId).map { it.userId }.toSet() shouldBe setOf(made.userId, elsewhere.userId)
+    }
+
+    "with several users there, the usual rule chooses, and a username names one of them" {
+        val users = UserService.get(cxt)
+        val address = "several@ms2145.test"
+        val first = TestUser.create(cxt, address, userClient = staffClient)
+        val second = TestUser.create(cxt, address, userClient = staffClient, personaSuffix = "B")
+        users.updateUser(cxt, users.queryByUserId(cxt, first.userId).shouldNotBeNull().also { it.username = "severalfirst" })
+        val client = browserAt("10.214.5.2")
+        fun landsOn(): Any? = userOf(client).userId
+
+        // The one last acted as, then the chosen default.
+        signIn(client, address, "staff").rptStatusCode shouldBe 200
+        landsOn() shouldBe second.userId
+        val identity = users.queryIdentityByAddress(cxt, address).shouldNotBeNull()
+        identity.defaultUserId = first.userId
+        users.updateIdentity(cxt, identity)
+        signIn(client, address, "staff").rptStatusCode shouldBe 200
+        landsOn() shouldBe first.userId
+
+        // The username of the one that is not the default, whose code goes to the same address.
+        users.updateIdentity(cxt, users.queryIdentityByAddress(cxt, address).shouldNotBeNull().also { it.defaultUserId = second.userId })
+        val token = tokenOf(client)
+        client.sendEditRequest(
+            AEP.loginByCode, null,
+            mapOf(AFLD.loginId to "severalfirst", AFLD.formAuthToken to token, AFLD.verifyCode to codeFor(token, address)) +
+                siteFields("staff", false),
+            HttpMethod.POST,
+        ).rptStatusCode shouldBe 200
+        landsOn() shouldBe first.userId
+    }
+
+    "a user nobody has claimed is claimed by their first sign-in through the site" {
+        val users = UserService.get(cxt)
+        // One whose only user it is, and one who also has a registered user elsewhere.
+        for ((i, address) in listOf("unclaimed@ms2145.test", "unclaimed-too@ms2145.test").withIndex()) {
+            if (i == 1) TestUser.create(cxt, address, userClient = grantsClient)
+            val made = users.provisionUser(
+                cxt, address, staffClient, listOf(ROLE.user, ROLE.editor), createdAt = cxt.now(), persona = PERSONA.editor,
+            )
+            users.queryByUserId(cxt, made).shouldNotBeNull().isRegistered shouldBe false
+            val client = browserAt("10.214.5.${3 + i}")
+            signIn(client, address, "staff").rptStatusCode shouldBe 200
+            userOf(client).userId shouldBe made
+            userOf(client).isRegistered shouldBe true
+            userOf(client).roles shouldContain ROLE.editor
+        }
+    }
+
+    "a stranger, and a person of other clients only, are refused, make no user, and are told so only with a code proven" {
+        val users = UserService.get(cxt)
+        val stranger = "stranger@ms2145.test"
+        val outsider = "outsider@ms2145.test"
+        val member = "insider@ms2145.test"
+        val outsiderUser = TestUser.create(cxt, outsider, userClient = grantsClient)
+        TestUser.create(cxt, member, userClient = staffClient)
+
+        // Asking for a code, and typing a wrong one, answer each alike.
+        fun unproven(address: String, ip: String): List<Pair<Int, Any?>> {
+            val client = browserAt(ip)
+            val token = tokenOf(client)
+            val fields = mapOf(AFLD.loginId to address, AFLD.formAuthToken to token) + siteFields("staff", false)
+            return listOf(
+                client.sendEditRequest(AEP.userSendVerify, null, fields, HttpMethod.POST),
+                client.sendEditRequest(AEP.loginByCode, null, fields + (AFLD.verifyCode to "WRONG1"), HttpMethod.POST),
+            ).map { it.rptStatusCode to it.rptResponseData?.jsonMap()?.get(EP.errorMessage) }
+        }
+        val forMember = unproven(member, "10.214.5.6")
+        forMember.map { it.first } shouldBe listOf(200, EXC.badInput)
+        unproven(outsider, "10.214.5.7") shouldBe forMember
+        unproven(stranger, "10.214.5.8") shouldBe forMember
+
+        val client = browserAt("10.214.5.9")
+        val refused = signIn(client, outsider, "staff")
+        refused.rptStatusCode shouldBe EXC.badInput
+        message(refused) shouldContain "You have no account in Client $staffClient"
+        me(client)["authId"] shouldBe "anonymous"
+        val identity = users.queryIdentityByAddress(cxt, outsider).shouldNotBeNull()
+        users.usersOfIdentity(cxt, identity.identityId).map { it.userId } shouldBe listOf(outsiderUser.userId)
+
+        signIn(client, stranger, "staff").rptStatusCode shouldBe EXC.badInput
+        users.queryIdentityByAddress(cxt, stranger) shouldBe null
+        MailService.get(cxt).lastEmailTo(stranger) shouldBe null
+    }
+
+    "a disabled user of the client is refused through the site, and stays disabled" {
+        val users = UserService.get(cxt)
+        val address = "off@ms2145.test"
+        val made = TestUser.create(cxt, address, userClient = staffClient)
+        TestUser.create(cxt, address, userClient = grantsClient)
+        users.updateUser(cxt, users.queryByUserId(cxt, made.userId).shouldNotBeNull().also { it.enabled = false })
+        val client = browserAt("10.214.5.10")
+        val refused = signIn(client, address, "staff")
+        refused.rptStatusCode shouldBe EXC.badInput
+        message(refused) shouldContain "disabled by one of its administrators"
+        users.queryByUserId(cxt, made.userId).shouldNotBeNull().enabled shouldBe false
+    }
+
+    "nobody registers through a site for existing users, by any of the calls that could" {
+        val client = browserAt("10.214.5.11")
+        val known = "known@ms2145.test"
+        TestUser.create(cxt, known, userClient = staffClient)
+        for (address in listOf("new@ms2145.test", known)) {
+            val token = tokenOf(client)
+            for (refused in listOf(
+                sendCode(client, address, token, "staff"), register(client, address, "staff"),
+                loginOrRegister(client, address, token, codeFor(token, address), "staff"),
+            )) {
+                refused.rptStatusCode shouldBe EXC.badInput
+                message(refused) shouldContain "Nobody registers through the site 'staff'"
+            }
+        }
+        UserService.get(cxt).queryIdentityByAddress(cxt, "new@ms2145.test") shouldBe null
+        // Nor does the site open those calls on a node behind the env gate, though it opens the sign-in ones.
+        val calls = MemberSites.publicCalls(cxt.instanceConfig)
+        SITE.signInCalls.forEach { calls[it].shouldNotBeNull() shouldContain "staff" }
+        SITE.registerCalls.forEach { calls[it].shouldNotBeNull() shouldNotContain "staff" }
     }
 
     // --- one code for a new visitor and a returning one (issue #2120) -----------------------------------------------
@@ -591,7 +747,7 @@ class MemberSitesTest : StringSpec({
         }
     }
 
-    "the one call, and the code's mail, are refused through a site that takes no members, and one that is not live" {
+    "the one call, and the code's mail, are refused through a site that signs nobody in, and one that is not live" {
         val client = browserAt("10.212.0.8")
         val address = "reading@ms2120.test"
         val token = tokenOf(client)
@@ -609,7 +765,7 @@ class MemberSitesTest : StringSpec({
         }
         MailService.get(cxt).lastEmailTo(address) shouldBe null
         UserService.get(cxt).queryIdentityByAddress(cxt, address) shouldBe null
-        // A site that takes members opens the call on a node behind the env gate.
+        // A site open to anyone opens the call on a node behind the env gate.
         MemberSites.publicCalls(cxt.instanceConfig)["POST ${AEP.loginOrRegister}"].shouldNotBeNull() shouldContain "applicants"
     }
 

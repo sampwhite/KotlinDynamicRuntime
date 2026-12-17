@@ -142,7 +142,7 @@ class AuthFormHandler(
         val address = contactAddress.normalizeEmail()
         if (!address.isEmailAddress()) throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.emailInvalid))
         // Before the send is counted, so a page naming a site that is not live spends none of the address's sends.
-        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
+        val memberSite = site?.let { MemberSites.toRegister(cxt, it) }
         requireSendAllowed(cxt, address)
         // The site's client (issue #2120), or, with no user yet and so no client the mail is about, the caller's own, which
         // for a registration is none.
@@ -162,7 +162,7 @@ class AuthFormHandler(
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
         requireSignInOpen(cxt, loginId)
         // Before the lookup too, so the refusal says nothing of whether the login id has a user.
-        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
+        val memberSite = site?.let { MemberSites.toSignIn(cxt, it) }
         val user = userService.queryByLoginId(cxt, loginId)
         // A username whose user is at example.com, asked for by a caller who may not use that domain (issue #1992), is
         // answered as an unknown one: refusing it here, after the lookup, would say which usernames are developers'.
@@ -282,7 +282,7 @@ class AuthFormHandler(
             throw KdrException.mkInput("A new account is placed by its site or by its client, persona and personaSuffix, not both.")
         }
         // Before the code is spent, so a visitor of a site that is not live keeps their code for the right page.
-        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
+        val memberSite = site?.let { MemberSites.toRegister(cxt, it) }
         verifyCodeOrThrow(cxt, address, formAuthToken, verifyCode)
         val existing = userService.queryByPrimaryId(cxt, address)
         if (existing != null && existing.enabled && (!existing.needsRealUsername || existing.hasPassword)) {
@@ -412,8 +412,8 @@ class AuthFormHandler(
      * Logs a user in by verification code ([loginId] -- username or email -- plus code), the primary path.
      *
      * From a member site's page, the live [site] is named (issue #2006), and the person is signed in as their user in
-     * its client, which they get when they have none there ([MemberSites.memberFor], which also says when they must
-     * have [acknowledged] a shared demo space).
+     * its client, which they get when they have none there, unless the site is for existing users (issue #2145):
+     * [MemberSites.memberFor], which also says when they must have [acknowledged] a shared demo space.
      */
     fun loginByCode(
         cxt: KdrCxt, loginId: String, formAuthToken: String, verifyCode: String, site: String? = null, acknowledged: Boolean = false,
@@ -423,7 +423,7 @@ class AuthFormHandler(
         // would say which ids have accounts. An admin-domain user exempted there signs in by their address.
         requireSignInOpen(cxt, loginId)
         // Before the lookup, so the refusal says nothing of whether the login id has a user.
-        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
+        val memberSite = site?.let { MemberSites.toSignIn(cxt, it) }
         val row = userService.queryByLoginId(cxt, loginId)
             ?: refuseUnknownLogin(cxt, loginId, formAuthToken, verifyCode)
         verifyCodeOrThrow(cxt, row.primaryId, formAuthToken, verifyCode, attemptKey = loginId)
@@ -478,7 +478,7 @@ class AuthFormHandler(
         if (!address.isEmailAddress()) throw KdrException.mkMsg(KdrMsg(AFRAG.auth, AERR.ns, AERR.emailInvalid))
         requireSignInOpen(cxt, address)
         // Before the code is checked, so a visitor of a site that is not live keeps their attempts for the right page.
-        val memberSite = site?.let { MemberSites.toJoin(cxt, it) }
+        val memberSite = site?.let { MemberSites.toRegister(cxt, it) }
         verifyCodeOrThrow(cxt, address, formAuthToken, verifyCode)
         var tries = 0
         while (true) {
