@@ -708,9 +708,10 @@ button, "Save the review". Before you save anything, show me the JSON you would 
 ```
 
 The assistant looks at your client's configuration first. Then it answers with the JSON and what each part of it does,
-and offers the ways it can go on. Compare its JSON with the page's: it may differ in small ways, such as a description,
-and still be right. Then tell it to save it. Whatever it saves is a draft, which your sandbox runs at once and your
-client's people do not see until you publish. It is listed under **Drafts from this conversation**.
+and asks whether to go on. Compare its JSON with the page's. It may differ and still be right: in a description or a
+field's key, for instance, or in a workflow that names the template it is made from and leaves out what the template
+says. Then tell it to save it. Whatever it saves is a draft, which your sandbox runs at once and your client's people do
+not see until you publish. It is listed under **Drafts from this conversation**, usually as two drafts, as in Part 1.
 
 If the site does not offer the assistant, the page says that an operator switches it on. Build the workflow by hand
 instead.
@@ -736,8 +737,8 @@ assistant does for you. Choose **Save**.
 
 ### Try it
 
-If you came from the assistant, choose **Try it in the sandbox** beside the draft. It takes you into your sandbox, to the
-list of forms that the new workflow runs on. Otherwise, open **Forms** from the menu in your sandbox. In the **Workflows**
+If you came from the assistant, choose **Try it in the sandbox** under the draft marked **workflows**. It takes you to
+the list of forms that the new workflow runs on. Otherwise, open **Forms** from the menu in your sandbox. In the **Workflows**
 column of the form you made in part 3, choose **Review the book**, then **Start**:
 
 <!-- kdr-walk: reviewForm -->
@@ -909,7 +910,11 @@ and **Revoke** again to confirm. Any request made with it from now on is refused
 ### See it in Book Club
 
 Go back to Book Club, and find the form in your client, **Our next read**, in **Forms**. **Review the book** is in its
-**Workflows** column, for your client's people too. The forms made in the sandbox are not there: they stayed in the sandbox.
+**Workflows** column. The forms made in the sandbox are not there: they stayed in the sandbox.
+
+If the assistant made the workflow, it is usually seen at first only by your administrators, as in Part 1. To open it to
+everyone, open **My client**, and under **Workflows**, choose **Visibility…** on **Review the book**. Choose **Everyone**
+for **Seen by**, and choose **Save**. If you made it by hand in the bundle editor, everyone sees it already.
 
 ### What you have seen
 
