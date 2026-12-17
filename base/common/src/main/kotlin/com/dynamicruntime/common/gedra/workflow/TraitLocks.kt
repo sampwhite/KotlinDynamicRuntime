@@ -91,6 +91,21 @@ object TraitLocks {
         }
     }
 
+    /** Whether any workflow of [client]'s locks one of [traitIds]: the cheap first question, which reads no form's state. */
+    fun lockedSomewhere(cxt: KdrCxt, client: String, traitIds: Set<String>): Boolean =
+        WorkflowService.get(cxt).forClient(client).workflows.values.any { d -> d.def.locks.any { it.traitId in traitIds } }
+
+    /**
+     * Those of [traitIds] locked for [cxt]'s caller on the form [row], whether or not they may override the lock (issue
+     * #2175). [states] is asked for only when some workflow locks one of them.
+     */
+    fun heldTraits(cxt: KdrCxt, row: GedraDataRow, traitIds: Set<String>, states: () -> List<Map<String, Any?>>): Set<String> =
+        if (!lockedSomewhere(cxt, row.client, traitIds)) {
+            emptySet()
+        } else {
+            heldFor(cxt, row, states(), traitIds).mapTo(LinkedHashSet()) { it.lock.traitId }
+        }
+
     /**
      * [held] as the pages read it (issue #857): per locked trait, the workflow locking it -- id and label, in
      * [client]'s wording -- and whether this caller may override it. A trait two workflows lock is listed once per
@@ -134,9 +149,7 @@ object TraitLocks {
 object TraitLockGuard : GedraWriteGuard {
     override fun check(cxt: KdrCxt, write: GedraGuardedWrite): GedraGuardAnswer? {
         // Cheap first: most edits touch no trait any workflow of this client locks, and then there is nothing to read.
-        val registry = WorkflowService.get(cxt).forClient(write.row.client)
-        val lockedSomewhere = registry.workflows.values.any { d -> d.def.locks.any { it.traitId in write.changedTraits } }
-        if (!lockedSomewhere) return null
+        if (!TraitLocks.lockedSomewhere(cxt, write.row.client, write.changedTraits)) return null
         // A write the server sanctions for one field (issue #1937), a step taken or given back, was judged by its own rule.
         if (write.grant?.covers(write.changedTraits) == true) return null
         val client = write.row.client
