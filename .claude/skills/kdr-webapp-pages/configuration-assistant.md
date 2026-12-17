@@ -8,6 +8,10 @@ is `AssistantPage.kt` at `/wa/assistant`, its pure half `AssistantTranscript.kt`
 message's content blocks (the Messages API's own names), and `ATOOL` for the tools, which is what a call's line is
 labeled by.
 
+**The page says what it is first** (issue #2151): it opens, in every view, with the assistant being an AI whose drafts a
+person reviews and publishes. The home cards that lead here say it is an AI as well, and `public-home.md`'s "That
+an AI sets it up" has what a visitor reads before signing in.
+
 **Offered by the module, not by core.** The menu entry is an overlay the assistant component adds
 (`AssistantComponent.uiBlocks`), gated on `administersClient` and the module's cfact `assistant:usable`, placed right
 after Reports by reading the base menu's numbering (`homeMenuOrderAfter`). `assistant:usable` is `assistant:on` and, in a

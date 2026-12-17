@@ -344,7 +344,8 @@ val CreateOwnClientCard = FC<CreateOwnClientCardProps> { props ->
                         li {
                             +(if (props.assistantOffered == true) {
                                 "You become its administrator, and the page moves there once it is made. Its home page " +
-                                    "starts you on the configuration assistant, to help you set it up: its forms, workflows, and wording."
+                                    "starts you on the configuration assistant, an AI that can build your first workflow from " +
+                                    "what you describe."
                             } else {
                                 "You become its administrator, and the page moves there once it is made."
                             })

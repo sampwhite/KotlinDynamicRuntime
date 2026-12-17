@@ -24,9 +24,21 @@ The product is **Gedra**, built on KotlinDynamicRuntime. The `reference` flavor'
 so wherever the site names itself: the wordmark beside the brand mark (`home.brand`, "KDR" as shipped), the tab and
 link-preview title and description (`site.title`, `site.description`), the home page's title and intro, which names
 the open-source engine once and links the About page, and the sign-in page's line. A client with a brand of its own,
-as the demos have, keeps it. The link preview's image is Gedra's too: the flavor makes kdn's web resources package
-`kdr:gedra` the deployment's default (`WRES.defaultKey`, issue #1779), which supplies only the share image, rendered
-from the `share-image.svg` beside it under `web-resources/gedra/`; every other image is the built-in one.
+as the demos have, keeps it. Where the deployment offers the configuration assistant to visitors' clients, the
+description says that an AI sets up what you describe (below). The link preview's image is Gedra's too: the flavor makes
+kdn's web resources package `kdr:gedra` the deployment's default (`WRES.defaultKey`, issue #1779), which supplies only
+the share image, rendered from the `share-image.svg` beside it under `web-resources/gedra/`; every other image is the
+built-in one.
+
+## That an AI sets it up (issue #2151)
+
+A visitor who has not signed in is told that an AI sets up what they describe, in two places: above the home page's
+introduction (the fence `assistantIntro`, whose copy `publicHome.assistantIntro` is empty as shipped and is drawn only
+under `kdr:anonymous`), and in the link preview (`site.description`). Both are the assistant module's, contributed to the
+`reference` flavor (`assistantReference_omnibus.md`) **only where the deployment offers the assistant to the clients
+visitors make** (`AssistantService.willOfferSelfServe`: `KDR_ASSISTANT_SELF_SERVE` and something to answer), so a site
+never promises an assistant it does not have. A new claim about the assistant that such a visitor reads goes in that file.
+Someone signed in to `public` reads it on the assistant's card and the create card instead, each under the same condition.
 
 ## Site policies (issue #1711) and the About page (issue #1769)
 
@@ -455,8 +467,9 @@ page's file).
   menu entry is offered to, and "Design your own forms" for a person signed in to `public` where the deployment offers
   the assistant to self-serve clients, until they have made their client (`kdr:madeOwnClient`, issue #1743), when the
   page's **Your own client** section opens it instead. The create card asks whether that card was sent (`ownClientAssistantOffered`)
-  and then says the new client's home page starts them on the assistant. A new client lands on its home page either way
-  (issue #1723), whose **Getting started** list leads with switching the assistant on where it is offered.
+  and then says the new client's home page starts them on the assistant, an AI that can build their first workflow. A
+  new client lands on its home page either way (issue #1723), whose **Getting started** list leads with switching the
+  assistant on where it is offered.
 - **A card with a `kind`** reads what it needs when it is drawn, never in the polled shell config. The assistant's
   (`ASST.cardKind`) uses the assistant's status, read by Home, and while the person may switch it on its button reads the card's
   `offerLabel` ("Switch on the assistant", `assistantCardActionLabel`) -- in the card, so an overlay rewords it with

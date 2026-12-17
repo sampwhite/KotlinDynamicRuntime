@@ -119,7 +119,7 @@ class AssistantService : ServiceInitializer {
                 model = ScriptedModel.demo()
             }
             else -> {
-                val key = SecretsUtil.getSecret(s.keySecret)?.trim()?.ifEmpty { null }
+                val key = apiKeyOf(s)
                 if (key == null) {
                     missingSecret = s.keySecret
                     reason = "No Anthropic API key: the secret '${s.keySecret}' is not in ${SecretsUtil.secretsPath}."
@@ -549,6 +549,22 @@ class AssistantService : ServiceInitializer {
 
         /** The instance-config key a test hands in its own [AssistantModel] under. */
         const val modelConfigKey = "assistantModel"
+
+        /** The Anthropic API key [settings] names, or null when the deployment holds none. */
+        @KdrPrivate
+        fun apiKeyOf(settings: AssistantSettings): String? = SecretsUtil.getSecret(settings.keySecret)?.trim()?.ifEmpty { null }
+
+        /**
+         * Whether this node will offer the assistant to self-serve clients once it is up (issue #2151): what
+         * [offersSelfServe] answers, for a boot step that comes before the service is made -- copy that says the site has
+         * it. It finds a model by the rules [onCreate] does, without making one.
+         */
+        fun willOfferSelfServe(cxt: KdrCxt): Boolean {
+            val settings = AssistantSettings.read(cxt)
+            if (!settings.selfServe) return false
+            return cxt.instanceConfig.get(modelConfigKey) is AssistantModel || settings.provider == AENV.fakeProvider ||
+                apiKeyOf(settings) != null
+        }
 
         /** How long a node trusts having found no row for a client ([isSet]) before asking again. */
         const val unsetRecheckMs = 30_000L

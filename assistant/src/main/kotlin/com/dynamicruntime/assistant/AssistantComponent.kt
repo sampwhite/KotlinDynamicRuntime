@@ -7,6 +7,9 @@ import com.dynamicruntime.common.cfact.CFactDef
 import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.flavor.FLV
+import com.dynamicruntime.common.flavor.FlavorContribution
+import com.dynamicruntime.common.flavor.flavor
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HMENU
@@ -86,6 +89,22 @@ class AssistantComponent : ComponentDefinition {
     override fun services(cxt: KdrCxt): List<ServiceEntry> = listOf(service(::AssistantService))
 
     /**
+     * What a reference deployment says of the assistant to a visitor who has not signed in (issue #2151): on its home
+     * page and in its link preview, that an AI sets up what they describe. Only where a client they make is offered the
+     * assistant ([AssistantService.willOfferSelfServe]), since a site must not promise what it does not have. Asked as the
+     * layers are made, not here, so a setting a flavor defaults counts.
+     */
+    override fun flavors(cxt: KdrCxt): List<FlavorContribution> = listOf(
+        flavor(FLV.reference) {
+            // The full name, since the builder has an `omnibusOverlay` of its own, which is never conditional.
+            fragments {
+                if (!AssistantService.willOfferSelfServe(cxt)) emptyList()
+                else com.dynamicruntime.common.content.omnibusOverlay("assistantReference")
+            }
+        },
+    )
+
+    /**
      * The module's menu entries (issue #1527), added by an overlay so core never names a cfact that exists only while
      * this module is loaded: the page beside Reports, for a client's administrator while [ASST.usableCFact] holds -- in
      * the client, and in its sandbox when the assistant answers for them there, as the page's endpoints do -- and the
@@ -114,7 +133,7 @@ class AssistantComponent : ComponentDefinition {
                 homeCard(
                     ASST.homeCard, "Configuration assistant",
                     "Describe what you want of your client in your own words: its forms and workflows, the words its " +
-                        "pages and mails use, its menu, its forms list, or its reports. The assistant drafts it in your " +
+                        "pages and mails use, its menu, its forms list, or its reports. The assistant, an AI, drafts it in your " +
                         "client's sandbox, for you to try there and publish when it is right.",
                     action = UiRoute(ASST.page), actionLabel = "Open the configuration assistant",
                     // While it is off and the person may switch it on: the page opens on that panel.
@@ -128,9 +147,9 @@ class AssistantComponent : ComponentDefinition {
                 )
                 homeCard(
                     ASST.createHomeCard, "Design your own forms",
-                    "[Create a client of your own](#${PGW.elementIdPrefix}${HPART.ownClient}) and the configuration assistant " +
-                        "helps you build it: describe the form you want people to fill in, the steps it goes " +
-                        "through, and the words it uses. The assistant drafts it all for you to try.",
+                    "[Create a client of your own](#${PGW.elementIdPrefix}${HPART.ownClient}) and its configuration assistant, " +
+                        "an AI, builds your first workflow with you: describe the form you want people to fill in, the steps it " +
+                        "goes through, and the words it uses. It drafts all of that for you to try.",
                     // Not once the person has made their client (issue #1743): the page's own-client section opens it.
                     cfactExpression = "${CFACTS.publicMember},~${CFACTS.madeOwnClient},${ASST.selfServeOfferedCFact},${CFACTS.app}",
                     displayOrder = UIB.orderStep / 2,

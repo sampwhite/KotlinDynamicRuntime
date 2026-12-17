@@ -65,7 +65,9 @@ class ReferenceComponent : ComponentDefinition {
 - **`omnibusOverlay(id)`** overlays the fragment files an omnibus file names (issue #1219), and
   **`fragments { ... }`** any other overlay layers (a `fragmentInline`, say). Copy is what a flavor changes most.
   The layers are made only for an **active** flavor, so an inactive flavor's files are never read, and only for a
-  component that loaded. Each must be an overlay for every client.
+  component that loaded. Each must be an overlay for every client. The `fragments` block runs as the layers are made, once
+  every setting is in place, so it may return none where a claim would not be true: the assistant's module says that an
+  AI sets up what a visitor describes only where the deployment offers that (issue #2151).
 
 ## Where a flavor's copy ranks
 

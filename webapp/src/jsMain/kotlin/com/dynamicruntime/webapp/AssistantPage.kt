@@ -380,9 +380,10 @@ val AssistantPage = FC<Props> {
         p {
             className = ClassName("subtitle")
             +(
-                "Say what you want of your client: a workflow, a form that asks for more, plainer wording, a menu item, a " +
-                    "column in the forms list, or a report. The assistant drafts it in your sandbox, for you to try there " +
-                    "and publish from the sandbox's Clients page. It never publishes anything itself."
+                "The configuration assistant is an AI. It drafts changes to your client, and a person reviews and publishes " +
+                    "them: it never publishes anything itself. Say what you want: a workflow, a form that asks for more, " +
+                    "plainer wording, a menu item, a column in the forms list, or a report. The draft is made in your " +
+                    "sandbox, for you to try there and publish from the sandbox's Clients page."
             )
         }
         val current = status

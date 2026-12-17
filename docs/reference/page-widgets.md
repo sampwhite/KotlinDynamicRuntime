@@ -198,6 +198,10 @@ The app's home page is a page document: the `home` file's `page.home` key, as sh
  "$comment": "The new client's checklist, above the introduction: for an administrator of a self-serve client while a step is left."}
 ```
 ```kdr-ui
+{"id": "assistantIntro", "copy": "publicHome.assistantIntro", "cfactExpression": "kdr:anonymous",
+ "$comment": "That an AI can set the reader's client up, for a visitor not signed in; empty where no assistant is offered."}
+```
+```kdr-ui
 {"id": "intro", "copy": "home.intro"}
 ```
 ```kdr-ui
