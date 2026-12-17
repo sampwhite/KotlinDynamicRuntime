@@ -3,7 +3,6 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.assistant.ACNV
 import com.dynamicruntime.common.assistant.ASST
 import com.dynamicruntime.common.gedra.sandboxOf
-import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.util.toJsonStr
 import kotlinx.coroutines.MainScope
@@ -347,19 +346,22 @@ val AssistantPage = FC<Props> {
         }
     }
 
-    // Into the sandbox (unless already there), at the draft's workflow's forms -- or the forms, for traits.
+    // Into the sandbox (unless already there), where the draft's kind is tried (issue #2149). The kind is asked of the
+    // sandbox once the session is in it, since only the sandbox runs the draft; one it cannot say opens the list.
     fun tryIt(draft: AssistantDraft, inSandbox: Boolean) {
-        val to = draft.workflowIds.firstOrNull()?.let { listOf(HP.page to pageWorkflowForms, WAGG.workflowId to it) }
-            ?: listOf(HP.page to HMENU.pageForms)
-        if (inSandbox) {
-            navigate(to)
-            return
-        }
         tryError = null
         assistantScope.launch {
             try {
-                AuthApi.openSandbox()
-                afterSessionChange(bump, to)
+                if (!inSandbox) AuthApi.openSandbox()
+                val entry = draft.workflowIds.firstOrNull()?.let { id ->
+                    apiResult { WorkflowApi.fetchDefinedView(id) }.valueOrNull()?.entry
+                }
+                val to = tryDraftRoute(draft, entry)
+                when {
+                    !inSandbox -> afterSessionChange(bump, to)
+                    // Left for another page while the kind was read: that page is where they are.
+                    routeParams()[HP.page] == ASST.page -> navigate(to)
+                }
             } catch (e: Throwable) {
                 tryError = userFacingError(e)
             }

@@ -13,12 +13,15 @@ import com.dynamicruntime.common.gedra.CIT
 import com.dynamicruntime.common.gedra.CWF
 import com.dynamicruntime.common.gedra.report.RDEF
 import com.dynamicruntime.common.gedra.report.RRUN
+import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.DSV
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.util.getOptStr
 import com.dynamicruntime.common.util.jsonMapOrNull
 import com.dynamicruntime.common.util.toJsonListOfMaps
@@ -243,8 +246,8 @@ fun writtenVersions(result: String?): Map<String, Long> =
 
 /**
  * One configuration the conversation drafted (issue #1527): a bundle written by `patch_config` -- its latest version, as
- * far as the answer said, and the workflows its edits added or changed -- or by a wording or menu save (issue #1763), or
- * the included traits ([isTraits]).
+ * far as the answer said, and the workflows its edits added or changed -- or by a save of a template's workflow, with that
+ * workflow (issue #2149), or by a wording or menu save (issue #1763), or the included traits ([isTraits]).
  */
 class AssistantDraft(val bundle: String?, val version: Long?, val workflowIds: List<String>, val isTraits: Boolean = false) {
     /** How the drafts panel names it: "`rsvp` (v3)", or "The included traits". */
@@ -266,25 +269,52 @@ fun draftsOf(messages: List<StoredMessage>): List<AssistantDraft> {
                 val versions = writtenVersions(call.result)
                 for (config in call.input[CFEP.configs].toJsonListOfMaps()) {
                     val name = config.getOptStr(CFEP.name) ?: continue
-                    val workflows = config[CFEP.edits].toJsonListOfMaps()
-                        .filter { it[CFEP.slot] == CCT.workflowDef && it[GED.action] != GedraEditAction.deleteOrNoOp.name }
-                        .mapNotNull { it[GE.data].toJsonMapOrEmpty().getOptStr(CCT.workflowId) }
+                    val (removed, changed) = config[CFEP.edits].toJsonListOfMaps().filter { it[CFEP.slot] == CCT.workflowDef }
+                        .partition { it[GED.action] == GedraEditAction.deleteOrNoOp.name }
+                    fun idsOf(edits: List<Map<String, Any?>>) =
+                        edits.mapNotNull { it[GE.data].toJsonMapOrEmpty().getOptStr(CCT.workflowId) }
                     val before = drafts[name]
-                    drafts[name] = AssistantDraft(
-                        name, versions[name] ?: before?.version, ((before?.workflowIds ?: emptyList()) + workflows).distinct(),
-                    )
+                    val workflows = (before?.workflowIds.orEmpty() - idsOf(removed).toSet() + idsOf(changed)).distinct()
+                    drafts[name] = AssistantDraft(name, versions[name] ?: before?.version, workflows)
                 }
             }
             ATOOL.setIncludedTraits -> drafts[CLD.includedTraits] = AssistantDraft(null, null, emptyList(), isTraits = true)
             // The bundle a targeted save landed in (issues #1763, #1764), which its answer names; a dry run saved nothing.
             in targetedWrites -> {
                 if (call.input[CFEP.dryRun] == true) continue
-                val name = call.result.jsonMapOrNull()?.getOptStr(COV.configName) ?: continue
-                drafts[name] = drafts[name] ?: AssistantDraft(name, null, emptyList())
+                val answer = call.result.jsonMapOrNull() ?: continue
+                val name = answer.getOptStr(COV.configName) ?: continue
+                val before = drafts[name]
+                val had = before?.workflowIds.orEmpty()
+                // A workflow made from a template is one to try as much as one written whole (issue #2149).
+                val workflows = when (call.name) {
+                    ATOOL.saveTemplateWorkflow ->
+                        (had + listOfNotNull(answer[CWF.slots].toJsonMapOrEmpty().getOptStr(WFD.workflowId))).distinct()
+                    ATOOL.removeTemplateWorkflow -> had - setOfNotNull(call.input.getOptStr(WFD.workflowId))
+                    else -> had
+                }
+                drafts[name] = AssistantDraft(name, before?.version, workflows)
             }
         }
     }
     return drafts.values.toList()
+}
+
+/**
+ * Where **Try it in the sandbox** leads for a draft (issue #2149): to the first thing a person does with what it changed.
+ * A creation workflow opens its own form, ready to fill in. A core details workflow runs on every form and is in no
+ * workflow's listing, so it opens the forms. Any other workflow opens the list of forms it runs on, which offers to make
+ * one when there is none ([workflowLacksForm]); so does one whose kind could not be read. A draft with no workflow --
+ * wording, a menu item, a report, the included traits -- opens the forms. [entry] is the kind of the draft's first
+ * workflow, as the sandbox runs it (`WfEntry.name`), or null when it could not be read. Pure, and covered under `jsNodeTest`.
+ */
+fun tryDraftRoute(draft: AssistantDraft, entry: String?): List<Pair<String, String>> {
+    val workflowId = draft.workflowIds.firstOrNull()
+    return when {
+        workflowId == null || entry == WfEntry.coreDetails.name -> listOf(HP.page to HMENU.pageForms)
+        entry == WfEntry.creation.name -> listOf(HP.page to HMENU.pageNewForm)
+        else -> listOf(HP.page to pageWorkflowForms, WAGG.workflowId to workflowId)
+    }
 }
 
 /** One turn as the page reads it: what was sent, how it went, and what the person is told about how it ended. */

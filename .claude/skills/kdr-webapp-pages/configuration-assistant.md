@@ -76,10 +76,17 @@ Panels, by the rules of "Page structure" in `webapp/CLAUDE.md`:
    sandbox. "What is sent to Anthropic" is a `Disclosure` beside the first message of a conversation, the status's
    `dataNotice`, and that the client's other administrators can read the conversation (`conversationsSharedText`). The last turn's ending, when it did not run to its end, is said under the transcript (`turnEndText`).
 3. **Drafts from this conversation** (view): each bundle a `patch_config` write made, at its latest version, with the
-   workflows its edits added or changed; the bundle a wording or menu save landed in (issue #1763), which its answer's
+   workflows its edits added or changed; the bundle a template's workflow was saved in, with that workflow, whose id its
+   answer's slots give (issue #2149); the bundle a wording or menu save landed in (issue #1763), which its answer's
    `configName` names; and the included traits when `set_included_traits` succeeded (`draftsOf`). A dry run or a
-   refused write makes no draft. **Try it in the sandbox** opens the sandbox (unless already in it) at the
-   workflow's forms (`workflows/<id>/forms`), or at the forms listing. **Check impact and publish** is a link to the
+   refused write makes no draft, and a workflow removed later in the conversation is no longer in its draft.
+   **Try it in the sandbox** opens the sandbox (unless already in it) where the draft's first workflow is tried, by its
+   kind (`tryDraftRoute`, issue #2149): a creation workflow at its own form (`forms/new`), a core details workflow at the
+   forms, since it is in no workflow's listing, and any other at the forms it runs on (`workflows/<id>/forms`), which
+   offers to make one when there is none (see [the forms listing](forms-listing.md)). The kind is read from the workflow
+   view once the session is in the sandbox, since the transcript need not hold it -- a merge edit or a template's
+   workflow does not say -- and only the sandbox runs the draft. A kind that cannot be read opens the listing, and a draft
+   with no workflow the forms. **Check impact and publish** is a link to the
    Clients page's publishing panel (`/wa/clients/<client>#client-publishing`; the sandbox's own page from inside the
    sandbox), where Check impact and Publish selected live. The Clients page follows a named panel (`HP.section`) while
    the sections above it fill in, until it stays put. **This page has no Publish button**, by design.

@@ -5,6 +5,9 @@ import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WCOL
 import com.dynamicruntime.common.gedra.workflow.WAGG
 import com.dynamicruntime.common.gedra.workflow.WfColumnCategory
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfPhase
+import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
@@ -924,6 +927,65 @@ class GedraFormsTest {
         assertTrue(alsoFiltered.contains("eligible for this workflow") && alsoFiltered.contains("filter"))
         // Every form the workflow applies to: no state narrows it, so an edited row's absence is left unremarked.
         assertNull(savedNotShownNote("g.fd.acme.new", mapOf(WAGG.workflowId to "rsvp"), others))
+    }
+
+    /**
+     * A workflow's listing with no form the workflow runs on (issue #2149) offers to make one: when it lists none at all,
+     * and when every form listed is one the workflow cannot start on -- but never on part of the forms.
+     */
+    @Test
+    fun aWorkflowListingKnowsWhenNoFormCanStartTheWorkflow() {
+        val drill = mapOf(WAGG.workflowId to "rsvp")
+        val summary = listOf(WorkflowSummaryEntry("acme", "rsvp", "RSVP", WfPhase.engageable, emptyMap(), ""))
+        fun row(eligible: Boolean, client: String = "acme") = mapOf(
+            GDF.client to client,
+            GDF.states to listOf(
+                mapOf(GE.traitId to WFS.workflowState, GE.data to mapOf(WFD.workflowId to "rsvp", WFS.eligible to eligible)),
+            ),
+        )
+        assertTrue(workflowLacksForm(drill, emptyList(), 0, emptyList()))
+        assertTrue(workflowLacksForm(drill, listOf(row(false), row(false)), 2, summary))
+        assertFalse(workflowLacksForm(drill, listOf(row(false), row(true)), 2, summary))
+        // More forms than are loaded: one of the rest may be one it can start on.
+        assertFalse(workflowLacksForm(drill, listOf(row(false)), 2, summary))
+        // Narrowed to a state, a person, or a client, an empty listing is not every form.
+        assertFalse(workflowLacksForm(drill + (WAGG.workflowState to WfColumnCategory.eligible.name), emptyList(), 0, emptyList()))
+        assertFalse(workflowLacksForm(drill + (EI.user to "dana"), emptyList(), 0, emptyList()))
+        assertFalse(workflowLacksForm(drill + (EI.client to "acme"), emptyList(), 0, emptyList()))
+        // My forms is no workflow's listing.
+        assertFalse(workflowLacksForm(emptyMap(), emptyList(), 0, emptyList()))
+
+        val view = WorkflowView(
+            "rsvp", WfEntry.normal.name, false, emptyList(), label = "Reply", cfacts = emptyMap(), phase = WfPhase.engageable.name,
+        )
+        assertTrue(startsOnNewForm(view))
+        assertFalse(startsOnNewForm(view.copy(phase = WfPhase.relevant.name)))
+        assertFalse(startsOnNewForm(view.copy(entry = WfEntry.creation.name)))
+        assertFalse(startsOnNewForm(null))
+        // The heading: the summary's label, else the definition's, else the id.
+        assertEquals("RSVP", workflowDrillLabel(drill, summary, view))
+        assertEquals("Reply", workflowDrillLabel(drill, emptyList(), view))
+        assertEquals("rsvp", workflowDrillLabel(drill, emptyList(), view.copy(workflowId = "other")))
+
+        val claims = FormWords(form = "claim", forms = "claims", aForm = "a claim")
+        assertEquals(
+            "This workflow runs on a claim that already exists. Make one first, then start the workflow on it.",
+            workflowNeedsFormNote(hasForms = false, claims),
+        )
+        assertEquals(
+            "This workflow can't start on any of these claims. Make another, then start the workflow on it.",
+            workflowNeedsFormNote(hasForms = true, claims),
+        )
+    }
+
+    /** A form made from a workflow's listing comes back to that listing (issue #2149), where its row starts the workflow. */
+    @Test
+    fun aFormMadeFromAWorkflowListingReturnsToIt() {
+        val launched = mapOf(HP.page to HMENU.pageNewForm, HP.from to pageWorkflowForms, WAGG.workflowId to "rsvp")
+        val back = formsCreateReturn(launched, launched, "gd.fd.acme.new")!!.toMap()
+        assertEquals(pageWorkflowForms, back[HP.page])
+        assertEquals("rsvp", back[WAGG.workflowId])
+        assertEquals("gd.fd.acme.new", back[HP.highlight])
     }
 
     /**

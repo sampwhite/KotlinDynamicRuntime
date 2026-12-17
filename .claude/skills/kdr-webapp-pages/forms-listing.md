@@ -233,6 +233,14 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   reads the listing off `from` (`formsListingOf`, honouring only the two forms listings), so a form opened
   there returns there; a `page=forms` address naming a workflow is routed to the workflow's listing, so old links
   still open where they did.
+- **A workflow's listing with no form to start on offers to make one** (issue #2149). A workflow's listing has no New form
+  button, since a new form is in no workflow yet. The exception is the listing of every form the workflow applies to (no
+  state chosen, nothing narrowing it, every row loaded) where none is one the workflow can start on
+  (`workflowLacksForm`): it says the workflow runs on a form already made, or can start on none of those listed
+  (`workflowNeedsFormNote`), over **Create a form** or **New form**. The new form comes back to this listing, flashed,
+  with the workflow's Start in its row. It is offered only for a workflow a new form may start (`startsOnNewForm`:
+  normal, and in its engagement window), read from the workflow view with no form; that view also gives the heading its
+  label when no listed form shows the workflow, as the summary then does not name it.
 - **A keyword count on the Workflows page** (issue #1600): for each search keyword some listed workflow's calls to
   action may carry, the aggregate's `keywords` count the forms whose call to action in that workflow carries it --
   **Anyone's** (`any`) and **Yours** (`mine`) -- under the keyword's `columnHeader` ("To review"), a blank pair for a

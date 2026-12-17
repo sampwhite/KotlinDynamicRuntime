@@ -124,6 +124,8 @@ val FormsPage = FC<FormsPageProps> { props ->
     var numAvailable by useState(0)
     // The workflow column's summary (issue #791), delivered with each page: empty means no column.
     var listingWorkflows by useState<List<WorkflowSummaryEntry>>(emptyList())
+    // The workflow a workflow's listing is of, as the client defines it (issue #2149): null until needed and read.
+    var definedWorkflow by useState<WorkflowView?>(null)
     // The listing's columns (issue #1323), from every page's summary: what the table's display columns are, and the
     // presentation each cell -- and an open form's heading -- reads through.
     var listingColumns by useState<List<ListingColumn>>(emptyList())
@@ -537,6 +539,25 @@ val FormsPage = FC<FormsPageProps> { props ->
         }
     }
 
+    // The workflow as the client defines it (issue #2149), read where its listing cannot say enough: the summary names only
+    // the workflows some listed form shows, and a listing with no form to start on offers to make one only for a workflow a
+    // new form may start. Of the caller's own client, which is where a form made here goes.
+    val lacksForm = workflowMode && restored && !listLoading && searchError == null &&
+        workflowLacksForm(appliedSearch, rows, numAvailable, listingWorkflows)
+    val drilledId = workflowDrillOf(appliedSearch)?.first
+    val unnamed = workflowMode && restored && !listLoading && appliedSearch[EI.client].isNullOrBlank() &&
+        listingWorkflows.none { it.workflowId == drilledId }
+    val wantsDefined = drilledId?.takeIf { lacksForm || unnamed }
+    useEffect(wantsDefined) {
+        val id = wantsDefined ?: return@useEffect
+        if (definedWorkflow?.workflowId == id) return@useEffect
+        formsScope.launch {
+            // One that cannot be read is named by its id, as before, and offers nothing.
+            apiResult { WorkflowApi.fetchDefinedView(id) }.valueOrNull()?.let { definedWorkflow = it }
+        }
+    }
+    val offersForm = lacksForm && createEndpoint != null && definedWorkflow?.workflowId == drilledId && startsOnNewForm(definedWorkflow)
+
     // Resolve the open form: use the loaded page's row when it holds it, otherwise fetch it by id so a deep
     // link to a form past the current page still opens. Keyed on the id and the load, not on `rows`, so paging
     // does not re-fetch a form already on screen.
@@ -628,7 +649,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                 backToListing(HMENU.pageWorkflows)
                 // What a workflow and its states are (issue #1337), beside its name. On the listing only: an open form
                 // is one of its forms, not the workflow.
-                val workflowLabel = workflowDrillLabel(appliedSearch, listingWorkflows) ?: "Workflow"
+                val workflowLabel = workflowDrillLabel(appliedSearch, listingWorkflows, definedWorkflow) ?: "Workflow"
                 if (viewingId == null) {
                     WhatIsThis {
                         heading = workflowLabel
@@ -663,7 +684,8 @@ val FormsPage = FC<FormsPageProps> { props ->
                     }
                 }
             }
-            if (viewingId == null) {
+            // Not over an empty listing that offers to make a form (issue #2149), whose own line says what it lacks.
+            if (viewingId == null && !(offersForm && rows.isEmpty())) {
                 p {
                     className = ClassName("subtitle")
                     +workflowDrillNote(
@@ -687,6 +709,13 @@ val FormsPage = FC<FormsPageProps> { props ->
         // The search beyond the listing's own identity (issue #792): on the workflow's listing the workflow and state
         // are not a narrowing of it, so "no forms match your search" and "nothing here at all" part on this.
         val narrowing = appliedSearch - formsDrillKeys
+
+        // A new form with the listing's search and sort carried along (issue #669), so its save returns to this listing.
+        fun newFormHere() = navigate(
+            listOf(HP.page to HMENU.pageNewForm, HP.from to listingPage) +
+                formsSearchRouteParams(appliedSearch) +
+                sortRouteParams(sortColumn, sortDescending) + shownRouteParams(shown),
+        )
 
         when {
             listLoading -> p {
@@ -808,7 +837,7 @@ val FormsPage = FC<FormsPageProps> { props ->
                         className = ClassName("form-ok")
                         +arrivalNote
                     }
-                } else {
+                } else if (!offersForm) {
                     p {
                         className = ClassName("subtitle")
                         // A workflow's listing with nothing in this state says so; the heading above still names
@@ -820,24 +849,18 @@ val FormsPage = FC<FormsPageProps> { props ->
                     }
                 }
                 // Offered only when the caller's surface can create -- the same rule the edit/delete controls
-                // follow, so the empty state never dangles a button that would 404. Not on a workflow's listing: a
-                // new form is not in the workflow, so it would land on My forms, off this page.
+                // follow, so the empty state never dangles a button that would 404. A workflow's listing offers it only
+                // where the workflow has no form to run on (`needsForm`), since a new form is not in the workflow yet.
+                if (arrivalNote == null && offersForm) needsForm(words, hasForms = false) { newFormHere() }
                 if (!workflowMode) createEndpoint?.let {
                     div {
                         className = ClassName("row")
                         Button {
                             type = "primary"
-                            // Carries the sort like the main "New form" button (issue #669 review): this branch
-                            // only renders when no filter is applied, so the search is empty, but a sort-only view
-                            // (a bookmarked sorted URL on an account with no forms) would otherwise lose its order
-                            // on the create round-trip. Kept identical to the other button so neither drifts.
-                            onClick = {
-                                navigate(
-                                    listOf(HP.page to HMENU.pageNewForm, HP.from to listingPage) +
-                                        formsSearchRouteParams(appliedSearch) +
-                                        sortRouteParams(sortColumn, sortDescending) + shownRouteParams(shown),
-                                )
-                            }
+                            // The main "New form" button's own way there (issue #669 review): this branch only renders
+                            // when no filter is applied, but a sort-only view (a bookmarked sorted URL on an account with
+                            // no forms) would otherwise lose its order on the create round-trip.
+                            onClick = { newFormHere() }
                             +words.createFirstText
                         }
                     }
@@ -880,17 +903,14 @@ val FormsPage = FC<FormsPageProps> { props ->
                             // Carry the active search and sort into the create flow (issue #669), as the per-row
                             // edit link carries them: NewFormPage sends them back on success, so a create returns to
                             // the same filtered, sorted listing rather than the default one.
-                            onClick = {
-                                navigate(
-                                    listOf(HP.page to HMENU.pageNewForm, HP.from to listingPage) +
-                                        formsSearchRouteParams(appliedSearch) +
-                                        sortRouteParams(sortColumn, sortDescending) + shownRouteParams(shown),
-                                )
-                            }
+                            onClick = { newFormHere() }
                             +words.newFormText
                         }
                     }
                 }
+                // Every form listed is one the workflow cannot start on (issue #2149): their cells say why, and another
+                // form may be one it can.
+                if (offersForm) needsForm(words, hasForms = true) { newFormHere() }
                 // Create a form for another user (issue #672 Slice 3), for a cross-client admin. User-first, so it
                 // stands apart from "New form" (which makes one in the caller's own client) and is offered whether
                 // or not a client is chosen -- the target user's client is what the on-behalf create uses. Carries
@@ -1245,3 +1265,18 @@ private fun ChildrenBuilder.renderForm(
     }
 }
 
+/**
+ * The offer of a workflow's listing with no form to start on (issue #2149): what the workflow needs, and the button that
+ * makes a form and returns to this listing, where the new form's row starts the workflow.
+ */
+private fun ChildrenBuilder.needsForm(words: FormWords, hasForms: Boolean, onCreate: () -> Unit) {
+    p { className = ClassName("subtitle"); +workflowNeedsFormNote(hasForms, words) }
+    div {
+        className = ClassName("row")
+        Button {
+            type = "primary"
+            onClick = { onCreate() }
+            +(if (hasForms) words.newFormText else words.createFirstText)
+        }
+    }
+}

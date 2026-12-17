@@ -571,9 +571,9 @@ assistant does for you. Choose **Save**.
 
 ### Try it
 
-In your sandbox, open **Forms** from the menu. If you came from the assistant, its **Try it in the sandbox** takes you
-into the sandbox first. In the **Workflows** column of the form you made in part 2, choose **Review the book**, then
-**Start**:
+If you came from the assistant, choose **Try it in the sandbox** beside the draft. It takes you into your sandbox, to the
+list of forms that the new workflow runs on. Otherwise, open **Forms** from the menu in your sandbox. In the **Workflows**
+column of the form you made in part 2, choose **Review the book**, then **Start**:
 
 <!-- kdr-walk: reviewForm -->
 | Field | What to enter |
@@ -583,6 +583,9 @@ into the sandbox first. In the **Workflows** column of the form you made in part
 
 Choose **Save the review**. If the workflow is not what you wanted, tell the assistant what to change, or change its
 JSON in the bundle editor, and try it again.
+
+This workflow runs on a form that already exists. If your sandbox has none, the list that the assistant takes you to says
+so and offers **Create a form**. Once the form is made, you are back at the list, ready to start the workflow.
 
 ### Add an approval
 
