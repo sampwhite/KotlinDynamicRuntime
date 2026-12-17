@@ -6,6 +6,7 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SLLA
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchLayout
@@ -291,6 +292,65 @@ class FieldFailuresTest {
         assertFalse(drawn("speakers[1].email", titleOnly))
         // One of the form as a whole is at no field.
         assertFalse(drawn(""))
+    }
+
+    /** Issue #2139: an object inside the form has a layout of its own, which may leave out a field the failure is at. */
+    @Test
+    fun aFailureInsideAnObjectIsMarkedOnlyWhereThatObjectDrawsIt() {
+        fun shape(vararg names: String) = mapOf(SCH.type to SCT.kObject, SCH.properties to names.associateWith { text() })
+        fun listOfRef(type: String) = mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.dRef to $$"#/$defs/$$type"))
+        val trip = parseSchemaTypes(
+            mapOf(
+                "c.Address" to shape("city", "zip"),
+                "c.Leg" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf("from" to text(), "note" to text(), "stop" to mapOf(SCH.dRef to $$"#/$defs/c.Address")),
+                ),
+                "c.Cost" to shape("item", "owner"),
+                "c.Car" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf("kind" to mapOf(SCH.const to "car"), "plate" to text(), "fuel" to text()),
+                ),
+                "c.Train" to mapOf(
+                    SCH.type to SCT.kObject, SCH.properties to mapOf("kind" to mapOf(SCH.const to "train"), "fuel" to text()),
+                ),
+                "c.Trip" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "address" to mapOf(SCH.dRef to $$"#/$defs/c.Address"), "legs" to listOfRef("c.Leg"), "costs" to listOfRef("c.Cost"),
+                        "ride" to mapOf(
+                            SCH.oneOf to listOf(mapOf(SCH.dRef to $$"#/$defs/c.Car"), mapOf(SCH.dRef to $$"#/$defs/c.Train")),
+                            SCH.discriminator to mapOf(SCH.propertyName to "kind"),
+                        ),
+                        "extra" to mapOf(SCH.type to SCT.kObject, SCH.additionalProperties to text()), "tags" to listOfRef("c.Tag"),
+                    ),
+                ),
+                "c.Tag" to text(),
+            ),
+        ).getValue("c.Trip")
+        fun only(vararg names: String) = SchLayout(
+            fragmentFileId = null, label = null, fields = names.map { field(it, null) }, mode = SchLayoutMode.authoritative,
+        )
+        val hiding = mapOf("c.Address" to only("city"), "c.Leg" to only("from", "stop"), "c.Cost" to only("item"), "c.Car" to only("plate"))
+        val data = mapOf("ride" to mapOf("kind" to "car"), "legs" to listOf(mapOf("from" to "a")), "extra" to mapOf("k" to "v"))
+        fun drawn(path: String, layouts: Map<String, SchLayout> = hiding, values: Map<String, Any?> = data) = drawsFailure(
+            trip, values, SchFailure(path, SchFailCode.aboveMaximum, "Too long."), FormOpts(friendly = true, fieldLayouts = layouts),
+        )
+        for (path in listOf("address", "address.city", "legs[0]", "legs[0].from", "legs[0].stop.city", "ride.kind", "ride.plate")) {
+            assertTrue(drawn(path), path)
+        }
+        for (path in listOf("address.zip", "legs[0].note", "legs[0].stop.zip", "ride.fuel", "costs[0].owner")) {
+            assertFalse(drawn(path), path)
+            assertTrue(drawn(path, emptyMap()), path)
+        }
+        // The branch chosen decides, each with a layout of its own.
+        assertTrue(drawn("ride.fuel", values = mapOf("ride" to mapOf("kind" to "train"))))
+        // A map is one control, and a list of single values a control each.
+        assertTrue(drawn("extra.k"))
+        assertTrue(drawn("tags[1]"))
+        // A grid has every column of its rows, and says what is wrong in them itself.
+        val asGrid = SchLayoutField("costs", label = null, description = null, hint = null, listAs = SLLA.grid)
+        assertTrue(drawn("costs[0].owner", hiding + ("c.Trip" to SchLayout(fragmentFileId = null, label = null, fields = listOf(asGrid)))))
     }
 
     @Test

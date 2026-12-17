@@ -216,11 +216,8 @@ private fun coreDetailsEditTests() = stringSpec {
         v[WVF.focusTask] shouldBe "only"
 
         // The listing's status filter (#695) reads the STORED state, which is re-derived on a write and
-        // not by a view -- so the form still lists as valid, and no write can change that today: every write
-        // re-validates the stored entries, so a patch to any trait of this form is refused ("would leave 1
-        // problem in the stored entries") until the long value is fixed. Stored `invalid` is what the design's
-        // deferred batch-recompute job produces; the filter's `invalid` value is covered by the shared rule's
-        // own tests until then.
+        // not by a view -- so the form still lists as valid until its next write. That write is taken, the long value
+        // not being its doing (issue #2139), and records what the view already says: `StoredProblemTest`.
         fun listed(status: String): List<Any?> = nUser.getItems(GEP.formDocs,
             mapOf(GDF.formStatus to status)).map { it[GDF.gedraId] }
         listed(FSV.valid) shouldContain gid

@@ -208,7 +208,7 @@ knows, its own included, with whether each is present for them now.
 | Fact | What makes it true | Scope | Reaches the page |
 |---|---|---|---|
 | `kdr:coreDetailsComplete` | True, about a form, when every trait its client's core details workflow requires has an entry present -- asserted by the form's stored core details state. Presence, not content. | `form` | Yes |
-| `kdr:coreDetailsValid` | True, about a form, when the present core details trait data passes its schema (ignoring missing required values) and meets the core details form's own requirements (a field its layout requires, a choice it offers) -- asserted by the form's stored core details state. | `form` | Yes |
+| `kdr:coreDetailsValid` | True, about a form, when the present core details trait data passes its schema and meets the core details form's own requirements (a field its layout requires, a choice it offers) -- asserted by the form's stored core details state. | `form` | Yes |
 <!-- kdr-generated: end -->
 
 ## About this file

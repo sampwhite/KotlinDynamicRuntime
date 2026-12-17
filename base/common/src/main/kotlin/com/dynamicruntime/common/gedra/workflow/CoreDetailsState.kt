@@ -17,6 +17,7 @@ import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.isPathAtOrBelow
 import com.dynamicruntime.common.schema.plainLabels
 import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.validate
@@ -42,7 +43,7 @@ fun coreDetailsStateConfig(cxt: KdrCxt): GedraConfig = gedraConfig(cxt, CDF.stat
             "projection of the form's data against its client's core details workflow.",
     ) {
         property(CDF.complete, "Whether every trait the core details workflow requires has an entry present.") { type = SCT.boolean }
-        property(CDF.valid, "Whether the present core details trait data passes its schema, ignoring missing required values.") {
+        property(CDF.valid, "Whether the present core details trait data passes its schema.") {
             type = SCT.boolean
         }
         property(CDF.missingTraits, "The core details workflow's required trait ids that have no entry yet, in declaration order.") {
@@ -76,9 +77,9 @@ fun addCoreDetailsCFacts(collector: SchemaCollector) {
     collector.addCFact(
         CFactDef(
             CDF.coreDetailsValid, CDF.group,
-            "True, about a form, when the present core details trait data passes its schema (ignoring missing required " +
-                "values) and meets the core details form's own requirements (a field its layout requires, a choice it " +
-                "offers) -- asserted by the form's stored core details state.",
+            "True, about a form, when the present core details trait data passes its schema and meets the core details " +
+                "form's own requirements (a field its layout requires, a choice it offers) -- asserted by the form's " +
+                "stored core details state.",
             toFrontend = true,
             scope = CScope.form,
         ),
@@ -123,8 +124,8 @@ object CoreDetailsStateDeriver : GedraStateDeriver {
         val missingTraits = WfEngine.missingTraits(requiredTraitIds, entries)
         val complete = missingTraits.isEmpty()
 
-        // Valid: the core details workflow's own traits' present data passes its schema, ignoring missing required values (a
-        // missing required value is *incomplete*, not *invalid*). Validated against the client's own entry union,
+        // Valid: the core details workflow's own traits' present data passes its schema, the fields it
+        // requires included. Validated against the client's own entry union,
         // the same union the write path checks against, so validity here means what it means on a save. A form
         // created cleanly is always valid at create -- the interesting cases are a lenient import and a schema
         // narrowed after capture (the recompute path). A trait it only shows (issue #2071) is another workflow's to judge.
@@ -160,14 +161,13 @@ object CoreDetailsStateDeriver : GedraStateDeriver {
  * The **content** failures of the [entries] whose trait is in [traitIds], keyed by trait id -- the core details workflow's
  * one rule for "invalid" (issue #657), shared with the task rail's per-task status (issue #700) so the two
  * cannot disagree. Each present entry is validated against the client's formDoc entry union, the same union
- * the write path checks against, keeping only failures that are not `missingRequired`: a missing required
- * value is *incomplete*, not *invalid*. A trait with no such failures is absent from the map; the map is empty
- * when the client has no union at all (no formDoc traits).
+ * the write path checks against. A required field missing counts: a write refuses to leave one out, but a form stored
+ * before the field was required lacks it, and takes other edits as it is (issue #2139), so this is what says so. A trait
+ * with no such failures is absent from the map; the map is empty when the client has no union at all (no formDoc traits).
  *
  * With [declared], the workflow whose form this is, its **form requirements** count too (issue #1022,
- * [WorkflowFormRules]) -- a field its layout requires included. Unlike a schema-required value, which a write
- * refuses and so only an older schema could leave missing, a form-required value is missing from data the schema
- * accepted elsewhere: this form would not accept it, so its task is not done.
+ * [WorkflowFormRules]) -- a field its layout requires included. Such a value is missing from data the schema accepted
+ * elsewhere: this form would not accept it, so its task is not done.
  */
 fun coreDetailsContentFailures(
     cxt: KdrCxt,
@@ -184,7 +184,9 @@ fun coreDetailsContentFailures(
         .filter { it[GE.traitId].toOptStr() in traitIds && it[GE.data] != null }
         .mapNotNull { entry ->
             val traitId = entry[GE.traitId].toOptStr() ?: return@mapNotNull null
-            val content = validate(union, entry, SchOpts(labelOf = labels)).filter { it.code != SchFailCode.missingRequired }
+            // What the trait requires of its data, not the stamps around it, which are the server's to write.
+            val content = validate(union, entry, SchOpts(labelOf = labels))
+                .filter { it.code != SchFailCode.missingRequired || isPathAtOrBelow(it.path, GE.data) }
             if (content.isEmpty()) null else traitId to content
         }
         .groupBy({ it.first }, { it.second })

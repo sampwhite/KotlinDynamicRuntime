@@ -9,8 +9,11 @@ import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchProperty
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.failure
 import com.dynamicruntime.common.schema.fieldLabelOf
+import com.dynamicruntime.common.schema.gridListRowType
+import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.util.fmt
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOrEmpty
@@ -184,9 +187,37 @@ fun stoppedSave(marked: Int, unseen: List<String>): DisplayError? {
     return if (said.isEmpty()) null else DisplayError.expected(said.joinToString(" "))
 }
 
-/** Whether a form section of [type] holding [values], drawn with [opts], draws the field [failure] is at or inside. Pure. */
-fun drawsFailure(type: SchType, values: Map<String, Any?>, failure: SchFailure, opts: FormOpts): Boolean =
-    drawsField(type, values, failure.path.substringBefore('.').substringBefore('['), opts)
+/**
+ * Whether a form section of [type] holding [values], drawn with [opts], draws the field [failure] is at. Each object on the
+ * way to it has a layout and rules of its own, so each is asked, as the form asks it when it draws that object; a field drawn
+ * as one control, such as a map or a grid, shows whatever is wrong inside it. Pure.
+ */
+fun drawsFailure(type: SchType, values: Map<String, Any?>, failure: SchFailure, opts: FormOpts): Boolean {
+    var at = type
+    var value: Any? = values
+    var path = ""
+    for (step in pathStep.findAll(failure.path)) {
+        val name = step.groupValues[1]
+        if (name.isEmpty()) {
+            val index = step.groupValues[2].toInt()
+            path = indexPath(path, index)
+            at = at.itemType ?: return true
+            value = value.toJsonListOrEmpty().getOrNull(index)
+            continue
+        }
+        if (path.isNotEmpty() && !isStructuredObject(at)) return true
+        val data = value.toJsonMapOrEmpty()
+        // A union's choice is drawn by the union, and its other fields by the branch chosen.
+        if (name == at.variants?.discriminator) return true
+        val owner = at.variants?.let { it.select(data[it.discriminator].toOptStr()) } ?: at
+        val drawn = editedFieldPlan(owner, data, opts, path).firstOrNull { it.name == name && it.hidden == null } ?: return false
+        path = childPath(path, name)
+        at = drawn.prop.valueType
+        value = data[name]
+        if (at.gridListRowType() != null && layoutCopy(owner, name, data, opts)?.entry?.asGrid == true) return true
+    }
+    return path.isNotEmpty()
+}
 
 /** What a page says beside Save while a refusal is shown under the field it is about ([UniqueChecks.refusedShown]). */
 val refusedAtField: DisplayError = seeMarked(1)

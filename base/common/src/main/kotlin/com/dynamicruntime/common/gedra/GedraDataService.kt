@@ -23,9 +23,11 @@ import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.causedBy
 import com.dynamicruntime.common.schema.childPath
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.holdsGatedValue
+import com.dynamicruntime.common.schema.isPathAtOrBelow
 import com.dynamicruntime.common.schema.keepGatedFields
 import com.dynamicruntime.common.schema.runWriteFunctions
 import com.dynamicruntime.common.schema.validate
@@ -44,6 +46,7 @@ import com.dynamicruntime.common.sql.SqlTopicUtil
 import com.dynamicruntime.common.sql.cache.SqlTableCache
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
+import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.util.jsonEquals
 import com.dynamicruntime.common.util.jsonEqualsInAnyOrder
@@ -1011,7 +1014,7 @@ class GedraDataService : ServiceInitializer {
         val gedraCxt = cxt.mkSubContext("computedData", row.client).also { it.userId = row.userId }
         val recomputed = recomputedEntries(gedraCxt, row) { readState(gedraCxt, row.gedraId, ReadScope.unrestricted) } ?: return true
         return try {
-            checkStoredEntries(gedraCxt, kind, recomputed)
+            checkStoredEntries(gedraCxt, kind, recomputed, before = row.entries)
             false
         } catch (_: KdrException) {
             true
@@ -1061,7 +1064,8 @@ class GedraDataService : ServiceInitializer {
      * The registered write guards judge it as they judge an edit, with no override: a trait a running workflow has
      * locked keeps its stored values until the lock is released, and the next recompute after that stores them. One its
      * write rule holds is left as stored on its own, and the others are refreshed ([recomputedEntries]).
-     * Recomputed values that would not validate are logged and left unstored, as derived state is.
+     * Recomputed values that would not validate are logged and left unstored, as derived state is. A problem the stored
+     * entries already have is not theirs ([checkStoredEntries]), and keeps none of them from being stored.
      */
     private fun refreshComputedData(cxt: KdrCxt, sqlCxt: SqlCxt, row: GedraDataRow): Boolean {
         val statesNow by lazy {
@@ -1094,7 +1098,7 @@ class GedraDataService : ServiceInitializer {
             }
         }
         try {
-            checkStoredEntries(cxt, kind, entries)
+            checkStoredEntries(cxt, kind, entries, before = row.entries)
         } catch (e: KdrException) {
             LogGedra.warn(cxt) { "Skipped recomputed values for '${row.gedraId.fullId}' that do not validate: ${e.message}" }
             return false
@@ -1918,7 +1922,7 @@ class GedraDataService : ServiceInitializer {
                 outcomes.replaceAll { if (it.traitId in removed) GedraEditOutcome(it.traitId, applied = it.traitId in had) else it }
             }
             val entries = byKey.values.toList()
-            checkStoredEntries(txCxt, kind, entries)
+            checkStoredEntries(txCxt, kind, entries, before = row.entries)
             target.checkWritten?.let { check ->
                 fun keyOf(edit: GedraEdit) = entryKey(edit.traitId, pkFieldsOf(edit.traitId).map { edit.data?.get(it) })
                 check(target.edits.mapNotNull { byKey[keyOf(it)] })
@@ -2360,11 +2364,18 @@ class GedraDataService : ServiceInitializer {
      * catches an incomplete add or a merge that leaves a required field unfilled; a delete leaves no entry to
      * check. This is what lets a keyed trait with a required non-key field be deleted by its key alone, which
      * the old on-the-way-in `required` check refused.
+     *
+     * **A write is judged by what it changes** (issue #2139). [before] is the form as stored; empty for a create. An entry
+     * the write leaves as it was is not judged at all, and one it changed is refused only for a problem it caused: one the
+     * stored entry did not have, or in a value the write set ([causedBy]). A rule tightened over stored data would otherwise
+     * refuse every edit of a form holding an old answer, naming a field the person may not have on their page. The old
+     * problem is not lost: the form's state is worked out again after the write, and reads as invalid.
      */
     private fun checkStoredEntries(
         cxt: KdrCxt,
         kind: GedraDataType,
         entries: List<Map<String, Any?>>,
+        before: List<Map<String, Any?>> = emptyList(),
         /**
          * Missing fields not to refuse, by entry index and path (`data.number`): a counter's that the server fills once
          * the check has passed (issue #1852). Anything else wrong with them is still refused.
@@ -2373,15 +2384,69 @@ class GedraDataService : ServiceInitializer {
     ) {
         // A key the server has yet to fill is judged once it has (issue #1852).
         val keyed = if (excused.isEmpty()) entries else entries - keyedByEmptyCounter(cxt, kind, entries)
-        checkEntryKeys(keyed, pkFieldsOf(cxt, kind))
+        val pkFieldsOf = pkFieldsOf(cxt, kind)
+        checkEntryKeys(keyed, pkFieldsOf)
         val union = clientUnion(cxt, kind) ?: return
+        val storedAt = if (before.isEmpty()) emptyMap() else keyEntries(before, pkFieldsOf)
         val failures = entries.flatMapIndexed { i, entry ->
+            val stored = if (storedAt.isEmpty()) null else storedAt[addressOf(entry, pkFieldsOf)]
+            if (stored === entry) return@flatMapIndexed emptyList()
             validate(union, entry).filterNot { it.code == SchFailCode.missingRequired && (i to it.path) in excused }
+                .causedBy(stored, entry) { validate(union, stored) }
                 .map { EntryFailure.of(union, entry, it) }
         }
         if (failures.isNotEmpty()) {
             throw entryFailuresException("The patch would leave ${failures.size} problem(s) in the stored entries:", failures)
         }
+    }
+
+    /** The map key [entry] is addressed by ([entryKey]), a key field it leaves out read as empty. */
+    private fun addressOf(entry: Map<String, Any?>, pkFieldsOf: (String) -> List<String>): String {
+        val traitId = entry[GE.traitId].toOptStr().orEmpty()
+        val data = entry[GE.data].toJsonMapOrEmpty()
+        return entryKey(traitId, pkFieldsOf(traitId).map { data[it] })
+    }
+
+    /**
+     * The [failures] of a request's input that its edits of the form [gedraId] are to answer for (issue #2139): all but those
+     * in an entry the form already has the same way, which sending it back unchanged does not cause ([causedBy]). [sent] is
+     * each entry the request edits, by the path its failures start with. An endpoint of a client's own validates trait data
+     * as it arrives, before the form is read, so what [checkStoredEntries] would let through is let through here first;
+     * under the lock it judges the write all the same.
+     *
+     * Read as the caller reads the form, so a problem in a trait hidden from them, or in a form out of their reach, stands:
+     * excusing one would say what is stored there.
+     *
+     * Themes: #RDRUL, #RDSCP.
+     */
+    fun failuresOfEdits(
+        cxt: KdrCxt,
+        kind: GedraDataType,
+        gedraId: String?,
+        sent: Map<String, Map<String, Any?>>,
+        failures: List<SchFailure>,
+    ): List<SchFailure> {
+        // Before the form is read: a patch may name many, and most have no part in a failure.
+        if (gedraId == null || failures.none { f -> sent.keys.any { isPathAtOrBelow(f.path, it) } }) return failures
+        val row = try {
+            queryGedra(cxt, gedraId, kind, ReadScopeRules.forCaller(cxt))
+        } catch (_: KdrException) {
+            null // an id that names no form is refused by the write, or with these failures
+        } ?: return failures
+        val clientCxt = cxt.mkSubContext("storedProblems", row.client)
+        val union = clientUnion(clientCxt, kind) ?: return failures
+        val pkFieldsOf = pkFieldsOf(clientCxt, kind)
+        val storedAt = TraitReadRules.shown(cxt, row).entries.associateBy { addressOf(it, pkFieldsOf) }
+        val excused = HashSet<SchFailure>()
+        for ((at, entry) in sent) {
+            val here = failures.filter { isPathAtOrBelow(it.path, at) }
+            if (here.isEmpty()) continue
+            val stored = storedAt[addressOf(entry, pkFieldsOf)] ?: continue
+            val inEntry = here.associateBy { it.copy(path = it.path.removePrefix(at).removePrefix(".")) }
+            val caused = inEntry.keys.toList().causedBy(stored, entry) { validate(union, stored) }.toSet()
+            inEntry.filterKeys { it !in caused }.values.forEach { excused.add(it) }
+        }
+        return failures.filterNot { it in excused }
     }
 
     /**

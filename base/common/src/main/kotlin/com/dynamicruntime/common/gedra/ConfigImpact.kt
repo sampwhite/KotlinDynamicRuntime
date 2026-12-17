@@ -259,7 +259,7 @@ object ConfigImpact {
             if (!knownNext) continue
             val failures = validate(next, entry)
             if (failures.isNotEmpty() && (now == null || !knownNow || validate(now, entry).isEmpty())) {
-                // A trait newly supported counts too: its entries were never checked, and every edit now checks them. For
+                // A trait newly supported counts too: its entries were never checked, and are from now on. For
                 // each field and failure (issue #1918), so forms that fail for different reasons are told apart.
                 for ((field, code) in failures.map { fieldAnywhere(next.variants?.select(traitId), it.path) to it.code }.distinct()) {
                     report.add(ImpactKind.dataInvalid, row, traitId = traitId, field = field, code = code)

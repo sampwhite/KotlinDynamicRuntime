@@ -1,6 +1,7 @@
 package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.causedBy
 import com.dynamicruntime.common.schema.offeredChoices
 import com.dynamicruntime.common.schema.formRequirementFailures
 import com.dynamicruntime.common.schema.SchOption
@@ -67,6 +68,18 @@ fun checkFormInput(
     val check = checkInput(type, values, labelOf)
     val form = formRequirementFailures(type, layouts, check.coerced as? Map<*, *> ?: values, excused = given, labelOf = labelOf)
     return if (form.isEmpty()) check else InputCheck(check.failures + form, check.coerced)
+}
+
+/**
+ * The [check] of an edit's values without the failures the person at the form can neither see nor have caused (issue
+ * #2139): in a field the form does not draw ([draws], which is [drawsFailure]'s answer), and in the [stored] data already, the
+ * same way. The save takes those as they are. A problem at a field the form draws stays, since there it can be put right. Pure.
+ */
+fun withoutUnseen(check: InputCheck, type: SchType, stored: Map<String, Any?>, draws: (SchFailure) -> Boolean): InputCheck {
+    val (unseen, seen) = check.failures.partition { f -> !f.formRequirement && !draws(f) }
+    if (unseen.isEmpty()) return check
+    val caused = unseen.causedBy(stored, check.coerced) { checkInput(type, stored).failures }.toSet()
+    return InputCheck(check.failures.filter { it in seen || it in caused }, check.coerced)
 }
 
 /**

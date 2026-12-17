@@ -164,7 +164,8 @@ private fun saveTaskOf(
  * says it has only some fields of ([pageFields], issue #2140), a site's own markup: those are written, within the layout's
  * list where it has one, and whatever else its entry holds is the page's copy of what is stored, and is not. A field kept
  * that the page's answers rule out is dropped ([GedraEdit.dropsRuledOut]), since the page has no control to clear it with.
- * The merged entry is validated whole.
+ * The merged entry is validated whole, the save answering for the problems it causes (issue #2139): one in a field it left
+ * as stored is not its own.
  * The form's derived core details state is recomputed by the patch's own post-write hook (issue #675), inside the
  * same transaction, so this does not recompute it explicitly. It answers with the form's id and nothing of its data (issue #827): the view
  * is the one place a page reads a form's workflow state from, so a save that returned it too would be a second.

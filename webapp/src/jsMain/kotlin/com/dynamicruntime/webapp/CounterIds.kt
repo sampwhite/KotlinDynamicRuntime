@@ -130,9 +130,9 @@ fun fieldsGivenAtSave(type: SchType, values: Map<String, Any?>, opts: FormOpts):
 fun drawsField(type: SchType, values: Map<String, Any?>, field: String, opts: FormOpts): Boolean =
     editedFieldPlan(type, values, opts).any { it.name == field && it.hidden == null }
 
-/** What an edited form section of [type] does with each field, as [SchemaForm] plans it at its root. */
-private fun editedFieldPlan(type: SchType, values: Map<String, Any?>, opts: FormOpts): List<PlannedField> =
-    formFieldPlan(type, values, "", editable = true, forbiddenOnForm(type, values, editable = true), opts)
+/** What an edited form does with each field of an object of [type] at [path] in it, its root by default, as [SchemaForm] plans it. */
+internal fun editedFieldPlan(type: SchType, values: Map<String, Any?>, opts: FormOpts, path: String = ""): List<PlannedField> =
+    formFieldPlan(type, values, path, editable = true, forbiddenOnForm(type, values, editable = true), opts)
 
 /**
  * Whether an edited form section of [type] holding [values] has nothing to show until the form is saved (issue #1852): a

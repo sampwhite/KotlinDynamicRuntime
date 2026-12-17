@@ -424,8 +424,11 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     }
 
     /** [trait]'s values as they stand, checked as its save would be. */
-    fun checkTrait(trait: WfTraitView, values: Map<String, Any?> = valuesOf(trait.traitId)): InputCheck =
-        checkFormInput(trait.type, values, wf.fieldLayouts, givenAtSave(trait))
+    fun checkTrait(trait: WfTraitView, values: Map<String, Any?> = valuesOf(trait.traitId)): InputCheck {
+        val check = checkFormInput(trait.type, values, wf.fieldLayouts, givenAtSave(trait))
+        if (!isEdit) return check
+        return withoutUnseen(check, trait.type, stored[trait.traitId].orEmpty()) { drawsFailure(trait.type, values, it, fieldOpts) }
+    }
 
     // The per-field supplied-default descriptors for a trait's form (issue #710): each defaulted field's mode, an
     // `offer`'s value for its "Use it" link, whether a `filled` default is still a suggestion, and -- once the

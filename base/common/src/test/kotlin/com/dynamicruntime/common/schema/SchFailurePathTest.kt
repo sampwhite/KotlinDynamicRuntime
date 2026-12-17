@@ -153,4 +153,66 @@ class SchFailurePathTest : StringSpec({
             childPath(indexPath(childPath(root, "contacts"), 0), "handle"),
         )
     }
+
+    // causedBy (issue #2139)
+
+    /** Which of [after]'s failures at [paths] a change from [before], failing at [had], caused. */
+    fun caused(before: Any?, after: Any?, had: List<String>, paths: List<String>) =
+        paths.map { failure(it) }.causedBy(before, after) { had.map { failure(it) } }.map { it.path }
+
+    "a failure the data already had, in a value left as it was, is not the change's" {
+        val before = mapOf("a" to "bad", "b" to 1L, "rows" to listOf(mapOf("x" to 5L)))
+        val after = mapOf("a" to "bad", "b" to 2L, "rows" to listOf(mapOf("x" to 5, "y" to 1)))
+        caused(before, after, listOf("a", "rows[0].x"), listOf("a", "rows[0].x")).shouldBeEmpty()
+        // Changed to another bad value, or not failing before, it is.
+        caused(before, after, listOf("b"), listOf("b")) shouldBe listOf("b")
+        caused(before, after, emptyList(), listOf("a")) shouldBe listOf("a")
+        // A whole list is a value, changed with its rows.
+        caused(before, after, listOf("rows"), listOf("rows")) shouldBe listOf("rows")
+        // With nothing before, all are.
+        caused(null, after, listOf("a"), listOf("a")) shouldBe listOf("a")
+    }
+
+    "the same place failing for another reason is a new failure" {
+        val data = mapOf("a" to "bad")
+        listOf(SchFailure("a", SchFailCode.notAllowed, "no")).causedBy(data, data) { listOf(failure("a")) }.size shouldBe 1
+    }
+
+    "a missing field matches one missing before, null or not there" {
+        caused(mapOf("b" to 1), mapOf("a" to null, "b" to 2), listOf("a"), listOf("a")).shouldBeEmpty()
+        caused(mapOf("a" to "x"), mapOf("b" to 2), listOf("a"), listOf("a")) shouldBe listOf("a")
+    }
+
+    "a field missing from a row stays excused only while the row is the one that was there" {
+        fun left(before: Any?, after: Any?, path: String = "rows[0].owner") =
+            caused(mapOf("rows" to before), mapOf("rows" to after), listOf(path), listOf(path))
+        val desk = mapOf("item" to "desk", "cost" to 5L)
+        left(listOf(desk), listOf(desk, mapOf("item" to "lamp"))).shouldBeEmpty()
+        left(listOf(desk), listOf(desk + ("cost" to 6))).shouldBeEmpty()
+        // Another row in its place, or one that had nothing filled in.
+        val lamp = listOf(mapOf("item" to "lamp", "cost" to 7L))
+        left(listOf(desk), lamp) shouldBe listOf("rows[0].owner")
+        left(listOf(emptyMap<String, Any?>()), lamp) shouldBe listOf("rows[0].owner")
+        left(listOf(emptyMap<String, Any?>()), listOf(emptyMap<String, Any?>())).shouldBeEmpty()
+        // The innermost row is the one asked about, and a value inside an object of it will do.
+        fun legs(vararg legs: Map<String, Any?>) = listOf(mapOf("legs" to legs.toList()))
+        left(legs(desk, desk), legs(mapOf("item" to "lamp"), desk), "rows[0].legs[1].owner").shouldBeEmpty()
+        left(legs(desk), legs(mapOf("item" to "lamp")), "rows[0].legs[0].owner") shouldBe listOf("rows[0].legs[0].owner")
+        fun at(x: Int, y: Int) = listOf(mapOf("place" to mapOf("x" to x, "y" to y)))
+        left(at(1, 2), at(3, 2)).shouldBeEmpty()
+        left(at(1, 2), at(3, 4)) shouldBe listOf("rows[0].owner")
+    }
+
+    "the data before is judged only when there is something to judge" {
+        emptyList<SchFailure>().causedBy(mapOf("a" to 1), mapOf("a" to 2)) { error("Not asked.") }.shouldBeEmpty()
+    }
+
+    "a path is read as the validator spells it, a key with a dot in it too" {
+        val data = mapOf("a" to listOf(1L, mapOf("b.c" to 7L)), "a1" to 3L)
+        valuesAtPath(data, "a[1].b.c") shouldBe listOf(7L)
+        valuesAtPath(data, "a[0]") shouldBe listOf(1L)
+        for (path in listOf("a[2]", "a[1].b", "a[x]", "a1.b", "z")) valuesAtPath(data, path).shouldBeEmpty()
+        // Read two ways, it is both.
+        valuesAtPath(mapOf("b.c" to 1L, "b" to mapOf("c" to 2L)), "b.c") shouldBe listOf(1L, 2L)
+    }
 })

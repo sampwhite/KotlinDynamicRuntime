@@ -5,6 +5,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrCxtBase
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchOptionsProvider
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchProperty
@@ -299,6 +300,13 @@ class KdrEndpoint(
      * Theme: #SVCPR.
      */
     val actsAs: String? = null,
+    /**
+     * Given a request whose input does not validate, the failures to refuse it with (issue #2139), or null to refuse it for
+     * all of them. For an endpoint that edits what is stored, where sending an old value back is not the request's mistake:
+     * one that leaves none lets the request through with its input as sent. It is called only when there are failures, with
+     * the input coerced as far as it goes, and may not excuse what the handler does not check again.
+     */
+    val failuresToRefuse: ((cxt: KdrCxt, input: Map<String, Any?>, failures: List<SchFailure>) -> List<SchFailure>)? = null,
 ) {
     init {
         if (inputFields != null && inputTypeRef != null) {
@@ -498,6 +506,8 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
         formBody: Boolean = false,
         /** Accepts a body larger than the default (issue #1446); see [KdrEndpoint.largeBody]. */
         largeBody: Boolean = false,
+        /** Which failures of its input refuse a request (issue #2139); see [KdrEndpoint.failuresToRefuse]. */
+        failuresToRefuse: ((cxt: KdrCxt, input: Map<String, Any?>, failures: List<SchFailure>) -> List<SchFailure>)? = null,
         handler: KdrEndpointHandler,
     ) {
         val output = if (bareResponse) {
@@ -510,7 +520,7 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
             KdrEndpoint(path, method, EndpointKind.general, namespace, description, fields, typeRef, false, output,
                 forTestingOnly, handler, publicApi = publicApi, tags = tags, needsClientConfig = needsClientConfig,
                 timingFloor = timingFloor, polled = polled, sessionOnly = sessionOnly, bareResponse = bareResponse,
-                keyExchange = keyExchange, formBody = formBody, largeBody = largeBody),
+                keyExchange = keyExchange, formBody = formBody, largeBody = largeBody, failuresToRefuse = failuresToRefuse),
         )
     }
 
@@ -604,6 +614,8 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
         sessionOnly: Boolean = false,
         /** The service principal it acts as, whoever calls (issue #2033); see [KdrEndpoint.actsAs]. */
         actsAs: String? = null,
+        /** Which failures of its input refuse a request (issue #2139); see [KdrEndpoint.failuresToRefuse]. */
+        failuresToRefuse: ((cxt: KdrCxt, input: Map<String, Any?>, failures: List<SchFailure>) -> List<SchFailure>)? = null,
         handler: KdrEndpointHandler,
     ) {
         if (actsAs != null && clientShaped) {
@@ -627,7 +639,8 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
             KdrEndpoint(path, method, EndpointKind.list, namespace, description, fields, typeRef, !noLimit, output,
                 forTestingOnly, handler, publicApi = publicApi, tags = tags, clientShaped = clientShaped,
                 needsClientConfig = needsClientConfig, hasMore = reportsHasMore, hasNumAvailable = reportsNumAvailable,
-                summaryRef = summaryRef, cursorPaged = cursorPaged, sessionOnly = sessionOnly, actsAs = actsAs),
+                summaryRef = summaryRef, cursorPaged = cursorPaged, sessionOnly = sessionOnly, actsAs = actsAs,
+                failuresToRefuse = failuresToRefuse),
         )
     }
 

@@ -40,7 +40,7 @@ import io.kotest.matchers.string.shouldContain
 /**
  * A workflow's form showing only the fields its layout lists (issue #1071): its edit save writes those fields over the
  * stored entry and leaves the rest -- so workflows filling different parts of one questionnaire keep each other's
- * answers -- refuses a field it does not show, and still has the merged entry validated whole. Design View sets and
+ * answers -- refuses a field it does not show, and takes the save over an old problem in one. Design View sets and
  * removes the list. Over a client of its own: a questionnaire trait, a creation workflow, and two workflows -- a core
  * details workflow and a normal one -- each listing different questions.
  */
@@ -130,12 +130,16 @@ class FieldsShownTest : StringSpec({
         answers(form)["q1"] shouldBe "answer 1"
     }
 
-    "the merged entry is still validated whole: a stored answer the schema no longer accepts refuses the save" {
+    "a stored answer the schema no longer accepts, in a field the form does not show, does not refuse its save (#2139)" {
         val form = newForm()
-        // q6 narrows below what was stored; part A never shows q6, but its save stores the whole entry.
+        // q6 narrows below what was stored; part A never shows q6, so nobody at it could put it right.
         writeClient(q6Max = 3)
         try {
-            admin.expectError(EXC.badInput, savePath, save("partA", "a", "saveA", mapOf("q1" to "x"), form)).toString() shouldContain "q6"
+            admin.postData(savePath, save("partA", "a", "saveA", mapOf("q1" to "x"), form))
+            // Read on the shared path: the client's own holds what it answers with to the schema, in a test.
+            val stored = admin.getItem(GEP.formDoc, mapOf(GDF.gedraId to form))[GDF.entries].toJsonListOfMaps()
+                .single { it[GE.traitId] == "questions" }[GE.data].toJsonMapOrEmpty()
+            (stored["q1"] to stored["q6"]) shouldBe ("x" to "answer 6")
         } finally {
             writeClient()
         }

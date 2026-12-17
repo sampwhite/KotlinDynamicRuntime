@@ -13,8 +13,10 @@ import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.causedBy
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.formRequirementFailures
+import com.dynamicruntime.common.schema.isPathAtOrBelow
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
 
@@ -408,7 +410,14 @@ private fun checkEdit(plan: EmbedPlan, data: Map<String, Map<String, Any?>>, fie
         val stored = plan.stored[trait.traitId].orEmpty()
         if (!trait.required && !holdsAnswer(given) && !holdsAnswer(keepPaths(stored, own))) continue
         val left = withoutRuledOut(trait.type, mergePaths(stored, given, own), own)
-        val (entry, failures) = failuresOf(trait.type, left, plan)
+        val (entry, found) = failuresOf(trait.type, left, plan)
+        // A problem the form already had in a field the page does not show is neither the visitor's nor theirs to fix, and the
+        // save takes it as it is (issue #2139). One the page shows stays, since there it can be put right.
+        val (unseen, seen) = found.partition { f ->
+            !f.formRequirement && own.none { isPathAtOrBelow(f.path, it) || isPathAtOrBelow(it, f.path) }
+        }
+        val caused = unseen.causedBy(stored, entry) { failuresOf(trait.type, stored, plan).second }
+        val failures = found.filter { it in seen || it in caused }
         entries[trait.traitId] = entry
         // A name the trait has no field for is this check's to report, or nothing; the save refuses one.
         sent[trait.traitId] = own.filterTo(LinkedHashSet()) { namesField(trait.type, it) }
