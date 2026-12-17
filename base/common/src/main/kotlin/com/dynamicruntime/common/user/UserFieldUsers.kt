@@ -14,6 +14,7 @@ import com.dynamicruntime.common.gedra.GedraWriteContext
 import com.dynamicruntime.common.gedra.GedraWriteGrant
 import com.dynamicruntime.common.gedra.GedraWriteHook
 import com.dynamicruntime.common.gedra.LogGedra
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.traitDataTypeIn
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.schema.SchType
@@ -30,7 +31,10 @@ import com.dynamicruntime.common.util.toOptStr
  *
  * **What a reader is shown** of a named user is their name. An address is shown to an editor or an administrator, and
  * to a member only where the client says its members may see them ([com.dynamicruntime.common.gedra.ClientDef.membersSeeEmails]):
- * otherwise a member sees the user's name, or their chosen username, and nothing for a user who has neither.
+ * otherwise a member sees the user's name, or their chosen username, and nothing for a user who has neither. A visitor of
+ * a shared demo is shown no other person's address, whatever their role there (issue #2039, [VisitorPrivacy]).
+ *
+ * Theme: #VPRIV.
  */
 object UserFieldUsers {
     /** Whether [user] may be named in a field of a form of [client] requiring [labels]: active, of that client, holding them. */
@@ -42,19 +46,29 @@ object UserFieldUsers {
 
     /**
      * Whether the caller on [cxt] may be shown other people's addresses in [client] (issue #1937): an editor or an
-     * administrator, who manage its users, always; a member where the client says so.
+     * administrator, who manage its users, always; a member where the client says so. Of one user, ask [seesAddressOf].
      */
     fun seesAddresses(cxt: KdrCxt, client: String): Boolean =
         AdminRules.seesOthersRows(cxt) || ClientService.get(cxt).known(client)?.membersSeeEmails == true
 
+    /** Whether the caller on [cxt], who [seesAddresses] in the client or not, may be shown [user]'s: not a visitor, another's. */
+    private fun seesAddressOf(cxt: KdrCxt, user: AuthUserRow, seesAddresses: Boolean): Boolean =
+        seesAddresses && !VisitorPrivacy.hidesAddressOf(cxt, user)
+
     /**
-     * The name shown for [user] to a reader who [seesAddresses] or not: their name, else their username, which falls
-     * back to their address -- shown only to a reader who may see it. Null when the reader may be shown no name.
+     * The name shown for [user] to the caller on [cxt], who [seesAddresses] or not: their name, else their username, which
+     * falls back to their address -- shown only to a reader who may see it. Null when the reader may be shown no name.
      */
-    fun shownName(user: AuthUserRow, seesAddresses: Boolean): String? {
-        val shown = user.shownName()
-        return if (seesAddresses || !looksLikeAddress(shown)) shown else null
-    }
+    fun shownName(cxt: KdrCxt, user: AuthUserRow, seesAddresses: Boolean): String? =
+        nameFor(user) { seesAddressOf(cxt, user, seesAddresses) }
+
+    /**
+     * What [user] is called ([AuthUserRow.shownName]) to a reader who [seesAddress] of theirs or not: the first of their name
+     * and their public name that is no address the reader may not see, so a name that is an address gives way to a username
+     * they chose. Null when neither may be shown.
+     */
+    fun nameFor(user: AuthUserRow, seesAddress: () -> Boolean): String? =
+        listOfNotNull(user.name, user.publicName()).firstOrNull { !looksLikeAddress(it) || seesAddress() }
 
     /**
      * The names the caller on [cxt] is shown for [ids], users of [client] (issue #1937), from one read of them: what a
@@ -64,7 +78,7 @@ object UserFieldUsers {
         if (ids.isEmpty()) return emptyMap()
         val sees = seesAddresses(cxt, client)
         return UserService.get(cxt).queryUsersByIds(cxt, ids, ReadScope.ofClient(client)).values
-            .mapNotNull { user -> shownName(user, sees)?.let { user.userId to it } }.toMap()
+            .mapNotNull { user -> shownName(cxt, user, sees)?.let { user.userId to it } }.toMap()
     }
 
     /** Whether [text] is an address rather than a name: what a reader who may not see addresses is never shown. */
@@ -147,7 +161,7 @@ object UserFieldUsers {
     private fun viewsOf(cxt: KdrCxt, client: String, ids: Set<Long>): Map<Long, Map<String, Any?>> {
         val seesAddresses = seesAddresses(cxt, client)
         return UserService.get(cxt).queryUsersByIds(cxt, ids, ReadScope.ofClient(client)).values.associate { user ->
-            user.userId to mapOf(GDF.shownName to shownName(user, seesAddresses), GDF.active to user.enabled)
+            user.userId to mapOf(GDF.shownName to shownName(cxt, user, seesAddresses), GDF.active to user.enabled)
         }
     }
 
@@ -176,9 +190,9 @@ object UserFieldUsers {
             .filter { mayBeNamed(it, client, labels) }
             .mapNotNull { user ->
                 // A user the reader may be shown no name of is no candidate: there would be nothing to pick them by.
-                val name = shownName(user, seesAddresses) ?: return@mapNotNull null
+                val name = shownName(cxt, user, seesAddresses) ?: return@mapNotNull null
                 // Found by what the reader is shown, and by their address only where the reader may see it.
-                val searched = listOfNotNull(name, user.primaryId.takeIf { seesAddresses })
+                val searched = listOfNotNull(name, user.primaryId.takeIf { seesAddressOf(cxt, user, seesAddresses) })
                 if (term != null && searched.none { term in it.lowercase() }) return@mapNotNull null
                 user.userId to name
             }

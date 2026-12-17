@@ -17,6 +17,7 @@ import com.dynamicruntime.common.gedra.configOwnerOf
 import com.dynamicruntime.common.gedra.expectedModeField
 import com.dynamicruntime.common.gedra.expectedModeOf
 import com.dynamicruntime.common.gedra.EDM
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.overseenClient
 import com.dynamicruntime.common.gedra.overseenClientField
 import com.dynamicruntime.common.http.request.ContentData
@@ -373,7 +374,7 @@ fun clientFileRefSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, FREF.namespa
     ) { c, request ->
         val refs = FileRefService.get(c)
         val shown = shownRef(c, refs, request)
-        shown.ref?.let { refs.currentMetaOf(c, it) } ?: throw shown.noFile()
+        shown.ref?.let { refs.currentMetaOf(c, it) }?.let { VisitorPrivacy.shownUpload(c, it, FREF.uploadedByName) } ?: throw shown.noFile()
     }
 }
 
@@ -480,8 +481,9 @@ fun refItem(
         // Read from the template's directory, its default (issue #1180): the record says whose file it is.
         ref.inheritedFrom?.takeIf { meta?.client == it }?.let { put(FREF.fromTemplate, it) }
         if (meta != null) {
-            put(FREF.file, meta.toJsonMap())
-            meta.extra[FREF.uploadedByName].toOptStr()?.let { put(FREF.uploadedByName, it) }
+            val shown = VisitorPrivacy.shownUpload(cxt, meta, FREF.uploadedByName)
+            put(FREF.file, shown.toJsonMap())
+            shown.extra[FREF.uploadedByName].toOptStr()?.let { put(FREF.uploadedByName, it) }
         }
     }
 }
@@ -509,7 +511,10 @@ private fun changeItem(cxt: KdrCxt, refs: FileRefService, result: ClientFileRefE
 
 /**
  * What [userId] is called, for "set by" -- or null when there is no such user here, or no name: the user's own row,
- * through the user cache, and never a failure of the listing that asks.
+ * through the user cache, and never a failure of the listing that asks. Null too when all there is to call them is an
+ * address the caller may not see ([VisitorPrivacy]).
+ *
+ * Theme: #VPRIV.
  */
 private fun userNameOf(cxt: KdrCxt, userId: Long): String? =
-    UserService.getOrNull(cxt)?.queryByUserId(cxt, userId)?.toUserProfile()?.displayName
+    UserService.getOrNull(cxt)?.queryByUserId(cxt, userId)?.let { VisitorPrivacy.shownName(cxt, it) }

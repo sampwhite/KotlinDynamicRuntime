@@ -86,6 +86,10 @@ class GedraFormsTest {
         val row = mapOf(GDF.userId to 8, GDF.owner to mapOf(DUF.name to "Ada", DUF.email to "ada@x.com"))
         assertEquals("Ada", otherOwnerOf(row, selfUserId = 7))
         assertEquals(null, otherOwnerOf(row, selfUserId = 8))
+        // With no email the caller may see (issue #2039), the name still says whose, and with neither, the id does.
+        assertEquals("Ada", otherOwnerOf(mapOf(GDF.userId to 8, GDF.owner to mapOf(DUF.name to "Ada")), selfUserId = 7))
+        assertEquals("User 8", otherOwnerOf(mapOf(GDF.userId to 8, GDF.owner to mapOf(DUF.persona to "member")), selfUserId = 7))
+        assertEquals("ada@x.com", otherOwnerOf(mapOf(GDF.userId to 8, GDF.owner to mapOf(DUF.email to "ada@x.com")), selfUserId = 7))
         // The owner's id rides the row's `userId`.
         assertEquals(42L, summarizeForm(mapOf(GDF.gedraId to "g", GDF.userId to 42), null).ownerId)
     }
@@ -183,6 +187,11 @@ class GedraFormsTest {
         val noPersona = parseScopeUser(summary(DUF.userId to 7, DUF.email to "sam@x.test", DUF.client to "hub"))!!
         assertEquals("User 7: sam@x.test", scopeUserLabel(noPersona, acrossClients = false))
         assertEquals("User 7: sam@x.test [hub]", scopeUserLabel(noPersona, acrossClients = true))
+        // A visitor of a shared demo is told no other person's email (issue #2039): the name alone, or the id alone.
+        val noEmail = parseScopeUser(summary(DUF.userId to 7, DUF.name to "Sam", DUF.client to "hub", DUF.persona to PERSONA.admin))!!
+        assertEquals("User 7: Sam [Admin]", scopeUserLabel(noEmail, acrossClients = false))
+        val neither = parseScopeUser(summary(DUF.userId to 7, DUF.client to "hub", DUF.persona to PERSONA.admin))!!
+        assertEquals("User 7 [Admin]", scopeUserLabel(neither, acrossClients = false))
     }
 
     /**

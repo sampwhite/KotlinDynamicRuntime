@@ -83,9 +83,19 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   `username`, which holds it) and `addressHidden` set, which the Users page shows as `hiddenAddressText` and names by
   its id (`AdminUser.ref`) wherever a call takes a user. Searches never match a hidden address, nor sort by it, and a
   `user` reference by address names only the visitor's own identity's users. The assistant's conversation list names
-  another's author without the address (`authorsOf`, issue #2046). Reports and a form's owner prefill leave
-  the address out, and a shared demo's stored report snapshots carry none at all (`VisitorPrivacy.reportAddress`), since
-  visitors read them later. Invite, remind, and creating a user at another address are refused, and not offered. A
+  another's author without the address (`authorsOf`, issue #2046). Everything else that names a person leaves out
+  the address, and a name that is one, in favor of a username they chose: ask `VisitorPrivacy.shownName` (or the more
+  particular ones beside it), never the user's row. What a page says of a person with nothing left to show differs:
+  - `User <id>`: the forms list's User column and its scope bar, the Files page, an API key's owner and maker, and who set
+    a workflow's parameters.
+  - "(name not shown)": a user field (`userNameText`). Its picker leaves the person out.
+  - "a reviewer", or no name at all: an approval.
+  - Nothing: who set a file ref or uploaded an image (`shownUpload`, since a file's record keeps the uploader's name as it
+    was), a form's owner prefill, and a report's columns. The Users page says the name is absent as it does of anyone with none.
+
+  A shared demo's stored report snapshots have no address at all (`VisitorPrivacy.reportAddress`), since visitors read them
+  later. Invite, remind, and creating a user at another address are refused, and not offered. So is an API key
+  that acts as another person (`VisitorPrivacy.requireMayKey`, `api-keys.md`), which would read their address as they do. A
   further user a visitor makes for themselves in the demo is a visitor's too (`ClientJoin.joinedDemoName` asks the
   person, not only the user), so switching to it is no way out. Profile's name help says a visitor with no name is shown
   as one (`profile.nameHelpVisitor`). A session with env auth is never veiled, even acting as a visitor: it is the

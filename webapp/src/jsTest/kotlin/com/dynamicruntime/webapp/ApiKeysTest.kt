@@ -34,6 +34,19 @@ class ApiKeysTest {
     }
 
     @Test
+    fun aVisitorOfASharedDemoIsOfferedOnlyWhatTakesAwayFromAnothersKey() {
+        // The server leaves the owner's address out for them alone; a person's own listing never has one.
+        val anothers = key(now + 100.days)
+        assertTrue(apiKeyRevokeOnly(anothers, asAdmin = true))
+        assertTrue(!apiKeyRevokeOnly(anothers, asAdmin = false))
+        assertTrue(!apiKeyRevokeOnly(anothers.copy(ownerAddress = "pat@acme.test"), asAdmin = true))
+        assertTrue(apiKeysIntro(forSelf = false, revokeOnly = true).contains("can't make one for somebody else"))
+        assertTrue(!apiKeysIntro(forSelf = false).contains("visitor"))
+        assertTrue(apiKeysPageIntro(demoVisitor = true).contains("each person makes their own"))
+        assertTrue(apiKeysPageIntro(demoVisitor = false).contains("under Users"))
+    }
+
+    @Test
     fun anExtensionIsPreviewedByTheRuleTheServerApplies() {
         val live = key(Instant.parse("2027-01-31T12:00:00Z"))
         // From the expiry, by calendar months: January 31 plus a month is February 28.

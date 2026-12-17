@@ -28,6 +28,7 @@ import com.dynamicruntime.common.gedra.GedraIdContext
 import com.dynamicruntime.common.gedra.GedraService
 import com.dynamicruntime.common.gedra.LogGedra
 import com.dynamicruntime.common.gedra.PlanLimits
+import com.dynamicruntime.common.gedra.VisitorPrivacy
 import com.dynamicruntime.common.gedra.configOwnerOf
 import com.dynamicruntime.common.gedra.gedraDataTopic
 import com.dynamicruntime.common.gedra.mkGedraId
@@ -825,7 +826,9 @@ object DataFileService {
                 (linked == null || ((forms[row.gedraId.fullId] ?: 0) > 0) == linked)
         })
         val users = UserService.get(cxt)
-        val names = page.rows.map { it.userId }.distinct().associateWith { users.queryByUserId(cxt, it)?.name }
+        val names = page.rows.map { it.userId }.distinct().associateWith { id ->
+            users.queryByUserId(cxt, id)?.let { VisitorPrivacy.shownProfileName(cxt, it) }
+        }
         val items = page.rows.map { row ->
             // While it uploads, when it stops being taken, so a page tells an abandoned upload from one under way.
             val expires = fileOf(row)[DFILE.expiresAt].takeIf { fileOf(row)[DFILE.status] == DFSTAT.uploading }

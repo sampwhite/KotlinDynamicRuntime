@@ -208,7 +208,7 @@ fun resolveWorkflowView(
     fun nameOf(userId: Long?): String? = userId?.let {
         // Memo, not getOrPut: a person who cannot be read (null) is asked once, not once per step.
         approverNames.memo(it) {
-            UserService.getOrNull(cxt)?.queryByUserId(cxt, it)?.let { u -> UserFieldUsers.shownName(u, seesAddresses) }
+            UserService.getOrNull(cxt)?.queryByUserId(cxt, it)?.let { u -> UserFieldUsers.shownName(cxt, u, seesAddresses) }
         }
     }
     fun approverName(record: Map<String, Any?>): String? = nameOf(record[WFS.approvedBy].toOptLong())

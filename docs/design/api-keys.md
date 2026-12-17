@@ -94,7 +94,7 @@ refused request is not a use. A change to a key reads its row from SQL, not the 
   program holding their key is not them.
 
 ## Who makes keys
-<!-- Theme: #RDSCP -->
+<!-- Themes: #RDSCP, #VPRIV -->
 
 - **A person, for themselves**, on Profile, through the `user` section: `/user/self/apiKeys` and
   `/user/self/apiKey/{create,extend,access,revoke}`.
@@ -110,6 +110,10 @@ refused request is not a use. A change to a key reads its row from SQL, not the 
     a form as a reviewer who is not its owner (the second-person rule, #787), since a reviewer is an administrator with
     a label. Users below the administrator level are what an administrator makes keys for.
   - A `public` self-administrator is refused the administrator's surface, and manages their own keys on Profile.
+  - **A visitor of a shared demo has no key that acts as another person** (`VisitorPrivacy.requireMayKey`), even when they
+    joined as its administrator. The other people there are strangers to them, and a key would work as one of them and read
+    the address that is otherwise hidden. So they may not make, extend, or give full access to another person's key. They
+    may make one read-only or revoke it, which only takes away.
 
 ## Changing a key's access
 

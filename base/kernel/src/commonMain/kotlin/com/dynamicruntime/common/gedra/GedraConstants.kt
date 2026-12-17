@@ -496,7 +496,7 @@ object DUF {
     /** The user's display name, present only when the account has one that is not its email (issue #580). */
     const val name = "name"
 
-    /** The user's email (their login id). */
+    /** The user's email (their login id), absent where the caller may not see it: a visitor of a shared demo, another's. */
     const val email = "email"
 
     /** The user's numeric id: which user this is, where an email is a person who may have several (issue #1095). */
@@ -515,9 +515,10 @@ object DUF {
 /**
  * The properties inside a document's user-information block ([DUF]) -- declared once, beside the field names,
  * so a block's shape lives in one place rather than re-listed at each site (issue #580). The [GDF.owner] block
- * composes it today, and the `updatedBy` block to come will too. The email and the persona are always present; the
- * name only when the account has one that is not its email, and the personaSuffix only when the user has one, so
- * those two are optional (issue #1097 added the persona pair, so a person's users can be told apart). All are
+ * composes it today, and the `updatedBy` block to come will too. The persona is always present; the name only when the
+ * account has one that is not its email, the email only where the caller may see it (issue #2039), and the personaSuffix
+ * only when the user has one, so those three are optional (issue #1097 added the persona pair, so a person's users can be
+ * told apart). All are
  * computed, never sent -- the caller marks the containing block `derived`, and that carries to these, so they are
  * not repeated as such.
  *
@@ -526,7 +527,10 @@ object DUF {
  */
 fun SchTypeBuilder.userBlockProperties() {
     property(DUF.name, "The user's display name, when it is not the email.")
-    property(DUF.email, "The user's email (their login id).", required = true)
+    property(
+        DUF.email,
+        "The user's email (their login id). Absent where the caller may not see it: a visitor of a shared demo sees only their own.",
+    )
     property(DUF.persona, "The user's persona: which of the person's users this is ('member', 'admin'); it grants nothing.", required = true)
     property(DUF.personaSuffix, "What tells the user apart from the address's other users of the same persona, when it has one.")
 }

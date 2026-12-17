@@ -1,31 +1,73 @@
 package com.dynamicruntime.sample
 
+import com.dynamicruntime.common.cfact.CScope
+import com.dynamicruntime.common.content.UIC
 import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.ENV
 import com.dynamicruntime.common.context.UPF
+import com.dynamicruntime.common.datafile.DFILE
+import com.dynamicruntime.common.endpoint.EI
+import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.fileref.FREF
+import com.dynamicruntime.common.gedra.CCT
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientJoinRole
 import com.dynamicruntime.common.gedra.ClientService
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.DUF
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GSORT
+import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.JOIN
 import com.dynamicruntime.common.gedra.VisitorPrivacy
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.sandboxOf
+import com.dynamicruntime.common.gedra.workflow.PFO
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WFP
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfParams
+import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.WfWindow
+import com.dynamicruntime.common.gedra.workflow.WfWindows
+import com.dynamicruntime.common.gedra.workflow.prefillFromOwner
+import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.home.HEP
+import com.dynamicruntime.common.home.HFLD
+import com.dynamicruntime.common.http.request.ContentData
 import com.dynamicruntime.common.http.request.ROLE
+import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.simulation.DesignDemo
+import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.user.ADEP
-import com.dynamicruntime.common.endpoint.clientPath
-import com.dynamicruntime.common.gedra.GEP
-import com.dynamicruntime.common.endpoint.EI
-import com.dynamicruntime.common.user.USF
 import com.dynamicruntime.common.user.ADF
-import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
+import com.dynamicruntime.common.user.AKEY
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.user.UCF
+import com.dynamicruntime.common.user.USF
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOfStrings
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
+import com.dynamicruntime.common.util.toOptStr
+import com.dynamicruntime.common.webasset.WAS
 import com.dynamicruntime.kdn.confdemo.ConfDemo
 import com.dynamicruntime.sample.gedra.SC
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
@@ -35,11 +77,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
-import com.dynamicruntime.common.home.HEP
-import com.dynamicruntime.common.home.HFLD
-import com.dynamicruntime.common.content.UIC
-import com.dynamicruntime.common.gedra.sandboxOf
-import com.dynamicruntime.common.util.toJsonMapOrEmpty
+import kotlin.time.Duration.Companion.days
 
 /**
  * Joining a demo client from `public` (issue #1248): on a reference deployment, a visitor becomes an administrator of
@@ -302,6 +340,202 @@ class ClientJoinTest : StringSpec({
         VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", SC.acme), SC.acme, bobUser) shouldBe null
         val hubUser = UserService.get(reference).queryByUserId(reference, root.userId).shouldNotBeNull()
         VisitorPrivacy.reportAddress(reference.mkSubContext("snapshot", CL.hub), CL.hub, hubUser) shouldBe "root@vpriv2039.test"
+    }
+
+    "a visitor is told no other person's address wherever a page names them: forms, user fields, and API keys (issue #2039)" {
+        val users = UserService.get(reference)
+        val formDocs = clientPath(GEP.formDocs, ConfDemo.client)
+        val domain = "@named2039.test"
+        // Ada administers the demo as its organizer. Bob joined it too, and Cy -- one of the client's own users, who joined
+        // nothing -- has neither a name nor a username, so anything naming him falls back to his address.
+        val ada = TestUser.create(reference, "ada$domain", name = "Ada")
+        val adaId = join(ada, ConfDemo.client, ConfDemo.organizerRole, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
+        val bob = TestUser.create(reference, "bob$domain", name = "Bob")
+        val bobId = join(bob, ConfDemo.client, ConfDemo.speakerRole, name = null)[JOIN.userId].toOptLong().shouldNotBeNull()
+        val cy = TestUser.create(reference, "cy$domain", userClient = ConfDemo.client)
+        for ((who, title) in listOf(ada to "Ada's", bob to "Bob's", cy to "Cy's")) {
+            who.postData(
+                clientPath(GEP.formDocCreate, ConfDemo.client),
+                mapOf(GDF.entries to listOf(mapOf(GE.traitId to "kdr:name", GE.data to mapOf("name" to "$title talk")))),
+            )
+        }
+        for (who in listOf(bob, cy)) who.postData(AKEY.selfCreate, mapOf(AKEY.name to "a program"))
+
+        // The forms list's User column: Bob by name, Cy by neither, and Ada's own address, which is hers to see.
+        fun ownersFor(user: TestUser, vararg more: Pair<String, Any?>) =
+            user.getItems(formDocs, mapOf(EI.includeUsers to true, EP.limit to 500) + more)
+                .map { it[PF.userId].toOptLong() to it[GDF.owner].toJsonMapOrEmpty() }
+        val owners = ownersFor(ada).toMap()
+        owners[bobId].shouldNotBeNull().let { it[DUF.name] to it[DUF.email] } shouldBe ("Bob" to null)
+        owners[cy.userId].shouldNotBeNull().let { it[DUF.name] to it[DUF.email] } shouldBe (null to null)
+        owners[adaId].shouldNotBeNull()[DUF.email] shouldBe "ada$domain"
+        // Sorted by owner, the nameless come last whichever way it runs, so the order says nothing of their address.
+        for (dir in listOf(GSORT.asc, GSORT.desc)) {
+            ownersFor(ada, GSORT.sort to GSORT.owner, GSORT.sortDir to dir).last().first shouldBe cy.userId
+        }
+        // Nor does the user a listing is confined to say it.
+        for (id in listOf(bobId, cy.userId)) {
+            val summary = ada.client.sendJsonGetRequest(formDocs, mapOf(EI.user to id.toString()))[EP.summary].toJsonMapOrEmpty()
+            val scoped = summary[GDF.scopeUser].toJsonMapOrEmpty()
+            scoped[DUF.userId].toOptLong() shouldBe id
+            scoped.toString() shouldNotContain domain
+        }
+
+        // Who a user field may name: never Cy, whom the picker could show only by address, and nobody is found by one.
+        val candidates = clientPath(GEP.formDocUserCandidates, ConfDemo.client)
+        fun candidateIds(q: String) = ada.getItems(candidates, mapOf(EI.q to q, EP.limit to 500)).map { it[GDF.userId].toOptLong() }
+        candidateIds("Bob") shouldContain bobId
+        candidateIds("bob$domain") shouldBe emptyList()
+        candidateIds("cy$domain") shouldBe emptyList()
+
+        // API keys: the owner by name, never by address, in the listing and in what a change to a key answers.
+        val keys = ada.getItems(AKEY.adminKeys)
+        keys.map { it[PF.userId].toOptLong() } shouldContainAll listOf(bobId, cy.userId)
+        keys.toString() shouldNotContain domain
+        val bobsKey = keys.first { it[PF.userId].toOptLong() == bobId }
+        bobsKey[AKEY.ownerName] shouldBe "Bob"
+        ada.postData(AKEY.adminRevoke, mapOf(AKEY.keyId to bobsKey[AKEY.keyId])).toString() shouldNotContain domain
+
+        // A report's name goes the same way as the address it would repeat.
+        val cyRow = users.queryByUserId(reference, cy.userId).shouldNotBeNull()
+        val snapshot = reference.mkSubContext("snapshot", ConfDemo.client)
+        VisitorPrivacy.reportName(snapshot, ConfDemo.client, cyRow, cyRow.publicName()) shouldBe null
+
+        // The deployment's own administrator is no visitor, and is told each address as before.
+        val root = TestUser.createFullAdmin(reference, "root$domain")
+        ownersFor(root, EI.client to ConfDemo.client).toMap().let { seen ->
+            seen[bobId].shouldNotBeNull()[DUF.email] shouldBe "bob$domain"
+            seen[cy.userId].shouldNotBeNull()[DUF.email] shouldBe "cy$domain"
+        }
+    }
+
+    "nor is a visitor told one by an approval, a prefill, a setting, an image, or a name that is an address (issue #2039)" {
+        val client = "toldby2039"
+        val domain = "@$client.test"
+        val users = UserService.get(reference)
+        val setup = reference.mkSubContext("setup", client).also { it.userId = 20390L }
+        val config = gedraConfig(reference, "main", clientNamespace(client), client) {
+            defineClient(
+                ClientDef(
+                    clientId = client, name = "Named", usageType = ClientUsageType.demo, audience = ClientAudience.internal,
+                    enabledEnvironments = setOf(ENV.unit, ENV.local), includedTraits = listOf(GT.name),
+                    userLabels = listOf("reviewer"),
+                    joinRoles = listOf(ClientJoinRole("organizer", "Organizer", PERSONA.admin, "Run it.")),
+                ),
+            )
+            trait("ContactEntry", "contact", setOf(GedraDataType.formDoc), "Whose form it is.") {
+                property("publicName", "What others call them.")
+            }
+            cfact("accepted", "named", "The form is accepted.", scope = CScope.engagement)
+            workflow("details", WfEntry.coreDetails) {
+                task("fill", "Fill it in") {
+                    trait("contact", required = false)
+                    function(prefillFromOwner { userAttribute = PFO.publicName; targetTrait = "contact"; targetValuePath = "publicName" })
+                    save("go", "Save", WfSaveKind.edit)
+                }
+            }
+            workflow("review", WfEntry.normal) {
+                task("accept", "Accept it") {
+                    approval("accepted", "Accept this form?", "Accept")
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+        }
+        GedraConfigService.get(reference).writeConfig(setup, config)
+        GedraConfigReload.reloadClient(reference, client)
+
+        // Cy administers the client with neither a name nor a username. Dee's name is an address, and she has a username.
+        val cy = TestUser.create(reference, "cy$domain", level = ROLE.admin, userClient = client)
+        val dee = TestUser.create(reference, "dee$domain", userClient = client, name = "dee$domain")
+        users.queryByUserId(reference, dee.userId).shouldNotBeNull().let { it.username = "dee2039"; users.updateUser(reference, it) }
+        cy.postData(UADEP.userSetLabels, mapOf(ADF.userId to cy.userId, ADF.labels to listOf("reviewer")))
+        fun form(who: TestUser) = who.postItem(
+            GEP.formDocCreate, mapOf(GDF.entries to listOf(mapOf(GE.traitId to GT.name, GE.data to mapOf(GT.nameField to "A form")))),
+        )[GDF.gedraId].toOptStr().shouldNotBeNull()
+        val cysForm = form(cy)
+        val deesForm = form(dee)
+        dee.postData(GEP.workflowEngage, mapOf(GDF.gedraId to deesForm, WFD.workflowId to "review"))
+        cy.postData(GEP.workflowApprove, mapOf(GDF.gedraId to deesForm, GDF.workflowId to "review", GDF.taskId to "accept"))
+        val windows = WfWindows(lifetime = WfWindow(end = reference.instanceNow() + 30.days))
+        cy.postData(UADEP.clientWorkflowParams, mapOf(WFD.workflowId to "review", WFP.params to WfParams(windows).toInfo()))
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+        val image = ContentData(png, "image/png", saveAsFilename = "icon.png", inLine = false)
+        cy.upload(UADEP.clientWebUpload, mapOf(WAS.slot to WAS.favicon, WAS.file to image))[EP.status] shouldBe null
+        cy.upload(UADEP.clientFilesUpload, mapOf(CCT.refId to "logo", FREF.file to image))[EP.status] shouldBe null
+        dee.postData(AKEY.selfCreate, mapOf(AKEY.name to "a program"))
+
+        // Everything that names either of them, as the page it is on reads it.
+        fun taskOf(who: TestUser, gid: String, workflowId: String) =
+            who.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to workflowId))[WFD.tasks].toJsonListOfMaps().single()
+        fun namedTo(who: TestUser): Map<String, Any?> = mapOf(
+            "approval" to taskOf(who, deesForm, "review")[WVF.approval],
+            "prefill" to taskOf(who, cysForm, "details")[WVF.entries],
+            "settings" to who.getItem(UADEP.clientWorkflows),
+            "web images" to who.getItems(UADEP.clientWeb),
+            "a web image's record" to who.getItem(UADEP.clientWebDownloadMeta, mapOf(WAS.slot to WAS.favicon)),
+            "file refs" to who.getItems(UADEP.clientFiles),
+            "a file ref's record" to who.getItem(UADEP.clientFilesDownloadMeta, mapOf(CCT.refId to "logo")),
+        )
+        // Cy, who is no visitor, finds the address in each: so a visitor's not finding it says something.
+        for ((what, read) in namedTo(cy)) withClue(what) { read.toString() shouldContain "cy$domain" }
+
+        val ada = TestUser.create(reference, "ada$domain", name = "Ada")
+        join(ada, client, "organizer", name = null)
+        for ((what, read) in namedTo(ada)) withClue(what) { read.toString() shouldNotContain domain }
+
+        // Dee's name is withheld, being an address, and her username is shown in its place.
+        val owner = ada.getItems(GEP.formDocs, mapOf(EI.includeUsers to true)).first { it[GDF.gedraId] == deesForm }[GDF.owner]
+        owner.toJsonMapOrEmpty()[DUF.name] shouldBe "dee2039"
+        ada.getItems(AKEY.adminKeys).single { it[PF.userId].toOptLong() == dee.userId }[AKEY.ownerName] shouldBe "dee2039"
+        ada.getItems(GEP.formDocUserCandidates, mapOf(EI.q to "dee")).map { it[GDF.shownName] } shouldBe listOf("dee2039")
+
+        // The Files page and a report show the name on the profile alone, so each is sent none.
+        dee.postItem(DFILE.beginPath, mapOf(DFILE.name to "icon.png", DFILE.mimeType to "image/png", DFILE.declaredSize to png.size))
+        dee.getItems(DFILE.listPath).single()[DFILE.ownerName] shouldBe "dee$domain"
+        ada.getItems(DFILE.listPath).single()[DFILE.ownerName] shouldBe null
+        val deeRow = users.queryByUserId(reference, dee.userId).shouldNotBeNull()
+        VisitorPrivacy.reportName(reference.mkSubContext("snapshot", client), client, deeRow, deeRow.name) shouldBe null
+        VisitorPrivacy.reportName(reference.mkSubContext("snapshot", client), client, deeRow, deeRow.publicName()) shouldBe "dee2039"
+
+        // The Users page is sent neither, finds nobody by one, and an edit that sends no name back keeps the one withheld.
+        val listed = ada.getItems(UADEP.users)
+        listed.map { it[ADF.userId].toOptLong() } shouldContainAll listOf(cy.userId, dee.userId)
+        listed.filter { it[ADF.userId].toOptLong() in listOf(cy.userId, dee.userId) }.toString() shouldNotContain domain
+        ada.getItems(UADEP.users, mapOf(ADF.search to "dee$domain")) shouldBe emptyList()
+        ada.postData(UADEP.userSetName, mapOf(ADF.userId to dee.userId, ADF.isEntity to true))
+        users.queryByUserId(reference, dee.userId).shouldNotBeNull().let { it.name to it.isEntity } shouldBe ("dee$domain" to true)
+    }
+
+    "a visitor has no API key that acts as another person, whatever their role, and may still revoke theirs (issue #2039)" {
+        val domain = "@keys2039.test"
+        fun joined(local: String, role: String): TestUser =
+            TestUser.create(reference, "$local$domain").also { join(it, ConfDemo.client, role, name = local) }
+        fun idOf(user: TestUser) = user.getData(AEP.selfInfo)[UPF.userId].toOptLong().shouldNotBeNull()
+        val ada = joined("Ada", ConfDemo.organizerRole)
+        val bob = joined("Bob", ConfDemo.speakerRole)
+        val fay = joined("Fay", ConfDemo.committeeRole)
+        val eve = joined("Eve", ConfDemo.organizerRole)
+        // A member of the demo who never joined it, and Eve once Ada has made her an ordinary user, are no way around it.
+        val own = TestUser.create(reference, "staff$domain", userClient = ConfDemo.client, name = "Staff")
+        ada.postData(UADEP.userSetRoles, mapOf(ADF.userId to idOf(eve), ADF.roles to listOf(ROLE.user)))
+        fun ask(userId: Long) = mapOf(AKEY.userId to userId, AKEY.name to "a program", AKEY.access to AKEY.read)
+        for (other in listOf(bob, fay, eve, own)) withClue(other.userId) {
+            ada.expectError(EXC.notAuthorized, AKEY.adminCreate, ask(idOf(other))).toString() shouldContain "as a visitor"
+        }
+
+        // Nor may she add to a key Bob made. She may take from it, and the answer says as little of him as the listing.
+        val made = bob.postData(AKEY.selfCreate, mapOf(AKEY.name to "his own"))[AKEY.key].toJsonMapOrEmpty()
+        val bobsKey = mapOf(AKEY.keyId to made[AKEY.keyId])
+        ada.expectError(EXC.notAuthorized, AKEY.adminAccess, bobsKey + (AKEY.access to AKEY.full))
+        ada.expectError(EXC.notAuthorized, AKEY.adminExtend, bobsKey + (AKEY.days to 5))
+        ada.postData(AKEY.adminAccess, bobsKey + (AKEY.access to AKEY.read)).toString() shouldNotContain domain
+        ada.postData(AKEY.adminRevoke, bobsKey)[AKEY.status] shouldBe AKEY.revoked
+
+        // Her own keys are hers, on either surface, and the demo's own administrator is no visitor.
+        ada.postData(AKEY.selfCreate, mapOf(AKEY.name to "mine"))[AKEY.secret].shouldNotBeNull()
+        ada.postData(AKEY.adminCreate, ask(idOf(ada)))[AKEY.secret].shouldNotBeNull()
+        val chief = TestUser.create(reference, "chief$domain", level = ROLE.admin, userClient = ConfDemo.client)
+        chief.postData(AKEY.adminCreate, ask(idOf(bob)))[AKEY.secret].shouldNotBeNull()
     }
 
     "a join sent no name takes the person's own, as the role shows it, and one sent is kept as it is (issue #2125)" {

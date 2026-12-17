@@ -207,7 +207,7 @@ object ClientWorkflowEdit {
 
         fun named(s: WfParamsSetting): WfParamsSetting {
             val user = s.setBy?.let { id -> if (id in users) users[id] else UserService.get(cxt).queryAdministrableUser(cxt, id, scope).also { users[id] = it } }
-            return WfParamsSetting(s.params, s.setAt, user?.userId, user?.shownName())
+            return WfParamsSetting(s.params, s.setAt, user?.userId, user?.let { VisitorPrivacy.shownName(cxt, it) })
         }
     }
 
