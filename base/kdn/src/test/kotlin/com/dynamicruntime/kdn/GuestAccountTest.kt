@@ -189,7 +189,7 @@ class GuestAccountTest : StringSpec({
         }
         // A guest already made is still signed back in to from that address, until every attempt is spent.
         guest(visitor("10.19.93.7"), "many1-1993")
-        var attempts = 5 // three made, one refused, one returning
+        @Suppress("CanBeVal") var attempts = 5 // three made, one refused, one returning
         while (attempts < 20) {
             signIn(visitor("10.19.93.7"), "many2-1993")
             attempts++
