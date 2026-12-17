@@ -785,7 +785,7 @@ private fun homeLinksFor(cxt: KdrCxt): List<Map<String, Any?>> {
  */
 fun coreDocs(): List<MarkdownDocDef> = listOf(
     MarkdownDocDef(HDOC.startHere, "Start here", "docs/start-here.md",
-        "What to read for what you want to do: use a site, run a client, build on the runtime, or have an AI configure it.",
+        "What to read for what you want to do: describe it to the AI, use a site, run a client, or build on the runtime.",
         order = DOCORDER.startHere),
     MarkdownDocDef(HDOC.readme, "Read me", "README.md",
         "What the runtime is, where it came from, and how to set it up.", order = DOCORDER.readme),

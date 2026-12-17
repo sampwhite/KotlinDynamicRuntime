@@ -129,7 +129,7 @@ a **document** is a plain one, full width.
 ## Banners: `banner.py`
 
 [`banner.py`](banner.py) draws a **step strip**: a 960x160 banner naming a part and showing its steps as a row of
-icons with labels, as the walk-through's three part banners are. It is a tool for whoever draws an image, not part of
+icons with labels, as the walk-through's four part banners are. It is a tool for whoever draws an image, not part of
 the build; nothing compiles or runs it, so it is checked only when it is run.
 
 ```bash

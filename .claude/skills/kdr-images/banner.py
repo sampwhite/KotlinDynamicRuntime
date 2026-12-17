@@ -50,7 +50,7 @@ FONT = 'system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif'
 WALK_ABOUT = [
     "  <!-- A banner opening a part of the walk-through (docs/walk-through.md, issue #1429): the part's steps in order.",
     "       Drawn on its own dark ground so it reads on GitHub's light and dark pages as in the app. Generated with the",
-    "       other parts' banners from one layout; edit the three together. -->",
+    "       other parts' banners from one layout; edit them together. -->",
 ]
 
 # The README's banner (issue #1510): what an application built on the runtime does, from configuring it to its report.
@@ -62,17 +62,20 @@ OVERVIEW_ABOUT = [
 
 # Each banner: its file, kicker, title, accent (a PALETTE key), comment lines, <title> text, and steps as (icon, label).
 PARTS = [
- ('walk-part1.svg', 'Part 1', 'The conference demo', 'accent-bright', WALK_ABOUT,
-  'Part 1 of the walk-through: join the conference demo as a speaker, submit a talk, fill in the core details, write the abstract, join the committee, review the talk, confirm it as an organizer, and see the result.',
+ ('walk-part1.svg', 'Part 1', 'Describe it to the AI', 'accent-bright', WALK_ABOUT,
+  'Part 1 of the walk-through: make a client, switch on the configuration assistant, describe a workflow in your own words, try it in the sandbox, publish it, and fill in its form.',
+  [('building','Client'),('spark','Assistant'),('words','Describe it'),('sandbox','Try it'),('publish','Publish'),('checklist','Use it')]),
+ ('walk-part2.svg', 'Part 2', 'The conference demo', 'accent-bright', WALK_ABOUT,
+  'Part 2 of the walk-through: join the conference demo as a speaker, submit a talk, fill in the core details, write the abstract, join the committee, review the talk, confirm it as an organizer, and see the result.',
   [('badge','Join'),('slide','Submit a talk'),('checklist','Core details'),('pencil','Abstract'),('people','Committee'),('star','Review'),('check','Organizer'),('slide','Result')]),
- ('walk-part2.svg', 'Part 2', 'A client of your own', 'design', WALK_ABOUT,
-  'Part 2 of the walk-through: create a client, open its sandbox, change its words, design a trait, make a workflow, publish, invite somebody, and read the report.',
+ ('walk-part3.svg', 'Part 3', 'A client of your own', 'design', WALK_ABOUT,
+  'Part 3 of the walk-through: create a client, open its sandbox, change its words, design a trait, make a workflow, publish, invite somebody, and read the report.',
   [('building','Client'),('sandbox','Sandbox'),('words','Words'),('fields','Trait'),('flow','Workflow'),('publish','Publish'),('mail','Invite'),('bars','Report')]),
  ('overview.svg', 'KotlinDynamicRuntime', 'Forms, workflows, and reports, from configuration', 'accent-bright', OVERVIEW_ABOUT,
   'An application built on KotlinDynamicRuntime: configure its forms and workflows, try them in a sandbox, publish, and people fill in forms, review them, approve them, and read the report.',
   [('braces','Configure'),('sandbox','Try it'),('publish','Publish'),('checklist','Fill in'),('people','Review'),('check','Approve'),('bars','Report')]),
- ('walk-part3.svg', 'Part 3', 'For developers', 'amber', WALK_ABOUT,
-  'Part 3 of the walk-through: a workflow as JSON, written by the configuration assistant or by hand, tried, given an approval step, and published; then an API key, a change from a program, and the key revoked.',
+ ('walk-part4.svg', 'Part 4', 'For developers', 'amber', WALK_ABOUT,
+  'Part 4 of the walk-through: a workflow as JSON, written by the configuration assistant or by hand, tried, given an approval step, and published; then an API key, a change from a program, and the key revoked.',
   [('braces','JSON'),('spark','Assistant'),('flow','Try it'),('check','Approval'),('publish','Publish'),('key','API key'),('terminal','Program'),('revoke','Revoke')]),
 ]
 
