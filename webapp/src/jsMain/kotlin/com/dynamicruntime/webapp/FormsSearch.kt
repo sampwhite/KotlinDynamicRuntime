@@ -35,17 +35,18 @@ fun formStatusChip(applied: Map<String, Any?>, keywords: List<CtaKeywordWords> =
  * lists. [pressed] while the filter is applied, which the toggle itself shows, so the filter takes no chip; [label] the
  * client's words with the count Home's card shows, "Waiting on you (3)" -- every form waiting on the caller, whatever
  * else is filtered, so it does not move as a search narrows. Pressable while applied, or with something to show; at a
- * known zero it stays in place, dimmed, so a reader learns where it lives.
+ * known zero it stays in place, dimmed, so a reader learns where it lives. [hint] is its tooltip: what it counts, since a
+ * workflow a person may start, but need not, has a Start button on its row and is not among them (issue #2153).
  */
-class WaitingToggle(val label: String, val pressed: Boolean, val enabled: Boolean)
+class WaitingToggle(val label: String, val pressed: Boolean, val enabled: Boolean, val hint: String = "")
 
 /**
  * The toggle for a listing filtered by [applied], with [count] forms waiting on the caller (null while unknown), in
- * [word], the client's name for it. Pure, and covered under `jsNodeTest`.
+ * [word], the client's name for it, with its [hint]. Pure, and covered under `jsNodeTest`.
  */
-fun waitingToggle(applied: Map<String, Any?>, count: Int?, word: String): WaitingToggle {
+fun waitingToggle(applied: Map<String, Any?>, count: Int?, word: String, hint: String = ""): WaitingToggle {
     val pressed = applied[GDF.needsMe]?.toString() == "true"
-    return WaitingToggle(if (count == null) word else "$word ($count)", pressed, enabled = pressed || count != 0)
+    return WaitingToggle(if (count == null) word else "$word ($count)", pressed, enabled = pressed || count != 0, hint = hint)
 }
 
 /** [search] with the "Waiting on you" filter flipped: removed while applied, else applied. Pure, under `jsNodeTest`. */
@@ -459,6 +460,7 @@ val FormsSearch = FC<FormsSearchProps> { props ->
                 asDynamic()["type"] = "button"
                 asDynamic()["aria-pressed"] = waiting.pressed
                 disabled = !waiting.enabled
+                waiting.hint.ifBlank { null }?.let { title = it }
                 onClick = { props.onToggleWaiting?.invoke() }
                 +waiting.label
             }

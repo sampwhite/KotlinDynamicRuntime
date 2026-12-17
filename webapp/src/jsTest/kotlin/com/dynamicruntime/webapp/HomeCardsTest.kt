@@ -488,6 +488,9 @@ class WaitingOnYouTest {
         assertFalse(waitingToggle(emptyMap(), 0, "Waiting on you").enabled)
         assertTrue(waitingToggle(mapOf(GDF.needsMe to "true"), 0, "Waiting on you").enabled)
         assertEquals("Mine to do", waitingToggle(emptyMap(), null, "Mine to do").label)
+        // What it counts, for its tooltip (issue #2153): the client's copy, and none where that is blank.
+        assertEquals("What counts.", waitingToggle(emptyMap(), 0, "Mine", "What counts.").hint)
+        assertEquals("", waitingToggle(emptyMap(), 0, "Mine").hint)
         // One click flips it, keeping every other filter.
         assertEquals(mapOf("track" to "kotlin", GDF.needsMe to "true"), withWaitingToggled(mapOf("track" to "kotlin")))
         assertEquals(mapOf("track" to "kotlin"), withWaitingToggled(mapOf("track" to "kotlin", GDF.needsMe to "true")))

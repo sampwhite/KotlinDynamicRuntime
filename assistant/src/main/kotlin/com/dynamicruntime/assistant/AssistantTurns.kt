@@ -90,7 +90,7 @@ object AssistantTurns {
         }
         if (!SandboxAccess.hasSandbox(cxt, client)) {
             throw refused(
-                "'$client' has no sandbox. Turn one on from the Clients page: the assistant drafts there, for you to try.",
+                "'$client' has no sandbox. Turn one on from the client's page: the assistant drafts there, for you to try.",
                 EXC.conflict, ACNV.noSandboxCode,
             )
         }

@@ -46,7 +46,7 @@ external interface DataFileListFieldProps : Props {
 val DataFileListField = FC<DataFileListFieldProps> { props ->
     val item = props.type.itemType ?: return@FC
     val max = listMax(props.type)
-    // A guest uploads nothing (issue #1995): the reason in place of the picker. Theme: #GUEST.
+    // A guest attaches no file (issue #1995): the reason in place of the picker. Theme: #GUEST.
     val isGuest = useShellFacts().guest != null
     val (uploads, setUploads) = useState(emptyList<ListUpload>())
     var notes by useState(emptyList<String>())

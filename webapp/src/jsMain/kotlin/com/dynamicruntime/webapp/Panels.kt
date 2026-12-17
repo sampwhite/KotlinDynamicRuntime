@@ -69,9 +69,10 @@ enum class PanelKind {
 /**
  * A panel of a page (issues #1397, #1477): a keyed `section` set apart from the others, headed by [heading] with its
  * "What is this?" [explanation] (none when blank), its element id [id] what a [panelLink] leads to. Its heading says
- * "Unsaved changes" while [dirty]: a [PanelKind.draft] panel's own, or an editor's inside any panel on a page that keeps
- * its unsaved edits ([PendingEdits], issue #1922). A [PanelKind.live] one says under it that its changes take effect at
- * once. What it holds is told it is in this panel ([PendingPlaceContext]).
+ * "Unsaved changes" while [dirty]: a [PanelKind.draft] panel's own, or an editor's inside any panel on a page that
+ * keeps its unsaved edits ([PendingEdits], issue #1922). A [PanelKind.live] one says under it that its changes take
+ * effect at once, or [liveNote] where what its buttons do is not a change in force. What it holds is told it is in this
+ * panel ([PendingPlaceContext]).
  */
 fun ChildrenBuilder.panel(
     id: String,
@@ -79,6 +80,7 @@ fun ChildrenBuilder.panel(
     explanation: String = "",
     kind: PanelKind = PanelKind.view,
     dirty: Boolean = false,
+    liveNote: String = PNL.liveNote,
     body: ChildrenBuilder.() -> Unit,
 ) {
     section {
@@ -90,7 +92,7 @@ fun ChildrenBuilder.panel(
             text = explanation
             // A draft's own changes, or -- on a page that keeps them -- an editor's inside it (issue #1922).
             marker = PNL.unsaved.takeIf { dirty }
-            subline = PNL.liveNote.takeIf { kind == PanelKind.live }
+            subline = liveNote.takeIf { kind == PanelKind.live }
         }
         // An editor drawn inside knows which panel it is in, for the page's unsaved edits (issue #1922).
         PendingPlaceContext.Provider {

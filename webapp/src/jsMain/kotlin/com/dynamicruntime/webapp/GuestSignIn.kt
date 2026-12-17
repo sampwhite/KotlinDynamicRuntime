@@ -40,13 +40,17 @@ fun guestFactsFrom(guestId: Any?, expiresAt: Any?): GuestFacts? =
 fun guestNoteText(guest: GuestFacts, ends: (String) -> String = { formatTimestamp(it) }): String =
     "This is a temporary guest account, ${guest.guestId}. " +
         (guest.endsAt?.let { "It ends on ${ends(it)}, when its sign-in stops working. " } ?: "") +
-        "Anyone who enters the guest ID gets this account. Guests can't invite people, create API keys, or upload files."
+        "Anyone who enters the guest ID gets this account. Guests can't invite people, create API keys, or " +
+        "attach files to forms."
 
 /** What a guest is told where an API key would be made (issue #1995). */
 const val guestNoApiKeys = "Guest accounts can't have API keys. Register with your email address to make one."
 
-/** What a guest is told where a file would be uploaded (issue #1995). */
-const val guestNoUploads = "Guest accounts can't upload files. Register with your email address to upload one."
+/**
+ * What a guest is told where a form would take a file (issue #1995). Not "can't upload files": a guest may upload the
+ * images of a client of their own, its icon and brand mark among them (issue #2153).
+ */
+const val guestNoUploads = "Guest accounts can't attach files to forms. Register with your email address to attach one."
 
 /** The guest polish's numbers (issue #2041). */
 @Suppress("ConstPropertyName")

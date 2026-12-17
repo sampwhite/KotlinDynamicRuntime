@@ -675,7 +675,7 @@ fun claimsDemoBase(cxt: KdrCxtBase = LiteCxt(), client: String = ClaimsDemo.clie
                         "assesses the claim and approves a payment of up to $5,000, while a larger one waits for a claims " +
                         "manager. The demo is shared with everyone who joins it: as an adjuster or a claims " +
                         "manager, you see the claims every visitor makes, and they see yours.\n\n" +
-                        "As a policyholder, open **My claims** from the menu, and choose **Create a claim** to report an " +
+                        "As a policyholder, open **My claims** from the menu, and choose **New claim** to report an " +
                         "incident. As an adjuster, this page lists the claims you can assess under **Waiting on you**, and " +
                         "as a claims manager, so does each payment over $5,000, for you to approve. " +
                         "[The demo's pages](/docs/claims-demo/README.md) show the configuration behind each step.",

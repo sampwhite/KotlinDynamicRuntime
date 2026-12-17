@@ -421,7 +421,7 @@ private fun acmeClient(cxt: KdrCxt): GedraConfig =
                     "**Acme** is a sample company, set up as a business customer would be. Its people file expense reports, " +
                         "which go through a review and an audit, and its reports sum them up. You joined as its " +
                         "administrator, so all of it is yours to look at and change.\n\n" +
-                        "Open **Forms** from the menu, and choose **Create a form** to file an expense report. **My client**, " +
+                        "Open **Forms** from the menu, and choose **New form** to file an expense report. **My client**, " +
                         "on the **Your client** card on this page, holds Acme's configuration: a change you make there is a " +
                         "draft, which you try in Acme's sandbox before you publish it.\n\n" +
                         // Its own page (issue #1796), which its menu opens too.

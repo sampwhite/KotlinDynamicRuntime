@@ -176,7 +176,9 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   `guest.returningLink`).
 - **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says
   the account is temporary; clicked, it says when it ends, as an absolute moment in the client's zone
-  (`state.guestExpiresAt`, `formatTimestamp`), and what a guest can't do (`guestNoteText`). **It never says the
+  (`state.guestExpiresAt`, `formatTimestamp`), and what a guest can't do (`guestNoteText`): invite
+  people, have API keys, or attach files to forms. The images of their own client, its icon and brand mark and those its
+  copy shows, a guest may upload (issue #2153). **It never says the
   account is deleted**: nothing deletes a guest (#1994 was closed; the reference deploy is reset every month). On its
   date the account's sign-in stops working.
 - **Profile** shows a guest by its guest ID and when the account ends, never its placeholder address

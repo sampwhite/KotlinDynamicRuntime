@@ -528,7 +528,7 @@ internal suspend fun judgeFile(vt: SchType, file: Any, size: Long): PickedFile =
  */
 val DataFileField = FC<DataFileFieldProps> { props ->
     val vt = props.type
-    // A guest uploads nothing (issue #1995): the reason in place of the picker, which the server would refuse. Theme: #GUEST.
+    // A guest attaches no file (issue #1995): the reason in place of the picker, which the server would refuse. Theme: #GUEST.
     val isGuest = useShellFacts().guest != null
     val shown = useDataFile(props.value)
     // What the upload's end calls: the field's props as of the latest render ([useDataFileUpload]).

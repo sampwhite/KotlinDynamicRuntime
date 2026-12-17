@@ -136,7 +136,7 @@ class ScriptedModel(steps: List<(ModelRequest) -> ModelResponse>, override val l
                         toolResponse(ATOOL.patchConfig to (input + (CFEP.dryRun to false)))
                     call?.get(TOOL.name) == ATOOL.patchConfig -> textResponse(
                         "Drafted the workflow '${DEMO.workflowId}' in the bundle '${DEMO.bundle}', a copy of another. Try it " +
-                            "in the sandbox, then publish it from the Clients page.",
+                            "in the sandbox, then publish it from My client.",
                     )
                     asksToDraft(request.messages) -> demoDraft(last)?.let { toolResponse(ATOOL.patchConfig to it) }
                         ?: textResponse("The demo assistant found no workflow or template to copy, so it drafted nothing.")

@@ -487,7 +487,7 @@ fun grantsDemoHomeWords(cxt: KdrCxtBase = LiteCxt(), client: String = GrantsDemo
                     "The **Riverbend Community Fund** gives small grants to neighborhood projects: a garden, a mural, a " +
                         "repair café. Ask for up to $5,000, say what it pays for, and the fund's reviewers score your " +
                         "application.\n\n" +
-                        "To apply, open **My applications** from the menu and choose **Create an application**. Each " +
+                        "To apply, open **My applications** from the menu and choose **New application**. Each " +
                         "application then shows its next step to **Begin**. Reviewers find the applications waiting for " +
                         "them under **To score**.",
                 )

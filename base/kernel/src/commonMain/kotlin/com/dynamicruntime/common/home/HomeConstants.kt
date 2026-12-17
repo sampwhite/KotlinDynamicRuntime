@@ -647,6 +647,9 @@ object HFRAG {
      */
     const val waitingToggle = "waitingToggle"
 
+    /** What [waitingToggle] counts, its tooltip (issue #2153), in [formsNs]: plain text. Blank for none. */
+    const val waitingHint = "waitingHint"
+
     /**
      * What the client calls a form (issue #1940), in [formsNs]: the word alone ([formWord], "form"), its plural
      * ([formsWord], "forms"), and with its article ([aFormWord], "a form", so "an application" reads right). The app's

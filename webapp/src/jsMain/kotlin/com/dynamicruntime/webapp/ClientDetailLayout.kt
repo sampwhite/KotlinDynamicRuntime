@@ -183,7 +183,7 @@ fun clientStatusChips(row: ClientOverview?, issueCount: Int, warningCount: Int =
     return buildList {
         add(clientLoadText(row.status, issueCount, warningCount))
         when {
-            row.sandboxOf != null -> add("Sandbox of ${row.sandboxOf}")
+            row.sandboxOf != null -> add("Sandbox of ${row.sandboxParentName}")
             row.hasSandbox -> add("Has a sandbox")
         }
     }
@@ -200,7 +200,8 @@ fun clientSaveEffectLine(row: ClientOverview?, editing: PageEditing): String? = 
     row?.configLocked != null -> "${row.configLocked} Its configuration is shown here, and not changed."
     // A client edited in its sandbox (issue #1824): the page leads there, after this line.
     editing.changedInSandbox -> "Its configuration is shown here, and changed in its sandbox, where a change is previewed and published:"
-    row?.sandboxOf != null -> "Changes made here are drafts of ${row.sandboxOf}'s configuration, which this sandbox shows until they are published."
+    row?.sandboxOf != null ->
+        "Changes made here are drafts of ${row.sandboxParentName}'s configuration, which this sandbox shows until they are published."
     editing.savesDraft -> "Changes made here are drafts, shown in the client's sandbox until they are published."
     else -> "Changes made here are live for the client's people at once."
 }

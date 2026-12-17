@@ -14,6 +14,7 @@ import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
 import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.home.HMENU
+import com.dynamicruntime.common.http.request.ContentData
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.user.ADF
@@ -34,6 +35,7 @@ import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
+import com.dynamicruntime.common.webasset.WAS
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.nulls.shouldBeNull
@@ -49,7 +51,7 @@ import com.dynamicruntime.common.uiblock.UIB
 /**
  * Guest accounts (issue #1993): a guest ID and nothing else makes a guest the first time and signs back in to it after;
  * the per-address limits and the node's daily ceiling bound how many are made; a guest's session ends when the guest
- * does; and a guest is refused mail to others, API keys, and uploads.
+ * does; and a guest is refused mail to others, API keys, and form files.
  *
  * Its own instance: guest sign-in is instance configuration, which the tests also change while running (the days a guest
  * lasts, the limits), and they move the instance clock. The case with guests off uses the shared default.
@@ -252,7 +254,7 @@ class GuestAccountTest : StringSpec({
         }
     }
 
-    "a guest is refused mail to others, API keys, and uploads, which an ordinary public user is not" {
+    "a guest is refused mail to others, API keys, and form files, which an ordinary public user is not" {
         config.clock.advanceBy(2.days)
         val guest = guest(visitor("10.19.93.11"), "refused1993")
         val plain = TestUser.create(cxt, "plain@refused1993.test", userClient = CL.public)
@@ -328,5 +330,20 @@ class GuestAccountTest : StringSpec({
         val plain = TestUser.create(cxt, "plain@checklist1993.test", userClient = CL.public)
         plain.postData(AEP.createOwnClient, mapOf(CLD.name to "Plain's own"))[CLD.client].toOptStr().shouldNotBeNull()
         stepIds(plain) shouldBe listOf(CHKL.newForm, CHKL.workflow, CHKL.invite, CHKL.firstForm)
+    }
+
+    "a guest attaches no file to a form, and gives a client of their own its images (issue #2153)" {
+        val guest = guest(visitor("10.21.53.1"), "images2153")
+        guest.postData(AEP.createOwnClient, mapOf(CLD.name to "Pictured"))
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+        val image = ContentData(png, "image/png", saveAsFilename = "mark.png", inLine = false)
+
+        val toForm = mapOf(DFILE.mimeType to "image/png", DFILE.declaredSize to png.size)
+        guest.expectError(EXC.notAuthorized, DFILE.beginPath, toForm)[EP.errorMessage] shouldBe
+            "Guest accounts can't attach files to forms. Register with your email address to do that."
+
+        val mark = guest.upload(UADEP.clientWebUpload, mapOf(WAS.slot to WAS.brandMark, WAS.file to image))
+        mark[EP.errorMessage].shouldBeNull()
+        mark[EP.results].toJsonMapOrEmpty()[WAS.slot] shouldBe WAS.brandMark
     }
 })

@@ -62,23 +62,26 @@ Panels, by the rules of "Page structure" in `webapp/CLAUDE.md`:
    `ClientsApi.setSandbox`, then bumps the refresh, so the app bar offers the sandbox too. A client defined in code
    takes the same switch (issue #1677), which stores the flag as an overlay of its definition; one whose code turns its
    sandbox on already has it, so the panel is not drawn.
-2. **Conversation** (live): the conversation picker (the person's conversations, and "New conversation", and beside an
-   open one of their own, **Delete…**, a danger link behind a `Popconfirm` saying the words cannot be brought back and what it used
-   still counts, disabled while a turn runs: it moves the page to a new conversation and reads the list again, issue
-   #1755), the transcript, the text box, **Send**, and **Stop** while a turn runs. **Other administrators'
-   conversations** (issue #1941) follow the person's in the picker, a group per author under their name (their address
-   when they have none), the person's own then under "Yours" (`conversationGroups`; with none of others' the list has no
-   headings). Another's opens for review only: just above the transcript, a "Review only" tag beside who held it -- their
-   name over their address, as the forms list's User column shows an owner -- and that it cannot be added to, stopped,
-   or deleted (`reviewOnlyOf`). An address the reader may not see is never sent (`authorsOf`, issue #2046): to a visitor
-   of a shared demo another person's (issue #2039), and to anyone a guest's placeholder, so such an author is named
-   alone -- their name, unless it looks like an address, else `Visitor <userId>` or `Guest <id>` -- or "An
-   administrator" when there is no name. The picker groups another's conversations by the author's id (`authorId`), so
-   two shown by one name stay apart. The box is closed, saying only they can go on with it (`notOwnText`), there is no Stop
-   or Delete…, and a turn running in it does not hold the picker, as one in the person's own does. Ctrl or Cmd+Enter sends. The send
-   is blocked, saying why, when the conversation is read-only, the month's allowance is used up, or there is no
-   sandbox. "What is sent to Anthropic" is a `Disclosure` beside the first message of a conversation, the status's
-   `dataNotice`, and that the client's other administrators can read the conversation (`conversationsSharedText`). The last turn's ending, when it did not run to its end, is said under the transcript (`turnEndText`).
+2. **Conversation** (live, its line under the heading saying that what the assistant writes is a draft until you publish
+   it, issue #2153, where a live panel says changes take effect at once): the conversation picker (the person's
+   conversations, and "New conversation", and beside an open one of their own, **Delete…**, a danger link behind a
+   `Popconfirm` saying the words cannot be brought back and what it used still counts, disabled while a turn runs: it
+   moves the page to a new conversation and reads the list again, issue #1755), the transcript, the text box, **Send**,
+   and **Stop** while a turn runs. **Other administrators' conversations** (issue #1941) follow the person's in the
+   picker, a group per author under their name (their address when they have none), the person's own then under "Yours"
+   (`conversationGroups`; with none of others' the list has no headings). Another's opens for review only: just above
+   the transcript, a "Review only" tag beside who held it -- their name over their address, as the forms list's User
+   column shows an owner -- and that it cannot be added to, stopped, or deleted (`reviewOnlyOf`). An address the reader
+   may not see is never sent (`authorsOf`, issue #2046): to a visitor of a shared demo another person's (issue #2039),
+   and to anyone a guest's placeholder, so such an author is named alone -- their name, unless it looks like an address,
+   else `Visitor <userId>` or `Guest <id>` -- or "An administrator" when there is no name. The picker groups another's
+   conversations by the author's id (`authorId`), so two shown by one name stay apart. The box is closed, saying only
+   they can go on with it (`notOwnText`), there is no Stop or Delete…, and a turn running in it does not hold the
+   picker, as one in the person's own does. Ctrl or Cmd+Enter sends. The send is blocked, saying why, when the
+   conversation is read-only, the month's allowance is used up, or there is no sandbox. "What is sent to Anthropic" is a
+   `Disclosure` beside the first message of a conversation, the status's `dataNotice`, and that the client's other
+   administrators can read the conversation (`conversationsSharedText`). The last turn's ending, when it did not run to
+   its end, is said under the transcript (`turnEndText`).
 3. **Drafts from this conversation** (view): each bundle a `patch_config` write made, at its latest version, with the
    workflows its edits added or changed; the bundle a template's workflow was saved in, with that workflow, whose id its
    answer's slots give (issue #2149); the bundle a wording or menu save landed in (issue #1763), which its answer's

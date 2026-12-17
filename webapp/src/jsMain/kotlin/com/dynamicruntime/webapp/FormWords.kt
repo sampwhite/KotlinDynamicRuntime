@@ -24,7 +24,7 @@ data class FormWords(
     val editForm: String = $$"Edit ${form}",
     val viewForm: String = $$"View ${form}",
     val deleteForm: String = $$"Delete ${form}",
-    val createFirst: String = $$"Create ${aForm}",
+    val createFirst: String = $$"New ${form}",
     val noneYet: String = $$"You haven't created any ${forms} yet.",
     val noneToList: String = $$"This account has no ${forms} to list.",
     val noneMatch: String = $$"No ${forms} match your search.",

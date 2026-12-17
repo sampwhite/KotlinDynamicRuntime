@@ -52,7 +52,7 @@ object GuestAccounts {
             "email. The ID is the whole credential, so anyone who types it gets that account -- for a deployment whose " +
             "accounts are disposable, such as a reference instance. A guest expires " +
             "`KDR_GUEST_DAYS` after it was made, when its sign-in and sessions end (nothing is deleted), and may not invite or remind people, create users at other addresses, " +
-            "have API keys, or upload files. On a public test deployment a guest may sign in even where " +
+            "have API keys, or attach files to forms. On a public test deployment a guest may sign in even where " +
             "`KDR_PUBLIC_SIGN_IN` refuses everyone else.",
     )
 
@@ -169,7 +169,9 @@ object GuestAccounts {
 /**
  * What a guest may not do (issue #1993), in one place: mail other people (invite, remind, or create a user for
  * somebody else's address -- a further user at its own address it may create, which stays a guest's), have an API key,
- * or upload a file. Each refusal says why, in the auth copy's `guestRefused`. A guest is
+ * or attach a file to a form. The images of a client they made, its icon and brand mark and those its copy shows, they may
+ * upload: giving a client its look is part of trying the site (issue #2153). Each refusal says why, in the auth copy's
+ * `guestRefused`. A guest is
  * any user at a guest's address ([isGuestAddress]), so a further user the guest makes -- the administrator of a client
  * it created -- is refused as the guest is.
  *
@@ -182,7 +184,7 @@ object GuestRules {
         const val inviteOrRemind = "invite or remind people"
         const val createUsers = "create users for other addresses"
         const val apiKeys = "have API keys"
-        const val uploadFiles = "upload files"
+        const val attachFiles = "attach files to forms"
     }
 
     /**

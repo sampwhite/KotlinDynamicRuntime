@@ -255,8 +255,8 @@ joins, such as the conference demo, has the assistant only where an operator swi
 **Optional: guest accounts.** Set `KDR_GUEST_SIGN_IN=true` to let a visitor try the site with a guest ID they choose and
 no email address. The ID is the whole credential, so anyone who types it gets that account: it suits a site whose data
 is reset, as a reference instance's is. A guest ends `KDR_GUEST_DAYS` after it was made (30 unless you set another),
-may not invite people, have API keys, or upload files, and `KDR_GUEST_DAILY_MAX` bounds how many are made a day. On a
-public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
+may not invite people, have API keys, or attach files to forms, and `KDR_GUEST_DAILY_MAX` bounds how many are made a day.
+On a public test deployment a guest may sign in even where `KDR_PUBLIC_SIGN_IN` refuses everyone else.
 
 One internet address may make three new guests an hour, and people on the same Wi-Fi usually share an address. So before
 you show the site to a group, such as a class or a meetup, set `KDR_GUEST_NEW_PER_ADDRESS_MAX` to more than the number
