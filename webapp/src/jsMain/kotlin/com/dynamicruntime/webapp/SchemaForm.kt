@@ -7,6 +7,7 @@ import com.dynamicruntime.common.home.HFRAG
 import com.dynamicruntime.common.schema.PRES
 import com.dynamicruntime.common.schema.PSTAT
 import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.gedra.report.plainNumberOrNull
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SLDM
@@ -15,6 +16,7 @@ import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchLayoutField
 import com.dynamicruntime.common.schema.choiceLabelOf
 import com.dynamicruntime.common.schema.choicesIn
+import com.dynamicruntime.common.schema.followedBy
 import com.dynamicruntime.common.schema.errorContextData
 import com.dynamicruntime.common.schema.isDataFile
 import com.dynamicruntime.common.schema.gridListRowType
@@ -801,6 +803,8 @@ private fun ChildrenBuilder.renderProperties(
                 },
                 opts = opts,
                 copy = layoutCopy(objType, keyName, subMap, opts),
+                // The nested object's values, which a key whose choices follow another key reads (issue #2169).
+                siblings = siblingValues(objType, subMap),
             )
         }
     }
@@ -874,7 +878,7 @@ private fun ChildrenBuilder.renderProperties(
                 omit = { onChange(settle(values - name, name)) },
                 opts = opts,
                 copy = copy,
-                siblings = values,
+                siblings = siblingValues(type, values),
                 // A keyed object property whose keys were promoted above hides them within itself (issue #642).
                 hideFields = promoted[name]?.toSet() ?: emptySet(),
                 // A supplied default is presented at the top level only (issue #710) -- the presenting decision is
@@ -1906,6 +1910,19 @@ internal fun typeHint(vt: SchType): String? = when {
  * report's say it, and a choice by its label, each of a list of them too; a moment in [zone], labeled with it, as
  * [formatTimestamp] has it. Anything else, and a choice the schema does not list, reads as [displayValue] has it.
  */
+/**
+ * [values], an object of [type]'s as its form holds them, for a field whose choices follow another (issue #2169): a number
+ * typed in a box is held as its text until it is saved, and is read here as the number, so `2.0` is section 2.
+ */
+internal fun siblingValues(type: SchType, values: Map<String, Any?>): Map<String, Any?> {
+    if (type.properties.values.none { followedBy(it.valueType) != null }) return values
+    return values.mapValues { (name, value) ->
+        val jsonType = type.properties[name]?.valueType?.jsonType
+        val number = if (jsonType == SCT.integer || jsonType == SCT.number) (value as? String)?.let { plainNumberOrNull(it.trim()) } else null
+        number ?: value
+    }
+}
+
 /**
  * The choices a field of an object holding [siblings] offers, when they follow another of its fields (issue #2169): its own,
  * or a list's items'. Null when they follow none, so the field's own list stands.

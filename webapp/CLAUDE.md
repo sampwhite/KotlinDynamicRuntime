@@ -715,7 +715,9 @@ for both.
   (`tableCellText`'s `choices`), the quick filter, the typing or pasting of a label (`typedCell`'s `choices`), the
   sort -- so a chapter 3 two sections share is named as each row's. A label of another row's is not read, though any
   choice's value is; and a row whose column is empty is offered only the choices of every row, since a 3 picked there would
-  be stored without its section and named as another's. The header says what they follow (`choicesTitle`'s `columns`). A form's field does the same from its object's values,
+  be stored without its section and named as another's. What a column follows may itself follow another, never in a circle,
+  and a paste, a file, or an edit sets each after what it follows (`followDepth`), storing then a label entered before its
+  section was. The header says what they follow (`choicesTitle`'s `columns`). A form's field does the same from its object's values,
   a list of choices by its items' (`siblingChoices`, from `renderField`'s `siblings`; `friendlyValueText`'s `choices`). **A number column may have choices** too: their values
   are the numbers' text, a pick goes back as text a number field reads, and such a column sorts by the number.
 - **Several choices to a cell** (issue #2011): a column that is a list of text choices (`TableColumn.multiple`, its

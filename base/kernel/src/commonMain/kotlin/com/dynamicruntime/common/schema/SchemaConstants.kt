@@ -431,8 +431,9 @@ object SCH {
      * validation: a closed list is checked against all its choices, and a sourced one takes no part, as ever. A value
      * belonging to another row's sibling is not refused by the server.
      *
-     * Needs choices ([options] or [optionsSource]), and names a property of the same object other than its own; both are
-     * refused at the parse.
+     * Needs choices ([options] or [optionsSource]), and names a property of the same object other than its own, one that
+     * holds a single value rather than a list or an object. That one's choices may follow a third's, though never in a
+     * circle. The parse refuses the rest.
      */
     const val optionsBy = "g-optionsBy"
 

@@ -132,6 +132,11 @@ fun parseSchemaTypesInto(
         state.at(table.path)
         tableRowsProblem(table.type, table.where)?.let { throw schemaFault(SchemaError.badTable, it) }
     }
+    // Choices that follow another field are judged once every `$ref` is bound (issue #2169): the field followed may be one.
+    for (following in state.pendingFollowers) {
+        state.at(following.path)
+        followedProblem(following.type, following.where)?.let { throw schemaFault(SchemaError.badValue, it) }
+    }
     return parsed
 }
 
@@ -544,6 +549,9 @@ fun parseNode(
     }
     if (tableRows.refName != null) {
         state.pendingFileRowRefs.add(PendingFileRowRef(schType, tableRows.refName, childPath(state.path().orEmpty(), SCH.fileRows)))
+    }
+    if (properties.values.any { it.refName == null && followedBy(it.valueType) != null }) {
+        state.pendingFollowers.add(PendingTypeCheck(schType, state.path().orEmpty(), where))
     }
     if (schType.isDataTable()) state.pendingTableTypes.add(PendingTypeCheck(schType, state.path().orEmpty(), where))
     // Its key's fields are judged once their `$ref`s are bound (issue #1521): a field's type may be a reference. A key
@@ -1434,7 +1442,7 @@ fun checkOptionsBy(where: String, properties: Map<String, SchProperty>) {
         // A `$ref` field's type is bound only once every type is parsed; a shared type naming one object's sibling is
         // no use anyway, so the keyword is read where the field's type is written.
         if (prop.refName != null) continue
-        val by = prop.valueType.optionsBy ?: prop.valueType.itemType?.optionsBy ?: continue
+        val by = followedBy(prop.valueType) ?: continue
         if (by == name || by !in properties) {
             throw schemaFault(
                 SchemaError.badValue,
@@ -1443,6 +1451,37 @@ fun checkOptionsBy(where: String, properties: Map<String, SchProperty>) {
             )
         }
     }
+}
+
+/** The property [type]'s choices, or its list's items', follow (`g-optionsBy`, issue #2169), or null when they follow none. */
+@KdrPrivate
+fun followedBy(type: SchType): String? = type.optionsBy ?: type.itemType?.optionsBy
+
+/**
+ * What is wrong with what [type]'s properties' choices follow (issue #2169), each `$ref` bound, or null: a list or an
+ * object, which holds no one value for a choice to belong to, so that none would ever be offered; or a way back to the
+ * property itself, whose choices would then wait on their own value. That each names a sibling is [checkOptionsBy]'s.
+ */
+@KdrPrivate
+fun followedProblem(type: SchType, where: String): String? {
+    for ((name, prop) in type.properties) {
+        val by = followedBy(prop.valueType) ?: continue
+        val followed = type.properties[by]?.valueType ?: continue
+        if (followed.jsonType == SCT.array || followed.jsonType == SCT.kObject) {
+            return "$where property '$name' has '${SCH.optionsBy}' '$by', which is ${if (followed.jsonType == SCT.array) "a list" else "an object"}. " +
+                "Choices follow a property that holds one value."
+        }
+        val passed = mutableSetOf(name)
+        var at: String? = by
+        while (at != null) {
+            if (!passed.add(at)) {
+                return "$where property '$name' has '${SCH.optionsBy}' '$by', which leads back to '$at'. Choices that follow " +
+                    "one another in a circle would each wait on the other."
+            }
+            at = type.properties[at]?.valueType?.let(::followedBy)
+        }
+    }
+    return null
 }
 
 /**

@@ -80,4 +80,67 @@ class RowChoicesTableTest {
         assertEquals(1L, readTable(reading, "chapter,section\r\n1 · Return,Two\r\n").rows.single()["chapter"])
         assertEquals(1, readTable(reading, "section,chapter\r\n,1 · Return\r\n").problems.size)
     }
+
+    private fun choice(value: String, label: String, of: String? = null) =
+        listOfNotNull(SCH.value to value, SCH.label to label, of?.let { SCH.optionOf to it }).toMap()
+
+    /** A shelf mark three deep: a section by its volume, a chapter by its section, declared deepest first; and tags by volume. */
+    private val shelf: List<TableColumn> = tableColumns(
+        parseSchemaTypes(
+            mapOf(
+                "ns.Shelf" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "chapter" to mapOf(
+                            SCH.type to SCT.string, SCH.optionsBy to "section",
+                            SCH.options to listOf(choice("a", "Alpha", "s1"), choice("a", "Apple", "s2"), choice("b", "Beta", "s2")),
+                        ),
+                        "section" to mapOf(
+                            SCH.type to SCT.string, SCH.optionsBy to "volume",
+                            SCH.options to listOf(choice("s1", "Intro", "1"), choice("s2", "Intro", "2")),
+                        ),
+                        "volume" to mapOf(SCH.type to SCT.integer),
+                        "tags" to mapOf(
+                            SCH.type to SCT.array,
+                            SCH.items to mapOf(
+                                SCH.type to SCT.string, SCH.optionsBy to "volume",
+                                SCH.options to listOf(choice("x", "Old", "1"), choice("x", "New", "2"), choice("y", "Rare", "2")),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Shelf"),
+    )
+
+    @Test
+    fun aSectionWrittenAsANumberOrALabelIsThatSection() {
+        // "2.0" is the number 2, whatever its spelling, for a column with no choices of its own to spell it by.
+        val tags = shelf.first { it.name == "tags" }
+        assertEquals(listOf("New", "Rare"), tags.choicesInRow(shelf, listOf("", "", "2.0", "")).orEmpty().map { it.label })
+        // Three deep, "Intro" is the volume's own, so the chapters are that section's and no other's.
+        val chapter = shelf.first { it.name == "chapter" }
+        assertEquals(listOf("Apple", "Beta"), chapter.choicesInRow(shelf, listOf("", "Intro", "2", "")).orEmpty().map { it.label })
+        assertEquals(listOf("Alpha"), chapter.choicesInRow(shelf, listOf("", "intro", "1", "")).orEmpty().map { it.label })
+        assertEquals(emptyList(), chapter.choicesInRow(shelf, listOf("", "Intro", "", "")))
+        // Each is set after what it follows.
+        assertEquals(listOf(2, 1, 0, 1), shelf.map { it.followDepth(shelf) })
+    }
+
+    @Test
+    fun textAndSeveralChoicesReadTheirOwnRowsLabels() {
+        val chapter = shelf.first { it.name == "chapter" }
+        val inSectionOne = chapter.choicesInRow(shelf, listOf("", "s1", "1", ""))
+        assertEquals("a", typedCell("alpha", chapter, inSectionOne).value)
+        // Another section's label is refused by a closed list; any choice's value is still one.
+        assertEquals("'Apple' is not one of the choices.", typedCell("Apple", chapter, inSectionOne).problem)
+        assertEquals("b", typedCell("b", chapter, inSectionOne).value)
+        val tags = shelf.first { it.name == "tags" }
+        val inVolumeTwo = tags.choicesInRow(shelf, listOf("", "", "2", ""))
+        assertEquals(listOf("x", "y"), typedCell("New, Rare", tags, inVolumeTwo).value)
+        assertEquals("'Old' is not one of the choices.", typedCell("New;Old", tags, inVolumeTwo).problem)
+        // What a cell holds already, against a label that waits on its section.
+        assertEquals(listOf(true, true, false), listOf("x;y", "x", "x;New").map { tags.holdsValues(it) })
+        assertEquals(listOf(true, false), listOf("1", "one").map { shelf[2].holdsValues(it) })
+    }
 }

@@ -3,6 +3,7 @@ package com.dynamicruntime.common.startup
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.schema.LayoutError
 import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SL
 import com.dynamicruntime.common.schema.SchGKeywords
 import com.dynamicruntime.common.schema.SchStdKeywords
@@ -178,8 +179,9 @@ fun repairTypeDef(
             }
         }
         // Choices that follow another field (issue #2169) need choices: with its source dropped above, or none ever
-        // declared, the keyword would refuse the whole definition at the parse.
-        if (out[SCH.optionsBy] != null && out[SCH.options] == null && out[SCH.optionsSource] == null) {
+        // declared -- here, or on the base's field this alters -- the keyword would refuse the whole definition at the parse.
+        val offers = listOf(out, baseNode.orEmpty()).any { it[SCH.options] != null || it[SCH.optionsSource] != null }
+        if (out[SCH.optionsBy] != null && !offers) {
             out.remove(SCH.optionsBy)
             repairs.add(DefRepair("$at has '${SCH.optionsBy}' and no choices.", "Dropping '${SCH.optionsBy}'."))
         }
@@ -277,7 +279,11 @@ fun repairTypeDef(
         }
         // A field whose choices follow another (issue #2169) must name another field of this object, which only the
         // object knows: one naming none would refuse the whole definition at the parse.
-        (out[SCH.properties] as? Map<*, *>)?.let { props -> dropStrayOptionsBy(at, props.toJsonMap(), repairs)?.let { out[SCH.properties] = it } }
+        (out[SCH.properties] as? Map<*, *>)?.let { props ->
+            // An alteration or an extension states only what it changes: the rest is its base's.
+            val inherited = if (node === body && (altersGlobal || extendsBase)) baseMapAt(baseNode, SCH.properties).orEmpty() else emptyMap()
+            dropStrayOptionsBy(at, props.toJsonMap(), inherited, repairs)?.let { out[SCH.properties] = it }
+        }
         return out
     }
 
@@ -286,28 +292,46 @@ fun repairTypeDef(
 }
 
 /**
- * [props], an object's, with a `g-optionsBy` naming no other of them dropped (issue #2169), on a field or its items, each
- * drop said in [repairs]; null when none does.
+ * [props], an object's, with each `g-optionsBy` the parse would refuse dropped (issue #2169), on a field or its items: one
+ * naming no other property of the object, a property that holds a list or an object, or a way back to itself. Each drop is
+ * said in [repairs]; null when there is none. [inherited] are the properties an alteration or an extension of a type adds
+ * to, which a field of its own may follow.
  */
-private fun dropStrayOptionsBy(at: String, props: Map<String, Any?>, repairs: MutableList<DefRepair>): Map<String, Any?>? {
-    var changed = false
-    val kept = props.mapValuesTo(LinkedHashMap()) { (name, body) ->
-        val field = body as? Map<*, *> ?: return@mapValuesTo body
-        val items = field[SCH.items] as? Map<*, *>
-        fun strays(node: Map<*, *>?): Boolean = (node?.get(SCH.optionsBy) as? String)?.let { it == name || it !in props } == true
-        when {
-            strays(field) -> field.toJsonMap() - SCH.optionsBy
-            strays(items) -> field.toJsonMap() + (SCH.items to items!!.toJsonMap() - SCH.optionsBy)
-            else -> return@mapValuesTo body
-        }.also {
-            changed = true
-            repairs.add(
-                DefRepair(
-                    "$at property '$name' has '${SCH.optionsBy}', which names no other property of the same object.",
-                    "Dropping '${SCH.optionsBy}'; the field offers all its choices.",
-                ),
-            )
+private fun dropStrayOptionsBy(
+    at: String, props: Map<String, Any?>, inherited: Map<String, Any?>, repairs: MutableList<DefRepair>,
+): Map<String, Any?>? {
+    val kept = LinkedHashMap(props)
+    fun nodeOf(name: String): Map<*, *>? = (kept[name] ?: inherited[name]) as? Map<*, *>
+    fun followed(name: String): String? =
+        nodeOf(name)?.let { it[SCH.optionsBy] ?: (it[SCH.items] as? Map<*, *>)?.get(SCH.optionsBy) } as? String
+    fun leadsBack(name: String): Boolean {
+        val passed = mutableSetOf(name)
+        var next = followed(name)
+        while (next != null) {
+            if (!passed.add(next)) return true
+            next = followed(next)
         }
+        return false
+    }
+    var changed = false
+    for (name in props.keys) {
+        val field = props[name] as? Map<*, *> ?: continue
+        val by = followed(name) ?: continue
+        val type = nodeOf(by)?.get(SCH.type)
+        val fault = when {
+            by == name || by !in props && by !in inherited -> "names no other property of the same object"
+            type == SCT.array || type == SCT.kObject -> "names '$by', which holds no single value"
+            leadsBack(name) -> "names '$by', which leads back to itself"
+            else -> continue
+        }
+        val items = field[SCH.items] as? Map<*, *>
+        kept[name] = when {
+            field[SCH.optionsBy] != null -> field.toJsonMap() - SCH.optionsBy
+            items != null -> field.toJsonMap() + (SCH.items to items.toJsonMap() - SCH.optionsBy)
+            else -> continue
+        }
+        changed = true
+        repairs.add(DefRepair("$at property '$name' has '${SCH.optionsBy}', which $fault.", "Dropping '${SCH.optionsBy}'; the field offers all its choices."))
     }
     return kept.takeIf { changed }
 }

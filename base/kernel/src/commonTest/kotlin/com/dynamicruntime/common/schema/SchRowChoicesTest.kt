@@ -92,6 +92,25 @@ class SchRowChoicesTest {
         assertTrue("no choices" in refusal(mapOf(SCH.type to SCT.integer, SCH.optionsBy to "section")))
         assertTrue("not another property" in refusal(chapter + (SCH.optionsBy to "volume")))
         assertTrue("not another property" in refusal(chapter + (SCH.optionsBy to "chapter")))
+        // What is followed holds one value: not a list, nor an object, even by a reference; and no circle.
+        fun followed(volume: Map<String, Any?>, more: Map<String, Any?> = emptyMap()) = parseSchemaTypes(
+            mapOf(
+                "ns.Volume" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("n" to mapOf(SCH.type to SCT.integer))),
+                "ns.Reading" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf("chapter" to chapter + (SCH.optionsBy to "volume"), "volume" to volume) + more,
+                ),
+            ),
+        )
+        fun followedRefusal(volume: Map<String, Any?>, more: Map<String, Any?> = emptyMap()) =
+            assertFailsWith<KdrException> { followed(volume, more) }.message.orEmpty()
+        val several = mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string))
+        assertTrue("which is a list" in followedRefusal(several))
+        assertTrue("which is an object" in followedRefusal(mapOf(SCH.dRef to $$"#/$defs/ns.Volume")))
+        assertTrue("leads back" in followedRefusal(chapter + (SCH.optionsBy to "chapter")))
+        // One that follows a third's is fine.
+        assertEquals("shelf", followed(chapter + (SCH.optionsBy to "shelf"), mapOf("shelf" to mapOf(SCH.type to SCT.integer)))
+            .getValue("ns.Reading").properties.getValue("volume").valueType.optionsBy)
         // A sourced list may follow a sibling too: its choices arrive when the schema is served.
         assertEquals("section", type("chapter", chapters(mapOf(SCH.type to SCT.integer, SCH.optionsSource to "x", SCH.optionsBy to "section"))).optionsBy)
         // So may a list of choices, by its items.

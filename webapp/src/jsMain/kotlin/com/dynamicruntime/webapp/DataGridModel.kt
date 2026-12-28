@@ -533,8 +533,9 @@ private val localWallPattern = Regex("""^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\
 /**
  * The cells of [changes] set, each to its stored text ([gridCellText]), and each row they touch checked again. Cells
  * past the grid, and a computed column's (issue #1952) -- an edit, a clear, a paste, a toggle -- are ignored. In a row, a
- * column whose choices follow another (issue #2169) is set after the rest, so a label pasted beside a new section is that
- * section's. Dirty when any cell changed.
+ * column whose choices follow another (issue #2169) is set after it, so a label pasted beside a new section is that
+ * section's; and a label entered before its section was, still text, is stored as the value once the section makes it one.
+ * Dirty when any cell changed.
  */
 fun GridState.setCells(changes: Map<GridCell, String>, localeNumbers: Boolean = true): GridState {
     if (changes.isEmpty()) return this
@@ -543,7 +544,7 @@ fun GridState.setCells(changes: Map<GridCell, String>, localeNumbers: Boolean = 
     val next = rows.mapIndexed { r, row ->
         val edits = byRow[r] ?: return@mapIndexed row
         val cells = row.cells.toMutableList()
-        for ((cell, text) in edits.sortedBy { columns.getOrNull(it.key.col)?.type?.optionsBy != null }) {
+        for ((cell, text) in edits.sortedBy { columns.getOrNull(it.key.col)?.followDepth(columns) ?: 0 }) {
             val column = columns.getOrNull(cell.col)?.takeIf { !it.isComputed } ?: continue
             val stored = gridCellText(
                 text, column, zone, cells[cell.col], numberMarks?.takeIf { localeNumbers }, column.choicesInRow(columns, cells),
@@ -551,6 +552,15 @@ fun GridState.setCells(changes: Map<GridCell, String>, localeNumbers: Boolean = 
             if (cells[cell.col] != stored) {
                 cells[cell.col] = stored
                 changed = true
+            }
+        }
+        if (cells != row.cells) {
+            val edited = edits.map { it.key.col }.toSet()
+            val waiting = columns.indices.filter { c ->
+                columns[c].type.optionsBy != null && c !in edited && cells[c].isNotBlank() && !columns[c].holdsValues(cells[c])
+            }
+            for (c in waiting.sortedBy { columns[it].followDepth(columns) }) {
+                cells[c] = canonicalText(cells[c], columns[c], columns[c].choicesInRow(columns, cells))
             }
         }
         if (cells == row.cells) row else gridRow(row.id, cells, rowType, columns)
@@ -778,9 +788,9 @@ fun GridState.loadFile(parsed: CsvParsed, mode: GridLoadMode): GridFileLoad {
     if (taken.isEmpty() && kept.size == g.rows.size) return GridFileLoad(g, dropped, cut = parsed.cutShort)
     val added = taken.mapIndexed { i, cells ->
         val ordered = MutableList(columns.size) { "" }
-        // The columns whose choices follow another last (issue #2169), as a paste sets them ([setCells]).
+        // A column whose choices follow another after it (issue #2169), as a paste sets them ([setCells]).
         val placed = cells.mapIndexedNotNull { j, cell -> at.getOrNull(j)?.takeIf { it >= 0 }?.let { it to cell } }
-        for ((c, cell) in placed.sortedBy { (c, _) -> columns[c].type.optionsBy != null }) {
+        for ((c, cell) in placed.sortedBy { (c, _) -> columns[c].followDepth(columns) }) {
             // A file's numbers are plain, as a table's file holds them -- a download of this grid's among them -- so
             // the locale's marks (issue #1959) are not read here: a German browser would make a plain 1.234 a thousand.
             ordered[c] = gridCellText(cell, columns[c], zone, choices = columns[c].choicesInRow(columns, ordered))

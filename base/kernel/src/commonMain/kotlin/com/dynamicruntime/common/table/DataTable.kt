@@ -36,6 +36,12 @@ object DTAB {
      * own comma, so such a cell needs no quoting; a choice whose value holds it is refused for such a column.
      */
     const val choiceSeparator = ";"
+
+    /**
+     * How many columns deep choices may follow one another (issue #2169): a chapter its section, a section its volume. Far
+     * past any table's; the schema parser refuses a circle.
+     */
+    const val maxFollowDepth = 20
 }
 
 /**
@@ -86,13 +92,40 @@ class TableColumn(
 
     /**
      * The choices this column offers in a row whose cells, in [columns]' order, are [cells] (issue #2169): those for the
-     * row's value of the column its `g-optionsBy` names ([choicesFor]) -- a cell of it holding a label, as a file's may,
-     * read as the value -- or all of them when it names none. Null when the column has no choices.
+     * row's value of the column its `g-optionsBy` names ([choicesFor]), or all of them when it names none. Null when the
+     * column has no choices. That column's cell is read as any is ([typedCell]), so a section written `2.0`, or by its
+     * label as a file's may be, is section 2 -- the label among that column's own choices in this row, since what it
+     * follows may itself follow another ([depth] deep).
      */
-    fun choicesInRow(columns: List<TableColumn>, cells: List<String>): List<SchOption>? {
+    fun choicesInRow(columns: List<TableColumn>, cells: List<String>, depth: Int = 0): List<SchOption>? {
         val by = type.optionsBy ?: return type.options
+        if (depth > DTAB.maxFollowDepth) throw KdrException("The choices of '$name' follow more than ${DTAB.maxFollowDepth} other columns.")
         val at = columns.indexOfFirst { it.name == by }
-        return type.choicesFor(cells.getOrNull(at)?.let { canonicalText(it, columns[at]) })
+        val cell = cells.getOrNull(at) ?: return type.choicesFor(null)
+        val offered = columns[at].choicesInRow(columns, cells, depth + 1)
+        val value = typedCell(cell, columns[at], offered).value
+        return type.choicesFor(value as? Number ?: canonicalText(cell, columns[at], offered))
+    }
+
+    /**
+     * How many columns must be set before this one's cell can be read among its row's choices (issue #2169): none when its
+     * choices follow no other, else one more than the column they follow.
+     */
+    fun followDepth(columns: List<TableColumn>, depth: Int = 0): Int {
+        if (depth > DTAB.maxFollowDepth) throw KdrException("The choices of '$name' follow more than ${DTAB.maxFollowDepth} other columns.")
+        val followed = type.optionsBy?.let { by -> columns.firstOrNull { it.name == by } } ?: return 0
+        return 1 + followed.followDepth(columns, depth + 1)
+    }
+
+    /**
+     * Whether [cell] already holds only values of this column -- a number, or the values of its choices -- rather than a
+     * label, or text that may become one once the column its choices follow is set (issue #2169).
+     */
+    fun holdsValues(cell: String): Boolean {
+        if (numeric) return plainNumberOrNull(cell.trim()) != null
+        val values = type.options.orEmpty().map { it.value }.toSet()
+        val parts = if (multiple) cell.split(DTAB.choiceSeparator).map { it.trim() }.filter { it.isNotEmpty() } else listOf(cell.trim())
+        return parts.all { it in values }
     }
 
     override fun toString(): String = name

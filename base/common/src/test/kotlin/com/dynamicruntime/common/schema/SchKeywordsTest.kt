@@ -1277,6 +1277,36 @@ private fun schOptionsSourceTests() = stringSpec {
         parseSchemaTypes(mapOf("ns.X" to (kept + (SCH.type to SCT.kObject)))).getValue("ns.X").properties.size shouldBe 5
     }
 
+    "a stored definition's choices that follow a list, or one another in a circle, drop the keyword (issue #2169)" {
+        fun by(sibling: String) =
+            mapOf(SCH.type to SCT.string, SCH.optionsBy to sibling, SCH.options to listOf(mapOf(SCH.value to "a", SCH.optionOf to "1")))
+        val type = mapOf<String, Any?>(
+            SCH.properties to mapOf(
+                "several" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string)),
+                "one" to by("several"), "two" to by("three"), "three" to by("two"),
+            ),
+        )
+        val (kept, repairs) = repairTypeDef("Type 'x'", type, repairContext)
+        repairs.map { it.message.substringAfter("which ") } shouldBe
+            listOf("names 'several', which holds no single value.", "names 'three', which leads back to itself.")
+        // One link of the circle goes, and the other stands.
+        kept[SCH.properties].toJsonMapOrEmpty()["three"].toJsonMapOrEmpty()[SCH.optionsBy] shouldBe "two"
+        parseSchemaTypes(mapOf("ns.X" to (kept + (SCH.type to SCT.kObject)))).getValue("ns.X").properties.size shouldBe 4
+    }
+
+    "an alteration's field may follow one its base declares, by the base's choices (issue #2169)" {
+        val choices = listOf(mapOf(SCH.value to "a", SCH.optionOf to "1"))
+        val base = mapOf<String, Any?>(
+            SCH.properties to mapOf("section" to mapOf(SCH.type to SCT.string), "chapter" to mapOf(SCH.type to SCT.string, SCH.options to choices)),
+        )
+        fun repairsOf(sibling: String) = repairTypeDef(
+            "Type 'x'", mapOf(SCH.properties to mapOf("chapter" to mapOf(SCH.optionsBy to sibling))), repairContext,
+            altersGlobal = true, heldByStoredConfig = { true }, base = base,
+        ).second
+        repairsOf("section").shouldBeEmpty()
+        repairsOf("sectoin").single().message shouldContain "names no other property"
+    }
+
     "where the base names a source, a stored definition may restate it there and nowhere else" {
         val base = sourcedType("colours")
         fun repairsOver(body: Map<String, Any?>) =
