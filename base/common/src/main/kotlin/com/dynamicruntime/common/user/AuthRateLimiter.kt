@@ -1,6 +1,7 @@
 package com.dynamicruntime.common.user
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Rate-limit windows and thresholds for auth (issue #69). Values are deliberately generous -- the aim is to
@@ -57,11 +58,31 @@ object RL {
  *
  * Per-node and non-durable by design: a restart forgets its counters, which is acceptable for a throttle and
  * avoids any storage coupling. Not distributed; a cluster-aware limiter can replace it behind this same shape.
+ *
+ * **Expired counters are dropped** (issue #2173). Many keys are chosen by callers who are not signed in -- a login id as
+ * typed, a source address -- so a counter left once its window has passed would hold memory until a restart. Once the
+ * map has more than [sweepFrom] counters, the call that grows it past its next mark removes every counter whose window
+ * has passed, and the next mark is set at twice what remains: the cost of a sweep is spread over the calls that grew the
+ * map, and none is made while it stays small. A counter whose window is still open is never dropped, so nobody is given
+ * a fresh allowance early.
  */
-class AuthRateLimiter {
-    private class Window(val startMs: Long, var count: Int)
+class AuthRateLimiter(private val sweepFrom: Int = defaultSweepFrom) {
+    /** A key's count, in a window that opened at [startMs] and passes once it is more than [windowMs] old. */
+    private class Window(val startMs: Long, val windowMs: Long, var count: Int) {
+        fun passed(nowMs: Long): Boolean = nowMs - startMs > windowMs
+    }
 
     private val windows = ConcurrentHashMap<String, Window>()
+
+    /** The size past which the next call sweeps. */
+    @Volatile
+    private var sweepAt = sweepFrom
+
+    /** Held by the one call sweeping, so two calls never sweep at once. */
+    private val sweeping = AtomicBoolean(false)
+
+    /** How many counters are held, expired or not. */
+    val size: Int get() = windows.size
 
     /**
      * Records one attempt against [key] and reports whether it is still within [limit] over [windowMs]. The
@@ -70,14 +91,37 @@ class AuthRateLimiter {
      */
     fun allow(key: String, limit: Int, windowMs: Long, nowMs: Long): Boolean {
         val w = windows.compute(key) { _, cur ->
-            if (cur == null || nowMs - cur.startMs > windowMs) Window(nowMs, 1)
+            if (cur == null || cur.passed(nowMs)) Window(nowMs, windowMs, 1)
             else cur.also { it.count++ }
         }!!
+        if (windows.size > sweepAt) sweep(nowMs)
         return w.count <= limit
     }
 
     /** Clears the counter for [key] (e.g., after a success) so earlier failures do not linger against it. */
     fun reset(key: String) {
         windows.remove(key)
+    }
+
+    /**
+     * Drops every counter whose window has passed at [nowMs], then sets the next mark at twice what remains. Each is
+     * dropped only if it has passed when it is looked at, under the map's lock for its key, so a counter a concurrent
+     * call has just opened again is kept.
+     */
+    private fun sweep(nowMs: Long) {
+        if (!sweeping.compareAndSet(false, true)) return
+        try {
+            for (key in windows.keys) {
+                windows.computeIfPresent(key) { _, w -> if (w.passed(nowMs)) null else w }
+            }
+            sweepAt = maxOf(sweepFrom, 2 * windows.size)
+        } finally {
+            sweeping.set(false)
+        }
+    }
+
+    companion object {
+        /** The counters held before a sweep is considered: below it, holding them costs less than looking at them. */
+        const val defaultSweepFrom = 1000
     }
 }
