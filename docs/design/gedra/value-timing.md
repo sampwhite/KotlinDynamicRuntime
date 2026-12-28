@@ -249,21 +249,28 @@ publishes its changes, the impact report says which forms a new formula would ch
 
 A total may be at most 50, and the items somebody enters come to 60.
 
-**What happens.** The save is taken, and the total is left empty. Only the server's log says so. If the total is required, the
-save is refused instead, saying that the total is missing and not that it was too large. In a data table, the same thing is
-reported on the cell, with what it came to, and the form cannot be saved until it is put right.
+**What happens.** The save is refused, on a new form and on one there is, whether or not the total is required. The message is
+at the total and says what it came to: "Works out to 60. Value must be at most 50." A value that cannot be worked out at all,
+such as an amount divided by a count of 0, refuses the save too. An answer that is not given yet does not: the total is left
+empty until it is. A table reports its own computed columns in the same way, on the cell.
 
-**Why.** One figure that cannot be worked out should not stop somebody from saving the rest of their work. It is often only an
-answer they have not given yet.
+A total that was stored before the limit was set is left as it is, by the recompute and by an edit of anything the total is not
+worked out from. An edit of one of its items has to keep to the limit.
 
-**Configuring it.** Do not put a limit on a computed field to catch a mistake in the answers. Put the limit on the answers
-themselves, where the person can see it. Require a computed field if a form without it is of no use.
+**Why.** An empty total looks like work not finished yet, and nobody would know that it had come to too much. The person who
+entered the items can correct them, and an edit that leaves the items alone did not cause the problem.
+
+**Configuring it.** A form that people fill in does not show a computed field, unless it sums up a grid on the form, so the
+message appears beside Save, under the field's label. Give the field a message of its own that says which answers to look at.
+Where a value of 0 is an ordinary answer, have the formula allow for it: `count > 0 ? amount / count : null`.
 
 **Tests:**
 
-- `SchFunctionsTest`: "a value the target's type does not take is cleared"
-- `SchemaWriteFunctionsTest`: "a computed total over its limit is cleared, and the save refused only where a total is
-  required"
+- `SchemaWriteFunctionsTest`: "a computed total over its limit refuses the save, saying what it came to"
+- `SchemaWriteFunctionsTest`: "a computed value that cannot be worked out refuses the save"
+- `SchemaWriteFunctionsTest`: "a total a new limit no longer takes is left as stored until somebody changes what it is worked
+  out from"
+- `SchFunctionsTest`: "a value the target's type does not take is cleared, and is a fault saying what it came to"
 - `DataTableTest`: "aComputedCellItsColumnCannotHoldIsAProblem"
 
 ## What records an event
@@ -487,11 +494,6 @@ that shows it.
   so the approval is now of a figure that nobody approved. See
   [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
   - `FormStateTimingTest`: "an approval stands when the recompute corrects a figure it approved"
-- **A computed value its field does not accept disappears from a form's entry**, while a data table reports it. See
-  [A computed value its own field does not accept](#a-computed-value-its-own-field-does-not-accept).
-  - `SchemaWriteFunctionsTest`: "a computed total over its limit is cleared, and the save refused only where a total is
-    required"
-  - `DataTableTest`: "aComputedCellItsColumnCannotHoldIsAProblem"
 - **An edit is given no counter number**, while a create is. See
   [A counter's number](#a-counters-number-on-a-create-and-on-an-edit).
   - `FormCountersTest`: "an edit adding a counter's field still sends an issued id with its token"

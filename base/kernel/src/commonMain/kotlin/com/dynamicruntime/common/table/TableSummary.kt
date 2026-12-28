@@ -228,9 +228,9 @@ fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.
 
 /**
  * A summary as its target takes it (issues #1883, #1956, #1957): [spec] of [rows] ([TableSummarySpec.of]), then coerced
- * and checked against [targetType] -- its value, or the failures that keep the target from taking it, where a save clears
- * the target. Null when there is nothing to store at all. A `where` condition's faults, rows it could not be worked
- * out for, go in [faults] when given. The one step both a save (`SummarizeTableFn`, which logs a refusal and a fault)
+ * and checked against [targetType] -- its value, or the failures that keep the target from taking it, which refuse a save
+ * (issue #2176). Null when there is nothing to store at all. A `where` condition's faults, rows it could not be worked
+ * out for, go in [faults] when given. The one step both a save (`SummarizeTableFn`, which reports a refusal and logs a fault)
  * and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree.
  */
 fun storedSummary(
@@ -245,11 +245,12 @@ fun storedSummary(
 
 /**
  * What this usage stores in its target from [rows] -- each row's values by column name, as a table's file reads or a grid
- * holds them typed -- whose columns are [rowType]'s, in a target of [targetType] ([storedSummary]). Null when there is
- * none to store -- no filled-in cell, a column the row type lacks, or a value the target does not take -- where a save
- * clears the target.
+ * holds them typed -- whose columns are [rowType]'s, in a target of [targetType] ([storedSummary]). A summary the target
+ * does not take is given as it came out, for a form to show what a save is refused for (issue #2176). Null when there is
+ * none -- no filled-in cell, or a column the row type lacks -- where a save clears the target.
  */
 fun TableSummaryUsage.valueOf(rows: List<Map<String, Any?>>, rowType: SchType, targetType: SchType): Any? {
     val spec = specFor(rowType) ?: return null
-    return storedSummary(rows, spec, targetType)?.takeIf { it.failures.isEmpty() }?.value
+    val summary = storedSummary(rows, spec, targetType) ?: return null
+    return if (summary.failures.isEmpty()) summary.value else spec.of(rows)
 }

@@ -31,6 +31,7 @@ import com.dynamicruntime.common.schema.holdsGatedValue
 import com.dynamicruntime.common.schema.isPathAtOrBelow
 import com.dynamicruntime.common.schema.keepGatedFields
 import com.dynamicruntime.common.schema.runWriteFunctions
+import com.dynamicruntime.common.schema.SchWriteFault
 import com.dynamicruntime.common.schema.validate
 import com.dynamicruntime.common.schema.withDefaults
 import com.dynamicruntime.common.schema.withoutCleared
@@ -49,6 +50,7 @@ import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.user.ServicePrincipals
+import com.dynamicruntime.common.util.fmt
 import com.dynamicruntime.common.util.jsonEquals
 import com.dynamicruntime.common.util.jsonEqualsInAnyOrder
 import com.dynamicruntime.common.util.mkUniqueId
@@ -616,12 +618,16 @@ class GedraDataService : ServiceInitializer {
         val onWrite = cxt.timed("create.writeFunctions") { writeFunctionsOf(cxt, kind) }
         // And its lists of who wrote it (`g-writers`, issue #1937): on a new entry, the person creating it.
         val writers = writersOf(cxt, kind)
+        // The computed values that could not be stored (issue #2176), by the entry's place, for the check to refuse.
+        val faults = HashMap<Int, List<SchWriteFault>>()
         val prepared = cxt.timed("create.prepare") {
-            entries.map { entry ->
-                val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
+            entries.mapIndexed { i, entry ->
+                val traitId = entry[GE.traitId].toOptStr() ?: return@mapIndexed entry
                 val data = prepForSaveData(cxt, kind, traitId, entryDataOf(entry, traitId), cxt.client)
                 val gated = defaults(traitId, gate.write(traitId, null, data))
-                entry + (GE.data to writers(traitId, null, onWrite(traitId, gated, null)))
+                val written = onWrite(traitId, gated, null)
+                faults[i] = written.faults
+                entry + (GE.data to writers(traitId, null, written.data))
             }
         }
         // Interned as it is minted, so every later reader of this gedra shares one instance. The cache does
@@ -662,13 +668,14 @@ class GedraDataService : ServiceInitializer {
         val slots = cxt.timed("create.counterSlots") { leftOutCounterSlots(cxt, kind, stored, gate) }
         if (slots.isEmpty()) {
             cxt.timed("create.check") {
-                checkStoredEntries(cxt, kind, stored)
+                checkStoredEntries(cxt, kind, stored, faults = faults)
                 checkWritten?.invoke(stored)
             }
             return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, stored, creationWorkflowId) }
         }
         cxt.timed("create.check") {
-            checkStoredEntries(cxt, kind, stored, excused = slots.map { it.entryIndex to childPath(GE.data, it.field) }.toSet())
+            val excused = slots.map { it.entryIndex to childPath(GE.data, it.field) }.toSet()
+            checkStoredEntries(cxt, kind, stored, excused = excused, faults = faults)
             checkWritten?.invoke(stored)
         }
         if (kind == GedraDataType.formDoc) cxt.timed("create.planLimit") { PlanLimits.requireRoomForForm(cxt, cxt.client) }
@@ -676,10 +683,12 @@ class GedraDataService : ServiceInitializer {
         val given = slots.map { it.entryIndex }.toSet()
         val filled = cxt.timed("create.counterIds") { fillCounterIds(cxt, stored, slots) }.mapIndexed { i, entry ->
             if (i !in given) return@mapIndexed entry
-            entry + (GE.data to onWrite(entry[GE.traitId].toOptStr().orEmpty(), entry[GE.data].toJsonMapOrEmpty(), null))
+            val written = onWrite(entry[GE.traitId].toOptStr().orEmpty(), entry[GE.data].toJsonMapOrEmpty(), null)
+            faults[i] = written.faults
+            entry + (GE.data to written.data)
         }
         cxt.timed("create.check") {
-            checkStoredEntries(cxt, kind, filled)
+            checkStoredEntries(cxt, kind, filled, faults = faults)
             checkWritten?.invoke(filled)
         }
         return cxt.timed("create.insert") { insertStoredGedra(cxt, kind, filled, creationWorkflowId, checked = true) }
@@ -1030,7 +1039,8 @@ class GedraDataService : ServiceInitializer {
      *
      * An entry held on the gedra's [states] ([heldTraits]) is as stored too, so that it keeps no other trait's values from
      * being refreshed, as it would if it were left to the write guards. Once nothing holds it, it comes out changed again,
-     * and the next recompute refreshes it.
+     * and the next recompute refreshes it. A computed value its field would not take, or that cannot be worked out, is left as
+     * stored on its own ([runWriteFunctions]).
      */
     private fun recomputedEntries(
         cxt: KdrCxt,
@@ -1043,7 +1053,7 @@ class GedraDataService : ServiceInitializer {
         val out = row.entries.map { entry ->
             val traitId = entry[GE.traitId].toOptStr() ?: return@map entry
             val data = entry[GE.data].toJsonMapOrEmpty()
-            val next = onWrite(traitId, data, data)
+            val next = onWrite(traitId, data, data).data
             if (entryDataUnchanged(entry, next)) {
                 entry
             } else {
@@ -1400,14 +1410,16 @@ class GedraDataService : ServiceInitializer {
                 slim[GE.data] = defaults(traitId, gate.write(traitId, null, slim[GE.data].toJsonMapOrEmpty()))
                 // The trait's `g-onWrite` functions (issue #1501), so an import stores what a create would, and its lists of who
                 // wrote it (`g-writers`, issue #1937): the person importing, never whoever the copy says.
-                slim[GE.data] = writers(traitId, null, onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null))
+                val written = onWrite(traitId, slim[GE.data].toJsonMapOrEmpty(), null)
+                slim[GE.data] = writers(traitId, null, written.data)
                 val entryId = if (opts.preserveEntryIds) {
                     (entry[GE.entryId] as? String)?.ifBlank { null } ?: cxt.mkUniqueId()
                 } else {
                     cxt.mkUniqueId()
                 }
                 val stored = slim.asStoredEntry(entryId = entryId, source = GSRC.user, createdAt = now, createdBy = actor)
-                val failures = if (union != null) validate(union, stored) else emptyList()
+                val invalid = if (union != null) validate(union, stored) else emptyList()
+                val failures = invalid.withFaults(written.faults).map { (failure, _) -> failure }
                 if (failures.isNotEmpty()) {
                     if (strippedFiles) {
                         excluded.add(traitId)
@@ -1911,13 +1923,15 @@ class GedraDataService : ServiceInitializer {
             val onWrite = writeFunctionsOf(txCxt, kind)
             val writers = writersOf(txCxt, kind)
             val union = clientUnion(txCxt, kind)
+            // The computed values the edits leave with nothing that can be stored (issue #2176), by the entry's key.
+            val faults = HashMap<String, List<SchWriteFault>>()
             for (edit in target.edits) {
                 outcomes.add(
                     GedraEditOutcome(
                         edit.traitId,
                         applyEdit(
                             txCxt, edit, byKey, pkFieldsOf(edit.traitId), now, gate, defaults, onWrite, writers,
-                            traitDataTypeIn(union, edit.traitId),
+                            traitDataTypeIn(union, edit.traitId), faults,
                         ),
                     ),
                 )
@@ -1944,7 +1958,8 @@ class GedraDataService : ServiceInitializer {
                 outcomes.replaceAll { if (it.traitId in removed) GedraEditOutcome(it.traitId, applied = it.traitId in had) else it }
             }
             val entries = byKey.values.toList()
-            checkStoredEntries(txCxt, kind, entries, before = row.entries)
+            val faultsAt = byKey.keys.withIndex().associate { (i, key) -> i to faults[key].orEmpty() }
+            checkStoredEntries(txCxt, kind, entries, before = row.entries, faults = faultsAt)
             target.checkWritten?.let { check ->
                 fun keyOf(edit: GedraEdit) = entryKey(edit.traitId, pkFieldsOf(edit.traitId).map { edit.data?.get(it) })
                 check(target.edits.mapNotNull { byKey[keyOf(it)] })
@@ -2047,11 +2062,13 @@ class GedraDataService : ServiceInitializer {
         /** The defaults the merged data leaves out (issue #2087); see [defaultsOf]. */
         defaults: (traitId: String, data: Map<String, Any?>) -> Map<String, Any?>,
         /** The trait's `g-onWrite` functions over the merged data (issue #1501); see [writeFunctionsOf]. */
-        onWrite: (traitId: String, data: Map<String, Any?>, stored: Map<String, Any?>?) -> Map<String, Any?>,
+        onWrite: (traitId: String, data: Map<String, Any?>, stored: Map<String, Any?>?) -> WrittenData,
         /** The trait's lists of who wrote it (`g-writers`, issue #1937); see [writersOf]. */
         writers: (traitId: String, existing: Map<String, Any?>?, data: Map<String, Any?>) -> Map<String, Any?>,
         /** The trait's data type in the caller's client, or null for a trait it does not have. */
         dataType: SchType?,
+        /** Where the computed values that cannot be stored go (issue #2176), by the entry's key. */
+        faults: MutableMap<String, List<SchWriteFault>>,
     ): Boolean {
         // The entry an edit names: its trait, plus its primary-key values when the trait declares a key (issue
         // #487). The key rides in the edit's own data -- a delete of a keyed trait carries a minimal `{key:
@@ -2111,13 +2128,14 @@ class GedraDataService : ServiceInitializer {
         val computed = onWrite(edit.traitId, defaults(edit.traitId, gated), existingData)
         // A computed value may rule a field out too, known only now; the gate still keeps what it hides. The functions then
         // run again without it (issue #2177), as they would at the next recompute.
-        val ruled = settled(computed, written = true)
-        val written = if (ruled == computed) {
+        val ruled = settled(computed.data, written = true)
+        val written = if (ruled == computed.data) {
             computed
         } else {
             onWrite(edit.traitId, gate.write(edit.traitId, existingData, ruled), existingData)
         }
-        val data = writers(edit.traitId, existingData, written)
+        faults[key] = written.faults
+        val data = writers(edit.traitId, existingData, written.data)
         // Diff before stamp (issue #626): an update whose data equals what is stored changes nothing, so the
         // entry -- and its `updated` stamps -- is left as it is, and the edit reports not-applied. Covers a
         // `replace` with identical data and a `merge` that resolves to it. `GedraEditOutcome.applied` then means
@@ -2305,8 +2323,11 @@ class GedraDataService : ServiceInitializer {
      * #2177), as the next recompute would: a function that reads the default would otherwise be a write late, and
      * `stampWhen` would by then take its condition for true already. They are given the stored data brought up to date in
      * the same way, so a default only the configuration has added is no event at a recompute.
+     *
+     * With the data, the computed values that could not be stored and that the write is to answer for (issue #2176), of the
+     * last run, whose data it is. None at a recompute.
      */
-    private fun writeFunctionsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>, Map<String, Any?>?) -> Map<String, Any?> {
+    private fun writeFunctionsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>, Map<String, Any?>?) -> WrittenData {
         val union = clientUnion(cxt, kind)
         val schema = SchemaService.get(cxt)
         // Worked out once for each trait written, since it walks the whole type.
@@ -2314,23 +2335,44 @@ class GedraDataService : ServiceInitializer {
         return { traitId, data, stored ->
             val dataType = traitDataTypeIn(union, traitId)
             val functions = dataType?.let { schema.writeFunctionsFor(cxt, it) }.orEmpty()
-            fun run(over: Map<String, Any?>, before: Map<String, Any?>?) =
-                if (functions.isEmpty()) over else runWriteFunctions(cxt, functions, over, before)
+            fun run(over: Map<String, Any?>, before: Map<String, Any?>?): WrittenData {
+                if (functions.isEmpty()) return WrittenData(over, emptyList())
+                val faults = mutableListOf<SchWriteFault>()
+                return WrittenData(runWriteFunctions(cxt, functions, over, before, faults), faults)
+            }
             val computed = run(data, stored)
             if (dataType != null && awaiting.getOrPut(traitId) { awaitsWriteWithin(dataType) }) {
                 fun filled(computed: Map<String, Any?>) = withDefaults(dataType, computed, written = true)
-                val whole = filled(computed)
-                if (whole === computed) {
+                val whole = filled(computed.data)
+                if (whole === computed.data) {
                     computed
                 } else {
                     // A recompute passes the stored data as both, and does so here too.
-                    val before = if (stored === data) whole else stored?.let { filled(run(it, it)) }
-                    filled(run(whole, before))
+                    val before = if (stored === data) whole else stored?.let { filled(run(it, it).data) }
+                    run(whole, before).let { WrittenData(filled(it.data), it.faults) }
                 }
             } else {
                 computed
             }
         }
+    }
+
+    /** An entry's data as its trait's write functions leave it, and the computed values they could not store (issue #2176). */
+    private class WrittenData(val data: Map<String, Any?>, val faults: List<SchWriteFault>)
+
+    /**
+     * What to refuse an entry for that has these failures and the [faults] of its computed values (issue #2176), each with the
+     * value to say of it, if any. A fault that only follows from an answer refused here is left out, since the answer is what
+     * there is to correct. So is any failure of a field missing or not allowed: without its computed values, an entry lacks
+     * fields nobody fills in, and a condition that reads one is judged by its absence.
+     */
+    private fun List<SchFailure>.withFaults(faults: List<SchWriteFault>): List<Pair<SchFailure, Any?>> {
+        if (faults.isEmpty()) return map { it to null }
+        val wrong = filter { it.code != SchFailCode.missingRequired && it.code != SchFailCode.notAllowed }
+        val own = faults.filterNot { fault ->
+            fault.reads.any { read -> wrong.any { isPathAtOrBelow(it.path, childPath(GE.data, read)) } }
+        }
+        return wrong.map { it to null } + own.map { it.failure.copy(path = childPath(GE.data, it.failure.path)) to it.value }
     }
 
     /**
@@ -2411,6 +2453,8 @@ class GedraDataService : ServiceInitializer {
      * stored entry did not have, or in a value the write set ([causedBy]). A rule tightened over stored data would otherwise
      * refuse every edit of a form holding an old answer, naming a field the person may not have on their page. The old
      * problem is not lost: the form's state is worked out again after the write, and reads as invalid.
+     *
+     * **An entry whose computed value cannot be stored is refused too** ([faults], issue #2176), as [withFaults] says.
      */
     private fun checkStoredEntries(
         cxt: KdrCxt,
@@ -2422,6 +2466,8 @@ class GedraDataService : ServiceInitializer {
          * the check has passed (issue #1852). Anything else wrong with them is still refused.
          */
         excused: Set<Pair<Int, String>> = emptySet(),
+        /** The computed values the write could not store and answers for, by entry index ([writeFunctionsOf]). */
+        faults: Map<Int, List<SchWriteFault>> = emptyMap(),
     ) {
         // A key the server has yet to fill is judged once it has (issue #1852).
         val keyed = if (excused.isEmpty()) entries else entries - keyedByEmptyCounter(cxt, kind, entries)
@@ -2434,7 +2480,10 @@ class GedraDataService : ServiceInitializer {
             if (stored === entry) return@flatMapIndexed emptyList()
             validate(union, entry).filterNot { it.code == SchFailCode.missingRequired && (i to it.path) in excused }
                 .causedBy(stored, entry) { validate(union, stored) }
-                .map { EntryFailure.of(union, entry, it) }
+                .withFaults(faults[i].orEmpty())
+                .map { (failure, value) ->
+                    EntryFailure.of(union, entry, failure, more = value?.let { mapOf(UNQ.value to it.fmt()) }.orEmpty())
+                }
         }
         if (failures.isNotEmpty()) {
             throw entryFailuresException("The patch would leave ${failures.size} problem(s) in the stored entries:", failures)

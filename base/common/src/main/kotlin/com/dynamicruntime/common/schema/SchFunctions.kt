@@ -5,7 +5,10 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GCFG
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GU
+import com.dynamicruntime.common.gedra.report.reportNumber
+import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.util.fmt
+import com.dynamicruntime.common.util.jsonEquals
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.context.KdrCxtBase
 import kotlinx.datetime.LocalDate
@@ -66,12 +69,43 @@ interface SchWriteFunction : SchFunction {
      * The data to store, from [data] as the write has it -- an edit already merged, the functions listed before this
      * one already run, a day or a moment as the text it is stored as. [stored] is the entry as stored before this write, or
      * null when there is none (a create, an import), for a function whose value depends on what it held before (issue
-     * #2032); a recompute passes the stored data as both. A fault that depends on the data (a value missing, a division by
-     * zero) never fails the write: the function clears what it writes, and says so in the log when it was more than a value
-     * not filled in yet.
+     * #2032); a recompute passes the stored data as both.
+     *
+     * A function that has no value to store clears what it writes. When the reason is more than an answer not given yet -- a
+     * division by zero, or a result its field does not take -- one that computes a value also gives a [SchWriteFault] to
+     * [faults], and the write decides what becomes of it ([runWriteFunctions]). It never throws for one.
      */
-    fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?>
+    fun onWrite(
+        cxt: KdrCxt,
+        data: Map<String, Any?>,
+        stored: SchStoredData?,
+        faults: MutableList<SchWriteFault>,
+    ): Map<String, Any?>
 }
+
+/**
+ * Why a write function could not give a field its value (issue #2176): the [failure], its path from the data the function
+ * runs on, and the [value] it came to, when it came to one. [reads] is what the function reads: when one of those answers is
+ * itself refused, that is what a person has to put right, and this only follows from it.
+ */
+class SchWriteFault(val failure: SchFailure, val reads: Set<String>, val value: Any? = null)
+
+/**
+ * The faults of [value], worked out for the field [target] from what the function [reads] and refused by its type with
+ * [failures]: each failure says first what the value came to, in the platform's own message. An author's message says what
+ * the author wrote, with the value as its `value` parameter.
+ */
+fun resultFaults(target: String, reads: Set<String>, value: Any?, failures: List<SchFailure>): List<SchWriteFault> = failures.map { f ->
+    // Within a map, such as a summary for each group, what the entry at fault came to.
+    val at = if (f.path.isEmpty()) value else valuesAtPath(value, f.path).firstOrNull() ?: value
+    val shown = if (at is Double) reportNumber(TableSummary.roundTo(at, TableSummary.avgPlaces)) ?: at else at
+    val text = shown.fmt().let { if (it.length > shownResultLength) it.take(shownResultLength) + "..." else it }
+    val path = if (f.path.isEmpty() || f.path.startsWith("[")) target + f.path else childPath(target, f.path)
+    SchWriteFault(f.copy(path = path, message = "Works out to $text. ${f.message}"), reads, shown)
+}
+
+/** How much of a result a message shows: a number or a day whole, and enough of a long text to know it by. */
+private const val shownResultLength = 60
 
 /**
  * An entry's data as stored before a write (issue #2177), as a write function is handed it. [data] is what was stored.
@@ -186,6 +220,12 @@ const val skippedWriteFunction = "Skipping that function; the type's other funct
  * [stored] data as it was before the write ([SchWriteFunction.onWrite]). A function that throws despite its contract is
  * logged and its properties cleared, so a write is never failed by one.
  *
+ * **A value that cannot be stored** ([SchWriteFault], issue #2176) goes to [faults], for a save to be refused with. A write is
+ * to answer only for what it changes, though (issue #2139): where the entry was stored already, and everything the function
+ * reads is as it was, the fault is the configuration's or an older one. What the function writes is then left as stored, and
+ * the fault only logged. That is always so at a recompute, which has nobody to refuse. With no [faults] to add to, every
+ * fault is only logged.
+ *
  * Each is given days and moments as the text they are stored as (issue #2177). A save has them coerced and a recompute
  * reads them back from JSON, and an expression compares two texts but refuses two dates, so a condition such as
  * `startDay == endDay` would otherwise come out only at the recompute.
@@ -195,6 +235,7 @@ fun runWriteFunctions(
     functions: List<SchWriteFunction>,
     data: Map<String, Any?>,
     stored: Map<String, Any?>?,
+    faults: MutableList<SchWriteFault>? = null,
 ): Map<String, Any?> {
     var out = data
     for ((i, function) in functions.withIndex()) {
@@ -203,11 +244,23 @@ fun runWriteFunctions(
             // A recompute, which passes the stored data as both, has just worked it out.
             SchStoredData(it) { if (it === data) sofar else runWriteFunctions(cxt, functions.take(i), it, it) }
         }
+        val found = mutableListOf<SchWriteFault>()
         out = try {
-            function.onWrite(cxt, sofar, before)
+            function.onWrite(cxt, sofar, before, found)
         } catch (e: Exception) {
             LogSchema.warn(cxt) { "The '${function.fn}' write function failed; clearing ${function.writes}: ${e.message}" }
             out - function.writes
+        }
+        if (found.isEmpty()) continue
+        val asBefore = before != null && function.reads.all { jsonEquals(sofar[it], before.computedNow[it]) }
+        if (asBefore) out = out - function.writes + before.data.filterKeys { it in function.writes }
+        if (faults != null && !asBefore) {
+            faults.addAll(found)
+        } else {
+            LogSchema.warn(cxt) {
+                "'${function.fn}' has no value to store, so it is ${if (asBefore) "left as stored" else "cleared"}: " +
+                    found.joinToString("; ") { "${it.failure.path}: ${it.failure.message}" }
+            }
         }
     }
     return out

@@ -281,13 +281,16 @@ fun readExpression(state: ScriptState): String {
     )
 }
 
+/** What a script error's message puts before where in the script it is, so a reader who has no script can be shown the rest. */
+const val scriptErrorPlace: String = " Error originates at offset "
+
 /**
  * Builds a [KdrException] for a template error, attaching the [code] and the block's origin position to
  * [KdrException.extraData] under the shared keys. Mirrors JSON's `mkJsonParseException`.
  */
 @KdrPrivate
 fun mkScriptException(state: ScriptState, code: ScriptError, msg: String): KdrException {
-    val errMsg = "$msg Error originates at offset ${state.blockOffset} in input " +
+    val errMsg = "$msg$scriptErrorPlace${state.blockOffset} in input " +
         "(line ${state.blockLine + 1}, column ${state.blockCol + 1})."
     val ke = KdrException(errMsg, null, EXC.badInput, SRC.system, ACT.conversion)
     ke.extraData[KdrException.errorCodeKey] = code

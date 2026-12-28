@@ -6,6 +6,7 @@ import com.dynamicruntime.common.gedra.report.ReportCombine
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.SchWriteFault
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.resolveWriteFunctions
 import com.dynamicruntime.common.schema.schemaDefs
@@ -71,6 +72,18 @@ class SummarizeTableTest : StringSpec({
                     type = SCT.number
                     derived = true
                 }
+                property("limited", "Summed, with a limit.") {
+                    type = SCT.number
+                    derived = true
+                    maximum = 700.5
+                }
+                property("limitedByNote", "Summed for each note, with a limit.") {
+                    mapOfValues {
+                        type = SCT.number
+                        maximum = 700.5
+                    }
+                    derived = true
+                }
                 property("whole", "Summed, whole.") {
                     type = SCT.integer
                     derived = true
@@ -130,10 +143,26 @@ class SummarizeTableTest : StringSpec({
             .single().function!!
         function.reads shouldBe setOf("items")
         val items = listOf(mapOf("amount" to 1.5), mapOf("amount" to 2L), emptyMap<String, Any?>())
-        function.onWrite(cxt, mapOf("items" to items, "total" to 99), null)["total"] shouldBe 3.5
+        function.onWrite(cxt, mapOf("items" to items, "total" to 99), null, mutableListOf())["total"] shouldBe 3.5
         // No list, or an empty one, is no total: the target is cleared rather than kept stale.
-        function.onWrite(cxt, mapOf("total" to 99), null).containsKey("total") shouldBe false
-        function.onWrite(cxt, mapOf("items" to emptyList<Any?>(), "total" to 99), null).containsKey("total") shouldBe false
+        function.onWrite(cxt, mapOf("total" to 99), null, mutableListOf()).containsKey("total") shouldBe false
+        function.onWrite(cxt, mapOf("items" to emptyList<Any?>(), "total" to 99), null, mutableListOf()).containsKey("total") shouldBe false
+    }
+
+    "a summary its target does not take is a fault saying what it came to (issue #2176)" {
+        fun faultOf(usage: Map<String, Any?>): SchWriteFault {
+            val faults = mutableListOf<SchWriteFault>()
+            val items = listOf("a" to 700.1, "b" to 700.2, "b" to 2L).map { (note, amount) -> mapOf("note" to note, "amount" to amount) }
+            val function = resolveWriteFunctions(cxt, creations, dataType(usage)).single().function!!
+            function.onWrite(cxt, mapOf("items" to items, usage[STF.target].toString() to 3), null, faults) shouldBe mapOf("items" to items)
+            return faults.single()
+        }
+        val total = faultOf(summarizeTable("limited", "items", ReportCombine.sum, "amount"))
+        (total.failure.path to total.failure.message) shouldBe ("limited" to "Works out to 1402.3. Value must be at most 700.5.")
+        total.value shouldBe 1402.3
+        // Of a summary for each group, the group at fault.
+        val grouped = faultOf(summarizeTable("limitedByNote", "items", ReportCombine.sum, "amount", groupBy = "note"))
+        (grouped.failure.path to grouped.failure.message) shouldBe ("limitedByNote.b" to "Works out to 702.2. Value must be at most 700.5.")
     }
 
     "the table must be a table field, and the column one of its rows'" {
@@ -178,7 +207,7 @@ class SummarizeTableTest : StringSpec({
             cxt, creations, dataType(summarizeTable("byNote", "items", ReportCombine.sum, "amount", groupBy = "note")),
         ).single().function!!
         // A text column's groups in alphabetical order; a row with no value there is in no group.
-        grouped.onWrite(cxt, mapOf("items" to items), null)["byNote"] shouldBe mapOf("a" to 2L, "b" to 1.5)
+        grouped.onWrite(cxt, mapOf("items" to items), null, mutableListOf())["byNote"] shouldBe mapOf("a" to 2L, "b" to 1.5)
         function.reads shouldBe setOf("lines")
     }
 
@@ -195,7 +224,7 @@ class SummarizeTableTest : StringSpec({
         ).single().function!!
         // A row counted in the group of each of its choices, in the choices' order; a row with none in no group.
         val items = listOf(mapOf("tags" to listOf("taxi")), mapOf("tags" to listOf("meal", "taxi")), mapOf("amount" to 2L))
-        grouped.onWrite(cxt, mapOf("items" to items), null)["countsByNote"] shouldBe mapOf("meal" to 1L, "taxi" to 2L)
+        grouped.onWrite(cxt, mapOf("items" to items), null, mutableListOf())["countsByNote"] shouldBe mapOf("meal" to 1L, "taxi" to 2L)
     }
 
     "a summary may be of the rows a condition picks (issue #1957)" {
@@ -215,9 +244,9 @@ class SummarizeTableTest : StringSpec({
             // No receipt said: the condition cannot read it, so the row is not picked.
             mapOf("amount" to 9L),
         )
-        picked.onWrite(cxt, mapOf("items" to items), null)["total"] shouldBe 1.5
+        picked.onWrite(cxt, mapOf("items" to items), null, mutableListOf())["total"] shouldBe 1.5
         // None picked: no total.
-        picked.onWrite(cxt, mapOf("items" to items.drop(1), "total" to 4), null).containsKey("total") shouldBe false
+        picked.onWrite(cxt, mapOf("items" to items.drop(1), "total" to 4), null, mutableListOf()).containsKey("total") shouldBe false
     }
 
     "the target must be derived and hold what the combine gives" {

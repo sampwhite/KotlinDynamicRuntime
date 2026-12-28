@@ -17,10 +17,12 @@ import com.dynamicruntime.common.schema.SchFunctionUsage
 import com.dynamicruntime.common.schema.SchInitTypeCache
 import com.dynamicruntime.common.schema.SchStoredData
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.SchWriteFault
 import com.dynamicruntime.common.schema.SchWriteFunction
 import com.dynamicruntime.common.schema.derivedTargetProblem
 import com.dynamicruntime.common.schema.gridListRowType
 import com.dynamicruntime.common.schema.isDataTable
+import com.dynamicruntime.common.schema.resultFaults
 import com.dynamicruntime.common.schema.schemaDefs
 import com.dynamicruntime.common.schema.validatedFunctionSettings
 import com.dynamicruntime.common.table.TableColumn
@@ -65,6 +67,8 @@ fun summarizeTable(
  * count, a total, an average, the least, or the greatest ([TableSummary.summarize], the code a grid's footer runs too)
  * -- in a `g-derived` property, so listings, reports, and workflows can use it as any field.
  *
+ * **A summary the target does not take refuses the save** (issue #2176), as a computed value does ([SchWriteFault]).
+ *
  * **It clears the target rather than failing the write** when there is no value: no table named yet, a table that does
  * not fit its columns -- whose save the link hook then refuses anyway, rolling this back with it, since the write
  * functions run first in the same transaction -- or one whose bytes cannot be read, or one it may not read
@@ -84,33 +88,40 @@ class SummarizeTableFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = setOf(table)
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
-        if (!field.isDataTable()) return store(cxt, data, data[table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() })
+    override fun onWrite(
+        cxt: KdrCxt,
+        data: Map<String, Any?>,
+        stored: SchStoredData?,
+        faults: MutableList<SchWriteFault>,
+    ): Map<String, Any?> {
+        if (!field.isDataTable()) return store(cxt, data, data[table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() }, faults)
         val fileId = data[table].toOptStr()?.trim()?.takeIf { it.isNotEmpty() } ?: return data - target
         val read = DataTables.summaryRead(cxt, fileId, field) ?: return data - target
         if (!read.ok) return data - target
-        return store(cxt, data, read.rows)
+        return store(cxt, data, read.rows, faults)
     }
 
     /**
      * [data] with the summary of [rows] in [target], or without [target] when there is none or it does not fit: the
      * kernel's [storedSummary], which a form showing the summary before the save (issue #1956) takes too.
      */
-    private fun store(cxt: KdrCxt, data: Map<String, Any?>, rows: List<Map<String, Any?>>): Map<String, Any?> {
-        val faults = mutableListOf<String>()
-        val coerced = storedSummary(rows, spec, targetType, faults)
-        if (faults.isNotEmpty()) {
+    private fun store(
+        cxt: KdrCxt,
+        data: Map<String, Any?>,
+        rows: List<Map<String, Any?>>,
+        faults: MutableList<SchWriteFault>,
+    ): Map<String, Any?> {
+        val unpicked = mutableListOf<String>()
+        val coerced = storedSummary(rows, spec, targetType, unpicked)
+        if (unpicked.isNotEmpty()) {
             LogSchema.warn(cxt) {
-                "'${STF.fn}' of '$target': its condition '${spec.where?.text}' could not be worked out for ${faults.size} " +
-                    "row(s), which it left out: ${faults.first()}"
+                "'${STF.fn}' of '$target': its condition '${spec.where?.text}' could not be worked out for ${unpicked.size} " +
+                    "row(s), which it left out: ${unpicked.first()}"
             }
         }
         if (coerced == null) return data - target
         if (coerced.failures.isNotEmpty()) {
-            LogSchema.warn(cxt) {
-                "'${STF.fn}' summed up '$table' as a value '$target' does not take; clearing it: " +
-                    coerced.failures.joinToString("; ") { it.message }
-            }
+            faults.addAll(resultFaults(target, reads, spec.of(rows), coerced.failures))
             return data - target
         }
         return data + (target to coerced.value)
@@ -139,7 +150,12 @@ object SummarizeTableCreation : SchFunctionCreation {
                 "rows, a total, an average, the least, or the greatest -- in one of the object's derived properties."
             property(SFU.fn, "The function's kind; always '${STF.fn}' here.", required = true) { const = STF.fn }
             property(SFU.priority, "Run order among the type's write functions, lower first.") { type = SCT.integer }
-            property(STF.target, "The property the summary is stored in, one the type declares '${SCH.derived}'.", required = true)
+            property(
+                STF.target,
+                "The property the summary is stored in, one the type declares '${SCH.derived}'. A summary it does not take " +
+                    "refuses the save, saying what it came to.",
+                required = true,
+            )
             property(
                 STF.table,
                 "The field whose rows are summed up, a property of the same type: a table field, or a list of objects with " +

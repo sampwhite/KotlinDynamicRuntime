@@ -558,10 +558,17 @@ type("ExpenseData") {
 - **They run on a trait's data type, where it is written**: a create, a patch (after the merge, under the lock, before
   the unchanged check), and an import. On any other type they do nothing, and the load says so.
 - **The script reads only the object's own data**, written bare -- the template grammar without `${}`
-  (`ScriptExpression`). A value that cannot be computed (an input missing, a division by zero) or that the target's
-  type will not take **clears the target** rather than failing the write. An integer target takes a fraction-free result
-  as a whole number; anything else should say how to round it (`round(a * b)`), since a floating-point near miss
+  (`ScriptExpression`). An input not given yet **leaves the target empty**. An integer target takes a fraction-free
+  result as a whole number; anything else should say how to round it (`round(a * b)`), since a floating-point near miss
   (`3.0000000000000004`) is not whole.
+- **A value that cannot be stored refuses the save** (issue #2176): a result the target's type does not take (a total
+  over its `maximum`), or one that cannot be worked out (a division by zero, code `notComputed`). The failure is at the
+  target and says what it came to ("Works out to 60. Value must be at most 50."); a `g-errors` message of the field's
+  own can say it with `${value}`. Where an answer the function reads is itself refused, only that is reported. **Only
+  for what the write changes**: where nothing the function reads changed, as at every recompute, the target is left as
+  stored. A function kind reports one by adding a `SchWriteFault` to `onWrite`'s `faults` (`resultFaults` words a
+  refused result), and `runWriteFunctions` decides. A formula for which 0 is an ordinary answer should allow for it
+  (`count > 0 ? amount / count : null`), or its trait cannot be saved.
 - **Checked when the type is loaded**: the kind is registered, its settings validate, the target is declared, derived,
   not in the key (`g-primaryKey`), and not gated by `g-visibleWhen`, the script parses, pulls no `@t` copy, and reads
   only declared properties, and no two functions write one property. A script may read what an earlier function

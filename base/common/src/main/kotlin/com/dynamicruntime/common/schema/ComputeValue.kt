@@ -4,6 +4,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.util.ScriptError
 import com.dynamicruntime.common.util.ScriptExpression
+import com.dynamicruntime.common.util.scriptErrorPlace
 import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.context.KdrCxtBase
 
@@ -42,9 +43,9 @@ fun computeValue(target: String, script: String, priority: Int? = null): Map<Str
  * total, `perItemAmount * itemCount`, is the example it was built for.
  *
  * The script reads only the object's own data, so the value follows from what is stored beside it and nothing else.
- * When it cannot be computed -- an input not filled in yet, which is the normal case on a form part-way through, or a
- * fault such as a division by zero -- the property is cleared rather than the write failed, and a fault beyond a
- * missing input is logged.
+ * An input not filled in yet, which is the normal case on a form part-way through, leaves the property empty. Anything else
+ * that keeps it from having a value -- a fault such as a division by zero, or a result its type does not take -- is a
+ * [SchWriteFault], which refuses the save that caused it (issue #2176), as a data table reports it on the cell.
  */
 class ComputeValueFn(
     override val priority: Int,
@@ -56,23 +57,30 @@ class ComputeValueFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = (expression.paths.required + expression.paths.optional).map { it.substringBefore('.') }.toSet()
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
+    override fun onWrite(
+        cxt: KdrCxt,
+        data: Map<String, Any?>,
+        stored: SchStoredData?,
+        faults: MutableList<SchWriteFault>,
+    ): Map<String, Any?> {
         val value = try {
             expression.evaluate(data)
         } catch (e: KdrException) {
             val code = e.extraData[KdrException.errorCodeKey]
             if (code != ScriptError.missingKey && code != ScriptError.nullValue) {
-                LogSchema.warn(cxt) { "'${CVF.fn}' could not compute '$target' from '${expression.text}'; clearing it: ${e.message}" }
+                val why = if (code == ScriptError.divideByZero) "It would be a division by zero." else {
+                    // Where in the script is for its author, and not for the person saving.
+                    e.message.orEmpty().substringBefore(scriptErrorPlace)
+                }
+                val failure = targetType.failure(target, SchFailCode.notComputed, "Cannot be worked out from these answers. $why")
+                faults.add(SchWriteFault(failure, reads))
             }
             return data - target
         }
         if (value == null) return data - target
         val coerced = coerceAndValidate(targetType, wholeAsInteger(value))
         if (coerced.failures.isNotEmpty()) {
-            LogSchema.warn(cxt) {
-                "'${CVF.fn}' computed a value for '$target' its type does not take; clearing it: " +
-                    coerced.failures.joinToString("; ") { it.message }
-            }
+            faults.addAll(resultFaults(target, reads, value, coerced.failures))
             return data - target
         }
         return data + (target to coerced.value)
@@ -114,7 +122,8 @@ object ComputeValueCreation : SchFunctionCreation {
             property(
                 CVF.script,
                 "A script expression over the object's own properties, written bare (perItemAmount * itemCount). A " +
-                    "null result, or one that cannot be computed, clears the target.",
+                    "null result, or an answer it reads that is not given yet, leaves the target empty. A result the " +
+                    "target does not take, or one that cannot be worked out, refuses the save, saying what it came to.",
                 required = true,
             )
         }

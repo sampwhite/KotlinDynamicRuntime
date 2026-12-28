@@ -71,7 +71,12 @@ class StampWhenFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = (expression.paths.required + expression.paths.optional).map { it.substringBefore('.') }.toSet()
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
+    override fun onWrite(
+        cxt: KdrCxt,
+        data: Map<String, Any?>,
+        stored: SchStoredData?,
+        faults: MutableList<SchWriteFault>,
+    ): Map<String, Any?> {
         if (!holds(cxt, data)) return data - target
         if (stored != null) {
             stored.data[target]?.let { held -> return data + (target to held) }
