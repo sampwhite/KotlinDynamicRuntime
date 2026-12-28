@@ -629,11 +629,12 @@ val Profile = FC<Props> {
                     className = ClassName("subtitle")
                     // A visitor of a shared demo is never shown by an address (issue #2039), so empty is "a visitor".
                     +if (guestIdOfAddress(cfg.loginId) != null) {
-                        // A guest is never shown by an address (issue #2041): empty, it is `Guest <id>`. Theme: #GUEST.
+                        // A guest is never shown by an address (issue #2041): empty, it is the plain name made for it
+                        // (issue #2146). Theme: #GUEST.
                         t(
                             "profile", "nameHelpGuest",
                             "The name you are shown under. It need not be unique, and is not how you sign in: your " +
-                                "guest ID is. Leave it empty to be shown as your guest name.",
+                                "guest ID is. Leave it empty to be shown as a guest with a number, such as Guest 4821.",
                         )
                     } else if (shellFacts.demoVisitor && shellFacts.describes(user.userId)) {
                         t(

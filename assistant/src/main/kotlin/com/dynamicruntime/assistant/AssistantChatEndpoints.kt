@@ -335,7 +335,7 @@ class ConversationAuthor(val name: String?, val email: String?)
  * The author of each of [rows] that can still be read, by user id, each read once, as the caller on [cxt] may see them
  * (issue #2046): never an address [VisitorPrivacy] withholds from a visitor of a shared demo (issue #2039), nor a guest's
  * placeholder address (issue #1993), which nothing shows. The name is the one others see the author by -- their own, a
- * visitor's `Visitor <userId>`, a guest's `Guest <id>` -- never one that looks like an address while the address is
+ * visitor's `Visitor <userId>`, a guest's `Guest 4821` -- never one that looks like an address while the address is
  * withheld; and, when there is neither a name nor an address to show, a visitor's `Visitor <userId>` or else the plain
  * "An administrator". Each summary also carries the author's id ([ACNV.authorId]), which the picker groups by.
  *

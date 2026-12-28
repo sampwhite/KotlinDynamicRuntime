@@ -1,14 +1,37 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CScope
+import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.content.UIC
 import com.dynamicruntime.common.context.CL
+import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.datafile.DFILE
+import com.dynamicruntime.common.endpoint.EI
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
-import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.gedra.CHKL
 import com.dynamicruntime.common.gedra.CLD
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientJoinRole
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GT
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.JOIN
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.gedra.report.RRUN
+import com.dynamicruntime.common.gedra.report.RUSR
+import com.dynamicruntime.common.gedra.workflow.WFD
+import com.dynamicruntime.common.gedra.workflow.WVF
+import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.home.HCARD
 import com.dynamicruntime.common.home.HEP
 import com.dynamicruntime.common.home.HFLD
@@ -17,6 +40,9 @@ import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.http.request.ContentData
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.TestHttpClient
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.schema.SFMT
+import com.dynamicruntime.common.uiblock.UIB
 import com.dynamicruntime.common.user.ADF
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFEAT
@@ -26,7 +52,6 @@ import com.dynamicruntime.common.user.GuestAccounts
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.UADEP
-import com.dynamicruntime.common.context.UPF
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.user.guestAddressOf
 import com.dynamicruntime.common.user.guestIdOf
@@ -36,17 +61,19 @@ import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptLong
 import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.webasset.WAS
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldMatch
 import io.kotest.matchers.string.shouldNotContain
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
-import com.dynamicruntime.common.uiblock.UIB
 
 /**
  * Guest accounts (issue #1993): a guest ID and nothing else makes a guest the first time and signs back in to it after;
@@ -59,7 +86,7 @@ import com.dynamicruntime.common.uiblock.UIB
  * Theme: #GUEST.
  */
 class GuestAccountTest : StringSpec({
-    val cxt = Startup.mkTestBootCxt("guest1993", "guest1993", mapOf(GuestAccounts.signInEnvVar.name to "true"))
+    val cxt = Startup.mkTestBootCxt("guest1993", "guest1993", mapOf(GuestAccounts.signInEnvVar.name to "true", JOIN.offeredKey to true))
     val config = cxt.instanceConfig
 
     /** A visitor's browser, from source address [ip], so the per-address limits count it alone. */
@@ -81,6 +108,9 @@ class GuestAccountTest : StringSpec({
     fun userIdOf(user: TestUser): Long = user.userInfo[UPF.userId].toOptLong().shouldNotBeNull()
 
     fun rowOf(user: TestUser) = UserService.get(cxt).queryByUserId(cxt, userIdOf(user)).shouldNotBeNull()
+
+    /** The plain name a guest is made with (issue #2146). */
+    val guestNamePattern = Regex("""Guest \d{4}""")
 
     fun homeState(user: TestUser): Map<String, Any?> = user.getData(HEP.homeUiConfig)[UIC.state].toJsonMapOrEmpty()
 
@@ -124,8 +154,10 @@ class GuestAccountTest : StringSpec({
         row.persona shouldBe PERSONA.member
         row.isGuestUser shouldBe true
         row.isRegistered shouldBe true
-        row.name shouldBe "Guest ada1993"
-        row.publicName() shouldBe "Guest ada1993"
+        // The plain name made for it (issue #2146), which says nothing of the ID.
+        row.name.shouldNotBeNull() shouldMatch guestNamePattern
+        row.name shouldBe row.guestName
+        row.publicName() shouldBe row.name
         row.roles shouldContainAll listOf(ROLE.user, ROLE.admin)
         row.roles.contains(ROLE.allClients) shouldBe false
         val expiresAt = row.guestExpiresAt.shouldNotBeNull()
@@ -147,9 +179,10 @@ class GuestAccountTest : StringSpec({
 
     "a guest an administrator disabled stays disabled, and a guest that clears its name is still shown as a guest" {
         val named = guest(visitor("10.19.93.13"), "named1993")
+        val madeName = rowOf(named).name.shouldNotBeNull()
         named.postData(AEP.profileSetName, mapOf(AFLD.name to ""))
         rowOf(named).name.shouldBeNull()
-        rowOf(named).publicName() shouldBe "Guest named1993"
+        rowOf(named).publicName() shouldBe madeName
 
         val row = rowOf(named)
         row.enabled = false
@@ -158,6 +191,89 @@ class GuestAccountTest : StringSpec({
         statusOf(refused) shouldBe EXC.badInput
         refused[EP.errorMessage].toOptStr().orEmpty() shouldContain "not active"
         UserService.get(cxt).queryByUserId(cxt, row.userId).shouldNotBeNull().enabled shouldBe false
+    }
+
+    "a new guest's name has a number no other guest's has, of five digits once the four-digit ones are used (issue #2146)" {
+        val all = (1000..9999).map { "Guest $it" }
+        GuestAccounts.newName((all - "Guest 4821").toSet()) shouldBe "Guest 4821"
+        GuestAccounts.newName(all.toSet()) shouldMatch Regex("""Guest \d{5}""")
+        rowOf(guest(visitor("10.21.46.8"), "one2146")).name shouldNotBe rowOf(guest(visitor("10.21.46.9"), "two2146")).name
+    }
+
+    "a guest who joins a demo is shown to its other visitors by the plain name everywhere, never by the guest ID (issue #2146)" {
+        val client = "seenas2146"
+        val setup = cxt.mkSubContext("setup", client).also { it.userId = 21460L }
+        val clientConfig = gedraConfig(cxt, "main", clientNamespace(client), client) {
+            defineClient(
+                ClientDef(
+                    clientId = client, name = "Seen", usageType = ClientUsageType.demo, audience = ClientAudience.internal,
+                    enabledEnvironments = setOf(ENV.unit, ENV.local), includedTraits = listOf(GT.name), userLabels = listOf("reviewer"),
+                    joinRoles = listOf(
+                        ClientJoinRole("organizer", "Organizer", PERSONA.admin, "Run it."),
+                        ClientJoinRole(
+                            "reviewer", "Reviewer", PERSONA.editor, "Review.", userLabels = listOf("reviewer"), nameSuffix = "Committee",
+                        ),
+                    ),
+                ),
+            )
+            trait("HandlingEntry", "handling", setOf(GedraDataType.formDoc), "Who handles it.") {
+                property("handler", "Who handles it.") { format = SFMT.user }
+            }
+            cfact("accepted", "seen", "The form is accepted.", scope = CScope.engagement)
+            workflow("review", WfEntry.normal) {
+                task("accept", "Accept it") {
+                    approval("accepted", "Accept this form?", "Accept")
+                    function(userHasLabel { label = "reviewer" })
+                }
+            }
+            report("owners", "Owners") { column("owner", "Owner", "user.${RUSR.publicName}") }
+        }
+        GedraConfigService.get(cxt).writeConfig(setup, clientConfig)
+        GedraConfigReload.reloadClient(cxt, client)
+
+        // Each joins without touching the name the Join page starts with, which is the guest's own.
+        fun join(guestId: String, ip: String, role: String): Pair<TestUser, String> {
+            val user = guest(visitor(ip), guestId)
+            val own = rowOf(user).name.shouldNotBeNull()
+            val body = mapOf(JOIN.client to client, JOIN.role to role, JOIN.acknowledged to true)
+            val joined = user.postData(JOIN.joinPath, body)[JOIN.userId]
+            return TestUser(user.client, cxt, user.userInfo + (UPF.userId to joined)) to own
+        }
+        val (gina, ginaName) = join("gina-secret", "10.21.46.1", "reviewer")
+        val (otto, _) = join("otto-secret", "10.21.46.2", "organizer")
+        val ginaId = userIdOf(gina)
+        rowOf(gina).name shouldBe "$ginaName (Committee)"
+
+        fun form(who: TestUser, traitId: String, data: Map<String, Any?>): String =
+            who.postItem(GEP.formDocCreate, mapOf(GDF.entries to listOf(mapOf(GE.traitId to traitId, GE.data to data))))[GDF.gedraId]
+                .toOptStr().shouldNotBeNull()
+        val ginasForm = form(gina, GT.name, mapOf(GT.nameField to "A form"))
+        val handled = form(otto, "handling", mapOf("handler" to ginaId.toString()))
+        otto.postData(GEP.workflowEngage, mapOf(GDF.gedraId to handled, WFD.workflowId to "review"))
+        gina.postData(GEP.workflowApprove, mapOf(GDF.gedraId to handled, GDF.workflowId to "review", GDF.taskId to "accept"))
+
+        // Everything the organizer, another visitor, reads that names Gina.
+        fun namedToOtto(): Map<String, Any?> = mapOf(
+            "forms list" to otto.getItems(GEP.formDocs, mapOf(EI.includeUsers to true)).first { it[GDF.gedraId] == ginasForm }[GDF.owner],
+            "approval" to otto.getData(GEP.workflowView, mapOf(GDF.gedraId to handled, WFD.workflowId to "review"))[WFD.tasks]
+                .toJsonListOfMaps().single()[WVF.approval],
+            "user field" to otto.getItem(GEP.formDoc, mapOf(GDF.gedraId to handled))[GDF.users],
+            "report" to otto.getItems(UADEP.reportRun, mapOf(RRUN.reportId to "owners")),
+            "Users page" to otto.getItems(UADEP.users).first { it[ADF.userId].toOptLong() == ginaId },
+        )
+        for ((what, read) in namedToOtto()) withClue(what) {
+            read.toString() shouldContain "$ginaName (Committee)"
+            read.toString() shouldNotContain "gina-secret"
+        }
+
+        // Cleared on Profile, the name goes back to the plain one. The Users page shows a nameless user as having none.
+        gina.postData(AEP.profileSetName, mapOf(AFLD.name to ""))
+        rowOf(gina).name.shouldBeNull()
+        for ((what, read) in namedToOtto()) withClue(what) {
+            if (what != "Users page") read.toString() shouldContain ginaName
+            read.toString() shouldNotContain "Committee"
+            read.toString() shouldNotContain "gina-secret"
+        }
     }
 
     "a guest's session ends with the guest, and a guest past its date is refused" {
@@ -285,7 +401,8 @@ class GuestAccountTest : StringSpec({
         val furtherRow = UserService.get(cxt).queryByUserId(cxt, further[ADF.userId].toOptLong().shouldNotBeNull()).shouldNotBeNull()
         furtherRow.isGuestUser shouldBe false
         GuestAccounts.expiryOf(cxt, furtherRow) shouldBe rowOf(guest).guestExpiresAt
-        furtherRow.publicName() shouldBe "Guest refused1993"
+        // Shown by the plain name the guest was made with, whichever of its users it is.
+        furtherRow.publicName() shouldBe rowOf(guest).guestName.shouldNotBeNull()
         guest.getItems(UADEP.users).size shouldBe 2
 
         // Its address is no way in: no code is sent to it, and nobody registers it.

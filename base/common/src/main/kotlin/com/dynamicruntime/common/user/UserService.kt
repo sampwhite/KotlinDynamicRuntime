@@ -447,6 +447,9 @@ class UserService : ServiceInitializer {
      * default, and roles provide a default persona, so a user created as an administrator without naming a
      * persona is an `admin`.
      *
+     * A user at a guest's address is given the guest's plain name ([AD.guestName], issue #2146): the one the guest's other
+     * users have, or a new one for the first.
+     *
      * [mayRecover] says whether the caller may recover a disabled user under the key (issue #1300): an administrator
      * confined to an organization may not re-enable another organization's user and stamp their own organization on
      * it, which is a write, not a view. Refused, the key is refused exactly as when its user is enabled, so a user
@@ -511,6 +514,10 @@ class UserService : ServiceInitializer {
         }
         val data = AuthUserRow.mkInitialUser(identity.identityId, primaryId, client, roles, org, persona, personaSuffix, createdAt, registered).toMutableMap()
         val authUserData: MutableMap<String, Any?> = data[AU.authUserData].toT()
+        // Before customize, so guest sign-in can start the guest with it. Theme: #GUEST.
+        if (isGuestAddress(primaryId)) {
+            authUserData[AD.guestName] = siblings.firstNotNullOfOrNull { it.guestName } ?: GuestAccounts.newName(guestNamesInUse(cxt))
+        }
         customize(authUserData)
         return insertUser(cxt, data)
     }
@@ -915,6 +922,12 @@ class UserService : ServiceInitializer {
         }
         return rows
     }
+
+    /** The plain names of the guests with an enabled user ([AD.guestName], issue #2146), which a new guest is not given. */
+    private fun guestNamesInUse(cxt: KdrCxt): Set<String> =
+        enabledUserRows(cxt, ReadScope()).mapNotNullTo(mutableSetOf()) { row ->
+            row[AU.authUserData]?.toJsonMap()?.get(AD.guestName).toOptStr()
+        }
 
     /** Inserts a new `AuthUsers` row (protocol columns stamped), returning the generated `userId`. */
     fun insertUser(cxt: KdrCxt, data: Map<String, Any?>): Long {
