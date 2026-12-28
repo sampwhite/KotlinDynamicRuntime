@@ -552,10 +552,13 @@ fun validate(type: SchType, data: Any?, opts: SchOpts = SchOpts()): List<SchFail
  *
  * Validation and coercion share one pass: a value is parsed at most once, its failures recorded, and the
  * parsed result reused for the output (kept only when [coerceAndValidate] asked for it).
+ *
+ * [at] is the path of [data] when it is one field's value on its own (issue #2176): the failures are given at it, and an
+ * author's message that names the field has a name to give.
  */
-fun coerceAndValidate(type: SchType, data: Any?, opts: SchOpts = SchOpts()): SchResult {
+fun coerceAndValidate(type: SchType, data: Any?, opts: SchOpts = SchOpts(), at: String = ""): SchResult {
     val failures = mutableListOf<SchFailure>()
-    val value = validateValue(type, data, "", coerce = true, failures, opts)
+    val value = validateValue(type, data, at, coerce = true, failures, opts)
     return SchResult(value, failures)
 }
 

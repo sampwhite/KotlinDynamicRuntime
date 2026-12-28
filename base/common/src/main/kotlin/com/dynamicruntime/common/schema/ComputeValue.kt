@@ -2,6 +2,7 @@ package com.dynamicruntime.common.schema
 
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.table.TableSummary
 import com.dynamicruntime.common.util.ScriptError
 import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.scriptErrorPlace
@@ -46,6 +47,9 @@ fun computeValue(target: String, script: String, priority: Int? = null): Map<Str
  * An input not filled in yet, which is the normal case on a form part-way through, leaves the property empty. Anything else
  * that keeps it from having a value -- a fault such as a division by zero, or a result its type does not take -- is a
  * [SchWriteFault], which refuses the save that caused it (issue #2176), as a data table reports it on the cell.
+ *
+ * A fraction is rounded to [TableSummary.avgPlaces] places before it is checked, as a data table's computed cell is: past
+ * those are binary floating point's leftovers and not an amount's digits, so `0.1 + 0.2` is `0.3`, and within a limit of it.
  */
 class ComputeValueFn(
     override val priority: Int,
@@ -64,10 +68,10 @@ class ComputeValueFn(
         faults: MutableList<SchWriteFault>,
     ): Map<String, Any?> {
         val value = try {
-            expression.evaluate(data)
+            withoutNoise(expression.evaluate(data))
         } catch (e: KdrException) {
             val code = e.extraData[KdrException.errorCodeKey]
-            if (code != ScriptError.missingKey && code != ScriptError.nullValue) {
+            if (!isWaiting(code, data)) {
                 val why = if (code == ScriptError.divideByZero) "It would be a division by zero." else {
                     // Where in the script is for its author, and not for the person saving.
                     e.message.orEmpty().substringBefore(scriptErrorPlace)
@@ -78,7 +82,7 @@ class ComputeValueFn(
             return data - target
         }
         if (value == null) return data - target
-        val coerced = coerceAndValidate(targetType, wholeAsInteger(value))
+        val coerced = coerceAndValidate(targetType, wholeAsInteger(value), at = target)
         if (coerced.failures.isNotEmpty()) {
             faults.addAll(resultFaults(target, reads, value, coerced.failures))
             return data - target
@@ -87,10 +91,30 @@ class ComputeValueFn(
     }
 
     /**
+     * Whether the script failed over [data], with [code], only for want of an answer. The code says so where the script reads
+     * the answer bare. A condition reads one not given as null, though, so that `count > 0 ? amount / count : null` fails
+     * with no count as a comparison with null. What fails when everything made from a missing answer is null too fails for a
+     * reason of its own, such as a division by a zero somebody gave.
+     */
+    private fun isWaiting(code: Any?, data: Map<String, Any?>): Boolean {
+        if (code == ScriptError.missingKey || code == ScriptError.nullValue) return true
+        return try {
+            expression.evaluate(data, absentIsNull = true)
+            true
+        } catch (_: KdrException) {
+            false
+        }
+    }
+
+    /** [value], a fraction rounded to the places an amount has ([TableSummary.avgPlaces]), and anything else as it is. */
+    private fun withoutNoise(value: Any?): Any? =
+        if (value is Double) TableSummary.roundTo(value, TableSummary.avgPlaces) else value
+
+    /**
      * [value] as a whole number when the target is an integer and the script computed one as a fraction-free double --
      * `a + b` over two amounts entered as decimals, say. A script's arithmetic keeps a double a double, and an integer
-     * type takes no double, so without this every such total would be refused and cleared. Exactly whole only: a near
-     * miss (`3.0000000000000004`) is the script's to round, with `round(...)`, rather than this one's to guess at.
+     * type takes no double, so without this every such total would be refused. A fraction that is left once the noise is
+     * rounded away is the script's to round, with `round(...)`, rather than this one's to guess at.
      */
     private fun wholeAsInteger(value: Any): Any =
         if (targetType.jsonType == SCT.integer && value is Double && value % 1.0 == 0.0 && kotlin.math.abs(value) < 9.0e15) {

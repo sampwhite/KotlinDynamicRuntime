@@ -112,7 +112,7 @@ class SummarizeTableFn(
         faults: MutableList<SchWriteFault>,
     ): Map<String, Any?> {
         val unpicked = mutableListOf<String>()
-        val coerced = storedSummary(rows, spec, targetType, unpicked)
+        val coerced = storedSummary(rows, spec, targetType, unpicked, target)
         if (unpicked.isNotEmpty()) {
             LogSchema.warn(cxt) {
                 "'${STF.fn}' of '$target': its condition '${spec.where?.text}' could not be worked out for ${unpicked.size} " +

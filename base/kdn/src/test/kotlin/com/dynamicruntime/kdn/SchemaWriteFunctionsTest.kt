@@ -224,6 +224,13 @@ class SchemaWriteFunctionsTest : StringSpec({
             .extraData[EP.failures].toJsonListOfMaps().map { it[EP.failurePath] }
         paths(mapOf("a" to 2.0, "b" to 0.0, "kind" to "other")) shouldBe listOf("data.kind", "data.total")
         paths(mapOf("a" to "abc", "b" to 0.0)) shouldBe listOf("data.a")
+
+        // A formula that allows for the zero saves without a price, and so does a form whose count is not filled in yet.
+        val allowing = "onwrite2176e"
+        writeClient(allowing, script = "b > 0 ? a / b : null", required = false)
+        for (data in listOf(mapOf("a" to 2.0, "b" to 0.0), mapOf("a" to 2.0))) {
+            stored(read(allowing, create(allowing, data).gedraId)) shouldBe data
+        }
     }
 
     // A total of 60 was stored, and then the client says that a total may be at most 50. Nobody has done anything wrong, so the

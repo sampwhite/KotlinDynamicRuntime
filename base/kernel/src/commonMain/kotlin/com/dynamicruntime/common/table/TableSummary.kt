@@ -231,16 +231,18 @@ fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.
  * and checked against [targetType] -- its value, or the failures that keep the target from taking it, which refuse a save
  * (issue #2176). Null when there is nothing to store at all. A `where` condition's faults, rows it could not be worked
  * out for, go in [faults] when given. The one step both a save (`SummarizeTableFn`, which reports a refusal and logs a fault)
- * and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree.
+ * and a form showing the summary before the save ([valueOf]) take, so the two cannot disagree. The failures are at [target],
+ * the field's name, when it is given.
  */
 fun storedSummary(
     rows: List<Map<String, Any?>>,
     spec: TableSummarySpec,
     targetType: SchType,
     faults: MutableList<String>? = null,
+    target: String = "",
 ): SchResult? {
     val value = spec.of(rows, faults) ?: return null
-    return coerceAndValidate(targetType, value)
+    return coerceAndValidate(targetType, value, at = target)
 }
 
 /**

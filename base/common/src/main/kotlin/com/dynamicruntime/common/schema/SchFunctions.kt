@@ -92,16 +92,15 @@ class SchWriteFault(val failure: SchFailure, val reads: Set<String>, val value: 
 
 /**
  * The faults of [value], worked out for the field [target] from what the function [reads] and refused by its type with
- * [failures]: each failure says first what the value came to, in the platform's own message. An author's message says what
- * the author wrote, with the value as its `value` parameter.
+ * [failures], whose paths start at [target] ([coerceAndValidate]'s `at`): each failure says first what the value came to, in
+ * the platform's own message. An author's message says what the author wrote, with the value as its `value` parameter.
  */
 fun resultFaults(target: String, reads: Set<String>, value: Any?, failures: List<SchFailure>): List<SchWriteFault> = failures.map { f ->
     // Within a map, such as a summary for each group, what the entry at fault came to.
-    val at = if (f.path.isEmpty()) value else valuesAtPath(value, f.path).firstOrNull() ?: value
+    val at = valuesAtPath(mapOf(target to value), f.path).firstOrNull() ?: value
     val shown = if (at is Double) reportNumber(TableSummary.roundTo(at, TableSummary.avgPlaces)) ?: at else at
     val text = shown.fmt().let { if (it.length > shownResultLength) it.take(shownResultLength) + "..." else it }
-    val path = if (f.path.isEmpty() || f.path.startsWith("[")) target + f.path else childPath(target, f.path)
-    SchWriteFault(f.copy(path = path, message = "Works out to $text. ${f.message}"), reads, shown)
+    SchWriteFault(f.copy(message = "Works out to $text. ${f.message}"), reads, shown)
 }
 
 /** How much of a result a message shows: a number or a day whole, and enough of a long text to know it by. */

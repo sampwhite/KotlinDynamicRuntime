@@ -558,9 +558,10 @@ type("ExpenseData") {
 - **They run on a trait's data type, where it is written**: a create, a patch (after the merge, under the lock, before
   the unchanged check), and an import. On any other type they do nothing, and the load says so.
 - **The script reads only the object's own data**, written bare -- the template grammar without `${}`
-  (`ScriptExpression`). An input not given yet **leaves the target empty**. An integer target takes a fraction-free
-  result as a whole number; anything else should say how to round it (`round(a * b)`), since a floating-point near miss
-  (`3.0000000000000004`) is not whole.
+  (`ScriptExpression`). An input not given yet **leaves the target empty**, in a condition too
+  (`count > 0 ? amount / count : null` with no count). A fraction is rounded to ten places before it is checked and stored,
+  as a data table's computed cell is, so `0.1 + 0.2` is `0.3`. An integer target takes a result that is then whole; any
+  other should say how to round it (`round(a * b)`).
 - **A value that cannot be stored refuses the save** (issue #2176): a result the target's type does not take (a total
   over its `maximum`), or one that cannot be worked out (a division by zero, code `notComputed`). The failure is at the
   target and says what it came to ("Works out to 60. Value must be at most 50."); a `g-errors` message of the field's

@@ -262,7 +262,8 @@ entered the items can correct them, and an edit that leaves the items alone did 
 
 **Configuring it.** A form that people fill in does not show a computed field, unless it sums up a grid on the form, so the
 message appears beside Save, under the field's label. Give the field a message of its own that says which answers to look at.
-Where a value of 0 is an ordinary answer, have the formula allow for it: `count > 0 ? amount / count : null`.
+Where a value of 0 is an ordinary answer, have the formula allow for it: `count > 0 ? amount / count : null`. That formula, too,
+leaves the field empty until there is a count.
 
 **Tests:**
 
@@ -271,6 +272,7 @@ Where a value of 0 is an ordinary answer, have the formula allow for it: `count 
 - `SchemaWriteFunctionsTest`: "a total a new limit no longer takes is left as stored until somebody changes what it is worked
   out from"
 - `SchFunctionsTest`: "a value the target's type does not take is cleared, and is a fault saying what it came to"
+- `SchFunctionsTest`: "a formula that asks about an answer not given yet waits for it"
 - `DataTableTest`: "aComputedCellItsColumnCannotHoldIsAProblem"
 
 ## What records an event

@@ -38,6 +38,14 @@ class SchFunctionsTest : StringSpec({
                     derived = true
                 }
                 property("label", "Computed text.") { derived = true }
+                property("shareTotal", "Computed, with a limit and messages of its own.") {
+                    type = SCT.number
+                    derived = true
+                    maximum = 0.3
+                    errors {
+                        aboveMaximum($$"${label} (${field}) comes to ${value}, over ${max}.")
+                    }
+                }
                 property("gated", "Computed, but gated.") {
                     type = SCT.number
                     derived = true
@@ -106,6 +114,43 @@ class SchFunctionsTest : StringSpec({
         val faults = mutableListOf<SchWriteFault>()
         runWriteFunctions(cxt, functions(allowing), mapOf("a" to 2.0, "b" to 0.0), null, faults) shouldBe mapOf("a" to 2.0, "b" to 0.0)
         faults.shouldBeEmpty()
+    }
+
+    // The price for each item is worked out only for a count above 0, and the count is not filled in yet. The price waits for it, as it
+    // does in a formula that reads the count bare. A count of 0 that somebody gave is another matter.
+    "a formula that asks about an answer not given yet waits for it" {
+        fun faultsOf(script: String, vararg data: Pair<String, Any?>): List<SchFailCode> {
+            val faults = mutableListOf<SchWriteFault>()
+            runWriteFunctions(cxt, functions(dataType(computeValue("total", script))), mapOf(*data), null, faults) shouldBe mapOf(*data)
+            return faults.map { it.failure.code }
+        }
+        val recommended = "b > 0 ? a / b : null"
+        faultsOf(recommended, "a" to 2.0).shouldBeEmpty()
+        faultsOf(recommended, "a" to 2.0, "b" to null).shouldBeEmpty()
+        faultsOf(recommended, "b" to 4.0).shouldBeEmpty()
+        faultsOf("round(b > 0 ? a / b : null, 2) * 2", "a" to 2.0).shouldBeEmpty()
+        // Another choice than null is not taken for an answer nobody has given.
+        faultsOf("b > 0 ? a : 0 - a", "a" to 2.0).shouldBeEmpty()
+        // The missing answer is not what keeps this one from being worked out.
+        faultsOf("(a / (a - a)) + (b > 0 ? 1 : 2)", "a" to 2.0) shouldBe listOf(SchFailCode.notComputed)
+    }
+
+    // Two shares of 0.1 and 0.2 add up to 0.30000000000000004 in binary, and the limit is 0.3. The person sees 0.3, and it is within
+    // the limit.
+    "a result is checked and stored without the noise of floating point" {
+        val type = dataType(computeValue("shareTotal", "a + b"), computeValue("count", "(a + b) * 10"))
+        val faults = mutableListOf<SchWriteFault>()
+        val out = runWriteFunctions(cxt, functions(type), mapOf("a" to 0.1, "b" to 0.2), null, faults)
+        faults.shouldBeEmpty()
+        (out["shareTotal"] to out["count"]) shouldBe (0.3 to 3L)
+    }
+
+    "an author's message for a computed field names the field and the value" {
+        val faults = mutableListOf<SchWriteFault>()
+        runWriteFunctions(cxt, functions(dataType(computeValue("shareTotal", "a + b"))), mapOf("a" to 0.1, "b" to 0.5), null, faults)
+        val failure = faults.single().failure
+        (failure.path to failure.userMessage) shouldBe ("shareTotal" to "Share total (shareTotal) comes to 0.6, over 0.3.")
+        failure.message shouldBe "Works out to 0.6. Value must be at most 0.3."
     }
 
     "a write that changes nothing a function reads leaves a value it cannot store as it was" {

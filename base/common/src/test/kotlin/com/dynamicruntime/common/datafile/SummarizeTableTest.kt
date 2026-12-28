@@ -76,6 +76,7 @@ class SummarizeTableTest : StringSpec({
                     type = SCT.number
                     derived = true
                     maximum = 700.5
+                    errors { aboveMaximum($$"${label} comes to ${value}.") }
                 }
                 property("limitedByNote", "Summed for each note, with a limit.") {
                     mapOfValues {
@@ -160,6 +161,8 @@ class SummarizeTableTest : StringSpec({
         val total = faultOf(summarizeTable("limited", "items", ReportCombine.sum, "amount"))
         (total.failure.path to total.failure.message) shouldBe ("limited" to "Works out to 1402.3. Value must be at most 700.5.")
         total.value shouldBe 1402.3
+        // The author's own message can name the field.
+        total.failure.userMessage shouldBe "Limited comes to 1402.3."
         // Of a summary for each group, the group at fault.
         val grouped = faultOf(summarizeTable("limitedByNote", "items", ReportCombine.sum, "amount", groupBy = "note"))
         (grouped.failure.path to grouped.failure.message) shouldBe ("limitedByNote.b" to "Works out to 702.2. Value must be at most 700.5.")
