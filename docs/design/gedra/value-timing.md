@@ -20,7 +20,7 @@ read the details. A check (`NamedTestsTest`) fails when a test named here is ren
 | --- | --- | --- | --- |
 | **A default** | nothing; it is in the schema | when an entry is saved without an answer it must have | no |
 | **A computed value** (`computeValue`, `summarizeTable`) | the other answers of the same entry | when that entry is saved | yes |
-| **A time stamp** (`stampWhen`) | the same entry, and the clock | when the entry is saved and its condition has become true | only if it is missing |
+| **A time stamp** (`stampWhen`) | the same entry, and the clock | when a save of the entry makes its condition true | no |
 | **An assigned user** (`assignUser`) | the same entry, and who is busy | when the entry is saved, and what it depends on has changed or the user no longer qualifies | no |
 | **A counter's number** | the counter | when the form is created | no |
 | **Derived state**: completeness, facts, workflow steps | all of the form's stored data, its recorded state, and the current configuration | after every save of the form, in the same transaction | yes |
@@ -319,14 +319,19 @@ form several times, the answer is changed to no, and later to yes again.
 
 **What happens.** The stamp is the time of the save that changed the answer to yes. It is kept as long as the answer stays yes,
 whatever the edits leave out or send. It is cleared when the answer becomes no, and set to the new time when it becomes yes
-again. The first time is not kept. The recompute leaves a stamp as it is. Where the answer is yes and there is no stamp, it
-sets one, to the time of the recompute.
+again. The first time is not kept. Where the answer is already yes and there is no stamp, as on a form older than the stamp,
+it stays blank. Neither the recompute nor an edit of something else sets it.
 
-**Why.** The stamp says since when something has been true.
+The condition may also read a computed value. A corrected formula that makes it true sets no stamp, whether the recompute or an
+edit comes first. One that makes it no longer true clears the stamp.
 
-**Configuring it.** If the first time matters too, ask for it in an ordinary field. Nobody can supply a stamp, not even by an
-import. So when a stamp is added to a trait that already has data, or forms are imported, every form whose answer is already
-yes gets the time of the recompute or the import. If people know the real dates, give the trait an ordinary date field for them.
+**Why.** The stamp says since when something has been true. Only a save that makes it true can say so. Any other time would
+look like a real one and be wrong, and nobody could correct it, since a stamp that is sent is ignored.
+
+**Configuring it.** If the first time matters too, ask for it in an ordinary field. When a stamp is added to a trait that already
+has data, expect it to be blank on every form whose answer is already yes, until the answer is changed to no and back again. An
+imported form is a new one here, so if its answer is yes, its stamp is the time of the import. If people know the real dates, give
+the trait an ordinary date field for them.
 
 **Tests:**
 
@@ -335,7 +340,8 @@ yes gets the time of the recompute or the import. If people know the real dates,
 - `StampWhenFlowTest`: "the stamp is cleared on unrelease"
 - `StampWhenFlowTest`: "released again later: the new time, not the first one"
 - `StampWhenFlowTest`: "a recompute keeps the stamp, and finds the form current"
-- `StampWhenFlowTest`: "a recompute stamps what was true before the stamp existed with its own time"
+- `StampWhenFlowTest`: "what was true before the stamp existed stays without one, until it is made true again"
+- `StampWhenFlowTest`: "an imported form is stamped with the time of the import"
 
 ### An assigned user who no longer qualifies
 
@@ -485,6 +491,3 @@ that shows it.
 - **An edit is given no counter number**, while a create is. See
   [A counter's number](#a-counters-number-on-a-create-and-on-an-edit).
   - `FormCountersTest`: "an edit adding a counter's field still sends an issued id with its token"
-- **The recompute sets a missing stamp**, to a time at which nothing happened. Rule 3 says that a stamp records an event. See
-  [A time stamp](#a-time-stamp-that-is-kept-cleared-and-set-again).
-  - `StampWhenFlowTest`: "a recompute stamps what was true before the stamp existed with its own time"

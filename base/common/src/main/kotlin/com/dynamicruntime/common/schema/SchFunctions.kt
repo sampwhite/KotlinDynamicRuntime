@@ -5,8 +5,11 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GCFG
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GU
+import com.dynamicruntime.common.util.fmt
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.context.KdrCxtBase
+import kotlinx.datetime.LocalDate
+import kotlin.time.Instant
 
 /**
  * The `base:common` half of a schema function kind (issue #1501): the Kotlin that turns a kernel [SchFunctionUsage]
@@ -61,12 +64,23 @@ interface SchWriteFunction : SchFunction {
 
     /**
      * The data to store, from [data] as the write has it -- an edit already merged, the functions listed before this
-     * one already run. [stored] is the entry's data as stored before this write, or null when there is none (a create,
-     * an import), for a function whose value depends on what it held before (issue #2032); a recompute passes the
-     * stored data as both. A fault that depends on the data (a value missing, a division by zero) never fails the write:
-     * the function clears what it writes, and says so in the log when it was more than a value not filled in yet.
+     * one already run, a day or a moment as the text it is stored as. [stored] is the entry as stored before this write, or
+     * null when there is none (a create, an import), for a function whose value depends on what it held before (issue
+     * #2032); a recompute passes the stored data as both. A fault that depends on the data (a value missing, a division by
+     * zero) never fails the write: the function clears what it writes, and says so in the log when it was more than a value
+     * not filled in yet.
      */
-    fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?>
+    fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?>
+}
+
+/**
+ * An entry's data as stored before a write (issue #2177), as a write function is handed it. [data] is what was stored.
+ * [computedNow] is that data with the functions before this one run over it, which is worked out only when it is read: a
+ * formula may have been corrected since the entry was stored, and a function that asks what was already so before the write
+ * should get the same answer whether or not a recompute came first.
+ */
+class SchStoredData(val data: Map<String, Any?>, compute: () -> Map<String, Any?>) {
+    val computedNow: Map<String, Any?> by lazy(LazyThreadSafetyMode.NONE, compute)
 }
 
 /** One usage's outcome on a type: the function it resolves to, or why it cannot run there. */
@@ -171,6 +185,10 @@ const val skippedWriteFunction = "Skipping that function; the type's other funct
  * [data] with [functions] run over it in order (issue #1501), each seeing what the ones before it wrote, and the entry's
  * [stored] data as it was before the write ([SchWriteFunction.onWrite]). A function that throws despite its contract is
  * logged and its properties cleared, so a write is never failed by one.
+ *
+ * Each is given days and moments as the text they are stored as (issue #2177). A save has them coerced and a recompute
+ * reads them back from JSON, and an expression compares two texts but refuses two dates, so a condition such as
+ * `startDay == endDay` would otherwise come out only at the recompute.
  */
 fun runWriteFunctions(
     cxt: KdrCxt,
@@ -179,15 +197,37 @@ fun runWriteFunctions(
     stored: Map<String, Any?>?,
 ): Map<String, Any?> {
     var out = data
-    for (function in functions) {
+    for ((i, function) in functions.withIndex()) {
+        val sofar = datesAsStored(out)
+        val before = stored?.let {
+            // A recompute, which passes the stored data as both, has just worked it out.
+            SchStoredData(it) { if (it === data) sofar else runWriteFunctions(cxt, functions.take(i), it, it) }
+        }
         out = try {
-            function.onWrite(cxt, out, stored)
+            function.onWrite(cxt, sofar, before)
         } catch (e: Exception) {
             LogSchema.warn(cxt) { "The '${function.fn}' write function failed; clearing ${function.writes}: ${e.message}" }
             out - function.writes
         }
     }
     return out
+}
+
+/** [data] with each day and moment in it, at any depth, as the text the JSON writer stores it as; [data] itself when it has none. */
+private fun datesAsStored(data: Map<String, Any?>): Map<String, Any?> {
+    fun hasDate(value: Any?): Boolean = when (value) {
+        is Instant, is LocalDate -> true
+        is Map<*, *> -> value.values.any(::hasDate)
+        is Collection<*> -> value.any(::hasDate)
+        else -> false
+    }
+    fun asStored(value: Any?): Any? = when (value) {
+        is Instant, is LocalDate -> value.fmt()
+        is Map<*, *> -> value.mapValues { asStored(it.value) }
+        is Collection<*> -> value.map(::asStored)
+        else -> value
+    }
+    return if (hasDate(data)) data.mapValues { asStored(it.value) } else data
 }
 
 /**

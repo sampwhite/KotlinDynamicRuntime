@@ -15,6 +15,7 @@ import com.dynamicruntime.common.schema.SchFunction
 import com.dynamicruntime.common.schema.SchFunctionCreation
 import com.dynamicruntime.common.schema.SchFunctionUsage
 import com.dynamicruntime.common.schema.SchInitTypeCache
+import com.dynamicruntime.common.schema.SchStoredData
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchWriteFunction
 import com.dynamicruntime.common.schema.derivedTargetProblem
@@ -83,7 +84,7 @@ class SummarizeTableFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = setOf(table)
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?> {
+    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
         if (!field.isDataTable()) return store(cxt, data, data[table].toJsonListOrEmpty().map { it.toJsonMapOrEmpty() })
         val fileId = data[table].toOptStr()?.trim()?.takeIf { it.isNotEmpty() } ?: return data - target
         val read = DataTables.summaryRead(cxt, fileId, field) ?: return data - target

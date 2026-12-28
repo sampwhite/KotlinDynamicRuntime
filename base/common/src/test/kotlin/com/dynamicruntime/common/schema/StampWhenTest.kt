@@ -1,18 +1,20 @@
 package com.dynamicruntime.common.schema
 
 import com.dynamicruntime.common.context.KdrCxt
+import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.datetime.LocalDate
 import kotlin.time.Instant
 
 /**
- * `stampWhen` (issue #2032): the time a condition became true, stamped into a derived date-time, kept while the
- * condition holds, and cleared when it does not; judged against the entry's data as stored before the write, never what
- * the caller sent. And the usages it refuses for the type it is on. Pure: parsed types and a plain context, no node.
+ * `stampWhen` (issue #2032): the time a condition became true, stamped into a derived date-time by the write that makes
+ * it true, kept while the condition holds, and cleared when it does not; judged against the entry's data as stored before
+ * the write, never what the caller sent. And the usages it refuses for the type it is on. Pure: parsed types and a plain context, no node.
  */
 class StampWhenTest : StringSpec({
     val cxt = KdrCxt.mkSimpleCxt("stampWhenTest")
@@ -73,10 +75,76 @@ class StampWhenTest : StringSpec({
         write(mapOf("released" to true), mapOf("released" to false))["releasedAt"].shouldBeInstanceOf<Instant>()
     }
 
-    "a recompute keeps every stamp, and stamps only a true condition stored without one" {
+    "a recompute keeps every stamp, and sets none" {
         val held = mapOf("released" to true, "releasedAt" to "2026-11-01T10:00:00Z")
         write(held, held) shouldBe held
-        write(mapOf("released" to true), mapOf("released" to true))["releasedAt"].shouldBeInstanceOf<Instant>()
+        val unstamped = mapOf("released" to true)
+        write(unstamped, unstamped) shouldBe unstamped
+    }
+
+    "an edit leaves a missing stamp missing where the condition was true already" {
+        val unstamped = mapOf("released" to true)
+        write(mapOf("released" to true, "note" to "edited"), unstamped).containsKey("releasedAt") shouldBe false
+        // Whatever the caller sends for it.
+        write(mapOf("released" to true, "releasedAt" to "2020-01-01T00:00:00Z"), unstamped).containsKey("releasedAt") shouldBe false
+    }
+
+    "what was true already is judged with the computed values as they come out now" {
+        // The stamp is of a computed total passing 100. The stored total is from an older formula, or from before there was one.
+        val type = parseSchemaTypes(
+            schemaDefs(cxt, "c") {
+                type("Data") {
+                    type = SCT.kObject
+                    property("amount", "An amount.") { type = SCT.number }
+                    property("note", "Some text.")
+                    property("total", "Twice the amount.") {
+                        type = SCT.number
+                        derived = true
+                    }
+                    property("largeAt", "When it became large.") {
+                        dateTime()
+                        derived = true
+                    }
+                    onWrite(computeValue("total", "amount * 2"), stampWhen("largeAt", "total > 100"))
+                }
+            },
+        ).getValue("c.Data")
+        fun run(data: Map<String, Any?>, stored: Map<String, Any?>) = runWriteFunctions(cxt, functions(type), data, stored)
+        fun Map<String, Any?>.stamped() = containsKey("largeAt")
+
+        // The corrected formula makes it large: no event, at a recompute or at an edit that comes first.
+        val old = mapOf("amount" to 80, "total" to 80)
+        run(old, old).let { it["total"] to it.stamped() } shouldBe (160L to false)
+        run(old + ("note" to "x"), old).stamped() shouldBe false
+        run(old + ("note" to "x"), old - "total").stamped() shouldBe false
+        // The stored total says large and the formula no longer does, so an edit that makes it large is the event.
+        run(mapOf("amount" to 70), mapOf("amount" to 40, "total" to 120)).stamped() shouldBe true
+    }
+
+    "a condition over days comes out on a save, which has them coerced, as it does from stored data" {
+        val type = parseSchemaTypes(
+            schemaDefs(cxt, "d") {
+                type("Data") {
+                    type = SCT.kObject
+                    property("due", "The day it is due.") { dayOnlyDate() }
+                    property("done", "The day it was done.") { dayOnlyDate() }
+                    property("onTime", "Whether it was done on the day.") {
+                        type = SCT.boolean
+                        derived = true
+                    }
+                    property("onTimeAt", "When it was known.") {
+                        dateTime()
+                        derived = true
+                    }
+                    onWrite(computeValue("onTime", "due == done"), stampWhen("onTimeAt", "due == done"))
+                }
+            },
+        ).getValue("d.Data")
+        val data = coerceAndValidate(type, mapOf("due" to "2026-11-02", "done" to "2026-11-02")).value.toJsonMapOrEmpty()
+        data["due"].shouldBeInstanceOf<LocalDate>()
+        val out = runWriteFunctions(cxt, functions(type), data, mapOf("due" to "2026-11-02"))
+        (out["onTime"] to out["due"]) shouldBe (true to "2026-11-02")
+        out["onTimeAt"].shouldBeInstanceOf<Instant>()
     }
 
     "a usage that cannot run on its type is refused" {

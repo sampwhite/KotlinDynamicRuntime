@@ -150,7 +150,7 @@ Store, in one of the object's derived properties, the time a condition over its 
 | Setting | Required | Meaning |
 |---|---|---|
 | `target` | Yes | The property the time is stored in, a date and time the type declares 'g-derived'. |
-| `script` | Yes | A script expression over the object's own properties, written bare (released). While it comes out true, the target holds the time it first did; otherwise the target is cleared. |
+| `script` | Yes | A script expression over the object's own properties, written bare (released). The save that makes it true sets the target, which is kept while it stays true and cleared when it does not. Where it was true already and there is no time, as on an entry older than the function, the target stays empty. |
 
 ### `assignUser`
 

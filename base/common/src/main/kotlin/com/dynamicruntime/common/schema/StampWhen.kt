@@ -42,16 +42,21 @@ fun stampWhen(target: String, script: String, priority: Int? = null): Map<String
  * condition. A computed value cannot say it, since expressions have no current time, and `computeValue` works its value
  * out again on every write, so it would move with each save. On each write:
  *
- * - **The condition is true, and the entry held no time:** the target is set to now, by the context's clock
- *   (`KdrCxt.now`), so a test's time travel moves it.
+ * - **The write makes the condition true**, for an entry it creates or one where it was not true before: the target is set to
+ *   now, by the context's clock (`KdrCxt.now`), so a test's time travel moves it.
  * - **The condition is true, and the entry held a time:** the target keeps it.
+ * - **The condition was true already, and the entry held no time** (issue #2177): the target stays empty. The entry is older
+ *   than the stamp, say, and nobody recorded when the condition came to be true. The time of a later edit would look like
+ *   any other stamp, and nobody could correct it. Turning the condition off and on again gives it a time.
  * - **The condition is false**, or cannot be worked out (a value not filled in yet): the target is cleared, so turning
  *   the condition back on later stamps the new time.
  *
- * "Held" is the entry's data as stored before this write ([SchWriteFunction.onWrite]'s `stored`), never the data the
- * caller sent: a form or a program cannot set the time, or keep one, by sending it. A new entry, a create's or an
- * import's, held nothing, so a true condition there is stamped with the time of the create or the import. A recompute
- * passes the stored data as both, so it keeps every stamp and stamps only a true condition stored without one.
+ * "Held" and "already" are about the entry as stored before this write ([SchWriteFunction.onWrite]'s `stored`), never the
+ * data the caller sent: a form or a program cannot set the time, or keep one, by sending it. A new entry, a create's or an
+ * import's, held nothing, so a true condition there is stamped with the time of the create or the import. Whether the
+ * condition was true already is judged with the entry's computed values as they come out now ([SchStoredData.computedNow]),
+ * so a corrected formula that makes it true is not an event either, whichever comes first, the recompute or an edit. A
+ * recompute passes the stored data as both, so it keeps or clears a stamp, and never sets one.
  *
  * The condition is true only when it comes out `true` exactly, as a summary's `where` is: a text or a number is not a
  * yes.
@@ -66,18 +71,13 @@ class StampWhenFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = (expression.paths.required + expression.paths.optional).map { it.substringBefore('.') }.toSet()
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?> {
-        val holds = try {
-            expression.evaluate(data) == true
-        } catch (e: KdrException) {
-            val code = e.extraData[KdrException.errorCodeKey]
-            if (code != ScriptError.missingKey && code != ScriptError.nullValue) {
-                LogSchema.warn(cxt) { "'${SWHEN.fn}' could not judge '${expression.text}' for '$target'; clearing it: ${e.message}" }
-            }
-            false
+    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
+        if (!holds(cxt, data)) return data - target
+        if (stored != null) {
+            stored.data[target]?.let { held -> return data + (target to held) }
+            // True before this write too, so nobody recorded when it came to be, and this write is not when.
+            if (holds(cxt, stored.computedNow)) return data - target
         }
-        if (!holds) return data - target
-        stored?.get(target)?.let { held -> return data + (target to held) }
         // To the millisecond, as every time the data stores is, so the value reads back as it was written.
         val now = Instant.fromEpochMilliseconds(cxt.now().toEpochMilliseconds())
         val coerced = coerceAndValidate(targetType, now)
@@ -88,6 +88,17 @@ class StampWhenFn(
             return data - target
         }
         return data + (target to coerced.value)
+    }
+
+    /** Whether the condition comes out `true` over [data]; one that cannot be worked out does not. */
+    private fun holds(cxt: KdrCxt, data: Map<String, Any?>): Boolean = try {
+        expression.evaluate(data) == true
+    } catch (e: KdrException) {
+        val code = e.extraData[KdrException.errorCodeKey]
+        if (code != ScriptError.missingKey && code != ScriptError.nullValue) {
+            LogSchema.warn(cxt) { "'${SWHEN.fn}' could not judge '${expression.text}' for '$target', so it is not true: ${e.message}" }
+        }
+        false
     }
 }
 
@@ -115,8 +126,9 @@ object StampWhenCreation : SchFunctionCreation {
             )
             property(
                 SWHEN.script,
-                "A script expression over the object's own properties, written bare (released). While it comes out true, " +
-                    "the target holds the time it first did; otherwise the target is cleared.",
+                "A script expression over the object's own properties, written bare (released). The save that makes it true " +
+                    "sets the target, which is kept while it stays true and cleared when it does not. Where it was true " +
+                    "already and there is no time, as on an entry older than the function, the target stays empty.",
                 required = true,
             )
         }

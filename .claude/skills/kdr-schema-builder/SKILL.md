@@ -626,9 +626,11 @@ type("ExpenseData") {
   The condition is true only when it comes out `true` exactly. The time is the context's (`KdrCxt.now`), to the
   millisecond. "Kept" means the entry's **stored** value before the write, which every write function is handed
   (`SchWriteFunction.onWrite`'s `stored`, null for a create or an import): never what the caller sent, so a form that
-  leaves the stamp out, or a program that sends another, changes nothing. A recompute passes the stored data as both, so
-  it stamps only a true condition stored without a time. Checked when loaded as `computeValue` is, and the target must be
-  a date-time.
+  leaves the stamp out, or a program that sends another, changes nothing. Only the write that **makes** the condition true
+  sets the time (issue #2177): where the entry was true already with no time stored, as on one older than the stamp, an
+  edit leaves it blank, and a recompute, which passes the stored data as both, never sets one. "Already" is judged on
+  `stored.computedNow`, the stored data with the functions before this one run over it, so a corrected formula is no
+  event. Checked when loaded as `computeValue` is, and the target must be a date-time.
 - **A user named by the server: `assignUser`** (issue #2050, `user/AssignUser.kt`) is the fourth kind. It fills a user
   field (`gedra-user`) with, of the active users of the form's client holding the field's resolved `g-userLabels`, the one
   with the fewest steps still waiting on them across the client's forms (`GedraDataService.openAssignedSteps`, a count

@@ -21,6 +21,7 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEdit
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraImportOptions
 import com.dynamicruntime.common.gedra.GedraPatchTarget
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.WfEntry
@@ -189,6 +190,7 @@ class StampWhenFlowTest : StringSpec({
             )
             trait("ReleaseEntry", trait, setOf(GedraDataType.formDoc), description) {
                 property("released", "Whether it is released.") { type = SCT.boolean }
+                property("note", "A note.")
                 property("releasedAt", "When it was last released.") {
                     dateTime()
                     derived = true
@@ -198,42 +200,65 @@ class StampWhenFlowTest : StringSpec({
         },
     )
 
-    // A form was released an hour ago, before its client kept the date of a release. The date is added to the configuration, and
-    // the recompute finds a released form without one. Nobody recorded when it was released, so it is given the time of the
-    // recompute, which is wrong and looks like any other. Nobody can correct it, since a stamp that is sent is ignored.
-    "a recompute stamps what was true before the stamp existed with its own time" {
-        val other = "stamp2141"
+    /** A context of the client [other]'s user. A new one for each act, since a context keeps the configuration it first read. */
+    fun ownerOf(other: String): KdrCxt = cxt.mkSubContext("stampOwner", other).also { it.userId = 21771L }
+
+    /** A form of the client [other], released while the client kept no date for it. The date is then written, not yet running. */
+    fun releasedUnstamped(other: String): String {
         writeOther(other, stamped = false)
         GedraConfigReload.reloadClient(cxt, other)
-        val owner = cxt.mkSubContext("stampOwner", other).also { it.userId = 21411L; it.nowTimeOffsetInSeconds = -3600 }
         val entry = mapOf(GE.traitId to trait, GE.data to mapOf("released" to true))
-        val made = service().createGedra(owner, GedraDataType.formDoc, listOf(entry))
+        val formId = service().createGedra(ownerOf(other), GedraDataType.formDoc, listOf(entry)).gedraId.fullId
         writeOther(other, stamped = true)
-        GedraConfigReload.reloadClient(cxt, other)
-        val before = cxt.instanceNow()
-        service().recomputeDerivedState(cxt, made)
-        val row = service().queryGedra(cxt, made.gedraId.fullId, GedraDataType.formDoc, ReadScope.unrestricted)!!
-        val at = Instant.parse(row.entries.single()[GE.data].toJsonMapOrEmpty()["releasedAt"].toString())
-        (at.toEpochMilliseconds() >= before.toEpochMilliseconds()) shouldBe true
+        return formId
     }
 
-    "an unrelated change is not reported as recomputing a stamp that both configurations would make" {
-        val other = "stamp2032b"
-        // Released before the stamp existed, so stored without one.
-        writeOther(other, stamped = false)
+    // A form was released before its client kept the date of a release. The date is added to the configuration. Nobody recorded
+    // when the form was released, so its date stays blank, whether the nightly recompute runs or somebody edits the note. The
+    // form does not count as out of date. Once it is withdrawn and released again, there is a release to date, and it is dated.
+    "what was true before the stamp existed stays without one, until it is made true again" {
+        val other = "stamp2177"
+        val formId = releasedUnstamped(other)
         GedraConfigReload.reloadClient(cxt, other)
-        val owner = cxt.mkSubContext("stampOwner", other).also { it.userId = 20320L }
-        val entry = mapOf(GE.traitId to trait, GE.data to mapOf("released" to true))
-        service().createGedra(owner, GedraDataType.formDoc, listOf(entry))
-        // The stamp arrives; the form keeps waiting for the recompute.
-        writeOther(other, stamped = true)
+        fun row() = service().queryGedra(cxt, formId, GedraDataType.formDoc, ReadScope.unrestricted)!!
+        fun data() = row().entries.single()[GE.data].toJsonMapOrEmpty()
+        fun change(data: Map<String, Any?>) {
+            val edits = listOf(GedraEdit(GedraEditAction.addOrMerge, trait, data = data))
+            val target = GedraPatchTarget(GedraId.parse(formId), edits)
+            service().patchGedras(ownerOf(other), mapOf(GedraDataType.formDoc to listOf(target)), ReadScope.ofClient(other))
+        }
+        service().computedDataCurrent(cxt, row()) shouldBe true
+        service().recomputeDerivedState(cxt, row())
+        data() shouldBe mapOf("released" to true)
+        change(mapOf("note" to "edited"))
+        data() shouldBe mapOf("released" to true, "note" to "edited")
+        change(mapOf("released" to false))
+        change(mapOf("released" to true))
+        data()["releasedAt"].toOptStr().shouldNotBeNull()
+    }
+
+    // An administrator imports a form that was released elsewhere, and its release date is in the file. The form is a new one here,
+    // and nobody can supply a stamp, so the date is the import's.
+    "an imported form is stamped with the time of the import" {
+        val sent = "2020-01-01T00:00:00Z"
+        val doc = mapOf(GDF.entries to listOf(mapOf(GE.traitId to trait, GE.data to mapOf("released" to true, "releasedAt" to sent))))
+        val made = service().importGedras(asUser(), GedraDataType.formDoc, listOf(doc), GedraImportOptions()).imported.single()
+        val at = stamp(made.gedraId).shouldNotBeNull()
+        (at > Instant.parse(sent)) shouldBe true
+    }
+
+    "a new stamp is not reported as changing the forms that were released before it" {
+        val other = "stamp2177b"
+        releasedUnstamped(other)
+        fun reported(): List<ImpactKind> {
+            val latest = GedraConfigService.get(cxt).readLatest(ownerOf(other), GedraId.of(GedraConfigType.configDoc, other, "main"))!!
+            return ConfigImpact.reportFor(cxt, other, listOf(latest), anyTier = true).findings.map { it.kind }
+        }
+        // The stamp is written and not yet running.
+        reported() shouldNotContain ImpactKind.valuesRecomputed
+        // Nor is a change of wording only, once it is.
         GedraConfigReload.reloadClient(cxt, other)
-        // A change of wording only: under both, the form would be stamped alike, so nothing is reported for it. The two
-        // runs of the report used to stamp separately, which differed only when they fell in different milliseconds, so
-        // this guards the outcome but cannot reliably catch that race.
         writeOther(other, stamped = true, description = "A release, reworded.")
-        val latest = GedraConfigService.get(cxt).readLatest(owner, GedraId.of(GedraConfigType.configDoc, other, "main"))!!
-        ConfigImpact.reportFor(cxt, other, listOf(latest), anyTier = true).findings.map { it.kind } shouldNotContain
-            ImpactKind.valuesRecomputed
+        reported() shouldNotContain ImpactKind.valuesRecomputed
     }
 })
