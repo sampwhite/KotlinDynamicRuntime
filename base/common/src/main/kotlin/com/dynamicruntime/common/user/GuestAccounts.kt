@@ -7,6 +7,7 @@ import com.dynamicruntime.common.context.KdrInstanceConfig
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.exception.KdrMsg
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -16,9 +17,11 @@ import kotlin.time.Instant
  * accounts are disposable, such as a reference instance. A person who wants an account to themselves registers with
  * their email, as before; a deployment holding anything real leaves guests off, as they are by default.
  *
- * A guest is an ordinary `public` user at the address `guest-<id>@guest.invalid` (`GUEST`, in the kernel), named
- * `Guest <id>`, carrying two flags in its auth data: that guest sign-in made it ([AuthUserRow.isGuestUser]), and when it
- * expires ([AuthUserRow.guestExpiresAt]), a fixed [days] after it was made. Signing in again never moves that date.
+ * A guest is an ordinary `public` user at the address `guest-<id>@guest.invalid` (`GUEST`, in the kernel), carrying two
+ * flags in its auth data: that guest sign-in made it ([AuthUserRow.isGuestUser]), and when it expires
+ * ([AuthUserRow.guestExpiresAt]), a fixed [days] after it was made. It starts with a plain name made for other people to
+ * see, such as `Guest 4821` ([newName], issue #2146), which has nothing to do with its ID and stays its name whenever it
+ * has none of its own ([AuthUserRow.guestName]); the ID is shown to the guest alone. Signing in again never moves that date.
  * **Expiring deletes nothing**: from then on the guest's sign-in is refused and its sessions are over, and the account,
  * what it made, and its ID stay until the deployment is reset, as a reference instance is every month. Deleting guests
  * on their date is deferred work (`deferred-work.md`, "When guests run on a deployment that isn't reset"). Whether a user is a guest's is its **address** ([isGuestAddress]), so a further user the guest
@@ -120,8 +123,16 @@ object GuestAccounts {
     /** When a guest made at [madeAt] expires: [days] later. */
     fun expiresAt(config: KdrInstanceConfig, madeAt: Instant): Instant = madeAt + days(config).days
 
-    /** A guest's display name: `Guest <id>`. */
-    fun nameOf(guestId: String): String = GUEST.namePrefix + guestId
+    /**
+     * A name for a new guest, as other people see it: `Guest 4821` (issue #2146). The number is picked at random and says
+     * nothing else about the account. It is none of [taken], so two guests are told apart: four digits, or five once
+     * every four-digit one is in use. Two guests made at the same moment may still get one number, which harms nothing,
+     * since a name need not be unique.
+     */
+    fun newName(taken: Set<String>, random: Random = Random.Default): String {
+        val free = (1000..9999).map { GUEST.namePrefix + it }.filterNot { it in taken }
+        return free.randomOrNull(random) ?: (GUEST.namePrefix + random.nextInt(10_000, 100_000))
+    }
 
     /**
      * The user guest sign-in made for the identity [identityId], enabled or not, or null when it has none: the one

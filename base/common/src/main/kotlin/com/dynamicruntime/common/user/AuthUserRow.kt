@@ -181,6 +181,9 @@ class AuthUserRow(
             if (value != null) authUserData[AD.guestExpiresAt] = value else authUserData.remove(AD.guestExpiresAt)
         }
 
+    /** The plain name made for the guest this is a user of ([AD.guestName], issue #2146). Null for anybody else's user. */
+    val guestName: String? get() = authUserData[AD.guestName].toOptStr()
+
     /**
      * Whether this is a sandbox user somebody opened (issues #929, #1198): one that acts as the user outside it was
      * opened from, with no roles or organization of its own to set.
@@ -195,15 +198,17 @@ class AuthUserRow(
 
     /**
      * The name to show others: the chosen username, or the primaryId while still a placeholder -- except a guest's
-     * (issue #1993), whose made-up address is never shown: its name, `Guest <id>` from the start, or that again when the
-     * guest has cleared its name. Nor is a visitor's of a shared demo (issue #2039), whom strangers see: its name, or
-     * `Visitor <userId>` while it has none.
+     * (issue #1993), whose made-up address is never shown: its name, or the plain one made for it (`Guest 4821`,
+     * [guestName]) while it has none, in a shared demo too. Nor is a visitor's of a shared demo (issue #2039), whom
+     * strangers see: its name, or `Visitor <userId>` while it has none.
+     *
+     * Themes: #GUEST, #VPRIV.
      */
     fun publicName(): String {
         if (!needsRealUsername) return username
+        if (isGuestAddress(primaryId)) return name ?: guestName ?: "${GUEST.namePrefix}$userId"
         if (joinedAs != null) return name ?: "$visitorNamePrefix$userId"
-        val guestId = guestIdOfAddress(primaryId) ?: return primaryId
-        return name ?: GuestAccounts.nameOf(guestId)
+        return primaryId
     }
 
     /**

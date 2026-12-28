@@ -83,7 +83,7 @@ persona, a suffix telling two roles' users apart, labels, and what the page says
   already joined offers **Open as** instead (a switch).
 - **A visitor is shown by a name, never an address** (issue #2039, #VPRIV). The page asks for the name the others see
   (`JOIN.shownName`), filled in from the person's own, and the join is refused when there is none at all. A visitor who
-  later clears it is shown as `Visitor <userId>` (`AuthUserRow.publicName`).
+  later clears it is shown as `Visitor <userId>` (`AuthUserRow.publicName`), and a guest by its plain name (below).
 - **A role may add to the name** (issue #2125, `ClientJoinRole.nameSuffix`, kernel `joinedName`). One person plays several
   roles, and an approval or a user picker shows the name alone, so `Pat` joins as `Pat (Committee)`. The one name field
   holds the person's own name, and each role not yet joined that adds to it says **The others will see you as Pat
@@ -181,9 +181,15 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   copy shows, a guest may upload (issue #2153). **It never says the
   account is deleted**: nothing deletes a guest (#1994 was closed; the reference deploy is reset every month). On its
   date the account's sign-in stops working.
+- **The name other people see** (issue #2146) is a plain one made for the guest, `Guest 4821` (`GuestAccounts.newName`): a
+  random number, which says nothing else about the account and is no other guest's. It is stored on each of the guest's
+  users (`AD.guestName`), and the guest starts with it as its name, so it is what the Join page's name field holds and
+  what a joined user is named from, with the role's ending (`Guest 4821 (Committee)`). A guest who clears the name on
+  Profile is shown by it again, in a demo too. **Only the guest's own pages show the guest ID**: the guest page, the
+  welcome line, the chip's popover, the log-out question, and Profile.
 - **Profile** shows a guest by its guest ID and when the account ends, never its placeholder address
   (`guest-<id>@guest.invalid`), in the account facts and the structure line alike (`profileAccountFacts`,
-  `profileStructure`), with a heads-up that the ID is how to come back. It offers no password, since the address takes
+  `profileStructure`, headed "Guest ID calm-otter-4821"), with a heads-up that the ID is how to come back. It offers no password, since the address takes
   no mail (`canSetPassword` is false for a guest), and its API keys panel gives the reason in place of the control.
 - **What a guest is refused** is the server's (`GuestRules`): its pages only keep from offering what would be refused --
   an API key (`api-keys.md`) and an upload (a form's file field, `forms-listing.md`). The API keys page's menu entry is

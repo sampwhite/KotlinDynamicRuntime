@@ -13,7 +13,7 @@
 /- In place of `nameHelp` for a visitor of a shared demo (issue #2039), who is never shown by an address. -/
 # +nameHelpVisitor The name the other visitors see you by. It need not be unique, and is not how you sign in. Leave it empty to be shown as a visitor. They never see your email address.
 /- In place of `nameHelp` for a guest (issue #2041), who signs in by a guest ID and is never shown by an address. -/
-# +nameHelpGuest The name you are shown under. It need not be unique, and is not how you sign in: your guest ID is. Leave it empty to be shown as your guest name.
+# +nameHelpGuest The name you are shown under. It need not be unique, and is not how you sign in: your guest ID is. Leave it empty to be shown as a guest with a number, such as Guest 4821.
 # +nameLabel Name
 # +businessNameLabel Business name
 # +nameSave Save name
