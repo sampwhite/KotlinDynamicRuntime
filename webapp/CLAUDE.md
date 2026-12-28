@@ -709,7 +709,14 @@ for both.
   elsewhere ends the edit, and no click on the box can leave a closed list on an open editor. An open choice's
   suggestions are a text box's, and may be closed. A **sourced** list (`g-optionsSource`) works in a column as on a form's field: the served
   schema carries it filled in (`resolveOptionsSources` walks a table's row type and a list's items), and the grid edits
-  it from that list; like a form's, it takes no part in the server's validation.
+  it from that list; like a form's, it takes no part in the server's validation. **A column's choices may follow another
+  column of the row** (issue #2169, `g-optionsBy`): each choice says the value of that column it belongs to (its `of`),
+  and every reader of a row's choices takes that row's (`TableColumn.choicesInRow`) -- its editor, its cell's label
+  (`tableCellText`'s `choices`), the quick filter, the typing of a label (`typedCell`'s `choices`, the row's first, then
+  any) -- so a chapter 3 two sections share is named as each row's; a row whose column is empty is offered them all, and
+  the header says what they follow (`choicesTitle`'s `columns`). A form's field does the same from its object's values,
+  a list of choices by its items' (`siblingChoices`, from `renderField`'s `siblings`; `friendlyValueText`'s `choices`). **A number column may have choices** too: their values
+  are the numbers' text, a pick goes back as text a number field reads, and such a column sorts by the number.
 - **Several choices to a cell** (issue #2011): a column that is a list of text choices (`TableColumn.multiple`, its
   `type` the list's item type, so its choices read as a single choice's do) holds them in one cell joined by
   `DTAB.choiceSeparator` (`meals;taxi`), read by the kernel's `typedCell` into the list of values -- a label as its

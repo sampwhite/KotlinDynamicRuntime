@@ -1249,6 +1249,34 @@ private fun schOptionsSourceTests() = stringSpec {
         kept[SCH.properties].toJsonMapOrEmpty()["colour"].toJsonMapOrEmpty().containsKey(SCH.optionsSource) shouldBe false
     }
 
+    "a stored definition's choices that follow no other field, or follow with none, drop the keyword (issue #2169)" {
+        val choices = listOf(mapOf(SCH.value to "a", SCH.optionOf to "1"))
+        val type = mapOf<String, Any?>(
+            SCH.properties to mapOf(
+                "section" to mapOf(SCH.type to SCT.string),
+                "chapter" to mapOf(SCH.type to SCT.string, SCH.optionsBy to "sectoin", SCH.options to choices),
+                "tags" to mapOf(
+                    SCH.type to SCT.array,
+                    SCH.items to mapOf(SCH.type to SCT.string, SCH.optionsBy to "tags", SCH.options to choices),
+                ),
+                "note" to mapOf(SCH.type to SCT.string, SCH.optionsBy to "section"),
+                "verse" to mapOf(SCH.type to SCT.string, SCH.optionsBy to "section", SCH.options to choices),
+            ),
+        )
+        val (kept, repairs) = repairTypeDef("Type 'x'", type, repairContext)
+        val props = kept[SCH.properties].toJsonMapOrEmpty()
+        fun field(name: String) = props[name].toJsonMapOrEmpty()
+        field("chapter").containsKey(SCH.optionsBy) shouldBe false
+        field("tags")[SCH.items].toJsonMapOrEmpty().containsKey(SCH.optionsBy) shouldBe false
+        field("note").containsKey(SCH.optionsBy) shouldBe false
+        // One naming a sibling, with choices, stands.
+        field("verse")[SCH.optionsBy] shouldBe "section"
+        repairs.size shouldBe 3
+        repairs.map { it.message }.filter { "names no other property" in it }.size shouldBe 2
+        // What is left parses.
+        parseSchemaTypes(mapOf("ns.X" to (kept + (SCH.type to SCT.kObject)))).getValue("ns.X").properties.size shouldBe 5
+    }
+
     "where the base names a source, a stored definition may restate it there and nowhere else" {
         val base = sourcedType("colours")
         fun repairsOver(body: Map<String, Any?>) =

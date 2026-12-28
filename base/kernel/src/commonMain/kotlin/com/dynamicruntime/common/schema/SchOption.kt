@@ -1,9 +1,47 @@
 package com.dynamicruntime.common.schema
 
+import com.dynamicruntime.common.util.toOptStr
+
 /**
  * A single choice in a property's `options` list: a [value] (the stored data) and
  * a display [label] (which defaults to the value when redundant). Part of the
  * custom `options` construct that lets a frontend render labeled choice lists —
  * pure data, so it cross-compiles to other platforms.
+ *
+ * On a number field (issue #2169) [value] is the number's text, as [choiceText] spells it. [of] is the value of the
+ * sibling field its property's `g-optionsBy` names that this choice belongs to, as [choiceText] spells it; null for a
+ * choice of every row ([choicesFor]).
  */
-data class SchOption(val value: String, val label: String)
+data class SchOption(val value: String, val label: String, val of: String? = null) {
+    /** This choice as a schema's `g-options` entry writes it. */
+    fun toSchemaMap(): Map<String, Any?> = linkedMapOf<String, Any?>(SCH.label to label, SCH.value to value).also { map ->
+        of?.let { map[SCH.optionOf] = it }
+    }
+}
+
+/**
+ * [value] as a choice holds it, to compare with a [SchOption.value] or [SchOption.of] (issue #2169): text as it is, a
+ * number spelled the same on every platform (`3` for 3 and 3.0), a boolean as `true` or `false`; null for anything else.
+ */
+fun choiceText(value: Any?): String? = value.toOptStr()
+
+/**
+ * The choices of this type for an object or a row whose field [SchType.optionsBy] names holds [siblingValue] (issue #2169):
+ * those that belong to that value and those that belong to every row ([SchOption.of] null). All of them when the field
+ * names no sibling, or the sibling is empty; null when the field has no choices.
+ */
+fun SchType.choicesFor(siblingValue: Any?): List<SchOption>? {
+    val all = options ?: return null
+    if (optionsBy == null) return all
+    val key = choiceText(siblingValue)?.trim()?.ifEmpty { null } ?: return all
+    return all.filter { it.of == null || it.of == key }
+}
+
+/** The choices of this type for the object or row [data], whose sibling field it names holds the value they follow (issue #2169). */
+fun SchType.choicesIn(data: Map<String, Any?>): List<SchOption>? = choicesFor(optionsBy?.let { data[it] })
+
+/** The label of [value] among [choices], or null when it is none of them: a number's by its text ([choiceText]). */
+fun choiceLabelOf(value: Any?, choices: List<SchOption>?): String? {
+    val text = choiceText(value) ?: return null
+    return choices?.firstOrNull { it.value == text }?.label
+}

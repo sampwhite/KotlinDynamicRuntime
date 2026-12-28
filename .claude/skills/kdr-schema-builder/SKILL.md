@@ -438,9 +438,10 @@ val config = gedraConfig(cxt, "titles", "abc.watch") {
 
 `option(value, label)` writes the choices into the document, and they then **bind**: the validator rejects
 anything else with `invalidOption`. In a raw document each entry is a `{"value", "label"}` object or a bare value
-(labeled by itself), mixed as you like; an entry that is neither fails the parse (issue #816). A choice is text, so a list belongs on a plain string (or an untyped field,
-which the list makes text); the parser refuses one on any other declared type or on a date, binary, or file format
-(issue #815). A value coerced to the field's type -- `7` sent to a coercing string field -- is held to the list
+(labeled by itself), mixed as you like; an entry that is neither fails the parse (issue #816). A list belongs on a plain string, an
+untyped field (which the list makes text), or -- since issue #2169 -- an `integer` or `number`, whose choices are numbers
+(`option(3L, "3 · Return")`), kept as their text and compared as numbers; the parser refuses one on any other declared
+type, on a choice that is not a number of a number field's kind, or on a date, binary, or file format (issue #815). A value coerced to the field's type -- `7` sent to a coercing string field -- is held to the list
 exactly as one that arrived as a string, and likewise to a `const`.
 
 `optionsSource(id)` instead names a callback registered at startup, which is handed the request context and
@@ -463,6 +464,14 @@ Two things follow, and both are deliberate:
   list safe; a field that must actually be bounded is enforced by its handler, which can say *why*. The parsed type
   keeps only the source's id (`SchType.optionsSource`, issue #1970), for a reader that must know the field offers
   choices -- a forms-list column over it, which asks the source as the client when the listing is read.
+
+**Choices that follow another field** (issue #2169): `optionsBy(sibling)` names another property of the same object --
+or column of the same row -- and each choice says the value of it that it belongs to (`{"value", "label", "of"}`,
+`SchOption.of`); one that says none belongs to every row. Wherever choices are offered or a value is named by its
+label -- a grid's editors, cells, and quick filter, a form's field and read-only value -- only the row's or object's
+choices count (`SchType.choicesFor` / `choicesIn`, `TableColumn.choicesInRow`), and an empty sibling is offered them
+all. It is presentation, as a sourced list is: a closed list is checked against all its choices. The parser refuses it
+on a field with no choices, and naming no other property of the same object.
 
 Declaring both an `option` and an `optionsSource` fails the boot, as does an id no component registered. Both
 checks run in `SchemaService.checkInit`, which is the one moment holding the compiled document and the full

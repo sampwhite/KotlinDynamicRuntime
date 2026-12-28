@@ -10,6 +10,8 @@ import com.dynamicruntime.common.schema.SFMT
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchOuterWhitespace
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.choiceText
+import com.dynamicruntime.common.schema.choicesFor
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.parseExactBool
 import com.dynamicruntime.common.schema.uniquenessKey
@@ -81,6 +83,16 @@ class TableColumn(
      * a sourced one (`g-optionsSource`) the served schema carries filled in -- or a yes or no.
      */
     val picksFromList: Boolean get() = !isComputed && (type.options != null || kind == ReportKind.boolean)
+
+    /**
+     * The choices this column offers in a row whose cells, in [columns]' order, are [cells] (issue #2169): those for the
+     * row's value of the column its `g-optionsBy` names ([choicesFor]), or all of them when it names none. Null when the
+     * column has no choices.
+     */
+    fun choicesInRow(columns: List<TableColumn>, cells: List<String>): List<SchOption>? {
+        val by = type.optionsBy ?: return type.options
+        return type.choicesFor(cells.getOrNull(columns.indexOfFirst { it.name == by }))
+    }
 
     override fun toString(): String = name
 }
@@ -232,16 +244,23 @@ class TypedCell(val value: Any?, val problem: String? = null)
  *
  * Theme: #DTABL.
  */
-fun typedCell(text: String, column: TableColumn): TypedCell {
+fun typedCell(text: String, column: TableColumn, choices: List<SchOption>? = column.type.options): TypedCell {
     val cell = text.trim()
     if (cell.isEmpty()) return TypedCell(null)
-    if (column.multiple) return typedChoices(cell, column)
+    if (column.multiple) return typedChoices(cell, column, choices)
     val shown = if (cell.length > 40) cell.take(40) + "…" else cell
     return when (column.kind) {
         ReportKind.number -> {
             val number = cell.toLongOrNull() ?: plainNumberOrNull(cell)?.let { reportNumber(it) }
+            val all = column.type.options
             when {
+                // A number field's choice by its label (issue #2169), the row's first: its value is the number.
+                number == null && all != null -> (choices?.let { choiceNamed(cell, it) } ?: choiceNamed(cell, all))
+                    ?.let { typedCell(it.value, column, choices) }
+                    ?: TypedCell(null, if (column.closedChoices) "'$shown' is not one of the choices." else "'$shown' is not a number.")
                 number == null -> TypedCell(null, "'$shown' is not a number.")
+                // Checked against all its choices, as the server checks it.
+                column.closedChoices && all!!.none { it.value == choiceText(number) } -> TypedCell(null, "'$shown' is not one of the choices.")
                 number is Long || !column.whole -> TypedCell(number)
                 // Whole, but past what a Double holds exactly, which a Long would invent digits for.
                 number.toDouble() == kotlin.math.floor(number.toDouble()) -> TypedCell(null, "'$shown' is too large a whole number.")
@@ -260,9 +279,8 @@ fun typedCell(text: String, column: TableColumn): TypedCell {
             val options = column.type.options
             val free = if (column.type.outerWhitespace == SchOuterWhitespace.keep) text else cell
             if (options == null) return TypedCell(free)
-            val chosen = options.firstOrNull { it.value == cell }
-                ?: options.firstOrNull { it.label.equals(cell, ignoreCase = true) }
-                ?: options.firstOrNull { it.value.equals(cell, ignoreCase = true) }
+            // By the row's choices first (issue #2169), whose labels are this row's; a value of another row's is still one.
+            val chosen = choices?.let { choiceNamed(cell, it) } ?: choiceNamed(cell, options)
             when {
                 chosen != null -> TypedCell(chosen.value)
                 column.closedChoices -> TypedCell(null, "'$shown' is not one of the choices.")
@@ -286,8 +304,9 @@ private fun choiceNamed(part: String, options: List<SchOption>): SchOption? =
  * open choice of free text holding a comma stays one. A part off a closed list is the cell's problem; an open list keeps
  * it as written. Nothing but separators is no value.
  */
-private fun typedChoices(cell: String, column: TableColumn): TypedCell {
-    val options = column.type.options.orEmpty()
+private fun typedChoices(cell: String, column: TableColumn, choices: List<SchOption>?): TypedCell {
+    // The row's choices first (issue #2169), then any other.
+    val options = (choices.orEmpty() + column.type.options.orEmpty()).distinct()
     fun parts(by: String) = cell.split(by).map { it.trim() }.filter { it.isNotEmpty() }
     val bySeparator = parts(DTAB.choiceSeparator)
     val byComma = if (DTAB.choiceSeparator !in cell && ',' in cell) parts(",") else emptyList()
@@ -313,8 +332,8 @@ private fun typedChoices(cell: String, column: TableColumn): TypedCell {
  * a number above all, which is kept as typed rather than rounded through a format -- and a cell that does not read as
  * its type, is left as it is.
  */
-fun canonicalText(text: String, column: TableColumn): String {
-    val typed = typedCell(text, column)
+fun canonicalText(text: String, column: TableColumn, choices: List<SchOption>? = column.type.options): String {
+    val typed = typedCell(text, column, choices)
     if (typed.problem != null) return text
     return when (val value = typed.value) {
         null -> ""
@@ -322,6 +341,8 @@ fun canonicalText(text: String, column: TableColumn): String {
         is LocalDate -> value.formatDay()
         is Instant -> momentCellText(value)
         is String -> if (column.type.options != null) value else text
+        // A number picked by its label (issue #2169) is stored as the number.
+        is Number -> if (column.type.options != null) choiceText(value) ?: text.trim() else text.trim()
         is List<*> -> value.joinToString(DTAB.choiceSeparator)
         else -> text.trim()
     }
@@ -477,7 +498,7 @@ fun readTable(rowType: SchType, parsed: CsvParsed, maxRows: Int = DTAB.defaultMa
             val column = at[i]
             // A computed column's cell is what a file says it was, never trusted: worked out below instead.
             if (column.isComputed) continue
-            val read = typedCell(cell, column)
+            val read = typedCell(cell, column, column.choicesInRow(at, cells))
             if (read.problem != null) {
                 typed = false
                 if (!add(TableProblem(rowNumber, column.name, "Row $rowNumber, ${column.label}: ${read.problem}"))) break

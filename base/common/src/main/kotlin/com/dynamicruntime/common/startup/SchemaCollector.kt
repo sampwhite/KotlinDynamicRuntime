@@ -7,26 +7,28 @@ import com.dynamicruntime.common.context.BOOT
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.endpoint.KdrEndpoint
 import com.dynamicruntime.common.endpoint.SchModule
+import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.filestore.FileBucketDef
+import com.dynamicruntime.common.gedra.GID
 import com.dynamicruntime.common.gedra.GedraConfig
 import com.dynamicruntime.common.gedra.GedraConfigCollector
 import com.dynamicruntime.common.gedra.GedraConfigIssue
-import com.dynamicruntime.common.gedra.reportConfigProblem
-import com.dynamicruntime.common.naming.componentNamespaceProblem
-import com.dynamicruntime.common.naming.declaredTypeProblem
-import com.dynamicruntime.common.naming.OwnedNameKind
-import com.dynamicruntime.common.naming.componentNameProblem
+import com.dynamicruntime.common.gedra.GedraCreateCheck
 import com.dynamicruntime.common.gedra.GedraPrepForSaveFn
 import com.dynamicruntime.common.gedra.GedraStateDeriver
-import com.dynamicruntime.common.gedra.GedraCreateCheck
 import com.dynamicruntime.common.gedra.GedraWriteGuard
 import com.dynamicruntime.common.gedra.GedraWriteHook
+import com.dynamicruntime.common.gedra.reportConfigProblem
 import com.dynamicruntime.common.gedra.workflow.WfFunctionCreation
-import com.dynamicruntime.common.schema.SchFunctionCreation
-import com.dynamicruntime.common.gedra.GID
-import com.dynamicruntime.common.exception.KdrException
-import com.dynamicruntime.common.filestore.FileBucketDef
 import com.dynamicruntime.common.job.JobDef
+import com.dynamicruntime.common.naming.OwnedNameKind
+import com.dynamicruntime.common.naming.componentNameProblem
+import com.dynamicruntime.common.naming.componentNamespaceProblem
+import com.dynamicruntime.common.naming.declaredTypeProblem
+import com.dynamicruntime.common.schema.SchFormOptionsProvider
+import com.dynamicruntime.common.schema.SchFunctionCreation
 import com.dynamicruntime.common.schema.SchOptionsProvider
+import com.dynamicruntime.common.schema.formlessProvider
 import com.dynamicruntime.common.sql.KdrTable
 
 /**
@@ -91,6 +93,21 @@ class SchemaCollector(
      * with `storedConfigMayName`. Any other is dropped from a stored definition, and refused when it is written.
      */
     val storedConfigMayName: MutableSet<String> = LinkedHashSet()
+
+    /**
+     * The providers among [optionsProviders] that read the form being edited (issue #2169), as registered: each is also in
+     * [optionsProviders], asked with no form, so every reader that knows no form asks it as it asks any other.
+     */
+    val formOptionsProviders: MutableMap<String, SchFormOptionsProvider> = LinkedHashMap()
+
+    /**
+     * Registers under [id] a provider that reads the form being edited (issue #2169), refusing a second provider of
+     * either kind under it.
+     */
+    fun addFormOptionsProvider(id: String, provider: SchFormOptionsProvider, storedConfigMayName: Boolean = false) {
+        addOptionsProvider(id, formlessProvider(provider), storedConfigMayName)
+        formOptionsProviders[id] = provider
+    }
 
     /**
      * Registers an options provider under [id], refusing a second one.
@@ -442,6 +459,9 @@ class SchemaCollector(
         module.optionsProviders.forEach { (id, provider) ->
             addOptionsProvider(id, provider, storedConfigMayName = id in module.storedConfigMayName)
         }
+        module.formOptionsProviders.forEach { (id, provider) ->
+            addFormOptionsProvider(id, provider, storedConfigMayName = id in module.storedConfigMayName)
+        }
     }
 
     /**
@@ -488,6 +508,7 @@ class SchemaCollector(
         c.gedraConfigs.absorbAll(gedraConfigs)
         c.sandboxOverlays.addAll(sandboxOverlays)
         c.optionsProviders.putAll(optionsProviders)
+        c.formOptionsProviders.putAll(formOptionsProviders)
         c.storedConfigMayName.addAll(storedConfigMayName)
         c.cfacts.putAll(cfacts)
         c.cfactSources.putAll(cfactSources)

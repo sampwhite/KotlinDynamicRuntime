@@ -287,6 +287,11 @@ class SchType(
      * [options] stays null for it.
      */
     val optionsSource: String? = null,
+    /**
+     * Custom `g-optionsBy` keyword (issue #2169): the sibling property whose value decides which of [options] are offered
+     * ([choicesFor]), or null for a list that is the same for every row. Presentation only; validation reads [options].
+     */
+    val optionsBy: String? = null,
 )
 
 /**

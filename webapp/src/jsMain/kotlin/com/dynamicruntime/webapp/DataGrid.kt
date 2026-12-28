@@ -710,7 +710,7 @@ private val GridEditor = FC<GridEditorProps> { props ->
                         }
                         g.columns.forEachIndexed { col, column ->
                             val label = column.label + if (column.required) " *" else ""
-                            sortableHeader(column, label, g.sort?.takeIf { it.col == col }, columnWidths) {
+                            sortableHeader(column, label, g.sort?.takeIf { it.col == col }, columnWidths, g.columns) {
                                 change { it?.sortByHeader(col) }
                             }
                         }
@@ -1025,13 +1025,13 @@ private val GridRowView = memo(
                     val needs = row.waiting[col]
                     val content: ChildrenBuilder.() -> Unit = {
                         when {
-                            edit != null -> cellEditor(column, edit, row.cells[col], props.handlers)
+                            edit != null -> cellEditor(column, edit, row.cells[col], props.handlers, column.choicesInRow(props.columns, row.cells))
                             // An empty computed cell of a row being filled in says what it waits on, not nothing.
                             needs != null && row.cells.any { it.isNotBlank() } -> span {
                                 className = ClassName("data-grid-waiting")
                                 +"needs ${needs.joinToString(", ")}"
                             }
-                            else -> +tableCellText(row.cells[col], column)
+                            else -> +tableCellText(row.cells[col], column, column.choicesInRow(props.columns, row.cells))
                         }
                     }
                     val refusal = props.refusal?.takeIf { col == props.refusedCol }
@@ -1058,7 +1058,14 @@ private val GridRowView = memo(
  * offers them; a day's calendar; or a box of text for anything else. A yes or no and a day begin with a box of text
  * instead when the edit began with a key typed, so `y` or a day typed goes where it is typed.
  */
-private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, cellText: String, handlers: GridHandlers) {
+private fun ChildrenBuilder.cellEditor(
+    column: TableColumn,
+    edit: GridEdit,
+    cellText: String,
+    handlers: GridHandlers,
+    /** The choices the cell's row offers ([TableColumn.choicesInRow], issue #2169). */
+    choices: List<SchOption>? = column.type.options,
+) {
     if (column.moment && !edit.typed) {
         momentEditor(edit, handlers)
         return
@@ -1070,7 +1077,7 @@ private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, cell
     // Several choices to a cell (issue #2011): a list to pick any of, or -- begun by a key -- a box of text, where they
     // are typed joined by ';' or ','.
     if (column.multiple && !edit.typed && column.type.options != null) {
-        multiChoiceEditor(column, edit.text, handlers)
+        multiChoiceEditor(column, edit.text, handlers, choices.orEmpty())
         return
     }
     if (column.multiple) {
@@ -1094,7 +1101,7 @@ private fun ChildrenBuilder.cellEditor(column: TableColumn, edit: GridEdit, cell
         choiceEditor(friendlyBooleanOptions, now, column.required, handlers)
         return
     }
-    val options = column.type.options
+    val options = choices
     if (options != null && column.closedChoices) {
         val now = options.firstOrNull { it.value == edit.text || it.label.equals(edit.text, ignoreCase = true) }?.value
         choiceEditor(options, now, column.required, handlers)
@@ -1165,9 +1172,8 @@ private fun ChildrenBuilder.openChoiceEditor(options: List<SchOption>, boxText: 
  * open list, a value typed and not yet added (by Enter) is added by Tab, as the list's own blur would add it; and a
  * value holding the separator is split as it is added, so the box shows the values the cell will hold.
  */
-private fun ChildrenBuilder.multiChoiceEditor(column: TableColumn, text: String, handlers: GridHandlers) {
-    val options = column.type.options.orEmpty()
-    val chosen = (typedCell(text, column).value as? List<*>)?.map { it.toString() }
+private fun ChildrenBuilder.multiChoiceEditor(column: TableColumn, text: String, handlers: GridHandlers, options: List<SchOption>) {
+    val chosen = (typedCell(text, column, options).value as? List<*>)?.map { it.toString() }
         ?: text.split(DTAB.choiceSeparator).map { it.trim() }.filter { it.isNotEmpty() }
     div {
         className = ClassName("data-grid-multi-editor")
@@ -1347,6 +1353,8 @@ internal fun ChildrenBuilder.sortableHeader(
     label: String,
     sorted: GridSort?,
     widths: ColumnWidths? = null,
+    /** The table's columns, which a column whose choices follow another names it by (issue #2169). */
+    columns: List<TableColumn> = emptyList(),
     onSort: () -> Unit,
 ) {
     th {
@@ -1369,7 +1377,7 @@ internal fun ChildrenBuilder.sortableHeader(
         }
         // A computed column (issue #1952) says what it is worked out from, and a choice column its choices (issue #1965),
         // in antd's tooltip on the label: a browser's own title waits a second or more, and this one a moment.
-        val tip = column.computed?.let { "Worked out from: ${it.text}" } ?: choicesTitle(column)
+        val tip = column.computed?.let { "Worked out from: ${it.text}" } ?: choicesTitle(column, columns)
         val sortButton: ChildrenBuilder.() -> Unit = { headerSortButton(column, label, sorted, onSort) }
         if (tip == null) {
             sortButton()

@@ -414,6 +414,10 @@ private fun fieldKindOf(prop: Map<String, Any?>): TraitFieldKind? {
     // read as text, either would be offered as free text.
     if (prop.containsKey(SCH.dRef) || prop[SCH.openOptions] == true || prop.containsKey(SCH.counter)) return null
     if (prop.containsKey(SCH.optionsSource)) return null
+    // Choices that follow another field (issue #2169) are none of the editor's kinds either, and nor is a number's list of
+    // choices: read as a plain number, a save would drop the list.
+    if (prop.containsKey(SCH.optionsBy)) return null
+    if ((prop[SCH.type] == SCT.number || prop[SCH.type] == SCT.integer) && prop.containsKey(SCH.options)) return null
     return when (prop[SCH.type]) {
         SCT.string -> when {
             prop.containsKey(SCH.options) -> TraitFieldKind.choice

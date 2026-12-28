@@ -5,9 +5,10 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrCxtBase
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.schema.SCH
-import com.dynamicruntime.common.schema.SchFailure
-import com.dynamicruntime.common.schema.SchOptionsProvider
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.SchFormOptionsProvider
+import com.dynamicruntime.common.schema.SchOptionsProvider
 import com.dynamicruntime.common.schema.SchProperty
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchTypeBuilder
@@ -405,8 +406,10 @@ class SchModule(
     val endpoints: List<KdrEndpoint>,
     /** Options providers declared in the same block, keyed by id (issue #413). Usually empty. */
     val optionsProviders: Map<String, SchOptionsProvider> = emptyMap(),
-    /** The ids among [optionsProviders] that a client's stored schema may name (issue #1193). */
+    /** The ids among [optionsProviders] and [formOptionsProviders] that a client's stored schema may name (issue #1193). */
     val storedConfigMayName: Set<String> = emptySet(),
+    /** Options providers declared in the same block that read the form being edited (issue #2169). Usually empty. */
+    val formOptionsProviders: Map<String, SchFormOptionsProvider> = emptyMap(),
     /** The namespace the block declares its types in, which its owning component's root is judged by (issue #950). */
     val namespace: String? = null,
     /**
@@ -446,8 +449,11 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
     /** Options providers declared in this block, keyed by id (issue #413). */
     val optionsProviders: MutableMap<String, SchOptionsProvider> = LinkedHashMap()
 
-    /** The ids among [optionsProviders] registered with `storedConfigMayName` (issue #1193). */
+    /** The ids among [optionsProviders] and [formOptionsProviders] registered with `storedConfigMayName` (issue #1193). */
     val storedConfigMayName: MutableSet<String> = LinkedHashSet()
+
+    /** Options providers declared in this block that read the form being edited (issue #2169), keyed by id. */
+    val formOptionsProviders: MutableMap<String, SchFormOptionsProvider> = LinkedHashMap()
 
     /**
      * Registers the callback that answers for `optionsSource(`[id]`)`, in the same block as the schema naming
@@ -470,6 +476,15 @@ class SchModuleBuilder(cxt: KdrCxt, namespace: String) : SchTypesBuilder(cxt, na
      */
     fun optionsProvider(id: String, storedConfigMayName: Boolean = false, provider: SchOptionsProvider) {
         optionsProviders[id] = provider
+        if (storedConfigMayName) this.storedConfigMayName.add(id)
+    }
+
+    /**
+     * As [optionsProvider], for a list that reads the form being edited (issue #2169): [provider] is handed the form a page
+     * draws, or none where there is no form. See [SchFormOptionsProvider].
+     */
+    fun formOptionsProvider(id: String, storedConfigMayName: Boolean = false, provider: SchFormOptionsProvider) {
+        formOptionsProviders[id] = provider
         if (storedConfigMayName) this.storedConfigMayName.add(id)
     }
 
@@ -873,7 +888,7 @@ fun schemaModule(
     build: SchModuleBuilder.() -> Unit,
 ): SchModule {
     val b = SchModuleBuilder(cxt, namespace).apply(build)
-    return SchModule(b.defs, b.endpoints, b.optionsProviders, b.storedConfigMayName, namespace, contributesTo)
+    return SchModule(b.defs, b.endpoints, b.optionsProviders, b.storedConfigMayName, b.formOptionsProviders, namespace, contributesTo)
 }
 
 /**

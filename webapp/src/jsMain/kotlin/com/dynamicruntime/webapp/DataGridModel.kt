@@ -174,7 +174,7 @@ fun gridRow(id: Int, cells: List<String>, rowType: SchType, columns: List<TableC
     val typed = LinkedHashMap<String, Any?>()
     columns.forEachIndexed { at, column ->
         if (column.isComputed) return@forEachIndexed
-        val read = typedCell(cells.getOrNull(at).orEmpty(), column)
+        val read = typedCell(cells.getOrNull(at).orEmpty(), column, column.choicesInRow(columns, cells))
         if (read.problem != null) problems[at] = read.problem!! else if (read.value != null) typed[column.name] = read.value
     }
     // The computed cells, from what reads: an input with a problem is one not there yet.
@@ -252,7 +252,7 @@ fun GridState.listValue(): List<Map<String, Any?>> = rows.map { row ->
             if (column.isComputed) return@forEachIndexed
             val text = row.cells[at]
             if (text.isBlank()) return@forEachIndexed
-            val read = typedCell(text, column)
+            val read = typedCell(text, column, column.choicesInRow(columns, row.cells))
             put(column.name, if (read.problem == null && read.value != null) jsonValueOf(read.value) else text.trim())
         }
     }
@@ -986,7 +986,9 @@ object GRIDK {
 fun rowMatchesFilter(cells: List<String>, columns: List<TableColumn>, needle: String): Boolean {
     val wanted = needle.trim().lowercase()
     if (wanted.isEmpty()) return true
-    return cells.indices.any { c -> columns.getOrNull(c)?.let { tableCellText(cells[c], it).lowercase().contains(wanted) } == true }
+    return cells.indices.any { c ->
+        columns.getOrNull(c)?.let { tableCellText(cells[c], it, it.choicesInRow(columns, cells)).lowercase().contains(wanted) } == true
+    }
 }
 
 /**
@@ -1156,11 +1158,12 @@ fun nextSort(current: GridSort?, col: Int): GridSort =
     if (current?.col == col) GridSort(col, !current.descending) else GridSort(col, false)
 
 /**
- * What a row sorts by in [column]: its typed value -- a choice by its label, so the order is the one a person reads --
- * or null when the cell is empty or has a problem.
+ * What a row sorts by in [column]: its typed value -- a choice by its label, so the order is the one a person reads, but
+ * a number by the number (issue #2169), so episode 10 comes after 9 -- or null when the cell is empty or has a problem.
  */
 private fun sortKey(row: GridRow, column: TableColumn): Any? {
     val value = row.typed[column.name] ?: return null
+    if (value is Number) return value
     val options = column.type.options ?: return value
     // Several choices (issue #2011): by their labels, as the cell shows them.
     if (value is List<*>) return value.joinToString(", ") { v -> options.firstOrNull { it.value == v }?.label ?: v.toString() }

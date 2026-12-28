@@ -18,8 +18,10 @@ import com.dynamicruntime.common.gedra.GedraTrait
 import com.dynamicruntime.common.gedra.formTraitName
 import com.dynamicruntime.common.gedra.ftypeOf
 import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.schema.SchOptionsForm
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.collectDefClosure
+import com.dynamicruntime.common.schema.providersForForm
 import com.dynamicruntime.common.schema.refName
 import com.dynamicruntime.common.schema.resolveDeliveredLayouts
 import com.dynamicruntime.common.schema.resolveOptionsSources
@@ -424,10 +426,11 @@ fun resolveWorkflowView(
         view[DSV.designBlock] = DesignView.workflowBlock(cxt, declared, defs, clientStore, store) + drawnTypes?.toBlock().orEmpty()
     }
     // Every sourced choice list of the traits drawn, as the endpoint catalog resolves them for a form off-workflow (issue
-    // #1902). A form's type offers those the caller may set, and the form's own, so the page offers no choice its save
-    // would refuse; the catalog, which knows no form, lists them all.
-    val sources = SchemaService.get(cxt).optionsProviders +
-        (FTYPE.optionsSource to { c: KdrCxt, _: String -> FTypeService.get(c).choicesFor(c, client, ftypeOf(formEntries)) })
+    // #1902), and a list that reads the form being edited handed this one (issue #2169): a form's type offers those the
+    // caller may set, and the form's own, so the page offers no choice its save would refuse; the catalog, which knows no
+    // form, lists them all.
+    val service = SchemaService.get(cxt)
+    val sources = providersForForm(service.optionsProviders, service.formOptionsProviders, SchOptionsForm(client, formEntries))
     view[SCH.dDefs] = resolveOptionsSources(cxt, defs, sources)
     if (lockedTraits.isNotEmpty()) view[WVF.lockedTraits] = lockedTraits
     if (editReverses.isNotEmpty()) view[WVF.editReverses] = editReverses

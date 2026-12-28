@@ -169,6 +169,9 @@ private val presentationKeys = setOf(
     // different source cannot change what this node accepts. A client swapping a *declared* list is a
     // different matter and stays under the narrowing rule below.
     SCH.optionsSource,
+    // Which choices a row is offered by another field's value (issue #2169) is presentation too: validation reads every
+    // choice, whichever a row is offered, so a client choosing what they follow accepts exactly what it did.
+    SCH.optionsBy,
     // A presentation hint (issue #540) is display-only and never consulted by validation, so a client may set
     // or change it as freely as a label. Absent from this list it would be refused as a validation change.
     SCH.presentation,

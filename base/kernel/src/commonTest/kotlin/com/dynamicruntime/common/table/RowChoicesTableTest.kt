@@ -1,0 +1,77 @@
+package com.dynamicruntime.common.table
+
+import com.dynamicruntime.common.schema.SCH
+import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.parseSchemaTypes
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/**
+ * A table whose column's choices follow another column of the row (issue #2169): a reading log's chapter by its section,
+ * both numbers. Each row is offered, and names its cells by, its own section's chapters.
+ */
+class RowChoicesTableTest {
+    private val reading: SchType = parseSchemaTypes(
+        mapOf(
+            "ns.Reading" to mapOf(
+                SCH.type to SCT.kObject,
+                SCH.properties to mapOf(
+                    "section" to mapOf(SCH.type to SCT.integer, SCH.title to "Section", SCH.options to listOf(1L, 2L)),
+                    "chapter" to mapOf(
+                        SCH.type to SCT.integer,
+                        SCH.title to "Chapter",
+                        SCH.optionsBy to "section",
+                        SCH.openOptions to true,
+                        SCH.options to listOf(
+                            mapOf(SCH.value to 1L, SCH.label to "1 · Opening", SCH.optionOf to 1L),
+                            mapOf(SCH.value to 2L, SCH.label to "2 · Middle", SCH.optionOf to 1L),
+                            mapOf(SCH.value to 1L, SCH.label to "1 · Return", SCH.optionOf to 2L),
+                        ),
+                    ),
+                    "note" to mapOf(SCH.type to SCT.string),
+                ),
+            ),
+        ),
+    ).getValue("ns.Reading")
+
+    private val columns = tableColumns(reading)
+    private val chapter = columns.first { it.name == "chapter" }
+    private val section = columns.first { it.name == "section" }
+
+    @Test
+    fun eachRowIsOfferedItsSectionsChapters() {
+        assertEquals(listOf("1 · Opening", "2 · Middle"), chapter.choicesInRow(columns, listOf("1", "", "")).orEmpty().map { it.label })
+        assertEquals(listOf("1 · Return"), chapter.choicesInRow(columns, listOf("2", "1", "")).orEmpty().map { it.label })
+        // A row with no section yet is offered every chapter, and a column following nothing its whole list.
+        assertEquals(3, chapter.choicesInRow(columns, listOf("", "", "")).orEmpty().size)
+        assertEquals(2, section.choicesInRow(columns, listOf("2", "", "")).orEmpty().size)
+        assertNull(columns.first { it.name == "note" }.choicesInRow(columns, listOf("1", "1", "x")))
+    }
+
+    @Test
+    fun aCellReadsAsItsRowsChoiceByNumberOrByLabel() {
+        val inSectionTwo = chapter.choicesInRow(columns, listOf("2", "", ""))
+        // By its number, or by the label its row gives it: either way the number is stored.
+        assertEquals(1L, typedCell("1", chapter, inSectionTwo).value)
+        assertEquals(1L, typedCell("1 · return", chapter, inSectionTwo).value)
+        assertEquals("1", canonicalText("1 · Return", chapter, inSectionTwo))
+        // Another section's label is still a chapter's, found among all of them.
+        assertEquals(2L, typedCell("2 · Middle", chapter, inSectionTwo).value)
+        // An open list takes a number it does not offer, and refuses what is neither a number nor a choice.
+        assertEquals(7L, typedCell("7", chapter, inSectionTwo).value)
+        assertEquals("'Prologue' is not a number.", typedCell("Prologue", chapter, inSectionTwo).problem)
+        // A closed number list refuses a number it does not hold, and names a label that is none.
+        assertEquals("'3' is not one of the choices.", typedCell("3", section).problem)
+        assertEquals("'Three' is not one of the choices.", typedCell("Three", section).problem)
+        assertEquals(2L, typedCell("2", section).value)
+    }
+
+    @Test
+    fun aFileReadsEachRowsLabelsByItsSection() {
+        val read = readTable(reading, "section,chapter,note\r\n1,2 · Middle,a\r\n2,1 · Return,b\r\n2,4,c\r\n")
+        assertEquals(emptyList(), read.problems.map { it.message })
+        assertEquals(listOf(2L, 1L, 4L), read.rows.map { it["chapter"] })
+    }
+}
