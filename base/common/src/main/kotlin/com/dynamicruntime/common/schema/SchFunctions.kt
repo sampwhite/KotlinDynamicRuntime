@@ -133,14 +133,14 @@ fun resolveWriteFunctions(
         val function = r.function ?: return@map r
         val pending = function.reads.firstOrNull { it in written && it !in writtenBefore }
         writtenBefore.addAll(function.writes)
-        when {
-            pending == null -> r
-            pending in function.writes -> SchFunctionResolution(r.usage, null, "'${function.fn}' reads '$pending', the value it computes.")
+        when (pending) {
+            null -> r
+            in function.writes -> SchFunctionResolution(r.usage, null, "'${function.fn}' reads '$pending', the value it computes.")
             else -> SchFunctionResolution(
                 r.usage,
                 null,
                 "'${function.fn}' reads '$pending', which a function after it computes; list that one first, by " +
-                    "'${SFU.priority}' or by order.",
+                        "'${SFU.priority}' or by order.",
             )
         }
     }
