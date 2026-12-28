@@ -38,7 +38,6 @@ import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOfStrings
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toOptStr
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -216,21 +215,35 @@ class FormStateTimingTest : StringSpec({
         p.isChecked() shouldBe false
     }
 
-    // A workflow has locked the purchase when the limit is raised. The recompute may not change a locked entry, and it then
-    // leaves every computed value of the form as stored, the title's among them. The form goes on counting as out of date,
-    // so once the form leaves the workflow the next recompute corrects both. (An entry held by its trait's write rule, which may
-    // never come to hold, is left out on its own instead: `TraitWriteRuleTest`.)
-    "a locked entry keeps the form's computed values as stored until the lock is gone" {
+    // A workflow has locked the purchase when the limit is raised. The recompute corrects the title, which nothing holds, and
+    // leaves the purchase as it was while people are looking it over. The form then counts as up to date. Once it leaves the
+    // workflow it counts as out of date again, so the next recompute corrects the purchase too, and the fact that follows it.
+    // (An entry held by its trait's write rule is left out in the same way: `TraitWriteRuleTest`.)
+    "a recompute leaves a locked entry's computed value as it was until the lock is gone, and refreshes the others" {
         val p = Purchase("statetiming2141e", amount = 500)
         p.engage("audit")
         p.buyer.expectError(EXC.conflict, GEP.patch, p.body(edit("spend", "amount" to 6))).toString() shouldContain "locked"
         write(p.client, limit = 1000)
         p.recompute()
-        (p.value("title", "heading") to p.value("spend", "size")) shouldBe ("Desk (100)" to "large")
-        GedraDataService.get(cxt).computedDataCurrent(cxt, p.row()) shouldBe false
-        p.engage("audit", engaged = false)
-        p.recompute()
-        (p.value("title", "heading") to p.value("spend", "size")) shouldBe ("Desk (1000)" to "small")
+        (p.value("title", "heading") to p.value("spend", "size")) shouldBe ("Desk (1000)" to "large")
         GedraDataService.get(cxt).computedDataCurrent(cxt, p.row()) shouldBe true
+        p.engage("audit", engaged = false)
+        GedraDataService.get(cxt).computedDataCurrent(cxt, p.row()) shouldBe false
+        p.recompute()
+        (p.value("spend", "size") to p.isLarge()) shouldBe ("small" to false)
+        GedraDataService.get(cxt).computedDataCurrent(cxt, p.row()) shouldBe true
+    }
+
+    // The purchase is locked and its size is out of date, since the limit was raised. The buyer changes the title, and the page
+    // sends the purchase back as it was read. The buyer changed nothing of it, so the title is saved and the purchase stays as it
+    // was, out of date and all. Had they changed the amount as well, the save would have been refused, title and all.
+    "a locked entry sent back as it was is no change, though its computed value is out of date" {
+        val p = Purchase("statetiming2175", amount = 500)
+        p.engage("audit")
+        write(p.client, limit = 1000)
+        p.save(edit("title", "text" to "Big desk"), edit("spend", "amount" to 500))
+        (p.value("title", "heading") to p.value("spend", "size")) shouldBe ("Big desk (1000)" to "large")
+        p.buyer.expectError(EXC.conflict, GEP.patch, p.body(edit("title", "text" to "Desk"), edit("spend", "amount" to 6)))
+        p.value("title", "text") shouldBe "Big desk"
     }
 })

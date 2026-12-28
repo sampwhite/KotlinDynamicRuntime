@@ -13,6 +13,7 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.filekind.DataFileFields
 import com.dynamicruntime.common.gedra.workflow.ApprovalEdits
 import com.dynamicruntime.common.gedra.workflow.StepAssignees
+import com.dynamicruntime.common.gedra.workflow.TraitLocks
 import com.dynamicruntime.common.gedra.workflow.TraitReadRules
 import com.dynamicruntime.common.gedra.workflow.TraitWriteRules
 import com.dynamicruntime.common.gedra.workflow.WorkflowPhases
@@ -1012,7 +1013,8 @@ class GedraDataService : ServiceInitializer {
     fun computedDataCurrent(cxt: KdrCxt, row: GedraDataRow): Boolean {
         val kind = row.gedraId.dataType ?: return true
         val gedraCxt = cxt.mkSubContext("computedData", row.client).also { it.userId = row.userId }
-        val recomputed = recomputedEntries(gedraCxt, row) { readState(gedraCxt, row.gedraId, ReadScope.unrestricted) } ?: return true
+        val states by lazy { readState(gedraCxt, row.gedraId, ReadScope.unrestricted) }
+        val recomputed = recomputedEntries(gedraCxt, row) { states } ?: return true
         return try {
             checkStoredEntries(gedraCxt, kind, recomputed, before = row.entries)
             false
@@ -1026,9 +1028,9 @@ class GedraDataService : ServiceInitializer {
      * when every entry comes out as stored; an unchanged entry is handed back as it was. [cxt] is in the gedra's own
      * client, whose types the functions belong to.
      *
-     * An entry its trait's write rule holds on the gedra's [states] (issue #2065) is as stored too. Such a rule may never
-     * come to hold, unlike a lock, which is released: left to the write guards, it would keep every other trait's values
-     * from being refreshed as well.
+     * An entry held on the gedra's [states] ([heldTraits]) is as stored too, so that it keeps no other trait's values from
+     * being refreshed, as it would if it were left to the write guards. Once nothing holds it, it comes out changed again,
+     * and the next recompute refreshes it.
      */
     private fun recomputedEntries(
         cxt: KdrCxt,
@@ -1050,9 +1052,23 @@ class GedraDataService : ServiceInitializer {
             }
         }
         if (changed.isEmpty()) return null
-        val held = TraitWriteRules.unmet(cxt, row.client, changed, states).map { it.traitId }.toSet()
+        val held = heldTraits(cxt, row, changed, states)
         if (held.containsAll(changed)) return null
         return out.mapIndexed { i, entry -> if (entry[GE.traitId].toOptStr() in held) row.entries[i] else entry }
+    }
+
+    /**
+     * Those of [traitIds] that may not be written on [row] now, by its [states]: by the trait's write rule (issue #2065),
+     * or because a workflow has locked it for [cxt]'s caller (issue #2175).
+     */
+    private fun heldTraits(
+        cxt: KdrCxt,
+        row: GedraDataRow,
+        traitIds: Set<String>,
+        states: () -> List<Map<String, Any?>>,
+    ): Set<String> {
+        val ruledOut = TraitWriteRules.unmet(cxt, row.client, traitIds, states).map { it.traitId }.toSet()
+        return ruledOut + TraitLocks.heldTraits(cxt, row, traitIds, states)
     }
 
     /**
@@ -1061,11 +1077,11 @@ class GedraDataService : ServiceInitializer {
      * entries then hold what is stored. A changed entry is stamped as an edit's is, by [cxt]'s acting user -- the
      * job, or whoever recalculated the client's forms.
      *
-     * The registered write guards judge it as they judge an edit, with no override: a trait a running workflow has
-     * locked keeps its stored values until the lock is released, and the next recompute after that stores them. One its
-     * write rule holds is left as stored on its own, and the others are refreshed ([recomputedEntries]).
-     * Recomputed values that would not validate are logged and left unstored, as derived state is. A problem the stored
-     * entries already have is not theirs ([checkStoredEntries]), and keeps none of them from being stored.
+     * An entry held by its trait's write rule or by a workflow's lock is left as stored on its own, and the others are
+     * refreshed ([recomputedEntries]). The registered write guards then judge the rest as they judge an edit, with no
+     * override, and one that refuses leaves all of them as stored. Recomputed values that would not validate are logged
+     * and left unstored, as derived state is. A problem the stored entries already have is not theirs
+     * ([checkStoredEntries]), and keeps none of them from being stored.
      */
     private fun refreshComputedData(cxt: KdrCxt, sqlCxt: SqlCxt, row: GedraDataRow): Boolean {
         val statesNow by lazy {
@@ -1980,10 +1996,10 @@ class GedraDataService : ServiceInitializer {
             ?.let { GedraDataRow.extract(gedraService, it) }
 
     /**
-     * Puts back as stored each entry of [byKey] that its trait's write rule holds (issue #2065) and the edits change only in
-     * what the server fills, its [outcomes] then saying nothing was applied. A page sends back what it was given, and a
+     * Puts back as stored each entry of [byKey] that may not be written now ([heldTraits]) and the edits change only in what
+     * the server fills, its [outcomes] then saying nothing was applied. A page sends back what it was given, and a
      * computed value gone stale since would otherwise read as a change to the trait, and refuse the whole patch. A change a
-     * person made is left for the rule's guard to refuse.
+     * person made is left for the guard of the rule or the lock to judge.
      */
     private fun keepHeldAsStored(
         cxt: KdrCxt,
@@ -1995,7 +2011,7 @@ class GedraDataService : ServiceInitializer {
     ) {
         val changed = outcomes.filter { it.applied }.map { it.traitId }.toSet()
         if (changed.isEmpty()) return
-        val held = TraitWriteRules.unmet(cxt, row.client, changed, states).map { it.traitId }.toSet()
+        val held = heldTraits(cxt, row, changed, states)
         if (held.isEmpty()) return
         val stored = keyEntries(row.entries, pkFieldsOf)
         fun keysOf(traitId: String, of: Map<String, Map<String, Any?>>) = of.filterValues { it[GE.traitId].toOptStr() == traitId }.keys

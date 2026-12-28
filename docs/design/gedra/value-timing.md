@@ -217,13 +217,16 @@ or by the recompute. A save of another entry on the same form leaves it. Then it
 | --- | --- | --- |
 | is free | corrected | up to date |
 | may not be written, by its trait's write rule | kept as it was; other entries are corrected | up to date, though it holds an old figure |
-| is locked by a workflow | kept as it was, **and so is every other computed value of the form** | out of date, so it is corrected once the lock is gone |
+| is locked by a workflow | kept as it was; other entries are corrected | up to date, though it holds an old figure |
 | was shown by an approval that does not lock it | corrected; **the approval stands** | up to date |
+
+Once the write rule allows the entry to be written again, or the lock is gone, the form counts as out of date, and the next
+recompute corrects the entry. A page that sends a protected entry back as it was does not stop the person from saving the rest.
 
 The recompute also leaves every entry as it was when the new figures would break a rule that the old ones did not.
 
-**Why.** A write rule may never allow the entry to be written again, so the recompute settles for the other entries. A lock is
-temporary, so the recompute waits for it. Approvals are taken back when a person changes an answer, and here nobody has.
+**Why.** A protected entry should stay as people saw it, and the rest of the form has no reason to wait for it. Approvals are
+taken back when a person changes an answer, and here nobody has.
 
 **Configuring it.** A figure that somebody signs should not move afterward. Give its trait a write rule that stops holding
 once it is approved, or lock it in the workflow that approves it. Do not count on `reverseOnEdit` to notice a corrected
@@ -237,7 +240,9 @@ publishes its changes, the impact report says which forms a new formula would ch
 - `SchemaWriteFunctionsTest`: "a recompute that would itself leave a problem is left out, the values staying as stored"
 - `TraitWriteRuleTest`: "a recompute leaves a held trait's computed value as it was, and refreshes the others"
 - `TraitWriteRuleTest`: "a held trait sent back as it was is no change, though its computed value is out of date"
-- `FormStateTimingTest`: "a locked entry keeps the form's computed values as stored until the lock is gone"
+- `FormStateTimingTest`: "a recompute leaves a locked entry's computed value as it was until the lock is gone, and
+  refreshes the others"
+- `FormStateTimingTest`: "a locked entry sent back as it was is no change, though its computed value is out of date"
 - `FormStateTimingTest`: "an approval stands when the recompute corrects a figure it approved"
 
 ### A computed value its own field does not accept
@@ -463,12 +468,11 @@ that shows it.
   replaces somebody who no longer qualifies. See
   [An assigned user who no longer qualifies](#an-assigned-user-who-no-longer-qualifies).
   - `AssignUserFlowTest`: "an edit of anything else replaces a user who no longer qualifies"
-- **A lock on one entry keeps every computed value of the form out of date.** Rule 4 would hold back only the locked entry's,
-  which is what a write rule does. See [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
-  - `FormStateTimingTest`: "a locked entry keeps the form's computed values as stored until the lock is gone"
-- **A figure held by a write rule counts as up to date.** By rule 4 it is not, since the formula would now give another. See
-  [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
+- **A figure held by a write rule or a lock counts as up to date.** By rule 4 it is not, since the formula would now give
+  another. See [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
   - `TraitWriteRuleTest`: "a recompute leaves a held trait's computed value as it was, and refreshes the others"
+  - `FormStateTimingTest`: "a recompute leaves a locked entry's computed value as it was until the lock is gone, and
+    refreshes the others"
 - **An approval stands over a figure the recompute has corrected.** Rule 3 keeps the approval and rule 4 corrects the figure,
   so the approval is now of a figure that nobody approved. See
   [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
