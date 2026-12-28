@@ -538,10 +538,11 @@ under `g-onWrite` -- `computeValue`, say, which stores a script's value over the
 field -- so a stored or client-designed trait can carry one, not only a trait in source code. It runs on every write,
 after an edit is merged, and a value that cannot be computed clears the field rather than failing the write. A function
 is also handed the entry as stored before the write, so one can keep what it stored: `stampWhen` (#2032) stores the time
-a condition became true, kept while it stays true and cleared when it does not, whatever a caller sends. A
-changed function reaches stored forms through the derived-state recompute, and the publish impact report counts the
-forms it would change. A derived value never takes part in whether a form is complete. This replaces the on-read
-`GedraDataDeriver` of #712, which only source code could bind, and to one trait id.
+of the save that made a condition true, kept while it stays true and cleared when it does not, whatever a caller sends.
+Where the condition was true already and there is no time, it stays blank (#2177). A changed function reaches stored forms
+through the derived-state recompute, and the publish impact report counts the forms it would change. A derived value never
+takes part in whether a form is complete. This replaces the on-read `GedraDataDeriver` of #712, which only source code could
+bind, and to one trait id.
 
 The object form, for derivations a user authors, is still intent. So are *interactive* derivations, computed in the
 form as the user types; both wait on a script language. See [Deferred](#deferred).

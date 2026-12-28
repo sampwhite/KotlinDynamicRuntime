@@ -2109,9 +2109,15 @@ class GedraDataService : ServiceInitializer {
         // Last, who wrote it (issue #1937): judged on everything else, so an edit changing nothing adds nobody.
         val gated = gate.write(edit.traitId, existingData, settled(assembled, written = false))
         val computed = onWrite(edit.traitId, defaults(edit.traitId, gated), existingData)
-        // A computed value may rule a field out too, known only now; the gate still keeps what it hides.
+        // A computed value may rule a field out too, known only now; the gate still keeps what it hides. The functions then
+        // run again without it (issue #2177), as they would at the next recompute.
         val ruled = settled(computed, written = true)
-        val data = writers(edit.traitId, existingData, if (ruled == computed) computed else gate.write(edit.traitId, existingData, ruled))
+        val written = if (ruled == computed) {
+            computed
+        } else {
+            onWrite(edit.traitId, gate.write(edit.traitId, existingData, ruled), existingData)
+        }
+        val data = writers(edit.traitId, existingData, written)
         // Diff before stamp (issue #626): an update whose data equals what is stored changes nothing, so the
         // entry -- and its `updated` stamps -- is left as it is, and the edit reports not-applied. Covers a
         // `replace` with identical data and a `merge` that resolves to it. `GedraEditOutcome.applied` then means
@@ -2295,7 +2301,10 @@ class GedraDataService : ServiceInitializer {
      * for a trait whose type declares none, or that this client does not carry.
      *
      * Then the defaults a condition on a computed value asks for (issue #2111), of the data or of an object in it, which
-     * could not be read until now: the functions do not see those.
+     * could not be read until now. When that fills one in, the functions run once more over the data that has it (issue
+     * #2177), as the next recompute would: a function that reads the default would otherwise be a write late, and
+     * `stampWhen` would by then take its condition for true already. They are given the stored data brought up to date in
+     * the same way, so a default only the configuration has added is no event at a recompute.
      */
     private fun writeFunctionsOf(cxt: KdrCxt, kind: GedraDataType): (String, Map<String, Any?>, Map<String, Any?>?) -> Map<String, Any?> {
         val union = clientUnion(cxt, kind)
@@ -2305,9 +2314,19 @@ class GedraDataService : ServiceInitializer {
         return { traitId, data, stored ->
             val dataType = traitDataTypeIn(union, traitId)
             val functions = dataType?.let { schema.writeFunctionsFor(cxt, it) }.orEmpty()
-            val computed = if (functions.isEmpty()) data else runWriteFunctions(cxt, functions, data, stored)
+            fun run(over: Map<String, Any?>, before: Map<String, Any?>?) =
+                if (functions.isEmpty()) over else runWriteFunctions(cxt, functions, over, before)
+            val computed = run(data, stored)
             if (dataType != null && awaiting.getOrPut(traitId) { awaitsWriteWithin(dataType) }) {
-                withDefaults(dataType, computed, written = true)
+                fun filled(computed: Map<String, Any?>) = withDefaults(dataType, computed, written = true)
+                val whole = filled(computed)
+                if (whole === computed) {
+                    computed
+                } else {
+                    // A recompute passes the stored data as both, and does so here too.
+                    val before = if (stored === data) whole else stored?.let { filled(run(it, it)) }
+                    filled(run(whole, before))
+                }
             } else {
                 computed
             }

@@ -14,6 +14,7 @@ import com.dynamicruntime.common.schema.SchFunction
 import com.dynamicruntime.common.schema.SchFunctionCreation
 import com.dynamicruntime.common.schema.SchFunctionUsage
 import com.dynamicruntime.common.schema.SchInitTypeCache
+import com.dynamicruntime.common.schema.SchStoredData
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchWriteFunction
 import com.dynamicruntime.common.schema.declaresPath
@@ -101,22 +102,23 @@ class AssignUserFn(
         UserFieldLabels.paths(field.userLabels).forEach { add(it.substringBefore('.')) }
     }
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?> {
+    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
         // A save changing nothing a caller supplies -- a re-sent entry, or a recompute, even one whose other functions'
         // values move -- names nobody, so stored data is never reassigned behind anyone's back. Compared as JSON values
-        // (issue #2060): a date may arrive coerced, and is stored as text.
+        // (issue #2060), so a value that is only written another way is no change.
+        val before = stored?.data
         val ignored = derived + target
-        if (stored != null && jsonEquals(stored, data, ignoreKeys = ignored)) return data
+        if (before != null && jsonEquals(before, data, ignoreKeys = ignored)) return data
         if (expression != null && !holds(cxt, expression, data)) return data
         val labels = UserFieldLabels.resolve(field.userLabels, data) ?: return data
         val current = data[target].toOptStr()?.trim()?.ifEmpty { null }
-        val held = stored?.get(target).toOptStr()?.trim()?.ifEmpty { null }
+        val held = before?.get(target).toOptStr()?.trim()?.ifEmpty { null }
         // Named by the caller: theirs, which the save's user check judges.
         if (current != null && current != held) return data
         // Empty on a save that leaves what this reads as it was -- a step given back, a note added -- stays empty: only
         // routing the entry, or routing it again, asks for a user. A form clears the field as the region changes, so a move
         // with the field cleared is a routing like any other.
-        if (current == null && stored != null && reads.all { jsonEquals(stored[it], data[it]) }) return data
+        if (current == null && before != null && reads.all { jsonEquals(before[it], data[it]) }) return data
         val client = cxt.client
         val users = UserService.get(cxt)
         if (current != null) {

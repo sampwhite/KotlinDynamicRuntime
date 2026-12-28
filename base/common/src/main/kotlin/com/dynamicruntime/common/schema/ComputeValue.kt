@@ -56,7 +56,7 @@ class ComputeValueFn(
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = (expression.paths.required + expression.paths.optional).map { it.substringBefore('.') }.toSet()
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: Map<String, Any?>?): Map<String, Any?> {
+    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
         val value = try {
             expression.evaluate(data)
         } catch (e: KdrException) {
