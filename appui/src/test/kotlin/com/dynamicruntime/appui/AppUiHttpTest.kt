@@ -200,7 +200,11 @@ class AppUiHttpTest : StringSpec({
         val gated = SectionAccess.rules.values.filter { it.isGated }.map { it.section }
         // The names a page has shared with a section, so the test covers what it is for.
         gated shouldContainAll listOf("profile", "files", "operator")
-        for (path in (UiPages.declared.map { it.path } + gated + gated.map { "$it/x" }).distinct()) {
+        for (path in buildList {
+            UiPages.declared.mapTo(this) { it.path }
+            addAll(gated)
+            gated.mapTo(this) { "$it/x" }
+        }.distinct()) {
             withClue("/wa/$path") {
                 val page = c.sendGetRequestRaw("/wa/$path")
                 page.rptStatusCode shouldBe EXC.ok
