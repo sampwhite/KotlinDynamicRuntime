@@ -323,7 +323,8 @@ again. The first time is not kept. Where the answer is already yes and there is 
 it stays blank. Neither the recompute nor an edit of something else sets it.
 
 The condition may also read a computed value. A corrected formula that makes it true sets no stamp, whether the recompute or an
-edit comes first. One that makes it no longer true clears the stamp.
+edit comes first. One that makes it no longer true clears the stamp. Where a computed value calls for another field, and that
+field has a default, the condition may read the default too: the save that fills it in sets the stamp.
 
 **Why.** The stamp says since when something has been true. Only a save that makes it true can say so. Any other time would
 look like a real one and be wrong, and nobody could correct it, since a stamp that is sent is ignored.
@@ -342,6 +343,9 @@ the trait an ordinary date field for them.
 - `StampWhenFlowTest`: "a recompute keeps the stamp, and finds the form current"
 - `StampWhenFlowTest`: "what was true before the stamp existed stays without one, until it is made true again"
 - `StampWhenFlowTest`: "an imported form is stamped with the time of the import"
+- `StampWhenFlowTest`: "a default that only the configuration has added is given no time by the recompute"
+- `ComputedConditionTest`: "what is worked out from a default that a computed value asks for is stored by the same save"
+- `PageFieldsTest`: "a field cleared by a computed value is gone for a time stamp that asks about it"
 
 ### An assigned user who no longer qualifies
 

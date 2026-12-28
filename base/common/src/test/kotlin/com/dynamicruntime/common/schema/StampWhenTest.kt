@@ -36,6 +36,7 @@ class StampWhenTest : StringSpec({
                     derived = true
                 }
                 property("plainAt", "A date-time anyone may set.") { dateTime() }
+                property("savedBy", "Who saved it.") { writers() }
                 onWrite(*usages)
             }
         },
@@ -154,6 +155,7 @@ class StampWhenTest : StringSpec({
         problems(dataType(stampWhen("missing", "released"))).single() shouldContain "declares no property 'missing'"
         problems(dataType(stampWhen("releasedAt", "released &&"))).single() shouldContain "does not parse"
         problems(dataType(stampWhen("releasedAt", "shipped"))).single() shouldContain "reads 'shipped'"
+        problems(dataType(stampWhen("releasedAt", "savedBy != null"))).single() shouldContain "only after the functions have run"
         problems(dataType(stampWhen("releasedAt", "releasedAt != null"))).single() shouldContain "the value it computes"
     }
 })

@@ -28,6 +28,7 @@ import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.schema.computeValue
 import com.dynamicruntime.common.schema.stampWhen
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -235,6 +236,45 @@ class StampWhenFlowTest : StringSpec({
         change(mapOf("released" to false))
         change(mapOf("released" to true))
         data()["releasedAt"].toOptStr().shouldNotBeNull()
+    }
+
+    // A form was filled in before its client asked who reviews a large amount, and dated the review. The recompute gives the form the
+    // default reviewer that the new configuration asks for. Nobody sent it to review, so it has no date, and the form is up
+    // to date after that one recompute.
+    "a default that only the configuration has added is given no time by the recompute" {
+        val other = "stamp2177c"
+        fun write(reviewed: Boolean) {
+            val config = gedraConfig(cxt, "main", clientNamespace(other), other) {
+                defineClient(
+                    ClientDef(
+                        clientId = other, name = other, usageType = ClientUsageType.dev,
+                        audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
+                    ),
+                )
+                trait("ReleaseEntry", trait, setOf(GedraDataType.formDoc), "A purchase.") {
+                    property("amount", "How much.") { type = SCT.integer }
+                    property("large", "Whether it is over 100.") { type = SCT.boolean; derived = true }
+                    if (reviewed) {
+                        property("review", "Who looks at it.") { default = "manager" }
+                        property("reviewAt", "When it went to review.") { dateTime(); derived = true }
+                        presentWhen("review", on = "large", value = true)
+                        onWrite(computeValue("large", "amount > 100"), stampWhen("reviewAt", "review == 'manager'"))
+                    } else {
+                        onWrite(computeValue("large", "amount > 100"))
+                    }
+                }
+            }
+            GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", other), config)
+            GedraConfigReload.reloadClient(cxt, other)
+        }
+        write(reviewed = false)
+        val entry = mapOf(GE.traitId to trait, GE.data to mapOf("amount" to 500))
+        val formId = service().createGedra(ownerOf(other), GedraDataType.formDoc, listOf(entry)).gedraId.fullId
+        write(reviewed = true)
+        fun row() = service().queryGedra(cxt, formId, GedraDataType.formDoc, ReadScope.unrestricted)!!
+        service().recomputeDerivedState(cxt, row())
+        row().entries.single()[GE.data].toJsonMapOrEmpty() shouldBe mapOf("amount" to 500L, "large" to true, "review" to "manager")
+        service().computedDataCurrent(cxt, row()) shouldBe true
     }
 
     // An administrator imports a form that was released elsewhere, and its release date is in the file. The form is a new one here,

@@ -106,7 +106,9 @@ class StampWhenFn(
  * Builds a [StampWhenFn] from a usage (issue #2032), holding it to the type it runs on: the target must be a property
  * the type declares `g-derived` and does not gate with `g-visibleWhen` ([derivedTargetProblem], as `computeValue`'s), and
  * a date and time (`format: date-time`); the script must parse, pull no fragment copy, and read only properties the type
- * declares. Registered in `CommonComponent` through `SchemaCollector.addSchemaFunction`.
+ * declares, none of them a `g-writers` list: a write adds to that after its functions have run, so a condition on it would
+ * be true already the first time it is seen, and never stamped (issue #2177). Registered in `CommonComponent` through
+ * `SchemaCollector.addSchemaFunction`.
  */
 object StampWhenCreation : SchFunctionCreation {
     override val fn: String = SWHEN.fn
@@ -157,6 +159,9 @@ object StampWhenCreation : SchFunctionCreation {
         val read = expression.paths.required + expression.paths.optional
         read.firstOrNull { !declaresPath(dataType, it) }?.let {
             refuse("the script reads '$it', which the type does not declare.")
+        }
+        read.map { it.substringBefore('.') }.firstOrNull { dataType.properties[it]?.valueType?.writers == true }?.let {
+            refuse("the script reads '$it' ('${SCH.writers}'), which is filled in only after the functions have run.")
         }
         return StampWhenFn(usage.priority, target, expression, targetType)
     }

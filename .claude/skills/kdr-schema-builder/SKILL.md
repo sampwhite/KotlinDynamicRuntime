@@ -570,7 +570,8 @@ type("ExpenseData") {
 - **A condition may be on a computed field** (issue #2111): `presentWhen("why", on = "large", value = true)`, with `large`
   worked out on write. The value is not known until then (`SchCondition.awaitsWrite`), so a request is neither refused nor
   given a default by it, and a value the caller sends or the form stored before is not read: what will be stored is
-  checked with the new one, after which the defaults it asks for are filled in (the functions do not see those). What a
+  checked with the new one, after which the defaults it asks for are filled in, and the functions run once more over the
+  data that has them (issue #2177). What a
   workflow's layout requires of such a field is asked then too (`WorkflowFormRules.requireMetAsWritten`). A form
   being filled in always offers the field, unmarked, and the save says if it was wanted or not; word the field's
   description to say when. A counter's field under such a condition is given its id by the server on a create; an edit
@@ -630,7 +631,8 @@ type("ExpenseData") {
   sets the time (issue #2177): where the entry was true already with no time stored, as on one older than the stamp, an
   edit leaves it blank, and a recompute, which passes the stored data as both, never sets one. "Already" is judged on
   `stored.computedNow`, the stored data with the functions before this one run over it, so a corrected formula is no
-  event. Checked when loaded as `computeValue` is, and the target must be a date-time.
+  event. Checked when loaded as `computeValue` is; the target must be a date-time, and the condition may not read a
+  `g-writers` list, which a write adds to only after its functions have run.
 - **A user named by the server: `assignUser`** (issue #2050, `user/AssignUser.kt`) is the fourth kind. It fills a user
   field (`gedra-user`) with, of the active users of the form's client holding the field's resolved `g-userLabels`, the one
   with the fewest steps still waiting on them across the client's forms (`GedraDataService.openAssignedSteps`, a count

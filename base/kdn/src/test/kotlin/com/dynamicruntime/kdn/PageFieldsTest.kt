@@ -25,6 +25,7 @@ import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SL
 import com.dynamicruntime.common.schema.SLM
 import com.dynamicruntime.common.schema.computeValue
+import com.dynamicruntime.common.schema.stampWhen
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -81,10 +82,20 @@ class PageFieldsTest : StringSpec({
             onWrite(computeValue("large", "amount > 100"))
             presentWhen("approver", on = "large", value = true)
         }
+        // A purchase that is dated when it comes to have no approver.
+        trait("OrderEntry", "order", setOf(GedraDataType.formDoc), "A purchase, dated when it has no approver.") {
+            property("amount", "How much.") { type = SCT.integer }
+            property("large", "Whether it is over 100.") { type = SCT.boolean; derived = true }
+            property("approver", "Who approved it.")
+            property("freeAt", "When it came to have no approver.") { dateTime(); derived = true }
+            onWrite(computeValue("large", "amount > 100"), stampWhen("freeAt", "(approver ?: '') == ''"))
+            presentWhen("approver", on = "large", value = true)
+        }
         workflow("start", WfEntry.creation) {
             task("all", "All of it") {
                 trait("problem", required = false)
                 trait("spend", required = false)
+                trait("order", required = false)
                 trait("notes", required = false)
                 trait("yearly", required = false)
                 save("create", "Create")
@@ -94,6 +105,7 @@ class PageFieldsTest : StringSpec({
             task("all", "All of it") {
                 trait("problem", required = false)
                 trait("spend", required = false)
+                trait("order", required = false)
                 trait("notes", required = false)
                 trait("yearly", required = false)
                 save("save", "Save", WfSaveKind.edit)
@@ -245,6 +257,17 @@ class PageFieldsTest : StringSpec({
         val spend = entry("spend", mapOf("amount" to 50, "approver" to "Kim"))
         user.postData(savePath, edit(form, listOf(spend), mapOf("spend" to listOf("amount"))))
         stored(form, "spend") shouldBe listOf(mapOf("amount" to 50L, "large" to false))
+    }
+
+    // The same again, for a purchase that is dated when it comes to have no approver. The save that clears the approver is the one
+    // that dates it, though the approver was still there when the page sent it.
+    "a field cleared by a computed value is gone for a time stamp that asks about it" {
+        val form = newForm(entry("order", mapOf("amount" to 500, "approver" to "Kim")))
+        stored(form, "order").single().containsKey("freeAt") shouldBe false
+        user.postData(savePath, edit(form, listOf(entry("order", mapOf("amount" to 50))), mapOf("order" to listOf("amount"))))
+        val now = stored(form, "order").single()
+        (now - "freeAt") shouldBe mapOf("amount" to 50L, "large" to false)
+        now.containsKey("freeAt") shouldBe true
     }
 
     // The same lowered amount, from a page that does show the approver, still filled in. The save is refused, naming the approver,
