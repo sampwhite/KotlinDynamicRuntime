@@ -112,6 +112,14 @@ val embedDocs = tasks.register<Copy>("embedDocs") {
     into(layout.buildDirectory.dir("docResources/md-docs"))
 }
 
+// The committed reference of every environment variable (issue #2188), so a node knows the variables whose declarations it
+// has not loaded yet: its startup log names those that are set, and warns only of a name that is no variable at all. `check`
+// holds the copy to the code (`refDocsTest`), so the list cannot fall behind. Not among `md-docs`, since no page serves it.
+val embedEnvVars = tasks.register<Copy>("embedEnvVars") {
+    from(layout.projectDirectory.file("../../docs/reference/environment-variables.md"))
+    into(layout.buildDirectory.dir("docResources/env-vars"))
+}
+
 // The images the README shows (issue #1510), kept once in docs/images/ so GitHub draws them from the file, and copied
 // onto the classpath as component images so the app serves the same file (the kdr-images skill; kdn's `embedImages`).
 val embedImages = tasks.register<Copy>("embedImages") {
@@ -219,7 +227,7 @@ sourceSets {
 }
 
 tasks.named("processResources") {
-    dependsOn(embedDocs, embedImages, embedBuildInfo)
+    dependsOn(embedDocs, embedEnvVars, embedImages, embedBuildInfo)
 }
 
 // RepoDocLinksTest (issues #1294, #1474) reads the repository's Markdown straight from the tree, not from the

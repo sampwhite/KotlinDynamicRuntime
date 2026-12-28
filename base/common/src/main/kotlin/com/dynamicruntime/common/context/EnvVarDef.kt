@@ -48,6 +48,12 @@ class EnvVarDef(
      * because the read it was meant for has already happened. The boot refuses a flavor that tries.
      */
     val bootstrap: Boolean = false,
+    /**
+     * Whether the variable's **value must not be shown** (issue #2188): the startup log and the operator's views say
+     * that it is set, and where it came from, and not to what. No variable needs it while a secret is kept in the
+     * secrets file and a variable only names the entry there; it is here so that one added later is not logged.
+     */
+    val sensitive: Boolean = false,
 ) {
     init {
         EnvVarRegistry.register(this)

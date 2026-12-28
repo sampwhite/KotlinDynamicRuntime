@@ -35,7 +35,8 @@ consults the running instance's config *before* the real process environment, an
 role-prefixed name (`KDR_EDGE_PORT`) before the plain one. Every declared variable is listed, by area, in
 [the environment variables reference](../reference/environment-variables.md), made from the declarations. A running
 node serves the ones it has read — each variable and the value it resolved to there — at the `operator` endpoint
-`/operator/env/reference`.
+`/operator/env/reference`, and its startup log lists every one that is set. A variable whose value must not be shown in
+either is declared `sensitive`. A secret itself stays in the secrets file, never in a variable.
 
 * Generally, we will choose to write our own code instead of using a library to implement a feature. We will still
 use core libraries such as Jetty and libraries to interact with third parties such as AWS. If we do use libraries,

@@ -14,7 +14,10 @@ object REFDOC {
     /** The index of the references, which is also the directory's index on GitHub. */
     const val indexPath = "${dir}README.md"
 
-    /** The environment variables' reference, which no server serves: a node knows only the variables it has read. */
+    /**
+     * The environment variables' reference, which no server serves: it covers every component of the repository, not one
+     * deployment's. A node does have its text, to know a variable's name by (issue #2188).
+     */
     const val envVarsPath = "${dir}environment-variables.md"
 
     /** The endpoint index, which no server serves either: a node holds only its own deployment's components. */

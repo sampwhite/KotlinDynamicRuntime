@@ -3,7 +3,7 @@
 
 Every environment variable the runtime reads, by area, with what it does and what applies when it is unset. A variable is read only through its declaration in the code, so this list is complete: a name not here is not read. A deployment reads only the variables of the components it carries.
 
-A variable is set in the process environment, or as an entry of the instance config, which wins over it; a workspace's `default-environment-variables.properties` supplies those the environment leaves unset (see `KDR_DEFAULTS_FILE`). On a node with a boot role, a name carrying the role wins over the plain one: `KDR_EDGE_PORT` over `KDR_PORT` on an edge. A deployment flavor may default a variable nothing else sets. A running node's operator view, `GET /operator/env/reference`, lists the variables it has read, with the value each resolved to and where the value came from.
+A variable is set in the process environment, or as an entry of the instance config, which wins over it; a workspace's `default-environment-variables.properties` supplies those the environment leaves unset (see `KDR_DEFAULTS_FILE`). On a node with a boot role, a name carrying the role wins over the plain one: `KDR_EDGE_PORT` over `KDR_PORT` on an edge. A deployment flavor may default a variable nothing else sets. A node's startup log lists every variable that is set, with its value and where it came from, and warns of a `KDR_` name it does not know. A running node's operator view, `GET /operator/env/reference`, lists the variables it has read, with the value each resolved to and where the value came from.
 
 ## Application
 
@@ -606,8 +606,10 @@ The most turns (messages sent to the assistant) one user may start in an hour.
 
 **Everything above this section is generated** from the declarations themselves, every one the repository's modules
 make, so it cannot disagree with what the runtime reads. Unlike the other references, it is not served on the
-**Documents** page: a running node knows only the variables it has read so far, and its operator view,
-`GET /operator/env/reference`, lists those with the value each resolved to there. `./gradlew :launch:refDocsDump`
+**Documents** page, since it covers every component in the repository and a deployment runs only some. A node's operator
+view, `GET /operator/env/reference`, lists the variables that node has read so far, with the value each resolved to
+there. A build embeds this file, so that the startup log can name every variable that is set, whether or not anything has
+read it yet, and warn of a `KDR_` name that is not here. `./gradlew :launch:refDocsDump`
 copies it into this file, and the suite fails while the copy is behind the code, so edit the declaration (below),
 never the copy.
 

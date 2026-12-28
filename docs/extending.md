@@ -45,7 +45,7 @@ tested, and released. See *Where config comes from, and where it goes* in
 
 | What | How | In depth |
 |---|---|---|
-| **Settings** | Environment variables, each declared once in code. A running node lists them all, with their resolved values, at `/operator/env/reference`. | [README, Configuration](../README.md#configuration) |
+| **Settings** | Environment variables, each declared once in code. A node's startup log lists every one that is set, and a running node describes the ones it has read, with their resolved values, at `/operator/env/reference`. | [README, Configuration](../README.md#configuration) |
 | **Configuration in code** | An `AppConfigApplier`, discovered at startup and chosen by `KDR_CUSTOM_CONFIG`, sets instance configuration that no environment variable reaches. `kdr-create-config` scaffolds one. | [`examples/custom-config.md`](../examples/custom-config.md) |
 | **Its own modules and components** | The deployment's `settings.gradle.kts`, which is not version-controlled, adds modules to the build. A module's components are then discovered the same way as the runtime's own. | [`examples/settings.gradle.kts.example`](../examples/settings.gradle.kts.example) |
 | **Named variants** | A deployment flavor (`KDR_DEPLOY_FLAVORS`) switches on a set of settings that components declared together, such as a reference instance. | the `kdr-deploy-flavors` skill |
