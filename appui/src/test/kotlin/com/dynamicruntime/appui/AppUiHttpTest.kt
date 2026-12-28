@@ -5,12 +5,17 @@ import com.dynamicruntime.common.content.ContentResources
 import com.dynamicruntime.common.context.ACFG
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
+import com.dynamicruntime.common.http.request.DirectAccess
 import com.dynamicruntime.common.http.request.RequestHandler
+import com.dynamicruntime.common.http.request.SectionAccess
 import com.dynamicruntime.common.http.request.TestHttpClient
+import com.dynamicruntime.common.uiblock.UiPages
 import com.dynamicruntime.common.util.jsonMap
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.kdn.Startup
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -185,6 +190,25 @@ class AppUiHttpTest : StringSpec({
             handler.testPostData = ""
             handler.handleRequest()
             handler.rptStatusCode shouldBe EXC.notFound
+        }
+    }
+
+    "a page loads signed out though the API has a gated section of its name, and that section still refuses (issue #2187)" {
+        val c = client("appSignedOut")
+        // As it comes through a proxy, since a direct read of `operator` needs no login (issue #1255).
+        c.setHeader(DirectAccess.forwardedHeader, "for=203.0.113.9")
+        val gated = SectionAccess.rules.values.filter { it.isGated }.map { it.section }
+        // The names a page has shared with a section, so the test covers what it is for.
+        gated shouldContainAll listOf("profile", "files", "operator")
+        for (path in (UiPages.declared.map { it.path } + gated + gated.map { "$it/x" }).distinct()) {
+            withClue("/wa/$path") {
+                val page = c.sendGetRequestRaw("/wa/$path")
+                page.rptStatusCode shouldBe EXC.ok
+                page.rptResponseMimeType shouldBe AUI.htmlMimeType
+            }
+        }
+        for (section in gated) {
+            withClue("/kda/$section/x") { c.sendGetRequestRaw("/kda/$section/x").rptStatusCode shouldBe EXC.authNeeded }
         }
     }
 

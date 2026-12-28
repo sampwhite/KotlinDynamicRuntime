@@ -2,6 +2,7 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.datafile.DFILE
 import com.dynamicruntime.common.endpoint.EP
+import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.filekind.FKFAM
 import com.dynamicruntime.common.home.HMENU
 import com.dynamicruntime.common.util.byteSizeText
@@ -85,7 +86,15 @@ val FilesPage = FC<Props> {
                 page = read
                 loadError = null
             } catch (e: Throwable) {
-                if (asked.current == ask) loadError = userFacingError(e)
+                if (asked.current == ask) {
+                    // Opened by somebody signed out (issue #2187): there are no files to list, so to Log in, as Profile
+                    // goes. Only for the first read: a session that ends later is the shell's to answer, which goes home.
+                    if (page == null && (e as? ApiError)?.status == EXC.authNeeded) {
+                        navigate(listOf(HP.page to HMENU.pageLogin))
+                    } else {
+                        loadError = userFacingError(e)
+                    }
+                }
             } finally {
                 if (asked.current == ask) growing = false
             }
