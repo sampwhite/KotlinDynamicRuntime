@@ -426,7 +426,8 @@ object SCH {
      *
      * **Presentation, like [optionsSource]**: wherever choices are offered or a value is shown by its label -- a grid's
      * cell editors, its cells, its quick filter, a form's choice field and its read-only value -- only the choices for the
-     * row's value of the sibling count, and a row whose sibling is empty is offered all of them. It does not narrow
+     * row's value of the sibling count. A row whose sibling is empty is offered only those that belong to every row: a
+     * chapter 3 picked with no section would be stored as 3 alone, and named as another section's. It does not narrow
      * validation: a closed list is checked against all its choices, and a sourced one takes no part, as ever. A value
      * belonging to another row's sibling is not refused by the server.
      *

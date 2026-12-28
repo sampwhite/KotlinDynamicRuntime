@@ -86,12 +86,13 @@ class TableColumn(
 
     /**
      * The choices this column offers in a row whose cells, in [columns]' order, are [cells] (issue #2169): those for the
-     * row's value of the column its `g-optionsBy` names ([choicesFor]), or all of them when it names none. Null when the
-     * column has no choices.
+     * row's value of the column its `g-optionsBy` names ([choicesFor]) -- a cell of it holding a label, as a file's may,
+     * read as the value -- or all of them when it names none. Null when the column has no choices.
      */
     fun choicesInRow(columns: List<TableColumn>, cells: List<String>): List<SchOption>? {
         val by = type.optionsBy ?: return type.options
-        return type.choicesFor(cells.getOrNull(columns.indexOfFirst { it.name == by }))
+        val at = columns.indexOfFirst { it.name == by }
+        return type.choicesFor(cells.getOrNull(at)?.let { canonicalText(it, columns[at]) })
     }
 
     override fun toString(): String = name
@@ -240,7 +241,8 @@ class TypedCell(val value: Any?, val problem: String? = null)
  * ([parseExactBool]); a day as `yyyy-MM-dd`; and a choice by its value, then by its label, ignoring case. Every cell is
  * read without the spaces around it, as a form's field is (issue #765) -- free text too, unless its column keeps them
  * ([SchOuterWhitespace.keep]). What else the column asks -- bounds, required, a pattern -- is the validator's to judge
- * ([readTable]).
+ * ([readTable]). A label is read only among [choices], those the cell's row offers ([TableColumn.choicesInRow], issue
+ * #2169), since another row's names a value this row would name differently; any choice's value is read as itself.
  *
  * Theme: #DTABL.
  */
@@ -254,8 +256,8 @@ fun typedCell(text: String, column: TableColumn, choices: List<SchOption>? = col
             val number = cell.toLongOrNull() ?: plainNumberOrNull(cell)?.let { reportNumber(it) }
             val all = column.type.options
             when {
-                // A number field's choice by its label (issue #2169), the row's first: its value is the number.
-                number == null && all != null -> (choices?.let { choiceNamed(cell, it) } ?: choiceNamed(cell, all))
+                // A number field's choice by its label (issue #2169), one of the row's: its value is the number.
+                number == null && all != null -> choices?.let { choiceNamed(cell, it) }
                     ?.let { typedCell(it.value, column, choices) }
                     ?: TypedCell(null, if (column.closedChoices) "'$shown' is not one of the choices." else "'$shown' is not a number.")
                 number == null -> TypedCell(null, "'$shown' is not a number.")
@@ -279,8 +281,7 @@ fun typedCell(text: String, column: TableColumn, choices: List<SchOption>? = col
             val options = column.type.options
             val free = if (column.type.outerWhitespace == SchOuterWhitespace.keep) text else cell
             if (options == null) return TypedCell(free)
-            // By the row's choices first (issue #2169), whose labels are this row's; a value of another row's is still one.
-            val chosen = choices?.let { choiceNamed(cell, it) } ?: choiceNamed(cell, options)
+            val chosen = rowChoiceNamed(cell, choices, options)
             when {
                 chosen != null -> TypedCell(chosen.value)
                 column.closedChoices -> TypedCell(null, "'$shown' is not one of the choices.")
@@ -297,23 +298,29 @@ private fun choiceNamed(part: String, options: List<SchOption>): SchOption? =
         ?: options.firstOrNull { it.value.equals(part, ignoreCase = true) }
 
 /**
+ * The choice [part] names in a row offering [choices] of a column's [all] (issue #2169): one of the row's by value or
+ * label ([choiceNamed]), else any by its value alone.
+ */
+private fun rowChoiceNamed(part: String, choices: List<SchOption>?, all: List<SchOption>): SchOption? =
+    choices?.let { choiceNamed(part, it) } ?: all.firstOrNull { it.value == part } ?: all.firstOrNull { it.value.equals(part, ignoreCase = true) }
+
+/**
  * [cell], not blank, a cell of a column holding several choices (issue #2011), read as the list of their values: split
- * on [DTAB.choiceSeparator], each part read as a single choice is ([choiceNamed]) without the spaces around it, a part
+ * on [DTAB.choiceSeparator], each part read as a single choice is ([rowChoiceNamed]) without the spaces around it, a part
  * named twice kept once, in the order written. **Commas** separate them too where the cell has no semicolon and every
  * comma-separated part is one of the choices -- "Meals, Taxi", as a person types it or a spreadsheet pastes it -- so an
  * open choice of free text holding a comma stays one. A part off a closed list is the cell's problem; an open list keeps
  * it as written. Nothing but separators is no value.
  */
 private fun typedChoices(cell: String, column: TableColumn, choices: List<SchOption>?): TypedCell {
-    // The row's choices first (issue #2169), then any other.
-    val options = (choices.orEmpty() + column.type.options.orEmpty()).distinct()
+    val all = column.type.options.orEmpty()
     fun parts(by: String) = cell.split(by).map { it.trim() }.filter { it.isNotEmpty() }
     val bySeparator = parts(DTAB.choiceSeparator)
     val byComma = if (DTAB.choiceSeparator !in cell && ',' in cell) parts(",") else emptyList()
-    val written = byComma.takeIf { it.size > 1 && it.all { part -> choiceNamed(part, options) != null } } ?: bySeparator
+    val written = byComma.takeIf { it.size > 1 && it.all { part -> rowChoiceNamed(part, choices, all) != null } } ?: bySeparator
     val values = LinkedHashSet<String>()
     for (part in written) {
-        val chosen = choiceNamed(part, options)
+        val chosen = rowChoiceNamed(part, choices, all)
         when {
             chosen != null -> values.add(chosen.value)
             column.closedChoices -> {
@@ -330,7 +337,7 @@ private fun typedChoices(cell: String, column: TableColumn, choices: List<SchOpt
  * [text], a cell of [column], as it is stored (issue #1882): a choice as its value, a boolean as `true` or `false`, a
  * day as `yyyy-MM-dd`, several choices as their values joined by [DTAB.choiceSeparator] (issue #2011). Anything else --
  * a number above all, which is kept as typed rather than rounded through a format -- and a cell that does not read as
- * its type, is left as it is.
+ * its type, is left as it is. A label is read among [choices], those the cell's row offers ([typedCell]).
  */
 fun canonicalText(text: String, column: TableColumn, choices: List<SchOption>? = column.type.options): String {
     val typed = typedCell(text, column, choices)
@@ -383,11 +390,11 @@ fun momentCellText(at: Instant): String = at.toString()
  *
  * Theme: #DTABL.
  */
-fun cellTextOf(value: Any?, column: TableColumn): String = when (value) {
+fun cellTextOf(value: Any?, column: TableColumn, choices: List<SchOption>? = column.type.options): String = when (value) {
     null -> ""
-    is String -> canonicalText(value, column)
+    is String -> canonicalText(value, column, choices)
     // Several choices (issue #2011): the values joined, each read as the column reads one.
-    is List<*> -> canonicalText(value.mapNotNull { it?.toString() }.joinToString(DTAB.choiceSeparator), column)
+    is List<*> -> canonicalText(value.mapNotNull { it?.toString() }.joinToString(DTAB.choiceSeparator), column, choices)
     is Boolean -> value.toString()
     is LocalDate -> value.formatDay()
     is Instant -> momentCellText(value)

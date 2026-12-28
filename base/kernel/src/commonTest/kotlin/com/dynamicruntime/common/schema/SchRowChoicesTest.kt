@@ -72,9 +72,9 @@ class SchRowChoicesTest {
         assertEquals("section", chapter.optionsBy)
         assertEquals(listOf("1 · Opening", "2 · Middle", "9 · Notes"), chapter.choicesFor(1L)!!.map { it.label })
         assertEquals(listOf("1 · Return", "9 · Notes"), chapter.choicesIn(mapOf("section" to "2"))!!.map { it.label })
-        // A row whose sibling is empty is offered every choice.
-        assertEquals(4, chapter.choicesIn(emptyMap())!!.size)
-        assertEquals(4, chapter.choicesFor(" ")!!.size)
+        // A row whose sibling is empty is offered only the choices of every row: a 1 picked there would not say whose.
+        assertEquals(listOf("9 · Notes"), chapter.choicesIn(emptyMap())!!.map { it.label })
+        assertEquals(listOf("9 · Notes"), chapter.choicesFor(" ")!!.map { it.label })
         // The same value is named as each row's choice of it.
         assertEquals("1 · Return", choiceLabelOf(1L, chapter.choicesFor(2L)))
         assertEquals("1 · Opening", choiceLabelOf(1.0, chapter.choicesFor(1L)))

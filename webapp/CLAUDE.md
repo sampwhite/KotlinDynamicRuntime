@@ -712,9 +712,10 @@ for both.
   it from that list; like a form's, it takes no part in the server's validation. **A column's choices may follow another
   column of the row** (issue #2169, `g-optionsBy`): each choice says the value of that column it belongs to (its `of`),
   and every reader of a row's choices takes that row's (`TableColumn.choicesInRow`) -- its editor, its cell's label
-  (`tableCellText`'s `choices`), the quick filter, the typing of a label (`typedCell`'s `choices`, the row's first, then
-  any) -- so a chapter 3 two sections share is named as each row's; a row whose column is empty is offered them all, and
-  the header says what they follow (`choicesTitle`'s `columns`). A form's field does the same from its object's values,
+  (`tableCellText`'s `choices`), the quick filter, the typing or pasting of a label (`typedCell`'s `choices`), the
+  sort -- so a chapter 3 two sections share is named as each row's. A label of another row's is not read, though any
+  choice's value is; and a row whose column is empty is offered only the choices of every row, since a 3 picked there would
+  be stored without its section and named as another's. The header says what they follow (`choicesTitle`'s `columns`). A form's field does the same from its object's values,
   a list of choices by its items' (`siblingChoices`, from `renderField`'s `siblings`; `friendlyValueText`'s `choices`). **A number column may have choices** too: their values
   are the numbers' text, a pick goes back as text a number field reads, and such a column sorts by the number.
 - **Several choices to a cell** (issue #2011): a column that is a list of text choices (`TableColumn.multiple`, its

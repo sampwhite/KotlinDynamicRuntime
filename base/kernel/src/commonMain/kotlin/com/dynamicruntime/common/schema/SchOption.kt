@@ -27,13 +27,14 @@ fun choiceText(value: Any?): String? = value.toOptStr()
 
 /**
  * The choices of this type for an object or a row whose field [SchType.optionsBy] names holds [siblingValue] (issue #2169):
- * those that belong to that value and those that belong to every row ([SchOption.of] null). All of them when the field
- * names no sibling, or the sibling is empty; null when the field has no choices.
+ * those that belong to that value and those that belong to every row ([SchOption.of] null) -- the second alone while the
+ * sibling is empty, since a value two siblings share would be stored without which was meant, and then named as the
+ * other's. All of them when the field names no sibling; null when the field has no choices.
  */
 fun SchType.choicesFor(siblingValue: Any?): List<SchOption>? {
     val all = options ?: return null
     if (optionsBy == null) return all
-    val key = choiceText(siblingValue)?.trim()?.ifEmpty { null } ?: return all
+    val key = choiceText(siblingValue)?.trim().orEmpty()
     return all.filter { it.of == null || it.of == key }
 }
 

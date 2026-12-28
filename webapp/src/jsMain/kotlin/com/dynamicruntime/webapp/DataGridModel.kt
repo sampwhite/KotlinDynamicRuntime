@@ -6,7 +6,9 @@ import com.dynamicruntime.common.gedra.report.ReportKind
 import com.dynamicruntime.common.gedra.report.compareReportValues
 import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.choicesIn
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.schema.uniquenessKey
 import com.dynamicruntime.common.table.CSVT
@@ -234,7 +236,8 @@ fun loadGridFromList(rowType: SchType, maxRows: Int, items: List<Any?>, zone: St
     val columns = tableColumns(rowType)
     val rows = items.mapIndexed { id, item ->
         val fields = item.toJsonMapOrEmpty()
-        gridRow(id, columns.map { cellTextOf(fields[it.name], it) }, rowType, columns)
+        // A label is read among the item's own choices (issue #2169).
+        gridRow(id, columns.map { cellTextOf(fields[it.name], it, it.type.choicesIn(fields)) }, rowType, columns)
     }
     val first = if (rows.isEmpty() || columns.isEmpty()) null else GridCell(0, 0)
     return GridState(rowType, columns, rows, first, first, null, false, null, maxRows, rows.size, zone = zone, numberMarks = numberMarks)
@@ -409,13 +412,15 @@ fun gridCellText(
     zone: String,
     current: String = "",
     marks: NumberMarks? = null,
+    /** The choices the cell's row offers (issue #2169), among which a label is read. */
+    choices: List<SchOption>? = column.type.options,
 ): String {
     // The cell's own text again -- an editor closed without a change -- is the cell as it is.
     if (current.isNotEmpty() && text == current) return current
     // A number in the person's locale's spelling (issue #1959), stored in the plain one.
-    if (column.numeric && marks != null) localeNumberText(text, marks)?.let { return canonicalText(it, column) }
-    if (!column.moment || zone.isEmpty()) return canonicalText(text, column)
-    val wall = localWallOrNull(text) ?: return canonicalText(text, column)
+    if (column.numeric && marks != null) localeNumberText(text, marks)?.let { return canonicalText(it, column, choices) }
+    if (!column.moment || zone.isEmpty()) return canonicalText(text, column, choices)
+    val wall = localWallOrNull(text) ?: return canonicalText(text, column, choices)
     val reads = current.takeIf { it.isNotBlank() }?.let { pickerWallOf(it, zone) }?.let { localWallOrNull(it) }
     if (reads != null) {
         val toTheMinute = localWallPattern.matchEntire(text.trim())?.groupValues?.get(3).isNullOrEmpty()
@@ -527,8 +532,9 @@ private val localWallPattern = Regex("""^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\
 
 /**
  * The cells of [changes] set, each to its stored text ([gridCellText]), and each row they touch checked again. Cells
- * past the grid, and a computed column's (issue #1952) -- an edit, a clear, a paste, a toggle -- are ignored. Dirty when
- * any cell changed.
+ * past the grid, and a computed column's (issue #1952) -- an edit, a clear, a paste, a toggle -- are ignored. In a row, a
+ * column whose choices follow another (issue #2169) is set after the rest, so a label pasted beside a new section is that
+ * section's. Dirty when any cell changed.
  */
 fun GridState.setCells(changes: Map<GridCell, String>, localeNumbers: Boolean = true): GridState {
     if (changes.isEmpty()) return this
@@ -537,9 +543,11 @@ fun GridState.setCells(changes: Map<GridCell, String>, localeNumbers: Boolean = 
     val next = rows.mapIndexed { r, row ->
         val edits = byRow[r] ?: return@mapIndexed row
         val cells = row.cells.toMutableList()
-        for ((cell, text) in edits) {
+        for ((cell, text) in edits.sortedBy { columns.getOrNull(it.key.col)?.type?.optionsBy != null }) {
             val column = columns.getOrNull(cell.col)?.takeIf { !it.isComputed } ?: continue
-            val stored = gridCellText(text, column, zone, cells[cell.col], numberMarks?.takeIf { localeNumbers })
+            val stored = gridCellText(
+                text, column, zone, cells[cell.col], numberMarks?.takeIf { localeNumbers }, column.choicesInRow(columns, cells),
+            )
             if (cells[cell.col] != stored) {
                 cells[cell.col] = stored
                 changed = true
@@ -770,11 +778,12 @@ fun GridState.loadFile(parsed: CsvParsed, mode: GridLoadMode): GridFileLoad {
     if (taken.isEmpty() && kept.size == g.rows.size) return GridFileLoad(g, dropped, cut = parsed.cutShort)
     val added = taken.mapIndexed { i, cells ->
         val ordered = MutableList(columns.size) { "" }
-        cells.forEachIndexed { j, cell ->
-            val c = at.getOrNull(j)?.takeIf { it >= 0 } ?: return@forEachIndexed
+        // The columns whose choices follow another last (issue #2169), as a paste sets them ([setCells]).
+        val placed = cells.mapIndexedNotNull { j, cell -> at.getOrNull(j)?.takeIf { it >= 0 }?.let { it to cell } }
+        for ((c, cell) in placed.sortedBy { (c, _) -> columns[c].type.optionsBy != null }) {
             // A file's numbers are plain, as a table's file holds them -- a download of this grid's among them -- so
             // the locale's marks (issue #1959) are not read here: a German browser would make a plain 1.234 a thousand.
-            ordered[c] = gridCellText(cell, columns[c], zone)
+            ordered[c] = gridCellText(cell, columns[c], zone, choices = columns[c].choicesInRow(columns, ordered))
         }
         gridRow(g.nextId + i, ordered, rowType, columns)
     }
@@ -1161,10 +1170,10 @@ fun nextSort(current: GridSort?, col: Int): GridSort =
  * What a row sorts by in [column]: its typed value -- a choice by its label, so the order is the one a person reads, but
  * a number by the number (issue #2169), so episode 10 comes after 9 -- or null when the cell is empty or has a problem.
  */
-private fun sortKey(row: GridRow, column: TableColumn): Any? {
+private fun sortKey(row: GridRow, column: TableColumn, columns: List<TableColumn>): Any? {
     val value = row.typed[column.name] ?: return null
     if (value is Number) return value
-    val options = column.type.options ?: return value
+    val options = column.choicesInRow(columns, row.cells) ?: return value
     // Several choices (issue #2011): by their labels, as the cell shows them.
     if (value is List<*>) return value.joinToString(", ") { v -> options.firstOrNull { it.value == v }?.label ?: v.toString() }
     return options.firstOrNull { it.value == value }?.label ?: value
@@ -1183,8 +1192,8 @@ fun GridState.sortBy(col: Int, descending: Boolean): GridState {
     val column = columns.getOrNull(col) ?: return this
     val g = committed()
     val sorted = g.rows.sortedWith { a, b ->
-        val ka = sortKey(a, column)
-        val kb = sortKey(b, column)
+        val ka = sortKey(a, column, columns)
+        val kb = sortKey(b, column, columns)
         when {
             ka == null && kb == null -> 0
             ka == null -> 1

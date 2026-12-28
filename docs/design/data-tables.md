@@ -72,7 +72,8 @@ What the parser holds a table field to:
   cell may stray from), or sourced (`g-optionsSource`: a list the served schema fills in, as a form field's is), since
   #1965; the grid edits an open one with suggestions, and shows every choice column as a list. Since #2169 a number
   column may have choices too, and a column's choices may follow another column of the row (`g-optionsBy`): each row
-  offers, and names its cell by, the choices of its value of that column, though a value is checked against them all. A column may also be a
+  offers, and names its cell by, the choices of its value of that column -- only those of every row while that column is empty -- though a value is
+  checked against them all. A column may also be a
   list of text choices (issue #2011), **several choices to a cell**, written joined by a semicolon -- `meals;taxi`, each
   a choice's value, never the CSV's comma, so the cell needs no quoting -- and read with or without spaces around it,
   a label as its value, a repeat once, and commas too where every part is a choice ("Meals, Taxi", as a spreadsheet
