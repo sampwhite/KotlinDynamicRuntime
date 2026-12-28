@@ -438,9 +438,11 @@ class EnvGateTest : StringSpec({
         visitor.sendGetRequest(AEP.authUiConfig).rptStatusCode shouldBe EXC.ok
         // The site's pages under the content root, without a trip to Google.
         visitor.sendGetRequestRaw("/cp/apply").rptStatusCode shouldBe EXC.ok
-        // Anything else still needs env access: an endpoint the site does not call, and the web app's pages.
+        // Anything else still needs env access: an endpoint the site does not call, and the web app's pages -- one named as
+        // a section among them, whose roles it is not held to (issue #2187).
         visitor.sendGetRequest(EGATE.surfacePath).rptStatusCode shouldBe EXC.authNeeded
         visitor.sendGetRequestRaw("/wa/forms").rptStatusCode shouldBe 303
+        visitor.sendGetRequestRaw("/wa/profile").rptStatusCode shouldBe 303
         val surface = EnvGate.anonymousSurface(cxt)
         surface.first { it.path == "/kda/auth/ui/config" }.source shouldBe EGATE.sourceSite
         surface.first { it.path == "/kda/auth/ui/config" }.component shouldBe site.name

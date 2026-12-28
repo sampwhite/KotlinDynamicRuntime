@@ -63,8 +63,9 @@ with an address on the domain `$${ADMR.adminEmailDomainEnvVar.name}` names, or b
 
 The first segment of an endpoint's path is its **section**: `$${SECT.clientAdmin}` for `$${UADEP.userSetRoles}`. The
 section decides who may call it, and there is no rule for one endpoint alone. [Endpoints](endpoints.md) lists every
-endpoint under its section. A page has a section too, the first segment after its context root, and the same rules
-apply to it. A page whose section is not listed here is open to anyone.
+endpoint under its section. A page is not held to these rules, even one whose path starts with a section's name, as
+`/wa/profile` does: the web app's pages are the same files for everyone, and each call a page makes to the API is held
+to its own section.
 
 $${sectionsTable()}
 
