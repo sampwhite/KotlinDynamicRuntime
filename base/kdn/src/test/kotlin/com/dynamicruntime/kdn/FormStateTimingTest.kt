@@ -20,6 +20,7 @@ import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.WFC
 import com.dynamicruntime.common.gedra.workflow.WFD
@@ -158,7 +159,7 @@ class FormStateTimingTest : StringSpec({
 
         /** What the nightly run does to each form. */
         fun recompute() {
-            GedraDataService.get(cxt).recomputeDerivedState(cxt, row())
+            GedraRecompute.recomputeDerivedState(cxt, row())
         }
     }
 
@@ -226,12 +227,12 @@ class FormStateTimingTest : StringSpec({
         write(p.client, limit = 1000)
         p.recompute()
         (p.value("title", "heading") to p.value("spend", "size")) shouldBe ("Desk (1000)" to "large")
-        GedraDataService.get(cxt).computedDataCurrent(cxt, p.row()) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, p.row()) shouldBe true
         p.engage("audit", engaged = false)
-        GedraDataService.get(cxt).computedDataCurrent(cxt, p.row()) shouldBe false
+        GedraRecompute.computedDataCurrent(cxt, p.row()) shouldBe false
         p.recompute()
         (p.value("spend", "size") to p.isLarge()) shouldBe ("small" to false)
-        GedraDataService.get(cxt).computedDataCurrent(cxt, p.row()) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, p.row()) shouldBe true
     }
 
     // The purchase is locked and its size is out of date, since the limit was raised. The buyer changes the title, and the page

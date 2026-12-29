@@ -8,6 +8,7 @@ import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GedraDataRow
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.GedraStateChange
 import com.dynamicruntime.common.user.AdminRules
 import com.dynamicruntime.common.user.ReadScopeRules
@@ -151,7 +152,7 @@ object WorkflowApprovals {
      * state as it then stands. An approval given at once has one step, whose id is the task's (issue #1702). The caller
      * -- the approve endpoint -- has already established **who** may approve (a reviewer of the task, and not the
      * form's owner); this establishes **when**, under the lock and against the state as freshly recomputed
-     * ([GedraDataService.changeState]):
+     * ([GedraRecompute.changeState]):
      *
      *  - the form is **engaged** with the workflow -- an approval is a step in a workflow the form is in;
      *  - the task is the workflow's **CTA** -- the earlier tasks are done, so there is something to approve;
@@ -178,7 +179,7 @@ object WorkflowApprovals {
         // The actor and the moment, taken before the owner binding -- they are who approved, not whose form it is.
         val at = cxt.instanceNow()
         val by = cxt.userProfile.userId
-        return GedraDataService.get(cxt).changeState(cxt, row) { current ->
+        return GedraRecompute.changeState(cxt, row) { current ->
             if (workflowId !in engagedWorkflowIds(current)) {
                 throw KdrException.mkInput(
                     "This form is not in workflow '$workflowId', so it cannot be approved there. It has to be " +
@@ -254,7 +255,7 @@ object WorkflowApprovals {
      * for [reason], and returns the form's state as it then stands. Null [stepId] names the task's one step, which only an
      * approval given at once has. The caller -- the reverse endpoint -- has already established **who** may
      * ([mayReverse]); this establishes, under the lock and against the state as freshly recomputed
-     * ([GedraDataService.changeState]), that the form is engaged with the workflow and the step's approval counts now --
+     * ([GedraRecompute.changeState]), that the form is engaged with the workflow and the step's approval counts now --
      * else a conflict (409): a stale page, or two administrators at once, reverses nothing.
      *
      * It takes away the step's approval and every later one that counts ([reversedWith]): their records are removed, so
@@ -290,7 +291,7 @@ object WorkflowApprovals {
         // The actor and the moment, taken before the owner binding -- they are who reversed, not whose form it is.
         val at = cxt.instanceNow()
         val by = cxt.userProfile.userId
-        return GedraDataService.get(cxt).changeStateAndData(cxt, row) { form, current ->
+        return GedraRecompute.changeStateAndData(cxt, row) { form, current ->
             if (workflowId !in engagedWorkflowIds(current)) {
                 throw KdrException.mkInput(
                     "This form is not in workflow '$workflowId', so it has no approval there to reverse.",

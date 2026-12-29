@@ -33,6 +33,7 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.RCF
@@ -465,11 +466,11 @@ class TraitWriteRuleTest : StringSpec({
         held.stale()
         val service = GedraDataService.get(cxt)
         fun row() = service.queryGedra(cxt, held.gid, GedraDataType.formDoc, ReadScope.unrestricted)!!
-        service.computedDataCurrent(cxt, row()) shouldBe false
-        service.recomputeDerivedState(cxt, row())
+        GedraRecompute.computedDataCurrent(cxt, row()) shouldBe false
+        GedraRecompute.recomputeDerivedState(cxt, row())
         held.shown("title") shouldBe "one"
         held.shown("rel") shouldBe "OUT NOW."
-        service.computedDataCurrent(cxt, row()) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, row()) shouldBe true
     }
 
     // The same form, before or after that recompute. Its owner changes the title, and the page sends the release back as it was read.

@@ -16,10 +16,10 @@ import com.dynamicruntime.common.gedra.GPF
 import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
-import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.FSV
@@ -240,7 +240,7 @@ private fun coreDetailsEditTests() = stringSpec {
         listed(FSV.valid) shouldContain gid
         listed(FSV.invalid) shouldNotContain gid
         // What the nightly run does.
-        GedraDataService.get(cxt).recomputeDerivedState(cxt, GedraId.parse(gid), ReadScope.unrestricted)
+        GedraRecompute.recomputeDerivedState(cxt, GedraId.parse(gid), ReadScope.unrestricted)
         listed(FSV.invalid) shouldContain gid
         listed(FSV.valid) shouldNotContain gid
     }

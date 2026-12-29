@@ -4,7 +4,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GedraDataRow
-import com.dynamicruntime.common.gedra.GedraDataService
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.GedraStateChange
 import com.dynamicruntime.common.sql.SqlTopicUtil
 import com.dynamicruntime.common.startup.SchemaService
@@ -44,14 +44,14 @@ object WorkflowEngagement {
      * form's derived state so the per-workflow entries follow. Returns the form's state entries as they stand
      * afterwards.
      *
-     * One locked read-modify-write ([GedraDataService.changeState]): the engagement is merged into the state as
+     * One locked read-modify-write ([GedraRecompute.changeState]): the engagement is merged into the state as
      * it stands *under the lock*, so two engagements at once cannot each write back a set missing the other,
      * and a state row this creates belongs to the form's owner rather than to whoever engaged it. [row] is the
      * form as the caller was admitted to it.
      *
      * **Engaging is gated on eligibility** (issue #783) when [def] -- the workflow's definition -- is given: a form
      * that fails any of its tests is refused, and the refusal carries every reason. The verdict is the one the
-     * workflow's own [WFS.workflowState] entry holds as [GedraDataService.changeState] has **just recomputed**
+     * workflow's own [WFS.workflowState] entry holds as [GedraRecompute.changeState] has **just recomputed**
      * it under the lock -- current with the definition and the data, not as last stored -- so the gate and the
      * stored state are one computation and cannot disagree (which facts a workflow's eligibility sees is subtle:
      * its peers' singletons, never its own). Disengaging is never gated: taking a form out of a workflow needs no
@@ -72,7 +72,7 @@ object WorkflowEngagement {
         val at = cxt.instanceNow()
         val by = cxt.userProfile.userId
         val registry = SchemaService.get(cxt).cfactsFor(row.client)
-        return GedraDataService.get(cxt).changeStateAndData(cxt, row) { form, current ->
+        return GedraRecompute.changeStateAndData(cxt, row) { form, current ->
             // A form kept to its owner (issue #1433) is not put into or taken out of a workflow by an editor who may not
             // change it: taking it out of the workflow that keeps it so would be a way around the rule.
             OwnerOnly.requireMayChange(cxt, row, current)

@@ -19,6 +19,7 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WfEntry
@@ -242,7 +243,7 @@ class AssignUserFlowTest : StringSpec({
         val sue = adjuster("Sue", "south")
         val service = GedraDataService.get(cxt)
         val row = service.queryGedra(cxt.mkSubContext("read", client), gid, GedraDataType.formDoc, ReadScope.ofClient(client))!!
-        service.recomputeDerivedState(cxt, row)
+        GedraRecompute.recomputeDerivedState(cxt, row)
         adjusterOf(gid) shouldBe null
         patch(manager, gid, mapOf("region" to "south", "autoAssign" to true))
         adjusterOf(gid) shouldBe null

@@ -38,6 +38,7 @@ import com.dynamicruntime.common.util.toOptStr
 import com.dynamicruntime.common.datafile.DataFileLinks
 import com.dynamicruntime.common.gedra.GDL
 import com.dynamicruntime.common.gedra.GDT
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraDataTopic
 import com.dynamicruntime.common.sql.SqlStmtUtil
 import com.dynamicruntime.common.sql.SqlTopicService
@@ -147,7 +148,7 @@ class DataTableSummaryTest : StringSpec({
         val formId = create(lines)
         summaries(formId) shouldBe mapOf("lineCount" to 2L, "totalAmount" to 42.5, "lastSpentOn" to "2026-11-03")
         // What a recompute would store is what is stored, so the nightly job leaves the form alone.
-        GedraDataService.get(cxt).computedDataCurrent(cxt, row(formId)) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, row(formId)) shouldBe true
     }
 
     "another table updates the summaries and unlinks the old file; none clears them" {
@@ -181,11 +182,10 @@ class DataTableSummaryTest : StringSpec({
         )
         sqlCxt.sqlDb.withSession(cxt) { sqlCxt.sqlDb.executeStatement(cxt, unlink, mapOf(GDL.holderId to formId)) }
 
-        val service = GedraDataService.get(cxt)
-        service.computedDataCurrent(cxt, row(formId)) shouldBe false
-        service.recomputeDerivedState(cxt, row(formId))
+        GedraRecompute.computedDataCurrent(cxt, row(formId)) shouldBe false
+        GedraRecompute.recomputeDerivedState(cxt, row(formId))
         summaries(formId) shouldBe emptyMap()
-        service.computedDataCurrent(cxt, row(formId)) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, row(formId)) shouldBe true
     }
 
     "a system recompute reads only a file some live form links" {

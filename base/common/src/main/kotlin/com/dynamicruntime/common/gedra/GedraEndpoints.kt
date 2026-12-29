@@ -1510,7 +1510,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
         val row = stateTargetRow(c, request)
         val scope = ReadScopeRules.forCaller(c)
         val svc = GedraDataService.get(c)
-        svc.recomputeDerivedState(c, row)
+        GedraRecompute.recomputeDerivedState(c, row)
         mapOf(GDF.gedraId to row.gedraId.fullId, GDF.states to svc.readShownState(c, row, scope))
     }
 
