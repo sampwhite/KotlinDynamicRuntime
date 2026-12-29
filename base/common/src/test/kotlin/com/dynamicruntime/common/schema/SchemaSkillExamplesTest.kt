@@ -245,6 +245,7 @@ class SchemaSkillExamplesTest : StringSpec({
         runWriteFunctions(cxt, functions, mapOf("released" to true), null)["releasedAt"].shouldNotBeNull()
         runWriteFunctions(cxt, functions, mapOf("released" to true), held)["releasedAt"] shouldBe "2026-11-01T10:00:00Z"
         runWriteFunctions(cxt, functions, mapOf("released" to false), held).containsKey("releasedAt") shouldBe false
+        runWriteFunctions(cxt, functions, mapOf("released" to true), held - "releasedAt").containsKey("releasedAt") shouldBe false
     }
 
     // Transcribed from the skill's "Functions on write: `g-onWrite`" section, its `assignUser` bullet. Choosing a user

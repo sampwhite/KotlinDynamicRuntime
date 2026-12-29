@@ -128,7 +128,7 @@ Store the value of a script, computed over the object's own data, in one of its 
 | Setting | Required | Meaning |
 |---|---|---|
 | `target` | Yes | The property the value is stored in, one the type declares 'g-derived'. |
-| `script` | Yes | A script expression over the object's own properties, written bare (perItemAmount * itemCount). A null result, or one that cannot be computed, clears the target. |
+| `script` | Yes | A script expression over the object's own properties, written bare (perItemAmount * itemCount). A null result, or an answer it reads that is not given yet, leaves the target empty. A result the target does not take, or one that cannot be worked out, refuses the save, saying what it came to. |
 
 ### `summarizeTable`
 
@@ -136,7 +136,7 @@ Store a summary of a column of a table field's table, or of a list of objects --
 
 | Setting | Required | Meaning |
 |---|---|---|
-| `target` | Yes | The property the summary is stored in, one the type declares 'g-derived'. |
+| `target` | Yes | The property the summary is stored in, one the type declares 'g-derived'. A summary it does not take refuses the save, saying what it came to. |
 | `table` | Yes | The field whose rows are summed up, a property of the same type: a table field, or a list of objects with plain fields. |
 | `column` | No | The column summed up, a property of the table's row type. Absent, the rows are counted. |
 | `combine` | Yes | How the column is summed up. |
@@ -150,7 +150,7 @@ Store, in one of the object's derived properties, the time a condition over its 
 | Setting | Required | Meaning |
 |---|---|---|
 | `target` | Yes | The property the time is stored in, a date and time the type declares 'g-derived'. |
-| `script` | Yes | A script expression over the object's own properties, written bare (released). While it comes out true, the target holds the time it first did; otherwise the target is cleared. |
+| `script` | Yes | A script expression over the object's own properties, written bare (released). The save that makes it true sets the target, which is kept while it stays true and cleared when it does not. Where it was true already and there is no time, as on an entry older than the function, the target stays empty. |
 
 ### `assignUser`
 

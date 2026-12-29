@@ -554,7 +554,10 @@ object GUEST {
     /** The local part of a guest's address is this and the guest ID: `guest-<id>@guest.invalid`. */
     const val localPrefix = "guest-"
 
-    /** A guest's display name is this and the guest ID, so the placeholder address is never shown. */
+    /**
+     * What the plain name made for a guest starts with (issue #2146): this and a random number, `Guest 4821`, so neither
+     * the guest ID nor the placeholder address is shown to other people.
+     */
     const val namePrefix = "Guest "
 
     /** The fewest characters a guest ID may have. */

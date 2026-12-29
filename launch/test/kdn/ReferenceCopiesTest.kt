@@ -1,13 +1,16 @@
 package kdn
 
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.operator.embeddedEnvVarsMarkdown
 import com.dynamicruntime.common.operator.envVarCatalogMarkdown
+import com.dynamicruntime.common.operator.envVarsInCatalog
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -68,6 +71,12 @@ class ReferenceCopiesTest : StringSpec({
         // As above, for the variables (issue #1737). Theme: #DOCDR.
         val page = envVarCatalogMarkdown(declaredEnvVars(repoRoot))
         declaredEnvVars(repoRoot).map { it.name }.filter { "### `$it`" !in page }.shouldBeEmpty()
+    }
+
+    "the copy a node embeds names every declared variable, and says which values are not shown (issue #2188)" {
+        // What the startup log knows a variable by before its declaration is loaded. Theme: #DOCDR.
+        val embedded = envVarsInCatalog(embeddedEnvVarsMarkdown().shouldNotBeNull())
+        embedded shouldBe declaredEnvVars(repoRoot).associate { it.name to it.sensitive }
     }
 
     "a region is replaced, and the file's own text around it is kept" {

@@ -71,7 +71,8 @@ class GuestAccountTest {
     fun profileShowsAGuestByItsIdAndWhenItEndsNeverItsPlaceholderAddress() {
         val address = guestAddressOf("ada")
         val profile = UserProfile(
-            authId = "a7", userId = 7, client = CL.public, roles = setOf(ROLE.user, ROLE.admin), publicName = "Guest ada", name = "Guest ada",
+            authId = "a7", userId = 7, client = CL.public, roles = setOf(ROLE.user, ROLE.admin),
+            publicName = "Guest 4821", name = "Guest 4821",
         )
         val users = listOf(UserChoice(7, CL.public, PERSONA.member, isCurrent = true))
         val facts = profileAccountFacts(
@@ -79,12 +80,14 @@ class GuestAccountTest {
             moment = { "Jan 1, 2027" },
         ).associate { it.key to it.value }
         assertEquals("ada", facts[PRFA.guestId])
+        // The name others see is beside it, and is another thing (issue #2146).
+        assertEquals("Guest 4821", facts[PRFA.signedInAs])
         assertEquals("Jan 1, 2027", facts[PRFA.guestEnds])
         assertNull(facts[PRFA.email])
         assertNull(facts[PRFA.emailProven])
         assertTrue(facts.values.none { it.contains(address) })
-        // The structure line is headed by the guest's name too.
-        assertEquals("Guest ada", profileStructure(address, users, profile).person)
+        // The structure line is headed by the guest ID too.
+        assertEquals("Guest ID ada", profileStructure(address, users, profile).person)
     }
 
     @Test

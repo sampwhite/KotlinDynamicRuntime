@@ -35,7 +35,9 @@ the top of the page, and choose your **Public** user.
 
 **Or continue as a guest.** Where the site offers it, **Continue as a guest** lets you in with no email address and no
 name. Type a guest ID, or choose **Pick one for me**, and choose **Continue**. Keep the ID, since entering it again is
-the only way back to what you made. Where this page speaks of your email address, a guest has the guest ID instead.
+the only way back to what you made. Where this page speaks of your email address, a guest has the guest ID instead. Other
+visitors never see the ID. They see you by a plain name the site makes for you, such as **Guest 4821**, until you choose
+another on your [profile](/wa/profile).
 
 A guest can follow all of Parts 1 and 2, and almost all of the rest. Two things differ, and the page says what to do
 when you reach each:
@@ -190,7 +192,8 @@ The demo is shared with everyone who joins it. Other visitors see the talks you 
    user. Then open the [Join page for the conference demo](/wa/join/confdemo). (From your home page, it is **Join…** on
    the **Conference demo** card, under **Try a demo**.)
 2. Read **Before you join**, and check the box that says you understand. Check the name under it too: it is what
-   the other visitors see you by. They never see your email address.
+   the other visitors see you by, and you can type any other. For a guest, it starts as the plain name the site made,
+   such as **Guest 4821**. The others never see your email address, or a guest's guest ID.
 3. Choose **Join as Speaker**.
 
 Joining gives you a new user of your own, as a speaker in the conference demo, with your name, and switches you to

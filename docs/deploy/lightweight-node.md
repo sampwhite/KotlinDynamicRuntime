@@ -415,7 +415,8 @@ answers. By hand, over SSH:
 | Memory and disk | `free -m` and `df -h ~` |
 
 The log's first lines after a start name the deployment flavors and, for a reference deployment, the conference
-demo being set up.
+demo being set up. A later one, "Environment variables in effect", lists every setting the node started with and where it
+came from, and a warning after it names any `KDR_` setting the node does not know, as a misspelled one in `kdr.env` is.
 
 **How a stop went.** A stop that was asked for -- a deploy, a restart -- starts with "Controlled shutdown requested
 (SIGTERM)", and its last line is its outcome:

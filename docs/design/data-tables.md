@@ -254,7 +254,8 @@ onWrite(
   so a save that checks a newly named table reads it once, and the file looked up once for all of a trait's summaries
   of it). No table, a table that does not fit its columns, or bytes that cannot be read, whatever the store threw,
   **clear the target** rather than failing the write. The write functions run before the link hook in the same
-  transaction, so a save the link hook refuses for its table rolls the summary back with it.
+  transaction, so a save the link hook refuses for its table rolls the summary back with it. A summary its target does not
+  take, such as a total over the field's limit, refuses the save instead, saying what it came to (#2176).
 - **Only a file the writer may read is summed up**: for the system, one some live form links -- it acts on nobody's
   behalf, and a value stored before its field held tables was never checked -- and for a person, one their read scope
   admits or a live form links. The table is read as the form's client's, so whatever runs the functions -- a write, a

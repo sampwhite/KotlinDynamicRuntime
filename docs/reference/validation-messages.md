@@ -18,7 +18,7 @@ refused value. A form shows the same failures beside its fields. Each failure ho
 | `userMessage` | The schema's own words for the failure, from its `g-errors`, when it gives some. A form shows these in place of the platform's. |
 | `traitId` | When a write is refused for what its entries would hold: the trait of the entry, which the path starts from (`data.title`). |
 | `entryKey` | The key of that entry, each key field with its value, for a trait that may have several. |
-| `value` | For a value that is taken (`valueTaken`), the value as it would be stored. |
+| `value` | For a value that is taken (`valueTaken`), the value as it would be stored. For a computed value its field does not take, what it came to. |
 | `options` | For a choice refused, the choices there are, each a value and its label. |
 | `formRequirement` | Present and true when the data is valid but the form asks for more: a field its layout requires, or a choice it does not offer. |
 
@@ -41,6 +41,7 @@ on a list only how many items it has. A parameter in parentheses is offered only
 | `duplicateItem` | A list holds the same item twice, or two items with the same key. | `uniqueItems`, `g-primaryKey` | `${field}`, `${label}`, `${value}` |
 | `noLetterOrDigit` | A unique value has no letter or digit, so it has nothing to be compared by. | `g-unique` | `${field}`, `${label}`, `${value}` |
 | `valueTaken` | Another form of the same owner holds the value. A form's page reports it as the field is left, and a save is refused for it. | `g-unique` | `${field}`, `${label}`, `${value}` |
+| `notComputed` | The field's value is worked out from other answers, and cannot be from these, as when it would be a division by zero. | `g-onWrite` | `${field}`, `${label}` |
 | `default` | Not a code: the message for any code a message list does not name. | Any of the above | `${field}`, `${label}` |
 
 ## The parameters

@@ -559,10 +559,18 @@ type("ExpenseData") {
 - **They run on a trait's data type, where it is written**: a create, a patch (after the merge, under the lock, before
   the unchanged check), and an import. On any other type they do nothing, and the load says so.
 - **The script reads only the object's own data**, written bare -- the template grammar without `${}`
-  (`ScriptExpression`). A value that cannot be computed (an input missing, a division by zero) or that the target's
-  type will not take **clears the target** rather than failing the write. An integer target takes a fraction-free result
-  as a whole number; anything else should say how to round it (`round(a * b)`), since a floating-point near miss
-  (`3.0000000000000004`) is not whole.
+  (`ScriptExpression`). An input not given yet **leaves the target empty**, in a condition too
+  (`count > 0 ? amount / count : null` with no count). A fraction is rounded to ten places before it is checked and stored,
+  as a data table's computed cell is, so `0.1 + 0.2` is `0.3`. An integer target takes a result that is then whole; any
+  other should say how to round it (`round(a * b)`).
+- **A value that cannot be stored refuses the save** (issue #2176): a result the target's type does not take (a total
+  over its `maximum`), or one that cannot be worked out (a division by zero, code `notComputed`). The failure is at the
+  target and says what it came to ("Works out to 60. Value must be at most 50."); a `g-errors` message of the field's
+  own can say it with `${value}`. Where an answer the function reads is itself refused, only that is reported. **Only
+  for what the write changes**: where nothing the function reads changed, as at every recompute, the target is left as
+  stored. A function kind reports one by adding a `SchWriteFault` to `onWrite`'s `faults` (`resultFaults` words a
+  refused result), and `runWriteFunctions` decides. A formula for which 0 is an ordinary answer should allow for it
+  (`count > 0 ? amount / count : null`), or its trait cannot be saved.
 - **Checked when the type is loaded**: the kind is registered, its settings validate, the target is declared, derived,
   not in the key (`g-primaryKey`), and not gated by `g-visibleWhen`, the script parses, pulls no `@t` copy, and reads
   only declared properties, and no two functions write one property. A script may read what an earlier function
@@ -571,7 +579,8 @@ type("ExpenseData") {
 - **A condition may be on a computed field** (issue #2111): `presentWhen("why", on = "large", value = true)`, with `large`
   worked out on write. The value is not known until then (`SchCondition.awaitsWrite`), so a request is neither refused nor
   given a default by it, and a value the caller sends or the form stored before is not read: what will be stored is
-  checked with the new one, after which the defaults it asks for are filled in (the functions do not see those). What a
+  checked with the new one, after which the defaults it asks for are filled in, and the functions run once more over the
+  data that has them (issue #2177). What a
   workflow's layout requires of such a field is asked then too (`WorkflowFormRules.requireMetAsWritten`). A form
   being filled in always offers the field, unmarked, and the save says if it was wanted or not; word the field's
   description to say when. A counter's field under such a condition is given its id by the server on a create; an edit
@@ -627,9 +636,12 @@ type("ExpenseData") {
   The condition is true only when it comes out `true` exactly. The time is the context's (`KdrCxt.now`), to the
   millisecond. "Kept" means the entry's **stored** value before the write, which every write function is handed
   (`SchWriteFunction.onWrite`'s `stored`, null for a create or an import): never what the caller sent, so a form that
-  leaves the stamp out, or a program that sends another, changes nothing. A recompute passes the stored data as both, so
-  it stamps only a true condition stored without a time. Checked when loaded as `computeValue` is, and the target must be
-  a date-time.
+  leaves the stamp out, or a program that sends another, changes nothing. Only the write that **makes** the condition true
+  sets the time (issue #2177): where the entry was true already with no time stored, as on one older than the stamp, an
+  edit leaves it blank, and a recompute, which passes the stored data as both, never sets one. "Already" is judged on
+  `stored.computedNow`, the stored data with the functions before this one run over it, so a corrected formula is no
+  event. Checked when loaded as `computeValue` is; the target must be a date-time, and the condition may not read a
+  `g-writers` list, which a write adds to only after its functions have run.
 - **A user named by the server: `assignUser`** (issue #2050, `user/AssignUser.kt`) is the fourth kind. It fills a user
   field (`gedra-user`) with, of the active users of the form's client holding the field's resolved `g-userLabels`, the one
   with the fewest steps still waiting on them across the client's forms (`GedraDataService.openAssignedSteps`, a count

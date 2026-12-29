@@ -5,7 +5,6 @@ import com.dynamicruntime.common.context.UserProfile
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.RoleLadder
 import com.dynamicruntime.common.user.AccountHistory
-import com.dynamicruntime.common.user.GUEST
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.UserChoice
 import com.dynamicruntime.common.user.guestIdOfAddress
@@ -235,7 +234,8 @@ fun profileTimeZoneText(zone: String?, label: String?, siteZone: String = profil
     zone?.let { z -> label?.let { "$z ($it)" } ?: z } ?: "$siteZone ($deploymentZoneLabel)"
 
 /**
- * The Profile page's structure line (issue #1479, rule 7 of #1477): the person's address ([loginId]), their [users] --
+ * The Profile page's structure line (issue #1479, rule 7 of #1477): the person's address ([loginId]), or a guest's guest
+ * ID, their [users] --
  * each by what tells it apart from the others, the one acted as marked -- and the access it has ([profileShownRoles]).
  * When the list does not hold the one acted as (it failed to load), the signed-in user alone, by its client and
  * persona. Pure, covered under `jsNodeTest`.
@@ -256,7 +256,9 @@ fun profileStructure(loginId: String, users: List<UserChoice>, profile: UserProf
             current = true,
         ),
     )
-    // A guest's address is a placeholder (issue #1995): the line is headed by the guest's name instead.
-    val head = guestIdOfAddress(loginId)?.let { GUEST.namePrefix + it } ?: loginId.ifBlank { profile.displayName.orEmpty() }
+    // A guest's address is a placeholder (issue #1995): the line is headed by the guest ID instead, said to be one, since
+    // the name others see the guest by is another thing (issue #2146). Theme: #GUEST.
+    val head = guestIdOfAddress(loginId)?.let { "${profileAccountDefault(PRFA.guestId)} $it" }
+        ?: loginId.ifBlank { profile.displayName.orEmpty() }
     return StructureLine(head, rows, PERSONA.accessPhrase(PERSONA.accessOf(roles)))
 }

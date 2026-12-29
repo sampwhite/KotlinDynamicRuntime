@@ -218,11 +218,12 @@ class KdrInstanceConfig(
     fun resolveEnvVar(def: EnvVarDef): EnvVarResolution = resolveByName(def.name)
 
     /**
-     * The raw-name resolution behind [getEnvVar] and [resolveEnvVar]. **Private on purpose** (issue #371):
-     * ordinary reads take an [EnvVarDef], so a variable nobody declared cannot be read. Only the bootstrap
-     * paths that run before a declaration is convenient (`KDR_ENV` in [preBootLoadConfig], `KDR_WORKSPACE_DIR`
-     * in `AppPaths`) name a variable as a string, and they read it through a declared def's [EnvVarDef.name]
-     * and `System.getenv`.
+     * The raw-name resolution behind [getEnvVar] and [resolveEnvVar]. **Not for reading a setting** (issue #371):
+     * ordinary reads take an [EnvVarDef], so a variable nobody declared cannot be read. The startup report of what
+     * is set (`envVarsInEffect`, issue #2188) resolves by name, since it reports variables whose declarations have
+     * not been loaded yet. Beside it, only the bootstrap paths that run before a declaration is convenient (`KDR_ENV`
+     * in [preBootLoadConfig], `KDR_WORKSPACE_DIR` in `AppPaths`) name a variable as a string, and they read it through
+     * a declared def's [EnvVarDef.name] and `System.getenv`.
      *
      * Instance-config entries win over the real process environment, so configuration (and tests) can inject
      * or override an "environment variable" without touching the process environment.
@@ -238,7 +239,8 @@ class KdrInstanceConfig(
      * plain name is considered at all, because a value naming this role was written for this role and a
      * general one was not.
      */
-    private fun resolveByName(name: String): EnvVarResolution {
+    @KdrPrivate
+    fun resolveByName(name: String): EnvVarResolution {
         for (k in envVarNamesFor(name, bootRole)) {
             (get(k) as? String)?.let { return EnvVarResolution(it, k, EVSRC.config) }
             System.getenv(k)?.let { return EnvVarResolution(it, k, EVSRC.processEnv) }

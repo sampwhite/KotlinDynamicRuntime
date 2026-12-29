@@ -6,6 +6,7 @@ import com.dynamicruntime.common.context.AppPaths
 import com.dynamicruntime.common.context.ENVGRP
 import com.dynamicruntime.common.context.EVSRC
 import com.dynamicruntime.common.context.EnvVarDef
+import com.dynamicruntime.common.context.EnvVarRegistry
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
 import com.dynamicruntime.common.endpoint.ETAG
@@ -14,6 +15,7 @@ import com.dynamicruntime.common.endpoint.SchModuleBuilder
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.http.request.SECT
 import com.dynamicruntime.common.logging.LogStartup
+import com.dynamicruntime.common.operator.hiddenEnvValue
 import com.dynamicruntime.common.schema.PRES
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.util.parseOmnibusFragments
@@ -286,11 +288,17 @@ class DeployFlavors(
         FLV.values to values.map {
             linkedMapOf(
                 FLV.flavor to it.flavor, FLV.component to it.component, FLV.name to it.name,
-                FLV.isEnvVar to it.isEnvVar, FLV.value to it.value.toString(), FLV.applied to it.applied,
+                FLV.isEnvVar to it.isEnvVar, FLV.value to shownValue(it), FLV.applied to it.applied,
                 FLV.overriddenBy to it.overriddenBy, FLV.added to it.added,
             )
         },
     )
+
+    /** What the operator view shows as [value]'s value: not that of a variable whose value must not be shown (issue #2188). */
+    private fun shownValue(value: FlavorValue): String {
+        val sensitive = value.isEnvVar && EnvVarRegistry.forName(value.name)?.sensitive == true
+        return if (sensitive) hiddenEnvValue else value.value.toString()
+    }
 
     companion object {
         /**

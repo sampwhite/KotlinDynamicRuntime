@@ -123,6 +123,16 @@ enum class SchFailCode(val meaning: String, val raisedBy: List<String>) {
         "Another form of the same owner holds the value. A form's page reports it as the field is left, and a save is refused for it.",
         listOf(SCH.unique),
     ),
+
+    /**
+     * A write function could not work the field's value out from the answers there are, for another reason than one not given
+     * yet (issue #2176): a division by zero, say. Raised by the write rather than the validator, which sees no value. A value
+     * that is worked out and that the field does not take has the code of what is wrong with it, such as [aboveMaximum].
+     */
+    notComputed(
+        "The field's value is worked out from other answers, and cannot be from these, as when it would be a division by zero.",
+        listOf(SCH.onWrite),
+    ),
 }
 
 /**
@@ -542,10 +552,13 @@ fun validate(type: SchType, data: Any?, opts: SchOpts = SchOpts()): List<SchFail
  *
  * Validation and coercion share one pass: a value is parsed at most once, its failures recorded, and the
  * parsed result reused for the output (kept only when [coerceAndValidate] asked for it).
+ *
+ * [at] is the path of [data] when it is one field's value on its own (issue #2176): the failures are given at it, and an
+ * author's message that names the field has a name to give.
  */
-fun coerceAndValidate(type: SchType, data: Any?, opts: SchOpts = SchOpts()): SchResult {
+fun coerceAndValidate(type: SchType, data: Any?, opts: SchOpts = SchOpts(), at: String = ""): SchResult {
     val failures = mutableListOf<SchFailure>()
-    val value = validateValue(type, data, "", coerce = true, failures, opts)
+    val value = validateValue(type, data, at, coerce = true, failures, opts)
     return SchResult(value, failures)
 }
 

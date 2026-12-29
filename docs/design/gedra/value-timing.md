@@ -20,7 +20,7 @@ read the details. A check (`NamedTestsTest`) fails when a test named here is ren
 | --- | --- | --- | --- |
 | **A default** | nothing; it is in the schema | when an entry is saved without an answer it must have | no |
 | **A computed value** (`computeValue`, `summarizeTable`) | the other answers of the same entry | when that entry is saved | yes |
-| **A time stamp** (`stampWhen`) | the same entry, and the clock | when the entry is saved and its condition has become true | only if it is missing |
+| **A time stamp** (`stampWhen`) | the same entry, and the clock | when a save of the entry makes its condition true | no |
 | **An assigned user** (`assignUser`) | the same entry, and who is busy | when the entry is saved, and what it depends on has changed or the user no longer qualifies | no |
 | **A counter's number** | the counter | when the form is created | no |
 | **Derived state**: completeness, facts, workflow steps | all of the form's stored data, its recorded state, and the current configuration | after every save of the form, in the same transaction | yes |
@@ -217,13 +217,16 @@ or by the recompute. A save of another entry on the same form leaves it. Then it
 | --- | --- | --- |
 | is free | corrected | up to date |
 | may not be written, by its trait's write rule | kept as it was; other entries are corrected | up to date, though it holds an old figure |
-| is locked by a workflow | kept as it was, **and so is every other computed value of the form** | out of date, so it is corrected once the lock is gone |
+| is locked by a workflow | kept as it was; other entries are corrected | up to date, though it holds an old figure |
 | was shown by an approval that does not lock it | corrected; **the approval stands** | up to date |
+
+Once the write rule allows the entry to be written again, or the lock is gone, the form counts as out of date, and the next
+recompute corrects the entry. A page that sends a protected entry back as it was does not stop the person from saving the rest.
 
 The recompute also leaves every entry as it was when the new figures would break a rule that the old ones did not.
 
-**Why.** A write rule may never allow the entry to be written again, so the recompute settles for the other entries. A lock is
-temporary, so the recompute waits for it. Approvals are taken back when a person changes an answer, and here nobody has.
+**Why.** A protected entry should stay as people saw it, and the rest of the form has no reason to wait for it. Approvals are
+taken back when a person changes an answer, and here nobody has.
 
 **Configuring it.** A figure that somebody signs should not move afterward. Give its trait a write rule that stops holding
 once it is approved, or lock it in the workflow that approves it. Do not count on `reverseOnEdit` to notice a corrected
@@ -237,28 +240,39 @@ publishes its changes, the impact report says which forms a new formula would ch
 - `SchemaWriteFunctionsTest`: "a recompute that would itself leave a problem is left out, the values staying as stored"
 - `TraitWriteRuleTest`: "a recompute leaves a held trait's computed value as it was, and refreshes the others"
 - `TraitWriteRuleTest`: "a held trait sent back as it was is no change, though its computed value is out of date"
-- `FormStateTimingTest`: "a locked entry keeps the form's computed values as stored until the lock is gone"
+- `FormStateTimingTest`: "a recompute leaves a locked entry's computed value as it was until the lock is gone, and
+  refreshes the others"
+- `FormStateTimingTest`: "a locked entry sent back as it was is no change, though its computed value is out of date"
 - `FormStateTimingTest`: "an approval stands when the recompute corrects a figure it approved"
 
 ### A computed value its own field does not accept
 
 A total may be at most 50, and the items somebody enters come to 60.
 
-**What happens.** The save is taken, and the total is left empty. Only the server's log says so. If the total is required, the
-save is refused instead, saying that the total is missing and not that it was too large. In a data table, the same thing is
-reported on the cell, with what it came to, and the form cannot be saved until it is put right.
+**What happens.** The save is refused, on a new form and on one there is, whether or not the total is required. The message is
+at the total and says what it came to: "Works out to 60. Value must be at most 50." A value that cannot be worked out at all,
+such as an amount divided by a count of 0, refuses the save too. An answer that is not given yet does not: the total is left
+empty until it is. A table reports its own computed columns in the same way, on the cell.
 
-**Why.** One figure that cannot be worked out should not stop somebody from saving the rest of their work. It is often only an
-answer they have not given yet.
+A total that was stored before the limit was set is left as it is, by the recompute and by an edit of anything the total is not
+worked out from. An edit of one of its items has to keep to the limit.
 
-**Configuring it.** Do not put a limit on a computed field to catch a mistake in the answers. Put the limit on the answers
-themselves, where the person can see it. Require a computed field if a form without it is of no use.
+**Why.** An empty total looks like work not finished yet, and nobody would know that it had come to too much. The person who
+entered the items can correct them, and an edit that leaves the items alone did not cause the problem.
+
+**Configuring it.** A form that people fill in does not show a computed field, unless it sums up a grid on the form, so the
+message appears beside Save, under the field's label. Give the field a message of its own that says which answers to look at.
+Where a value of 0 is an ordinary answer, have the formula allow for it: `count > 0 ? amount / count : null`. That formula, too,
+leaves the field empty until there is a count.
 
 **Tests:**
 
-- `SchFunctionsTest`: "a value the target's type does not take is cleared"
-- `SchemaWriteFunctionsTest`: "a computed total over its limit is cleared, and the save refused only where a total is
-  required"
+- `SchemaWriteFunctionsTest`: "a computed total over its limit refuses the save, saying what it came to"
+- `SchemaWriteFunctionsTest`: "a computed value that cannot be worked out refuses the save"
+- `SchemaWriteFunctionsTest`: "a total a new limit no longer takes is left as stored until somebody changes what it is worked
+  out from"
+- `SchFunctionsTest`: "a value the target's type does not take is cleared, and is a fault saying what it came to"
+- `SchFunctionsTest`: "a formula that asks about an answer not given yet waits for it"
 - `DataTableTest`: "aComputedCellItsColumnCannotHoldIsAProblem"
 
 ## What records an event
@@ -314,14 +328,20 @@ form several times, the answer is changed to no, and later to yes again.
 
 **What happens.** The stamp is the time of the save that changed the answer to yes. It is kept as long as the answer stays yes,
 whatever the edits leave out or send. It is cleared when the answer becomes no, and set to the new time when it becomes yes
-again. The first time is not kept. The recompute leaves a stamp as it is. Where the answer is yes and there is no stamp, it
-sets one, to the time of the recompute.
+again. The first time is not kept. Where the answer is already yes and there is no stamp, as on a form older than the stamp,
+it stays blank. Neither the recompute nor an edit of something else sets it.
 
-**Why.** The stamp says since when something has been true.
+The condition may also read a computed value. A corrected formula that makes it true sets no stamp, whether the recompute or an
+edit comes first. One that makes it no longer true clears the stamp. Where a computed value calls for another field, and that
+field has a default, the condition may read the default too: the save that fills it in sets the stamp.
 
-**Configuring it.** If the first time matters too, ask for it in an ordinary field. Nobody can supply a stamp, not even by an
-import. So when a stamp is added to a trait that already has data, or forms are imported, every form whose answer is already
-yes gets the time of the recompute or the import. If people know the real dates, give the trait an ordinary date field for them.
+**Why.** The stamp says since when something has been true. Only a save that makes it true can say so. Any other time would
+look like a real one and be wrong, and nobody could correct it, since a stamp that is sent is ignored.
+
+**Configuring it.** If the first time matters too, ask for it in an ordinary field. When a stamp is added to a trait that already
+has data, expect it to be blank on every form whose answer is already yes, until the answer is changed to no and back again. An
+imported form is a new one here, so if its answer is yes, its stamp is the time of the import. If people know the real dates, give
+the trait an ordinary date field for them.
 
 **Tests:**
 
@@ -330,7 +350,11 @@ yes gets the time of the recompute or the import. If people know the real dates,
 - `StampWhenFlowTest`: "the stamp is cleared on unrelease"
 - `StampWhenFlowTest`: "released again later: the new time, not the first one"
 - `StampWhenFlowTest`: "a recompute keeps the stamp, and finds the form current"
-- `StampWhenFlowTest`: "a recompute stamps what was true before the stamp existed with its own time"
+- `StampWhenFlowTest`: "what was true before the stamp existed stays without one, until it is made true again"
+- `StampWhenFlowTest`: "an imported form is stamped with the time of the import"
+- `StampWhenFlowTest`: "a default that only the configuration has added is given no time by the recompute"
+- `ComputedConditionTest`: "what is worked out from a default that a computed value asks for is stored by the same save"
+- `PageFieldsTest`: "a field cleared by a computed value is gone for a time stamp that asks about it"
 
 ### An assigned user who no longer qualifies
 
@@ -463,24 +487,15 @@ that shows it.
   replaces somebody who no longer qualifies. See
   [An assigned user who no longer qualifies](#an-assigned-user-who-no-longer-qualifies).
   - `AssignUserFlowTest`: "an edit of anything else replaces a user who no longer qualifies"
-- **A lock on one entry keeps every computed value of the form out of date.** Rule 4 would hold back only the locked entry's,
-  which is what a write rule does. See [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
-  - `FormStateTimingTest`: "a locked entry keeps the form's computed values as stored until the lock is gone"
-- **A figure held by a write rule counts as up to date.** By rule 4 it is not, since the formula would now give another. See
-  [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
+- **A figure held by a write rule or a lock counts as up to date.** By rule 4 it is not, since the formula would now give
+  another. See [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
   - `TraitWriteRuleTest`: "a recompute leaves a held trait's computed value as it was, and refreshes the others"
+  - `FormStateTimingTest`: "a recompute leaves a locked entry's computed value as it was until the lock is gone, and
+    refreshes the others"
 - **An approval stands over a figure the recompute has corrected.** Rule 3 keeps the approval and rule 4 corrects the figure,
   so the approval is now of a figure that nobody approved. See
   [A formula is corrected](#a-formula-is-corrected-after-figures-were-stored).
   - `FormStateTimingTest`: "an approval stands when the recompute corrects a figure it approved"
-- **A computed value its field does not accept disappears from a form's entry**, while a data table reports it. See
-  [A computed value its own field does not accept](#a-computed-value-its-own-field-does-not-accept).
-  - `SchemaWriteFunctionsTest`: "a computed total over its limit is cleared, and the save refused only where a total is
-    required"
-  - `DataTableTest`: "aComputedCellItsColumnCannotHoldIsAProblem"
 - **An edit is given no counter number**, while a create is. See
   [A counter's number](#a-counters-number-on-a-create-and-on-an-edit).
   - `FormCountersTest`: "an edit adding a counter's field still sends an issued id with its token"
-- **The recompute sets a missing stamp**, to a time at which nothing happened. Rule 3 says that a stamp records an event. See
-  [A time stamp](#a-time-stamp-that-is-kept-cleared-and-set-again).
-  - `StampWhenFlowTest`: "a recompute stamps what was true before the stamp existed with its own time"

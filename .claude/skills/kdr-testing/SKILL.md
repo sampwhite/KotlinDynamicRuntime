@@ -233,14 +233,16 @@ kdr-backend` is the same boot from any directory if `bin/` is on your `PATH`.
 - **Env vars flip options at boot** — the most useful lever for testing a config-gated behavior without
   touching code: `KDR_IN_MEMORY_ONLY`, `KDR_PORT`, `KDR_OBFUSCATE_ERRORS` (obfuscate sensitive errors),
   `KDR_TEST_INSTANCE` (mark a test instance: expose `forTestingOnly` endpoints, simulate email). Each is
-  declared once in code as an `EnvVarDef`; a running node serves the full list, with each variable's resolved
-  value, at the operator `/operator/env/reference` view.
+  declared once in code as an `EnvVarDef`; a running node serves those it has read, with each variable's resolved
+  value, at the operator `/operator/env/reference` view. **The startup log says what took effect**: the line
+  "Environment variables in effect" lists every variable that is set and where it came from, and a warning after it
+  names a `KDR_` name that is no variable, which a misspelled one is.
 - **A variable the Gradle daemon has not already seen will not reach the server.** `:launch:run` forks the
   node from the **daemon**, and it inherits the daemon's environment rather than your command's — so a
   variable you add on a later invocation, when a daemon is already up, silently never arrives. Nothing
-  reports this: the node boots and behaves as though you had not set it, so you read a *result* that is
-  really a missing input. Add `--no-daemon` when a boot depends on a variable you have not used before in
-  this shell, or confirm what actually arrived:
+  fails: the node boots and behaves as though you had not set it, so you read a *result* that is
+  really a missing input. Look for the variable in the log's "Environment variables in effect" line, and add
+  `--no-daemon` when it is not there. Of a node whose log you do not have, ask the process what arrived:
 
   ```bash
   ps eww $(lsof -ti :$PORT | head -1) | tr ' ' '\n' | grep '^KDR_'

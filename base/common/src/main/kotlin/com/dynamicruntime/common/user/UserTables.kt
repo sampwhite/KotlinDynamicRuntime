@@ -234,6 +234,14 @@ object AD {
      */
     const val guest = "guest"
     const val guestExpiresAt = "guestExpiresAt"
+
+    /**
+     * On every user of a guest's (issue #2146): the plain name made for the guest, `Guest 4821`, which other people see
+     * while the user has no name of its own. The same on all of the guest's users. Absent on every other user.
+     *
+     * Theme: #GUEST.
+     */
+    const val guestName = "guestName"
 }
 
 /**

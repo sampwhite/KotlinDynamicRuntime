@@ -8,6 +8,7 @@ import com.dynamicruntime.common.context.EnvVarDef
 import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.operator.hiddenEnvValue
 import com.dynamicruntime.common.startup.ComponentDefinition
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
@@ -20,6 +21,12 @@ import io.kotest.matchers.string.shouldContain
 private val flavorTestVar = EnvVarDef(
     "KDR_FLAVOR_TEST_1218", group = ENVGRP.application, defaultDoc = "unset",
     description = "A variable DeployFlavorsTest defaults through a flavor (issue #1218).",
+)
+
+/** As [flavorTestVar], whose value must not be shown. */
+private val sensitiveTestVar = EnvVarDef(
+    "KDR_FLAVOR_TEST_2188", group = ENVGRP.application, defaultDoc = "unset",
+    description = "A variable DeployFlavorsTest defaults through a flavor, its value hidden (issue #2188).", sensitive = true,
 )
 
 /** A component declaring [defs] and contributing [contributions], under [providerName]. */
@@ -189,9 +196,17 @@ class DeployFlavorsTest : StringSpec({
         (report[FLV.values] as List<*>).size shouldBe 4
     }
 
+    "the operator report does not show the value of a variable that must not be shown (issue #2188)" {
+        val hiding = FlavorComponent("hiding", contributions = listOf(flavor("alpha") { default(sensitiveTestVar, "hunter2") }))
+        val report = resolve(mapOf(flavors to "alpha"), listOf(owner, hiding)).second.toReport()
+        val shown = (report[FLV.values] as List<*>).associate { row -> (row as Map<*, *>).let { it[FLV.name] to it[FLV.value] } }
+        shown[sensitiveTestVar.name] shouldBe hiddenEnvValue
+        shown[flavorTestVar.name] shouldBe "fromAlpha"
+    }
+
     // --- fragment layers (issue #1219) ---------------------------------------------------------------------
 
-    var gammaReads = 0
+    @Suppress("CanBeVal") var gammaReads = 0
     fun overlay(fileId: String, title: String) =
         FragmentSource(fileId, isOverlay = true, client = null, origin = "test") { mapOf("w" to mapOf("t" to title)) }
     val layered = FlavorComponent(

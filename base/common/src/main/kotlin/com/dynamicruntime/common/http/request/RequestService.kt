@@ -183,8 +183,8 @@ class RequestService : ServiceInitializer {
     /**
      * Section → access rules, from [SectionAccess.rules]. A section with no entry is served permissively, which is why
      * every section an *endpoint* declares must appear in one of its lists: [checkInit] refuses to start when one does
-     * not (issue #211). That check covers endpoints only -- a content focus takes its section from a document
-     * path, so its sections are open-ended and stay permissive by design.
+     * not (issue #211). The rules are the API's alone (issue #2187): no other focus is held to them, whatever its paths
+     * start with.
      */
     val sectionRulesMap: MutableMap<String, SectionRules> = HashMap()
 
@@ -532,9 +532,11 @@ class RequestService : ServiceInitializer {
         val appPath = handler.appPath
         val method = handler.method
 
-        // A section is the API's. Under the content root a path names a member site's pages, which answer for who sees them
-        // themselves, so a site or a folder that shares a section's name is not held to its roles (issue #2144).
-        if (focus != ContextFocus.content) handler.sectionRules = sectionRulesMap[handler.section]
+        // A section is the API's, and so are its roles. Under the content root a path names a member site's pages, which
+        // answer for who sees them themselves (issue #2144). Under the web app's it names one of the app's pages, served as
+        // the same shell to everyone, whose calls to the API are held to their own sections (issue #2187): `/wa/profile` is
+        // a page, and answers somebody signed out, though `/kda/profile` is a section that does not.
+        if (focus == ContextFocus.api) handler.sectionRules = sectionRulesMap[handler.section]
         // How large the body may be (issue #1446), judged on the method and path alone, before anything is read.
         if (focus == ContextFocus.api && takesLargeBody(appPath, method)) {
             handler.bodyLimit = largeBodyMaxBytes

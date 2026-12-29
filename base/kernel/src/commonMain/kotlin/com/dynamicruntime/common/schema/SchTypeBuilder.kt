@@ -81,6 +81,9 @@ class SchErrors(private val data: MutableMap<String, Any?>) {
      */
     fun valueTaken(message: String) = set(SchFailCode.valueTaken, message)
 
+    /** Shown when a computed field's value cannot be worked out from the answers given, as in a division by zero (issue #2176). */
+    fun notComputed(message: String) = set(SchFailCode.notComputed, message)
+
     /**
      * Shown for any failure this block does not name. Not itself a failure code — the fallback *after* the
      * specific ones and *before* the validator's built-in wording.

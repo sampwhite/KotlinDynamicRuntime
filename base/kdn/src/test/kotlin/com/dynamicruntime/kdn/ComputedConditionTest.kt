@@ -1,6 +1,7 @@
 package com.dynamicruntime.kdn
 
 import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.context.ReadScope
 import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.ClientAudience
@@ -13,6 +14,7 @@ import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.gedra.GPF
 import com.dynamicruntime.common.gedra.GedraConfigReload
 import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.gedraConfig
@@ -26,11 +28,13 @@ import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SL
 import com.dynamicruntime.common.schema.SchTypeBuilder
 import com.dynamicruntime.common.schema.computeValue
+import com.dynamicruntime.common.schema.stampWhen
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 
@@ -65,6 +69,21 @@ class ComputedConditionTest : StringSpec({
             largeByAmount()
             property("review", "Who looks at it.") { default = "manager" }
             presentWhen("review", on = "large", value = true)
+        }
+        // A trip whose default is read in turn, by a time stamp and by another computed value.
+        trait("TourEntry", "tour", setOf(GedraDataType.formDoc), "A tour, dated when it goes to review.") {
+            property("amount", "How much.", required = true) { type = SCT.integer }
+            property("title", "What it is called.")
+            property("large", "Whether it is over 100.") { type = SCT.boolean; derived = true }
+            property("review", "Who looks at it.") { default = "manager" }
+            property("heading", "Who looks at it, in words.") { derived = true }
+            property("reviewAt", "When it went to review.") { dateTime(); derived = true }
+            presentWhen("review", on = "large", value = true)
+            onWrite(
+                computeValue("large", "amount > 100"),
+                computeValue("heading", "review == 'manager' ? 'For the manager' : 'For somebody else'"),
+                stampWhen("reviewAt", "review == 'manager'"),
+            )
         }
         // Reviewed unless it is large, so the default must wait for the answer rather than take its absence for one.
         trait("GiftEntry", "gift", setOf(GedraDataType.formDoc), "A gift, large unless it is not.") {
@@ -117,6 +136,7 @@ class ComputedConditionTest : StringSpec({
             task("edit", "Edit") {
                 trait("spend", required = false)
                 trait("trip", required = false)
+                trait("tour", required = false)
                 trait("gift", required = false)
                 trait("work", required = false)
                 trait("sale", required = false)
@@ -207,6 +227,29 @@ class ComputedConditionTest : StringSpec({
             val id = create(GEP.formDocCreate, "trip", mapOf("amount" to 5))
             user.postData(path, editBody(id, "trip", mapOf("amount" to 500)))
             stored(id) shouldBe mapOf("amount" to 500L, "large" to true, "review" to "manager")
+        }
+    }
+
+    // A tour over 100 goes to its manager for review: the amount makes it large, and that gives the review its default. The date it
+    // went to review is the date of the save that did all this, on a create and on an edit alike, and nothing is left for
+    // the nightly recompute. A later edit of the title keeps the date.
+    "what is worked out from a default that a computed value asks for is stored by the same save" {
+        fun checkReviewed(id: String) {
+            val data = stored(id)
+            (data["review"] to data["heading"]) shouldBe ("manager" to "For the manager")
+            data["reviewAt"].shouldNotBeNull()
+            val row = GedraDataService.get(cxt).queryGedra(cxt, id, GedraDataType.formDoc, ReadScope.unrestricted)!!
+            GedraDataService.get(cxt).computedDataCurrent(cxt, row) shouldBe true
+        }
+        for (path in both(GEP.formDocCreate)) withClue(path) { checkReviewed(create(path, "tour", mapOf("amount" to 500))) }
+        for (path in both(GEP.workflowSave)) withClue(path) {
+            val id = create(GEP.formDocCreate, "tour", mapOf("amount" to 5))
+            stored(id) shouldBe mapOf("amount" to 5L, "large" to false, "heading" to "For somebody else")
+            user.postData(path, editBody(id, "tour", mapOf("amount" to 500)))
+            checkReviewed(id)
+            val at = stored(id)["reviewAt"]
+            user.postData(path, editBody(id, "tour", mapOf("amount" to 500, "review" to "manager", "title" to "Coast")))
+            stored(id)["reviewAt"] shouldBe at
         }
     }
 

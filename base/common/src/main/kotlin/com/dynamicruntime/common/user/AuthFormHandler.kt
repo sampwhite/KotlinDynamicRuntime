@@ -651,7 +651,8 @@ class AuthFormHandler(
 
     /**
      * Makes the guest [guestId] at [address] (issue #1993), within the per-address limit on making guests and the
-     * node's daily ceiling: a registered `public` member, named `Guest <id>`, carrying the guest's flags.
+     * node's daily ceiling: a registered `public` member, carrying the guest's flags, and named with the plain name
+     * provisioning gave it ([AD.guestName]).
      */
     private fun makeGuest(cxt: KdrCxt, guestId: String, address: String, ip: String, nowMs: Long): AuthUserRow {
         val config = cxt.instanceConfig
@@ -673,7 +674,7 @@ class AuthFormHandler(
             ) { data ->
                 data[AD.guest] = true
                 data[AD.guestExpiresAt] = expiresAt
-                data[AD.name] = GuestAccounts.nameOf(guestId)
+                data[AD.name] = data[AD.guestName]
             }
         } catch (e: KdrException) {
             // Two first sign-ins with one ID at once: the other made the guest a moment ago, so this one signs in to it.
