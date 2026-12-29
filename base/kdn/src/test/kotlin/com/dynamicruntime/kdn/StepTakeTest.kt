@@ -3,6 +3,7 @@ package com.dynamicruntime.kdn
 import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.cfact.CScope
 import com.dynamicruntime.common.context.ENV
+import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
@@ -306,5 +307,68 @@ class StepTakeTest : StringSpec({
         val target = mapOf(GDF.gedraId to gid, GPF.edits to listOf(edit))
         manager.postData(GEP.patch, mapOf(GPF.targets to mapOf(GedraDataType.formDoc.name to listOf(target))))
         reversals() shouldBe 1
+    }
+
+    // The routing is not shown to the adjusters, who may take the step all the same. It has since been made one for each visit, so a
+    // take cannot say which it means, and one claim's routing was stored with no visit. An adjuster is told the same of both.
+    "a take that a hidden trait's key stands in the way of says nothing of the trait, nor whether an old entry is there" {
+        val id = "take2164"
+        fun write(keyed: Boolean) {
+            val hidden = gedraConfig(cxt, "${id}cfg", clientNamespace(id), id) {
+                defineClient(
+                    ClientDef(
+                        clientId = id, name = id, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+                        enabledEnvironments = setOf(ENV.unit, ENV.local), userLabels = listOf("adjuster"),
+                    ),
+                )
+                cfact("isAssignedAdjuster", "Claims", "The viewer is the claim's assigned adjuster.", scope = CScope.task)
+                cfact("isAnAdjuster", "Claims", "The viewer adjusts claims.", scope = CScope.task)
+                trait("RoutingEntry", "routing", setOf(GedraDataType.formDoc), "Who has it.", readWhen = CFACTS.hasAdminLevel) {
+                    if (keyed) primaryKey("visit")
+                    property("visit", "Which visit it is for.", required = keyed)
+                    property("adjuster", "Who adjusts it.") { user("adjuster") }
+                }
+                trait("AssessmentEntry", "assessment", setOf(GedraDataType.formDoc), "The assessment.") { property("text", "It.") }
+                workflow("settle", WfEntry.normal) {
+                    task("assess", "Assess the claim") {
+                        trait("assessment")
+                        save("saveAssessment", "Save", WfSaveKind.edit)
+                        function(
+                            ctaFilterByUser {
+                                trait = "routing"
+                                valuePath = "adjuster"
+                                fact = "isAssignedAdjuster"
+                                poolFact = "isAnAdjuster"
+                                selfAssign = true
+                                otherwise("isAnAdjuster", "Waiting on an adjuster")
+                            },
+                        )
+                    }
+                }
+            }
+            GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", id).also { it.userId = 21641L }, hidden)
+            GedraConfigReload.reloadClient(cxt, id)
+        }
+        write(keyed = false)
+        val chief = TestUser.create(cxt, "chief@$id.test", level = ROLE.admin, userClient = id)
+        val taker = TestUser.create(cxt, "taker@$id.test", capabilities = listOf(ROLE.editor), userClient = id)
+        for (user in listOf(chief, taker)) {
+            Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, user.userId)!!, listOf("adjuster"))
+        }
+        fun made(routing: Map<String, Any?>): Map<String, Any?> {
+            val entries = listOf(mapOf(GE.traitId to "routing", GE.data to routing))
+            val gid = chief.postItem(GEP.formDocCreate, mapOf(GDF.entries to entries))[GDF.gedraId]
+            chief.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "settle"))
+            return mapOf(GDF.gedraId to gid, WFD.workflowId to "settle", GDF.taskId to "assess")
+        }
+        val (old, visited) = listOf(made(emptyMap()), made(mapOf("visit" to "first")))
+        taker.postData(GEP.workflowTake, made(emptyMap())) // as it is before the key
+        write(keyed = true)
+        fun TestUser.told(step: Map<String, Any?>) = expectError(EXC.badInput, GEP.workflowTake, step)[EP.errorMessage].toString()
+        listOf(old, visited).map { taker.told(it) }.toSet() shouldBe
+            setOf("This can't be saved until an administrator corrects a problem with this form or with how it is set up.")
+        // Someone who may read it is told what is wrong with each.
+        chief.told(old) shouldContain "holds a 'routing' entry stored before the trait was keyed on 'visit'"
+        chief.told(visited) shouldContain "keyed by 'visit'"
     }
 })

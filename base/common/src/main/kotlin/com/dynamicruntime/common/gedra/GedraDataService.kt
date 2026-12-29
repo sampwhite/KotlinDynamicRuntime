@@ -51,6 +51,7 @@ import com.dynamicruntime.common.startup.ServiceInitializer
 import com.dynamicruntime.common.user.ReadScopeRules
 import com.dynamicruntime.common.user.ServicePrincipals
 import com.dynamicruntime.common.util.fmt
+import com.dynamicruntime.common.util.joinAsPhrase
 import com.dynamicruntime.common.util.jsonEquals
 import com.dynamicruntime.common.util.jsonEqualsInAnyOrder
 import com.dynamicruntime.common.util.mkUniqueId
@@ -1907,7 +1908,7 @@ class GedraDataService : ServiceInitializer {
             // that is how an edit names an entry, and the address is unique. Order is preserved so an unrelated
             // entry does not move when its neighbor changes.
             val pkFieldsOf = pkFieldsOf(txCxt, kind)
-            requireKeyedToEdit(row, target.edits, pkFieldsOf)
+            requireAddressable(txCxt, row, target.edits, pkFieldsOf) { statesNow }
             val byKey = keyEntries(row.entries, pkFieldsOf)
             // Stamp the row's audit pair via the shared helper and take back the `updatedAt` it chose. It is
             // strictly past the row's current value (read under this lock), not merely "now": the gedra cache
@@ -2194,46 +2195,83 @@ class GedraDataService : ServiceInitializer {
 
     /**
      * Folds stored [entries] into a map addressed by [entryKey] -- trait id, plus primary-key values for a keyed trait. One
-     * stored before its trait was keyed is held too, where no edit reaches it ([entryKeysOf]).
+     * no edit can address is held too ([entryKeysOf]), since the map is what a patch stores.
      */
     private fun keyEntries(
         entries: List<Map<String, Any?>>,
         pkFieldsOf: (String) -> List<String>,
     ): LinkedHashMap<String, Map<String, Any?>> {
         val byKey = LinkedHashMap<String, Map<String, Any?>>()
-        for ((entry, key) in entries.zip(entryKeysOf(entries, pkFieldsOf))) {
-            if (entry[GE.traitId].toOptStr() != null) byKey[key] = entry
+        for ((entry, held) in entries.zip(entryKeysOf(entries, pkFieldsOf))) {
+            if (entry[GE.traitId].toOptStr() != null) byKey[held.key] = entry
         }
         return byKey
     }
 
+    /** The map key an entry is held under, and whether it is the entry's own [entryKey], by which an edit addresses it. */
+    private class HeldKey(val key: String, val addressed: Boolean)
+
     /**
-     * The map key each of [entries] is held under, in their order: its [entryKey]. One that lacks a value of its trait's key
-     * has none, so it is given one by its place among its trait's entries like it, which no [entryKey] can equal: those
-     * go on from the trait id with a digit.
+     * The map key each of [entries] is held under, in their order: its [entryKey]. An entry stored before its trait was keyed
+     * as it is now (issue #2164) may have none, lacking a value of the key, or have that of an entry before it. It is given one
+     * by its place among its trait's entries like it, so that none is lost. No [entryKey] can equal it: those go on from the
+     * trait id with a digit.
      */
-    private fun entryKeysOf(entries: List<Map<String, Any?>>, pkFieldsOf: (String) -> List<String>): List<String> {
-        val unkeyed = HashMap<String, Int>()
+    private fun entryKeysOf(entries: List<Map<String, Any?>>, pkFieldsOf: (String) -> List<String>): List<HeldKey> {
+        val seen = HashSet<String>()
+        val unaddressed = HashMap<String, Int>()
         return entries.map { entry ->
             val traitId = entry[GE.traitId].toOptStr().orEmpty()
-            entryKeyValuesOrNull(entry, pkFieldsOf(traitId))?.let { entryKey(traitId, it) }
-                ?: "$traitId|unkeyed:${unkeyed.merge(traitId, 1, Int::plus)}"
+            val own = entryKeyValuesOrNull(entry, pkFieldsOf(traitId))?.let { entryKey(traitId, it) }
+            if (own != null && seen.add(own)) {
+                HeldKey(own, addressed = true)
+            } else {
+                HeldKey("$traitId|unaddressed:${unaddressed.merge(traitId, 1, Int::plus)}", addressed = false)
+            }
         }
     }
 
     /**
-     * Refuses an edit of a trait [row] holds an entry of that was stored before the trait was keyed (issue #2164): the edit
-     * cannot name that entry, and one that gives its answers with a key would store them a second time. The refusal says
-     * what is wrong with it, to a caller who may read the trait, since [TraitReadRules.requireEdit] comes first. An edit of
-     * another trait leaves the entry as stored and is told nothing of it, whoever makes it.
+     * Refuses an edit of a trait [row] holds an entry of that no edit can address ([entryKeysOf], issue #2164): the edit
+     * cannot say whether it means that entry, and one that gives its answers with a key would store them a second time. An
+     * edit of another trait leaves the entry as stored and is told nothing of it, whoever makes it.
+     *
+     * The refusal says what is wrong, to a caller who may read the trait. One who may not has been refused already
+     * ([TraitReadRules.requireEdit]), but for a write the server sanctions for them, such as taking a step: that is told only
+     * that the form needs an administrator, and the same where the edit itself lacks the trait's key, which would otherwise
+     * tell a form with such an entry from one without. [states] is the form's state.
      *
      * Theme: #RDRUL.
      */
-    private fun requireKeyedToEdit(row: GedraDataRow, edits: List<GedraEdit>, pkFieldsOf: (String) -> List<String>) {
-        val edited = edits.mapTo(HashSet()) { it.traitId }
-        for (entry in row.entries) {
-            val traitId = entry[GE.traitId].toOptStr() ?: continue
-            if (traitId in edited) entryKeyValues(entry, traitId, pkFieldsOf(traitId), stored = true)
+    private fun requireAddressable(
+        cxt: KdrCxt,
+        row: GedraDataRow,
+        edits: List<GedraEdit>,
+        pkFieldsOf: (String) -> List<String>,
+        states: () -> List<Map<String, Any?>>,
+    ) {
+        val held = entryKeysOf(row.entries, pkFieldsOf)
+        val hidden by lazy {
+            if (TraitReadRules.isServer(cxt)) emptySet() else TraitReadRules.hidden(cxt, row.client, row.userId, states)
+        }
+        for (edit in edits) {
+            val traitId = edit.traitId
+            val pkFields = pkFieldsOf(traitId)
+            val entry = row.entries.filterIndexed { i, it -> !held[i].addressed && it[GE.traitId].toOptStr() == traitId }.firstOrNull()
+            if (entry == null && missingKeyFields(pkFields, edit.data).isEmpty()) continue
+            if (traitId in hidden) {
+                throw KdrException.mkInput(
+                    "This can't be saved until an administrator corrects a problem with this form or with how it is set up.",
+                )
+            }
+            if (entry == null) continue // the edit's own mistake, which applying it says
+            entryKeyValues(entry, traitId, pkFields, stored = true) // refuses one that lacks a value of the key
+            val alike = if (pkFields.isEmpty()) "" else " with the same ${joinAsPhrase(pkFields.map { "'$it'" })}"
+            throw KdrException.mkInput(
+                "This gedra holds more than one '$traitId' entry$alike, stored before the trait's key was changed, so an edit " +
+                    "cannot say which of them it means -- which is why '$traitId' cannot be edited here. Changing the key of " +
+                    "a trait that already has data is a migration: delete and recreate the gedra, or correct those entries.",
+            )
         }
     }
 
@@ -2484,7 +2522,7 @@ class GedraDataService : ServiceInitializer {
      * stored entry did not have, or in a value the write set ([causedBy]). A rule tightened over stored data would otherwise
      * refuse every edit of a form holding an old answer, naming a field the person may not have on their page. The old
      * problem is not lost: the form's state is worked out again after the write, and reads as invalid. So an entry stored
-     * before its trait was keyed (issue #2164) may go on without a key, though no new one may lack it.
+     * before its trait was keyed as it is now (issue #2164) may go on without a key, or with another's, though no new one may.
      *
      * **An entry whose computed value cannot be stored is refused too** ([faults], issue #2176), as [withFaults] says.
      */
@@ -2504,15 +2542,13 @@ class GedraDataService : ServiceInitializer {
         val pkFieldsOf = pkFieldsOf(cxt, kind)
         val storedAt = if (before.isEmpty()) emptyMap() else keyEntries(before, pkFieldsOf)
         val keys = if (storedAt.isEmpty()) emptyList() else entryKeysOf(entries, pkFieldsOf)
-        // Without a key in the form as stored, and so not this write's doing.
-        val judged = if (storedAt.isEmpty()) entries else entries.filterIndexed { i, entry ->
-            keys[i] !in storedAt || entryKeyValuesOrNull(entry, pkFieldsOf(entry[GE.traitId].toOptStr().orEmpty())) != null
-        }
+        // One with no key of its own in the form as stored is not this write's doing.
+        val judged = if (storedAt.isEmpty()) entries else entries.filterIndexed { i, _ -> keys[i].addressed || keys[i].key !in storedAt }
         // A key the server has yet to fill is judged once it has (issue #1852).
         checkEntryKeys(if (excused.isEmpty()) judged else judged - keyedByEmptyCounter(cxt, kind, entries), pkFieldsOf)
         val union = clientUnion(cxt, kind) ?: return
         val failures = entries.flatMapIndexed { i, entry ->
-            val stored = if (storedAt.isEmpty()) null else storedAt[keys[i]]
+            val stored = if (storedAt.isEmpty()) null else storedAt[keys[i].key]
             if (stored === entry) return@flatMapIndexed emptyList()
             validate(union, entry).filterNot { it.code == SchFailCode.missingRequired && (i to it.path) in excused }
                 .causedBy(stored, entry) { validate(union, stored) }

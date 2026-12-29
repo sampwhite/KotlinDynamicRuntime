@@ -348,6 +348,51 @@ class StoredProblemTest : StringSpec({
         refusal(admin, GEP.formDocCreate, mapOf(GDF.entries to listOf(entry("score", mapOf("points" to 3)))))
     }
 
+    // Budgets were one for each year, and are now one for each quarter. Two of those stored are for the same quarter, and nothing can
+    // tell them apart any more. Saving another trait has to leave both of them, and the one with no quarter, where they are.
+    "entries that share a key since it changed are all kept, and only an edit of their trait is refused" {
+        val client = "stored2164d"
+        fun writeBudgets(key: String?) {
+            val config = gedraConfig(cxt, "main", clientNamespace(client), client) {
+                defineClient(
+                    ClientDef(
+                        clientId = client, name = client, usageType = ClientUsageType.dev,
+                        audience = ClientAudience.internal, enabledEnvironments = setOf(ENV.unit, ENV.local),
+                    ),
+                )
+                trait("AskEntry", "ask", setOf(GedraDataType.formDoc), "What they ask.") { property("text", "The ask.") }
+                trait("BudgetEntry", "budget", setOf(GedraDataType.formDoc), "A budget.") {
+                    if (key != null) primaryKey(key)
+                    property("year", "The year it is for.", required = key == "year")
+                    property("quarter", "The quarter it is for.", required = key == "quarter")
+                }
+            }
+            GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
+            GedraConfigReload.reloadClient(cxt, client)
+        }
+        writeBudgets("year")
+        val user = TestUser.create(cxt, "pat@$client.test", userClient = client)
+        fun made(vararg budgets: Map<String, Any?>): String =
+            user.postItem(GEP.formDocCreate, mapOf(GDF.entries to budgets.map { entry("budget", it) }))[GDF.gedraId].toString()
+        val alike = listOf(mapOf("year" to "2024", "quarter" to "Q1"), mapOf("year" to "2025", "quarter" to "Q1"))
+        val two = made(*alike.toTypedArray())
+        val three = made(*alike.toTypedArray(), mapOf("year" to "2026"))
+        // Keyed by the quarter, and then with no key, when a form may hold only one.
+        for (key in listOf("quarter", null)) {
+            writeBudgets(key)
+            for (form in listOf(two, three)) {
+                val before = entriesOf(user, form, "budget")
+                before.size shouldBe if (form == two) 2 else 3
+                for (path in listOf(GEP.patch, clientPath(GEP.patch, client))) {
+                    user.postItems(path, patchBody(form, "ask", mapOf("text" to "By $path, $key")))
+                    val more = refusal(user, path, patchBody(form, "budget", mapOf("year" to "2027", "quarter" to "Q1")))
+                    more shouldContain "more than one 'budget' entry" + if (key == null) "," else " with the same 'quarter'"
+                }
+                entriesOf(user, form, "budget") shouldBe before
+            }
+        }
+    }
+
     "a recompute reaches a form holding such an entry, and the entry itself" {
         val (admin, t) = keyedSince("stored2164c", entry("score", mapOf("points" to 3)), entry("secret", mapOf("points" to 4)))
         writeScores(t.client, keyed = true, script = "points * 10")
