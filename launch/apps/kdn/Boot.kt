@@ -9,6 +9,7 @@ import com.dynamicruntime.common.context.KdrInstanceConfig
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.logging.LogSetup
 import com.dynamicruntime.common.logging.LogStartup
+import com.dynamicruntime.common.operator.logEnvVarsInEffect
 import com.dynamicruntime.appui.AppUiComponent
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.startup.KdrProvider
@@ -18,7 +19,6 @@ import com.dynamicruntime.kdn.Startup
 import java.util.ServiceLoader
 
 /** Constants for the launcher's boot sequence. */
-@Suppress("ConstPropertyName")
 object LNCH {
     /** Names the deployment configuration object to discover and apply at startup (issue #371). */
     val customConfigEnvVar = EnvVarDef(
@@ -149,7 +149,11 @@ fun bootInstance(
         additionalComponents = listOf(appUiComponent) + discoveredComponents,
     )
 
-    LogStartup.info(cxt, "Booted instance '$instanceName' with app config: ${appConfig.data}")
+    // The variables among the entries -- the workspace's defaults -- are left to the line on variables below, which says
+    // where each came from and hides a value that must not be shown (issue #2188).
+    val configValues = appConfig.data.filterKeys { !it.startsWith(KdrInstanceConfig.envVarPrefix) }
+    LogStartup.info(cxt, "Booted instance '$instanceName' with app config: $configValues")
+    logEnvVarsInEffect(cxt)
     val schema = cxt.getGlobalSchema()
     LogStartup.info(cxt, "Booted instance: ${schema.types.size} schema types, ${schema.endpoints.size} endpoints.")
 

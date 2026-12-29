@@ -1,5 +1,7 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.context.ENVGRP
+import com.dynamicruntime.common.context.EnvVarDef
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.logging.LogSetup
 import com.dynamicruntime.common.operator.OENV
@@ -8,6 +10,11 @@ import com.dynamicruntime.common.user.TestUser
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+
+/** A variable whose value must not be shown (issue #2188). At file scope, so it is declared once. */
+private val sensitiveTestVar = EnvVarDef(
+    "KDR_ENV_REFERENCE_TEST", group = ENVGRP.application, defaultDoc = "unset", description = "A test variable.", sensitive = true,
+)
 
 /**
  * The operator environment-variable reference (issue #371): the genuinely-new half of the change, an
@@ -35,6 +42,7 @@ class EnvVarReferenceTest : StringSpec({
                 // An explicit empty value ("unset via blank", a CI idiom): reported as such, not as a set value,
                 // because most read sites normalize empty to unset.
                 LogSetup.rootLogLevelEnvVar.name to "",
+                sensitiveTestVar.name to "hunter2",
             ),
         )
         val operator = TestUser.createOperator(cxt, "env-op@example.com")
@@ -53,6 +61,9 @@ class EnvVarReferenceTest : StringSpec({
         // when most read sites treat empty as unset.
         md shouldContain "empty string"
         md shouldContain "treat an empty value as unset"
+        // A sensitive one is said to be set, and not to what (issue #2188).
+        md.substringAfter(sensitiveTestVar.name) shouldContain "set, and its value is not shown"
+        md shouldNotContain "hunter2"
     }
 
     /** It names infrastructure detail (`KDR_DB_HOST`, `KDR_DB_USER`), so it sits behind the operator gate. */
