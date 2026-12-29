@@ -768,7 +768,7 @@ fun patchNamesUnknownTrait(targetType: SchType?, values: Map<String, Any?>): Boo
  *
  * An edit's `data` is a `g-optionalContents` fragment, so the form's ordinary `checkInput` does not demand a
  * complete object -- which is right for a merge, but an **addOrReplace** takes the supplied data *whole*
- * (`GedraDataService.applyEdit`), so it must be complete. The server settles that (`checkStoredEntries`) and,
+ * (`GedraEntryRules.applyEdit`), so it must be complete. The server settles that (`checkStoredEntries`) and,
  * for the switch case where the old trait's data was dropped, rejects it with a form-level "carries no data".
  * This surfaces the same rule inline instead: each `addOrReplace` edit's data is validated against its trait's
  * data **type** -- not the optionalContents property, so `required` is enforced -- and the missing-required failures re-pathed

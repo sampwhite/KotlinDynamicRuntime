@@ -1643,7 +1643,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             // A trait the caller may not read, or a field a gate hides from them, says nothing of what another form holds
             // (issue #2159). Theme: #RDRUL.
             s.traitId !in (row?.let { TraitReadRules.hiddenOn(c, it) } ?: TraitReadRules.hiddenAtCreation(c, c.client)) &&
-                s.fields.all { GedraDataService.get(c).offersField(c, formDoc, s.traitId, it) }
+                s.fields.all { GedraEntryRules.offersField(c, formDoc, s.traitId, it) }
         }
         val held = slot?.let { UniqueClaims.heldElsewhere(c, c.client, owner, it, gedraId) }
         buildMap {

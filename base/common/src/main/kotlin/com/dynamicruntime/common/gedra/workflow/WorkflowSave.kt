@@ -11,6 +11,7 @@ import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEdit
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraEntryRules
 import com.dynamicruntime.common.gedra.GedraPatchTarget
 import com.dynamicruntime.common.gedra.GedraService
 import com.dynamicruntime.common.user.ReadScopeRules
@@ -54,7 +55,7 @@ fun saveWorkflow(
     // Each entry is sent whole, so it is as its trait's type takes it (issue #2113), with the defaults it leaves out (issue
     // #2087), before anything reads it, whichever endpoint took it: an edit save finds the stored entry by its key.
     val entries = cxt.timed("workflow.coerce") {
-        GedraDataService.get(cxt).coerceEntries(cxt, GedraDataType.formDoc, sent)
+        GedraEntryRules.coerceEntries(cxt, GedraDataType.formDoc, sent)
     }
     val (found, ofType) = cxt.timed("workflow.task") { saveTaskOf(cxt, declared, taskId, entries, gedraId) }
     val save = found.save(saveId)
@@ -190,7 +191,7 @@ private fun editForm(
     }
     // A field misnamed would be dropped from the save without a word, so it is refused.
     for ((traitId, fields) in pageFields) {
-        val type = svc.dataTypeOf(cxt, GedraDataType.formDoc, traitId) ?: continue
+        val type = GedraEntryRules.dataTypeOf(cxt, GedraDataType.formDoc, traitId) ?: continue
         fields.firstOrNull { !namesField(type, it) }?.let {
             throw KdrException.mkInput(
                 "'${GDF.pageFields}' names '$it' of '$traitId', which has no such field. A part of an object is named by its " +
@@ -200,7 +201,7 @@ private fun editForm(
     }
     // The traits whose form shows only the fields its layout lists (issue #1071): a save writes those, and no others.
     val shown = WorkflowFormRules.shownFields(cxt, cxt.client, declared, traitIds)
-    val keyOf = svc.pkFieldsOf(cxt, GedraDataType.formDoc)
+    val keyOf = GedraEntryRules.pkFieldsOf(cxt, GedraDataType.formDoc)
     val edits = entries.map { entry ->
         val traitId = entry[GE.traitId].toOptStr()
             ?: throw KdrException.mkInput("A core details edit entry has no ${GE.traitId}.")

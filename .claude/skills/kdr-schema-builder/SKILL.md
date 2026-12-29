@@ -137,7 +137,7 @@ format means adding a helper and a predicate — not special-casing at each call
   set the field.
   **Who wrote the entry** -- `writers()` → `{"type": "array", "items": {"type": "string", "format": "gedra-user"},
   "g-derived": true, "g-writers": true}` (issue #1937), on a field of the trait's own: the write path
-  (`GedraDataService.writersOf`), not a `g-onWrite`, keeps the list as stored and adds the caller when their save changed
+  (`GedraEntryRules.writersOf`), not a `g-onWrite`, keeps the list as stored and adds the caller when their save changed
   the rest of the entry -- on create, the creator; a re-send changing nothing, a system write, or a recompute adds
   nobody; a supplied value is ignored; nobody is ever removed, so a `replace` keeps it. The parser refuses it off a
   derived list of users; the boot refuses one inside another field (`nestedWritersOf`), which nothing fills; a save's
