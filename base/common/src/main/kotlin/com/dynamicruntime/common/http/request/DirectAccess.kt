@@ -28,7 +28,8 @@ enum class DirectAccessMode {
  *
  * What it admits is declared per section ([SectionRules.directReads]): the operator surface's reads, without a
  * login. Those are reasonably innocuous -- they name infrastructure (`KDR_DB_HOST`), never a secret -- and whoever
- * can make a direct request already reaches the node from inside: a shell on it, or the private network around it.
+ * can make a direct request already reaches the node from inside: a shell on it, or the private network around it. So the
+ * env gate passes them too (`EnvGate.check`, issue #2202).
  */
 object DirectAccess {
     /**
@@ -42,8 +43,8 @@ object DirectAccess {
         "KDR_DIRECT_ACCESS", group = ENVGRP.application, defaultDoc = DirectAccessMode.loopback.name,
         description = "Where a request that reached this node without a proxy -- carrying neither `X-Forwarded-For` " +
             "nor `Forwarded` -- may come from and count as direct, which lets it read the `operator` section " +
-            "without a login (its GETs, not its POSTs; issue #1255). `${DirectAccessMode.loopback}` (the default): " +
-            "from this machine, so a command run on the node over SSH can read it. " +
+            "without a login (its GETs, not its POSTs; issue #1255), and past the env gate where there is one. " +
+            "`${DirectAccessMode.loopback}` (the default): from this machine, so a command run on the node over SSH can read it. " +
             "`${DirectAccessMode.network}`: from any address, for a node only its own private network can reach, " +
             "such as one behind an edge. `${DirectAccessMode.off}`: never, for a machine shared with other users or " +
             "services. Any proxy in front of the node must set one of the two headers, or every request through " +

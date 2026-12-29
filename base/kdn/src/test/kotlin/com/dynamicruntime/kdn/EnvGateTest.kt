@@ -13,12 +13,15 @@ import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.http.request.ContentServer
+import com.dynamicruntime.common.http.request.DirectAccess
+import com.dynamicruntime.common.http.request.DirectAccessMode
 import com.dynamicruntime.common.http.request.HttpUtil
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.TestHttpClient
 import com.dynamicruntime.common.mail.MAIL
 import com.dynamicruntime.common.node.NodeService
+import com.dynamicruntime.common.operator.OPS
 import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.site.SiteSignIn
@@ -146,6 +149,16 @@ class EnvGateTest : StringSpec({
 
     fun envAuthOf(client: TestHttpClient): String? = client.sendGetRequest(AEP.selfInfo).createdCxt?.envAuthEmail
 
+    /** A caller with no session whose requests come from [peer], through no proxy. */
+    fun directCaller(cxt: KdrCxt, peer: String = "127.0.0.1"): TestHttpClient =
+        TestHttpClient(cxt.instanceConfig).also { it.peerAddress = peer }
+
+    /** Refused by the gate itself, which says where to sign in, rather than by the section behind it. */
+    fun shouldBeRefusedByGate(answer: RequestHandler) {
+        answer.rptStatusCode shouldBe EXC.authNeeded
+        answer.rptResponseData?.jsonMap().shouldNotBeNull()[EP.errorCode] shouldBe EP.envAuthRequiredCode
+    }
+
     "a visit to the web app goes straight to Google, and the sign-in returns to the page asked for, with env access" {
         val cxt = gated("gateRoundTrip")
         val client = TestHttpClient(cxt.instanceConfig)
@@ -194,6 +207,36 @@ class EnvGateTest : StringSpec({
         EnvAuthRules.isTrusted(cxt.instanceConfig) shouldBe false
         client.setHeader(ENVA.header, "header@$domain")
         client.sendGetRequest(AEP.selfInfo).rptStatusCode shouldBe EXC.authNeeded
+    }
+
+    "a direct read of the operator surface passes the gate, and no other direct request does (issue #2202)" {
+        val cxt = gated("gateDirectRead")
+        val onNode = directCaller(cxt)
+        // What `kdr-node status` reads.
+        for (path in listOf(OPS.systemInfoPath, OPS.bootChecksPath, FLV.operatorPath)) {
+            val answer = onNode.sendGetRequest(path)
+            answer.rptStatusCode shouldBe EXC.ok
+            // It is let in as nobody: no env access comes of it.
+            answer.createdCxt.shouldNotBeNull().envAuthEmail.shouldBeNull()
+        }
+        val view = onNode.sendGetRequest(EGATE.surfacePath).rptResponseData?.jsonMap().shouldNotBeNull()
+        view[EP.results].toJsonMapOrEmpty()[EGATE.directAccess] shouldBe DirectAccessMode.loopback.name
+
+        shouldBeRefusedByGate(onNode.sendEditRequest(OPS.cacheReloadPath, null, emptyMap(), HttpMethod.POST))
+        shouldBeRefusedByGate(onNode.sendGetRequest(AEP.selfInfo))
+        onNode.sendGetRequestRaw("/wa").rptStatusCode shouldBe 303
+        // Another machine's, and a visitor's, which the proxy names either way.
+        shouldBeRefusedByGate(directCaller(cxt, "203.0.113.7").sendGetRequest(OPS.systemInfoPath))
+        for ((header, value) in listOf("X-Forwarded-For" to "203.0.113.7", DirectAccess.forwardedHeader to "for=203.0.113.7")) {
+            val visitor = directCaller(cxt).also { it.setHeader(header, value) }
+            shouldBeRefusedByGate(visitor.sendGetRequest(OPS.systemInfoPath))
+        }
+
+        val off = Startup.mkTestBootCxt(
+            "gateDirectOff", "envGateDirectOff",
+            gateSettings(mapOf(DirectAccess.directAccessEnvVar.name to DirectAccessMode.off.name)),
+        )
+        shouldBeRefusedByGate(directCaller(off).sendGetRequest(OPS.systemInfoPath))
     }
 
     "the start path returns to the page the browser names, fragment included, and never to another site" {
@@ -534,6 +577,11 @@ class EnvGateTest : StringSpec({
             it.setHeader(ENVA.header, "header@$domain")
         }
         headered.sendGetRequest(AEP.selfInfo).rptStatusCode shouldBe EXC.authNeeded
+        // A simulated visitor's browser is on this machine, with no proxy between, yet reads nothing a visitor would not
+        // (issue #2202). On the plain host the same request is the direct read it looks like.
+        val browser = directCaller(cxt).also { it.setHeader("Host", "admin.kd9.localhost:7099") }
+        shouldBeRefusedByGate(browser.sendGetRequest(OPS.systemInfoPath))
+        directCaller(cxt).sendGetRequest(OPS.systemInfoPath).rptStatusCode shouldBe EXC.ok
         val visit = admin.sendGetRequestRaw("/wa/clients", mapOf("c" to "acme"))
         visit.rptStatusCode shouldBe 303
         location(visit) shouldBe "/wa/clients?c=acme"
