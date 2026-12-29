@@ -29,7 +29,7 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 |---|---|
 | `name` | The name a page gives the site by (`data-kdr-site`) and a deployment makes it live by. One word, starting with a lowercase letter, and unique among the sites the deployment's components declare. |
 | `client` | The client the site's visitors join, or already have a user in ([below](#who-signs-in-through-it)). Never `public`, `hub`, or a sandbox. |
-| `description` | What the site is for, for whoever runs the deployment. |
+| `description` | What the site is for, for whoever runs the deployment and for the client's administrators, who see it on the client's page ([below](#what-an-administrator-sees)). |
 | `member` | The user a visitor gets in the client: its `persona` (`member` unless you say otherwise), `personaSuffix`, the `userLabels` it has, and one `role` beside the persona's own. Only for a site that `anyone` may sign in through, since no other makes a user. |
 | `publicCalls` | The calls the site's pages make, beyond registering and signing in, that a node behind the env gate lets a visitor make. Each is a method and a path under the API root. |
 | `pages` | What the node serves at the site's address, `/cp/` or `/cp/<name>/`, while the site is live: usually a folder of plain files ([below](#pages-the-node-serves)). Leave it out when the site's pages are served elsewhere. |
@@ -126,6 +126,18 @@ may be made after the node starts. A visitor to a site whose client is missing i
   `/cp/<name>/` and everything under it are that site's, and the rest is the first one's. Each site's pages are shown only
   to its own visitors, unless it is shown to everyone ([below](#who-is-shown-its-pages)). With none, `/cp` opens the web
   application.
+
+## What an administrator sees
+
+The client's page under **Clients** in the web application lists the client's live sites, under **Websites** in its
+Definition panel: each one's name, its description, its address on this node, who signs in there, and who is shown its
+pages. A client's own administrator sees their own client's, and an administrator of every client sees any client's. An
+administrator signed in to another client is told that the site will show them its placeholder
+([below](#who-is-shown-its-pages)) until they switch to a user in the site's client.
+
+- **Only live sites are listed.** One that a component declares and `KDR_SITES` does not name is not.
+- **It is there to read.** Which sites are live is the deployment's setting, so nothing on the page changes it.
+- **A program reads the same** from `GET /clientAdmin/client/definition`, as `memberSites`.
 
 ## Pages the node serves
 

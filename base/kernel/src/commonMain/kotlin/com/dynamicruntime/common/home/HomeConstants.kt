@@ -912,6 +912,9 @@ object PFRAG {
     const val behaviorNs = "behavior"
     const val platformNs = "platform"
     const val runsNs = "runs"
+
+    /** The Clients page's namespace for a client's live member sites (issue #2190), within the definition. */
+    const val websitesNs = "websites"
     const val formsDataNs = "formsData"
     const val copyNs = "copy"
     const val imagesNs = "images"
@@ -935,8 +938,8 @@ object PFRAG {
 
     /** Every namespace of the Clients page whose `whatIsThis` explains a panel, a group, or a part of the page. */
     val clientsExplained: List<String> = listOf(
-        aboutNs, behaviorNs, platformNs, runsNs, formsDataNs, traitPreviewNs, listingColumnsNs, formStatesNs, copyNs, imagesNs,
-        filesNs, sandboxNs, storedConfigNs, menuNs, bundlePublishingNs, bundleListNs, bundleCodeNs,
+        aboutNs, behaviorNs, platformNs, runsNs, websitesNs, formsDataNs, traitPreviewNs, listingColumnsNs, formStatesNs, copyNs,
+        imagesNs, filesNs, sandboxNs, storedConfigNs, menuNs, bundlePublishingNs, bundleListNs, bundleCodeNs,
     )
 
     /**

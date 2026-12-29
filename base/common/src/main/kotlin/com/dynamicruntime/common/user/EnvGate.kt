@@ -508,7 +508,7 @@ object EnvGate {
     private fun appRoot(config: KdrInstanceConfig): String = "/" + ((config.get(ACFG.appContextRoot) as? String) ?: ContextRoot.wa)
 
     /** The content root, `/cp`. */
-    private fun contentRoot(config: KdrInstanceConfig): String =
+    fun contentRoot(config: KdrInstanceConfig): String =
         "/" + ((config.get(ACFG.contentContextRoot) as? String) ?: ContextRoot.cp)
 
     /**

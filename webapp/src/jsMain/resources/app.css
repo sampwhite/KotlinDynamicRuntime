@@ -2515,6 +2515,9 @@ body:has(.save-bar-sticky) .pending-edits-bar { top: calc(72px + var(--bar-chips
 .client-def-group > * + * { margin-top: 6px; }
 .client-def-group > .what-is-this-heading { margin-bottom: 4px; }
 .client-def-group .field-label { min-width: 170px; }
+/* The Websites group (issue #2190): a client's member sites, one under another across the panel. */
+.client-site + .client-site { margin-top: 14px; }
+.client-site > * + * { margin-top: 6px; }
 @media (max-width: 560px) { .client-def-groups { grid-template-columns: minmax(0, 1fr); } }
 .disclosure > summary { cursor: pointer; color: var(--accent-bright); }
 .disclosure > summary:hover { color: var(--accent-brighter); }

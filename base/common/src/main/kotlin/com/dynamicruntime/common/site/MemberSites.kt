@@ -85,23 +85,6 @@ class SiteMember(
     val role: String? = null,
 )
 
-/** Who signs in through a member site (issue #2145): [SiteDef.signIn]. */
-@Suppress("EnumEntryName")
-enum class SiteSignIn {
-    /** Anyone: a visitor registers through the site, or signs in, and joins its client either way, as [SiteDef.member] says. */
-    anyone,
-
-    /**
-     * The people who already have a user in the site's client, which an administrator made: each signs in as that user,
-     * whatever its persona, roles, and labels, none of which the site changes. Nobody registers through the site, and it
-     * makes no user, so a person with none there is refused.
-     */
-    existingUsers,
-
-    /** Nobody (issue #2094): its pages only show things. */
-    nobody,
-}
-
 /**
  * A member site (issue #2006): a face of the application for one client's members, simpler than the web application, in
  * the business's own words, and usually part of the business's own website. A component declares it
@@ -119,7 +102,10 @@ class SiteDef(
     val name: String,
     /** The client the site's visitors join, or already have a user in ([signIn]). Not `public`, `hub`, or a sandbox. */
     val client: String,
-    /** What the site is for, for the boot's log and the operator. */
+    /**
+     * What the site is for: for the operator, and for the administrators of [client], whose page under Clients shows it (issue
+     * #2190).
+     */
     val description: String,
     /**
      * The user a visitor gets in [client], or null for a plain member. Only for a site open to [SiteSignIn.anyone], since no
@@ -234,6 +220,16 @@ object MemberSites {
      * UiBlocks, so those may ask.
      */
     fun pagesRootOf(config: KdrInstanceConfig, name: String): String? = pagesSites(config).firstOrNull { it.def.name == name }?.root
+
+    /**
+     * The address of the pages of the site [name], as a path from the node's root (`/cp/staff/`), or null when it serves none
+     * of it.
+     */
+    fun addressOf(config: KdrInstanceConfig, name: String): String? =
+        pagesRootOf(config, name)?.let { "${EnvGate.contentRoot(config)}$it/" }
+
+    /** The live sites whose visitors join [client], in `KDR_SITES`' order (issue #2190). */
+    fun ofClient(config: KdrInstanceConfig, client: String): List<SiteDef> = live(config).map { it.def }.filter { it.client == client }
 
     /**
      * The calls a node behind the env gate passes for its live sites, as `<METHOD> <path>` under the API root, each
