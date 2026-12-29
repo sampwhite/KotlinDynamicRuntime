@@ -36,6 +36,7 @@ import java.nio.file.Files
  * what the service adds over a provider -- the names it checks, the metadata it writes, the content it verifies.
  * Built by hand rather than booted, so each case states its whole configuration.
  */
+@Suppress("CanBeVal", "BlockingMethodInNonBlockingContext")
 class FileStoreServiceTest : StringSpec({
     val tempDirs = mutableListOf<File>()
     var instances = 0
@@ -252,14 +253,14 @@ class FileStoreServiceTest : StringSpec({
         api.calls.clear()
         val content = ContentData("x", "text/plain")
 
-        for (call in listOf<() -> Any?>(
+        for (call in listOf(
             { service.put(cxt, "undeclared-files", "a", content) }, { service.get(cxt, "undeclared-files", "a") },
             { service.meta(cxt, "undeclared-files", "a") }, { service.delete(cxt, "undeclared-files", "a") },
             { service.list(cxt, "undeclared-files") },
         )) {
             shouldThrow<KdrException> { call() }.message shouldContain "The file-store bucket 'undeclared-files' is not declared"
         }
-        for (call in listOf<() -> Any?>(
+        for (call in listOf(
             { service.put(cxt, bucket, "../a", content) }, { service.get(cxt, bucket, "a//b") },
             { service.meta(cxt, bucket, "a.meta.json") }, { service.delete(cxt, bucket, "/a") },
             { service.list(cxt, bucket, "../") },

@@ -9,6 +9,7 @@ import java.io.File
 import java.nio.file.Files
 
 /** Covers the default-environment-variables file loading used by the pre-boot config (real environment wins). */
+@Suppress("BlockingMethodInNonBlockingContext")
 class KdrInstanceConfigTest : StringSpec({
 
     "readDefaultEnvVars keeps only keys not already defined in the environment" {
