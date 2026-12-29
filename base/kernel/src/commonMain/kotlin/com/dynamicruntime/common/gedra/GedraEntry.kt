@@ -309,8 +309,8 @@ fun canonicalKey(value: Any?): String = when (value) {
  * keyed, so an entry that was complete now lacks a field the trait requires. The two want different words,
  * because only the second is fixed by touching the data rather than the request. Keying a trait that already
  * has stored data is a migration (like a column rename, which the store also refuses to do silently); until the
- * old entries are backfilled or removed, the gedra holding them cannot be addressed by key and so cannot be
- * patched at all -- which is why this is caught when the gedra is read, and says what to do about it.
+ * old entries are backfilled or removed, they cannot be addressed by key, so an edit of the trait on a gedra holding
+ * one is refused (issue #2164), and told what to do about it. Edits of its other traits go on.
  */
 fun entryKeyValues(
     entry: Map<String, Any?>,
@@ -324,8 +324,8 @@ fun entryKeyValues(
         data[field] ?: throw KdrException.mkInput(
             if (stored) {
                 "This gedra holds a '$traitId' entry stored before the trait was keyed on '$field', so it " +
-                    "carries no such value and no longer conforms to the trait -- which is why it cannot be " +
-                    "patched. Keying a trait that already has data is a migration: delete and recreate the " +
+                    "carries no such value and no longer conforms to the trait -- which is why '$traitId' cannot be " +
+                    "edited here. Keying a trait that already has data is a migration: delete and recreate the " +
                     "gedra, or backfill '$field' onto that entry."
             } else {
                 "An entry of trait '$traitId' supplies no value for its primary key '$field', so it could not " +

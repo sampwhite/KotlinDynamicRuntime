@@ -758,9 +758,13 @@ Two old problems do still refuse an edit:
 - **A problem of a whole object or list**, such as a trait that now has to have at least three fields (`minProperties`).
   Any edit inside the object changes the value that is at fault, so each is refused until the object meets the rule, even
   one that leaves it no worse.
-- **An entry stored before its trait was given a `g-primaryKey`**, with no value for the key. It has no address, so no edit
-  of the gedra is taken, not even one of another trait. Keying a trait that already has data is a migration: give the entry
-  its key before the trait declares it, or delete and recreate the gedra.
+- **An entry stored before its trait was given its present `g-primaryKey`**, with no value for the key, or the same one as
+  another entry. No edit can address it, so an edit of that trait is refused, and told what is wrong with the entry. Taken,
+  an edit that sends the same answers with a key would store them a second time. An edit of another trait is taken, leaves
+  the entry as stored, and says nothing of it, so a caller its read rule hides it from does not learn that it is there
+  (#2164). Someone who takes a step by a field of such a trait hidden from them is told only that the form needs an
+  administrator. Keying a trait that already has data is a migration: give each entry its own key before the trait declares
+  it, or delete and recreate the gedra.
 
 The recompute of computed values follows the same rule. A create and an import have nothing stored to compare with, so every
 problem refuses them, as does one in an entry the gedra did not have. What a workflow's form itself asks for is unchanged.
