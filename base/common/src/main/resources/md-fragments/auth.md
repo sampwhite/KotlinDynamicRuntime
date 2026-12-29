@@ -86,23 +86,25 @@
 /-where none: seen before signing in, so in the deployment's words. -/
 # @guest
 # +title Continue as a guest
-# +intro Try this site without an email address. Choose a guest ID, and enter the same ID again to come back.
-# +warning Anyone who enters this ID gets this account. For an account only you can use, register with your email.
-/- What a guest gives the site (issue #2040): nothing, which is true wherever guests are offered. -/
-# +privacy We ask for nothing: no email, no name. Your guest ID is all there is.
-/- A word about this deployment above the guest page's words, as `login.intro` is above the sign-in form (issue #2040):
-   that it is a demonstration, say. Empty as shipped, so nothing shows. Markdown. -/
+/- A word about this deployment above the guest page's words, as `login.intro` is above the sign-in form (issue #2040).
+   Empty as shipped, so nothing shows. Markdown. -/
 # +notice
+/- The page opens with an ID filled in (issue #2154), and `pick` fills in another. Under the field, `idHelp` says what else
+   may be entered there, and `idHelpReturning` says it instead for somebody who came to sign back in, for whom none is
+   filled in. An ID the rule refuses shows the rule there (`error.guestIdInvalid`). -/
 # +idLabel Guest ID
-# +idHelp 3 to 40 letters, digits, hyphens, or underscores. Capitals don't matter.
-/- Picking an ID for the person (issue #2041): the button, and the line under an ID the page picked. -/
-# +pick Pick one for me
-# +keep Keep this ID. It's how you come back.
+# +pick Pick another
+# +idHelp Or type one of your own. To come back to an account you had before, enter its ID.
+# +idHelpReturning Enter the guest ID you used before.
+/- The page's two notes (issue #2154), true wherever guests are offered: under the title, what a guest gives and can't do,
+   and above Continue, that the ID is the whole credential, which somebody signing back in already knows and is not told. -/
+# +keep Save this ID. It is the only way back to this account, and anyone who enters it gets the account too.
+# +limits We ask for no email and no name. Guests can't invite people, create API keys, or attach files to forms.
 /- On the login page, above the email field (issue #2041): a returning guest's way in, since a guest has no email to
    log in with. `returningLink` opens the guest page. -/
 # +returning Have a guest ID?
 # +returningLink Sign in with it
-/- `copyLabel` names the Copy button beside a picked ID, for whoever does not see the button (issue #2041). -/
+/- `copyLabel` names the Copy button under the ID, for whoever does not see the button (issue #2041). -/
 # +copyLabel Copy the guest ID
 /- The line the page a guest lands on shows once after signing in (issue #2041): `made` for a new guest, `back` for one
    signing back in -- which, for somebody who never used the ID, is another person's account. `${guestId}` is the

@@ -202,7 +202,11 @@ The app's home page is a page document: the `home` file's `page.home` key, as sh
  "$comment": "That an AI can set the reader's client up, for a visitor not signed in; empty where no assistant is offered."}
 ```
 ```kdr-ui
-{"id": "intro", "copy": "home.intro"}
+{"id": "visitorIntro", "copy": "publicHome.visitorIntro", "cfactExpression": "kdr:anonymous",
+ "$comment": "The introduction for a visitor not signed in: the one below, unless the deployment says more to them."}
+```
+```kdr-ui
+{"id": "intro", "copy": "home.intro", "cfactExpression": "~kdr:anonymous"}
 ```
 ```kdr-ui
 {"id": "cards", "widget": "cardsBlock", "block": "homeCards", "except": ["checklist"],
@@ -213,12 +217,12 @@ The app's home page is a page document: the `home` file's `page.home` key, as sh
  "$comment": "The walk-through's note, for a visitor signed in to the public client."}
 ```
 ```kdr-ui
-{"id": "demos", "widget": "joinableDemos", "copy": "publicHome.demos", "jumpLabel": "Try a demo",
- "$comment": "Drawn only for a visitor signed in to the public client, on a deployment that offers joining a demo."}
+{"id": "ownClient", "widget": "createOwnClient", "jumpLabel": "Your own client",
+ "$comment": "Drawn only for a visitor signed in to the public client: making a client of their own, then opening it."}
 ```
 ```kdr-ui
-{"id": "ownClient", "widget": "createOwnClient", "jumpLabel": "Your own client",
- "$comment": "Drawn only for a visitor signed in to the public client."}
+{"id": "demos", "widget": "joinableDemos", "copy": "publicHome.demos", "jumpLabel": "Try a demo",
+ "$comment": "Drawn only for a visitor signed in to the public client, on a deployment that offers joining a demo."}
 ```
 ```kdr-ui
 {"id": "docs", "widget": "docLinks",

@@ -16,8 +16,8 @@ holds the code and this documentation. [About Gedra](dynamicruntime-org/about-ge
 
 The easiest way to see it is to try it. [dynamicruntime.org](https://dynamicruntime.org) is a public reference site,
 where you can register with your email address, or continue as a guest without one, join a demo as one of its people or
-as the person who runs it, and make a client of your own. Its database is cleared from time to time, so nothing you do
-there lasts, and nothing can break anything for long. Register or continue as a guest first:
+as the person who runs it, and make a client of your own. Everything on it is erased every month, sometimes sooner, so
+nothing you do there lasts, and nothing can break anything for long. Register or continue as a guest first:
 [the walk-through](walk-through.md), and the demos it takes you through, start from being signed in.
 
 ## Describe it to the AI

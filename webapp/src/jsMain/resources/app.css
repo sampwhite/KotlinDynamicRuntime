@@ -144,6 +144,11 @@
 :root[data-test-deployment] #root {
     min-height: calc(100vh - 32px);
 }
+/* On a phone the band's words take two lines, or three on the narrowest (issue #2154). */
+@media (max-width: 640px) {
+    :root[data-test-deployment] body { padding-bottom: 60px; }
+    :root[data-test-deployment] #root { min-height: calc(100vh - 60px); }
+}
 
 /* Becoming someone on a test instance (issue #1183): the Home page's card, and the remembered identities as a wrap of
    buttons. The card sits above the welcome copy, set off by the inset surface like the other wells. */
@@ -1019,6 +1024,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; }
    `.card` rather than to `.row` itself, because `.row` is also the display engine's (SchemaForm, the endpoint
    catalog) and density is right there: those list many fields at once, these ask for two or three. */
 .card > * + * { margin-top: 14px; }
+/* A card within Home, as each demo's is, is no wider than the space it has (issue #2154): its share of the window is more
+   than that on a phone, and pushed the page wide. */
+.home-main .card { max-width: 100%; }
 /* Headings keep the section spacing they have everywhere else: a clear break above the new section (which the
    rhythm rule above would otherwise flatten), and tight to the block they introduce. */
 .card > h2 { margin-top: 28px; }
@@ -1946,6 +1954,8 @@ textarea.json-edit.json-field { min-height: 4.5rem; }
 /* The login page's line for a returning guest (issue #2041): its link sits in the sentence, not as a padded button.
    Theme: #GUEST. */
 .auth-guest-return .ant-btn-link { padding: 0; height: auto; }
+/* The guest page's ID on a phone (issue #2154): the field on a line of its own under its label, so the whole ID shows. */
+@media (max-width: 480px) { .guest-id-field > .row > .field-label { flex-basis: 100%; } }
 
 /* A line drawn once at the top of a page: a guest's welcome on Home (issue #2041). */
 .page-notice { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }

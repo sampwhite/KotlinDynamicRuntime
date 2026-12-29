@@ -101,6 +101,14 @@ class GuestAccountTest {
     }
 
     @Test
+    fun theGuestPageOpensWithAnIdUnlessTheGuestIsComingBack() {
+        // Ready to continue with (issue #2154): the field's rule finds nothing wrong with it.
+        val id = openingGuestId(returning = false)
+        assertEquals(id, com.dynamicruntime.common.user.guestIdOf(id))
+        assertEquals("", openingGuestId(returning = true))
+    }
+
+    @Test
     fun aGuestIsToldOnceWhetherTheAccountIsNewOrTheirsAgain() {
         assertTrue(guestWelcomeText(made = true, guestId = "ada").startsWith("New guest account made: ada."))
         // Back in: and, should they not have used it before, that it is somebody else's.
