@@ -851,7 +851,7 @@ fun gedraSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, GEP.gedraNamespace) 
             forgiveInvalidEntries = request.getOptBool(GIF.forgiveInvalidEntries) == true,
             preserveEntryIds = preserve,
         )
-        GedraDataService.get(c).importGedras(sub, formDoc, docs, opts).toJsonMap()
+        GedraImport.importGedras(sub, formDoc, docs, opts).toJsonMap()
     }
     // --- the patch (issue #337) ---------------------------------------------------------------------------
 

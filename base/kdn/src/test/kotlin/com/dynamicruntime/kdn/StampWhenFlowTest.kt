@@ -21,6 +21,7 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEdit
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraImport
 import com.dynamicruntime.common.gedra.GedraImportOptions
 import com.dynamicruntime.common.gedra.GedraPatchTarget
 import com.dynamicruntime.common.gedra.gedraConfig
@@ -282,7 +283,7 @@ class StampWhenFlowTest : StringSpec({
     "an imported form is stamped with the time of the import" {
         val sent = "2020-01-01T00:00:00Z"
         val doc = mapOf(GDF.entries to listOf(mapOf(GE.traitId to trait, GE.data to mapOf("released" to true, "releasedAt" to sent))))
-        val made = service().importGedras(asUser(), GedraDataType.formDoc, listOf(doc), GedraImportOptions()).imported.single()
+        val made = GedraImport.importGedras(asUser(), GedraDataType.formDoc, listOf(doc), GedraImportOptions()).imported.single()
         val at = stamp(made.gedraId).shouldNotBeNull()
         (at > Instant.parse(sent)) shouldBe true
     }

@@ -53,7 +53,7 @@ changes.
 **A patch does not address state.** A patch's edits name data traits, checked against the gedra kind's edit union, and
 nothing in a patch names the state row. The one state a patch writes is the change a write guard returns with it (see
 [Asserted state](#asserted-state-written-by-an-act)). An import carries none: it keeps only a document's trait entries,
-and the imported form's state is derived anew by the create path (`GedraDataService.importGedras`).
+and the imported form's state is derived anew by the create path (`GedraImport.importGedras`).
 
 ## Declaring a state trait
 

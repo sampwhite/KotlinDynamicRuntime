@@ -20,6 +20,7 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEdit
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraImport
 import com.dynamicruntime.common.gedra.GedraImportOptions
 import com.dynamicruntime.common.gedra.GedraPatchTarget
 import com.dynamicruntime.common.gedra.ImpactKind
@@ -206,7 +207,7 @@ class SchemaWriteFunctionsTest : StringSpec({
 
         val imported = shouldThrow<KdrException> {
             val doc = mapOf(GDF.entries to listOf(entry(mapOf("a" to 2.0, "b" to 30.0))))
-            service().importGedras(asClient(client), GedraDataType.formDoc, listOf(doc), GedraImportOptions())
+            GedraImport.importGedras(asClient(client), GedraDataType.formDoc, listOf(doc), GedraImportOptions())
         }
         imported.message.orEmpty() shouldContain "data.total: Works out to 60. Value must be at most 50."
     }
