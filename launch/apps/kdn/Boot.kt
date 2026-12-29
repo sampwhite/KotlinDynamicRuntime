@@ -19,7 +19,6 @@ import com.dynamicruntime.kdn.Startup
 import java.util.ServiceLoader
 
 /** Constants for the launcher's boot sequence. */
-@Suppress("ConstPropertyName")
 object LNCH {
     /** Names the deployment configuration object to discover and apply at startup (issue #371). */
     val customConfigEnvVar = EnvVarDef(

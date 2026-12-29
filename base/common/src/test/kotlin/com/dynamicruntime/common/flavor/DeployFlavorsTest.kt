@@ -206,7 +206,7 @@ class DeployFlavorsTest : StringSpec({
 
     // --- fragment layers (issue #1219) ---------------------------------------------------------------------
 
-    var gammaReads = 0
+    @Suppress("CanBeVal") var gammaReads = 0
     fun overlay(fileId: String, title: String) =
         FragmentSource(fileId, isOverlay = true, client = null, origin = "test") { mapOf("w" to mapOf("t" to title)) }
     val layered = FlavorComponent(
