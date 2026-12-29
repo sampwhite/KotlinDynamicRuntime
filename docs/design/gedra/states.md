@@ -53,7 +53,7 @@ changes.
 **A patch does not address state.** A patch's edits name data traits, checked against the gedra kind's edit union, and
 nothing in a patch names the state row. The one state a patch writes is the change a write guard returns with it (see
 [Asserted state](#asserted-state-written-by-an-act)). An import carries none: it keeps only a document's trait entries,
-and the imported form's state is derived anew by the create path (`GedraDataService.importGedras`).
+and the imported form's state is derived anew by the create path (`GedraImport.importGedras`).
 
 ## Declaring a state trait
 
@@ -161,7 +161,7 @@ exception is deliberate: a workflow past its relevancy window is not calculated,
 carried forward as last calculated (#790).
 
 **A recompute keeps asserted state and replaces derived state.**
-`GedraDataService.recomputeDerivedStateUnderLock` reads the state row under the transaction's lock, keeps every entry
+`GedraRecompute.recomputeDerivedStateUnderLock` reads the state row under the transaction's lock, keeps every entry
 whose trait is `asserted`, runs the derivers, and writes the kept entries followed by the derived ones. A derived entry
 a deriver no longer emits is removed by that replacement. The lock-held read matters: the resident cache can lag another
 node, and a recompute that read asserted state from it could drop an assertion made a moment before.
@@ -172,7 +172,7 @@ It runs in four places:
 |---|---|---|
 | `DerivedStateWriteHook`, the built-in post-write hook (#675) | inside every create, import, and patch, after the data is written | logged, and the state left as it was; the data write stands |
 | `POST /gedra/formDoc/recomputeState` (#794) | on demand, for one form the caller can see | the same |
-| `GedraDataService.changeState` | before and after an act changes asserted state | the same |
+| `GedraRecompute.changeState` | before and after an act changes asserted state | the same |
 | the `stateRecompute` job (#793) | daily at 03:00 UTC, and on demand, over every live gedra of a kind some deriver applies to | fails the gedra's task, with the scenario `derivedStateInvalid` |
 
 **The job catches what no write did.** Stored derived state is only as current as the gedra's last data write. A form
@@ -187,7 +187,7 @@ row's ownership follow the gedra, not the person whose write triggered it.
 
 ## Asserted state: written by an act
 
-Asserted state is written by the act that asserts it, through `GedraDataService.changeState`: a read-modify-write of
+Asserted state is written by the act that asserts it, through `GedraRecompute.changeState`: a read-modify-write of
 the whole entry set under the gedra's lock. It recomputes derived state, hands the act the entries as they now stand,
 writes the set the act returns, and recomputes again. The first recompute means an act that decides from derived state,
 such as the engagement gate reading eligibility, decides from what is true now rather than from what was stored at the
@@ -213,7 +213,7 @@ the gedra's state, and may answer with a change to the state along with its verd
 may also name traits for the write to remove: an edit that reverses an approval (#2054) removes those the approval lists
 in its `removesTraits` (#2067), whatever the edit did to them.
 
-An act may remove data with the state it writes: `GedraDataService.changeStateAndData` stores both in the one
+An act may remove data with the state it writes: `GedraRecompute.changeStateAndData` stores both in the one
 transaction. Only the acts above remove anything, each on one form. A recompute, a change of configuration, or a workflow
 reaching the end of its lifetime does not, so a mistake in a configuration can't remove data across many forms.
 

@@ -1349,7 +1349,7 @@ private fun InputFieldsBuilder.namesField(description: String) {
  * how the patch reuses the bundle write's validation rather than duplicating it.
  *
  * The same three actions and the same addressing rule (the entry an edit names is its primary-key values, carried
- * in the edit's own data) as a data patch's `GedraDataService.applyEdit`, shared with it through [applyTo],
+ * in the edit's own data) as a data patch's `GedraEntryRules.applyEdit`, shared with it through [applyTo],
  * [missingKeyFields] and [addressesEntry] (issue #909); the data side adds staleness, visibility-gate and stamping
  * concerns a config slot does not have.
  */

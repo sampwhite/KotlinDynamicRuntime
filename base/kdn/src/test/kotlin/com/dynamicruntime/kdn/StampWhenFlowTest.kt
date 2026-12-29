@@ -21,8 +21,10 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEdit
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraImport
 import com.dynamicruntime.common.gedra.GedraImportOptions
 import com.dynamicruntime.common.gedra.GedraPatchTarget
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.WfEntry
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
@@ -174,8 +176,8 @@ class StampWhenFlowTest : StringSpec({
         val at = stamp(formId).shouldNotBeNull()
         val readCxt = cxt.mkSubContext("read", client)
         val row = service().queryGedra(readCxt, formId, GedraDataType.formDoc, ReadScope.ofClient(client))!!
-        service().computedDataCurrent(cxt, row) shouldBe true
-        service().recomputeDerivedState(cxt, row)
+        GedraRecompute.computedDataCurrent(cxt, row) shouldBe true
+        GedraRecompute.recomputeDerivedState(cxt, row)
         stamp(formId) shouldBe at
     }
 
@@ -228,8 +230,8 @@ class StampWhenFlowTest : StringSpec({
             val target = GedraPatchTarget(GedraId.parse(formId), edits)
             service().patchGedras(ownerOf(other), mapOf(GedraDataType.formDoc to listOf(target)), ReadScope.ofClient(other))
         }
-        service().computedDataCurrent(cxt, row()) shouldBe true
-        service().recomputeDerivedState(cxt, row())
+        GedraRecompute.computedDataCurrent(cxt, row()) shouldBe true
+        GedraRecompute.recomputeDerivedState(cxt, row())
         data() shouldBe mapOf("released" to true)
         change(mapOf("note" to "edited"))
         data() shouldBe mapOf("released" to true, "note" to "edited")
@@ -272,9 +274,9 @@ class StampWhenFlowTest : StringSpec({
         val formId = service().createGedra(ownerOf(other), GedraDataType.formDoc, listOf(entry)).gedraId.fullId
         write(reviewed = true)
         fun row() = service().queryGedra(cxt, formId, GedraDataType.formDoc, ReadScope.unrestricted)!!
-        service().recomputeDerivedState(cxt, row())
+        GedraRecompute.recomputeDerivedState(cxt, row())
         row().entries.single()[GE.data].toJsonMapOrEmpty() shouldBe mapOf("amount" to 500L, "large" to true, "review" to "manager")
-        service().computedDataCurrent(cxt, row()) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, row()) shouldBe true
     }
 
     // An administrator imports a form that was released elsewhere, and its release date is in the file. The form is a new one here,
@@ -282,7 +284,7 @@ class StampWhenFlowTest : StringSpec({
     "an imported form is stamped with the time of the import" {
         val sent = "2020-01-01T00:00:00Z"
         val doc = mapOf(GDF.entries to listOf(mapOf(GE.traitId to trait, GE.data to mapOf("released" to true, "releasedAt" to sent))))
-        val made = service().importGedras(asUser(), GedraDataType.formDoc, listOf(doc), GedraImportOptions()).imported.single()
+        val made = GedraImport.importGedras(asUser(), GedraDataType.formDoc, listOf(doc), GedraImportOptions()).imported.single()
         val at = stamp(made.gedraId).shouldNotBeNull()
         (at > Instant.parse(sent)) shouldBe true
     }

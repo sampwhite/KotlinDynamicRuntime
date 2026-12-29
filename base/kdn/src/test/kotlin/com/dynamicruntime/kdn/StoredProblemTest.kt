@@ -21,6 +21,7 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.workflow.CDF
 import com.dynamicruntime.common.gedra.workflow.FSV
@@ -399,9 +400,9 @@ class StoredProblemTest : StringSpec({
         val service = GedraDataService.get(cxt)
         val inClient = cxt.mkSubContext("recompute", t.client)
         fun row() = service.queryGedra(inClient, t.form, GedraDataType.formDoc, ReadScope.ofClient(t.client))!!
-        service.computedDataCurrent(cxt, row()) shouldBe false
-        service.recomputeDerivedState(cxt, row())
-        service.computedDataCurrent(cxt, row()) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, row()) shouldBe false
+        GedraRecompute.recomputeDerivedState(cxt, row())
+        GedraRecompute.computedDataCurrent(cxt, row()) shouldBe true
         entriesOf(admin, t.form, "score").single()[GE.data] shouldBe mapOf("points" to 3, "rank" to 30)
         entriesOf(admin, t.form, "secret").single()[GE.data] shouldBe mapOf("points" to 4, "rank" to 40)
     }

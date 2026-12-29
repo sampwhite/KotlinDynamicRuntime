@@ -20,6 +20,7 @@ import com.dynamicruntime.common.gedra.GedraEdit
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.GedraId
 import com.dynamicruntime.common.gedra.GedraPatchTarget
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.GedraStatesCache
 import com.dynamicruntime.common.gedra.mergeCfactContributions
 import com.dynamicruntime.common.gedra.workflow.CDF
@@ -311,7 +312,7 @@ private fun gedraStateDerivationTests() = stringSpec {
 
         // The recompute rebuilds every derived entry (acme's core details completion and its year presence) and keeps
         // the asserted one untouched.
-        service().recomputeDerivedState(acme, gid, scope)
+        GedraRecompute.recomputeDerivedState(acme, gid, scope)
         val ids = traitIds(service().readState(acme, gid, scope))
         ids shouldContain ST.externalId          // asserted: preserved
         ids shouldContain ST.traitPresenceByYear // derived: recomputed
@@ -324,7 +325,7 @@ private fun gedraStateDerivationTests() = stringSpec {
         val (gid, stale) = staleAfterEdit(acme, scope)
 
         // Deriving from the copy would put 2024 back over the edit's 2025 until the form's next write.
-        service().recomputeDerivedState(acme, stale)
+        GedraRecompute.recomputeDerivedState(acme, stale)
         derivedYears(service().readState(acme, gid, scope)) shouldContainExactly listOf(2025L)
     }
 
@@ -335,7 +336,7 @@ private fun gedraStateDerivationTests() = stringSpec {
 
         // A change that alters nothing: what comes back, and what is stored, is only the recompute's work -- both
         // recomputes, before and after the change, are the ones that would read the copy.
-        val entries = service().changeState(acme, stale) { it }
+        val entries = GedraRecompute.changeState(acme, stale) { it }
         derivedYears(entries) shouldContainExactly listOf(2025L)
         derivedYears(service().readState(acme, gid, scope)) shouldContainExactly listOf(2025L)
     }
@@ -348,9 +349,9 @@ private fun gedraStateDerivationTests() = stringSpec {
         service().deleteGedra(acme, gid.fullId, GedraDataType.formDoc, scope) shouldBe true
 
         // Nothing is left to derive for, so the recompute does nothing rather than failing ...
-        service().recomputeDerivedState(acme, stale)
+        GedraRecompute.recomputeDerivedState(acme, stale)
         // ... while an act on the form cannot be carried out on a form that is gone.
-        shouldThrow<KdrException> { service().changeState(acme, stale) { it } }.code shouldBe EXC.notFound
+        shouldThrow<KdrException> { GedraRecompute.changeState(acme, stale) { it } }.code shouldBe EXC.notFound
     }
 }
 

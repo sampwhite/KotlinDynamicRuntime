@@ -47,7 +47,7 @@ enum class GedraEditAction {
 
 /**
  * What one edit does to the entry it addresses (issue #909, phase D): the shared core of a data patch
- * (`GedraDataService.applyEdit`) and a config patch (`applyConfigSlotEdits`), which apply the same three actions
+ * (`GedraEntryRules.applyEdit`) and a config patch (`applyConfigSlotEdits`), which apply the same three actions
  * by the same addressing rule. Each side keeps its own concerns around it -- the data side its `entryId` staleness
  * check, its `g-visibleWhen` gate, unchanged-is-no-op, and stamps; the config side its slots.
  */
@@ -235,7 +235,7 @@ fun SchTypeBuilder.editEnvelopeFields() {
  * `required`. An edit sends only what it means to change -- a delete carries its key alone, a merge the fields
  * its page owns -- so demanding a complete object on the way in is what stopped a keyed trait with any other
  * required field from being deleted at all. Completeness is settled instead where the edit is folded into the
- * stored entry (`GedraDataService.checkStoredEntries`), which validates the assembled whole with `required`
+ * stored entry (`GedraEntryRules.checkStoredEntries`), which validates the assembled whole with `required`
  * on. This marks only the edit union's copy; the entry union (a create) still requires a complete object,
  * because the shared target type keeps its `required` and only this property waives it.
  */

@@ -17,6 +17,7 @@ import com.dynamicruntime.common.gedra.GedraConfigService
 import com.dynamicruntime.common.gedra.GedraDataService
 import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.gedraConfig
 import com.dynamicruntime.common.gedra.traitDataTypeName
 import com.dynamicruntime.common.gedra.workflow.WfEntry
@@ -239,7 +240,7 @@ class ComputedConditionTest : StringSpec({
             (data["review"] to data["heading"]) shouldBe ("manager" to "For the manager")
             data["reviewAt"].shouldNotBeNull()
             val row = GedraDataService.get(cxt).queryGedra(cxt, id, GedraDataType.formDoc, ReadScope.unrestricted)!!
-            GedraDataService.get(cxt).computedDataCurrent(cxt, row) shouldBe true
+            GedraRecompute.computedDataCurrent(cxt, row) shouldBe true
         }
         for (path in both(GEP.formDocCreate)) withClue(path) { checkReviewed(create(path, "tour", mapOf("amount" to 500))) }
         for (path in both(GEP.workflowSave)) withClue(path) {

@@ -20,8 +20,10 @@ import com.dynamicruntime.common.gedra.GedraDataType
 import com.dynamicruntime.common.gedra.GedraEdit
 import com.dynamicruntime.common.gedra.GedraEditAction
 import com.dynamicruntime.common.gedra.GedraId
+import com.dynamicruntime.common.gedra.GedraImport
 import com.dynamicruntime.common.gedra.GedraImportOptions
 import com.dynamicruntime.common.gedra.GedraPatchTarget
+import com.dynamicruntime.common.gedra.GedraRecompute
 import com.dynamicruntime.common.gedra.ImpactKind
 import com.dynamicruntime.common.gedra.UNQ
 import com.dynamicruntime.common.gedra.gedraConfig
@@ -140,11 +142,11 @@ class SchemaWriteFunctionsTest : StringSpec({
 
         writeClient(client, script = "a * b * 10")
         val row = read(client, gid)
-        service().computedDataCurrent(cxt, row) shouldBe false
-        service().recomputeDerivedState(cxt, row)
+        GedraRecompute.computedDataCurrent(cxt, row) shouldBe false
+        GedraRecompute.recomputeDerivedState(cxt, row)
         val after = read(client, gid)
         stored(after)["total"] shouldBe 60.0
-        service().computedDataCurrent(cxt, after) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, after) shouldBe true
     }
 
     "an old problem elsewhere on the form keeps no computed value from being refreshed (#2139)" {
@@ -155,11 +157,11 @@ class SchemaWriteFunctionsTest : StringSpec({
         // that is not the new total's doing.
         writeClient(client, script = "a * b * 10", kinds = listOf("travel"))
         val row = read(client, gid)
-        service().computedDataCurrent(cxt, row) shouldBe false
-        service().recomputeDerivedState(cxt, row)
+        GedraRecompute.computedDataCurrent(cxt, row) shouldBe false
+        GedraRecompute.recomputeDerivedState(cxt, row)
         val after = read(client, gid)
         stored(after).let { it["total"] to it["kind"] } shouldBe (60.0 to "meals")
-        service().computedDataCurrent(cxt, after) shouldBe true
+        GedraRecompute.computedDataCurrent(cxt, after) shouldBe true
     }
 
     // A revision both corrects the formula and says that every expense has a total of at most 50. One stored expense would now come
@@ -173,8 +175,8 @@ class SchemaWriteFunctionsTest : StringSpec({
         // The new total is over the most, so the function clears it, and the trait requires one; the stored total was fine.
         writeClient(client, script = "a * b * 10", most = 50)
         val row = read(client, gid)
-        service().computedDataCurrent(cxt, row) shouldBe true
-        service().recomputeDerivedState(cxt, row)
+        GedraRecompute.computedDataCurrent(cxt, row) shouldBe true
+        GedraRecompute.recomputeDerivedState(cxt, row)
         stored(read(client, gid))["total"] shouldBe 6.0
     }
 
@@ -206,7 +208,7 @@ class SchemaWriteFunctionsTest : StringSpec({
 
         val imported = shouldThrow<KdrException> {
             val doc = mapOf(GDF.entries to listOf(entry(mapOf("a" to 2.0, "b" to 30.0))))
-            service().importGedras(asClient(client), GedraDataType.formDoc, listOf(doc), GedraImportOptions())
+            GedraImport.importGedras(asClient(client), GedraDataType.formDoc, listOf(doc), GedraImportOptions())
         }
         imported.message.orEmpty() shouldContain "data.total: Works out to 60. Value must be at most 50."
     }
@@ -242,8 +244,8 @@ class SchemaWriteFunctionsTest : StringSpec({
         val gid = create(client, mapOf("a" to 2.0, "b" to 30.0)).gedraId
         writeClient(client, most = 50, required = false)
         val row = read(client, gid)
-        service().computedDataCurrent(cxt, row) shouldBe true
-        service().recomputeDerivedState(cxt, row)
+        GedraRecompute.computedDataCurrent(cxt, row) shouldBe true
+        GedraRecompute.recomputeDerivedState(cxt, row)
         stored(read(client, gid)) shouldBe mapOf("a" to 2.0, "b" to 30.0, "total" to 60.0)
         merge(client, gid, mapOf("kind" to "travel"))
         stored(read(client, gid)) shouldBe mapOf("a" to 2.0, "b" to 30.0, "total" to 60.0, "kind" to "travel")
