@@ -606,7 +606,7 @@ Workspace domain. The sign-in grants env access for 12 hours. With nobody signed
 their own user; they may then sign in as, or switch to, another user and keep their env access. Every other request
 without env access is refused, except `/kda/health` and the endpoints the deployment's allow list (the
 `envGateAllowList` config key, which a flavor sets) names, for a public website beside the node to call. The operator
-view `/kda/operator/envGate/anonymous` lists everything the node answers without env access.
+view `/kda/operator/envGate/anonymous` lists everything the node answers a visitor without env access.
 
 **One client for everyone.** Such a deployment usually keeps its own people and the visitors who register through the
 website in one client of its own. The `registrationClient` config key (which a flavor sets) names it: every new user
@@ -628,6 +628,11 @@ It needs:
 - Neither `KDR_TRUST_ENV_AUTH_HEADER` nor `KDR_ENV_AUTH_FROM_ADMIN_LOGIN` turned on: on a gated node, env access is the
   Google sign-in's alone, and header trust defaults off there. The node refuses to start with either on, or without any
   of the above.
+
+**The node itself can still read the operator pages,** as "Looking at a node" describes, so `kdr-node … status` works
+without a sign-in. Only a read counts, and only one that reaches the application through no proxy: Caddy names the
+visitor on every request it forwards, so none of theirs does. `KDR_DIRECT_ACCESS=off` closes this too, and `status` then
+cannot show the application's own view.
 
 ## Mail and sign-in
 

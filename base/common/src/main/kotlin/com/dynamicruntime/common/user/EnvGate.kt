@@ -20,6 +20,7 @@ import com.dynamicruntime.common.flavor.DeployFlavors
 import com.dynamicruntime.common.http.client.OutboundHttpService
 import com.dynamicruntime.common.http.request.ContextFocus
 import com.dynamicruntime.common.http.request.ContextRoot
+import com.dynamicruntime.common.http.request.DirectAccess
 import com.dynamicruntime.common.http.request.HttpUtil
 import com.dynamicruntime.common.http.request.RequestHandler
 import com.dynamicruntime.common.http.request.RequestService
@@ -157,6 +158,7 @@ object EGATE {
     const val source = "source"
     const val component = "component"
     const val actsAs = "actsAs"
+    const val directAccess = "directAccess"
 
     // Where an entry of the anonymous surface comes from.
     const val sourceGate = "gate"
@@ -263,6 +265,11 @@ class GoogleTokenEndpoint(private val clientId: String, private val clientSecret
  * **Simulated** for development and tests: on a node that may ([maySimulate], [EGATE.simulate]), a host label
  * containing [EGATE.adminHostWord] under `.localhost` forces the gate and skips only the trip to Google. Everything
  * after it runs for real -- the domain checks, the env access cookie, finding or making the user, the return.
+ *
+ * **A direct read of the operator surface passes** (issue #2202), as it needs no login on a node without the gate: a GET
+ * that reached the node through no proxy, from where `KDR_DIRECT_ACCESS` allows. So a command run on the node, such as
+ * `kdr-node status`, reads it. It gets no env access by that, and a visitor's request, which comes through the proxy, is
+ * never one.
  *
  * The gate's place in a request is `RequestService.dispatch`, after the session is restored: [resolve], then [check].
  *
@@ -446,6 +453,10 @@ object EnvGate {
      *
      * A call made in this process for a user (the configuration assistant) passes: the person it acts for already
      * passed the gate to ask for it.
+     *
+     * So does a **direct read** of a section that admits one (`SectionRules.directReads`, the operator surface; issue
+     * #2202), which that section's own gate then lets in. Not on a simulated host, whose browser reaches the node with no
+     * proxy between: there it stands for a visitor, who would come through one.
      */
     fun check(cxt: KdrCxt, handler: RequestHandler, focus: ContextFocus, applies: Boolean): Boolean {
         val config = cxt.instanceConfig
@@ -466,6 +477,8 @@ object EnvGate {
         if (cxt.envAuthEmail != null) return false
         if (focus == ContextFocus.app && isEmbedScript(handler)) return false
         if (focus == ContextFocus.api && handler.section == EGATE.openSection) return false
+        val directRead = RequestService.get(cxt).isDirectRead(cxt, handler.method) && handler.sectionRules?.directReads == true
+        if (directRead && !isSimulated(config, handler)) return false
         if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in allowList(config)) return false
         // A live member site's calls, and the pages of those the node serves under its content root (issue #2006): what a
         // site's visitors use, who are not the deployment's people. Every path there is one of those sites' (issue #2144).
@@ -837,7 +850,8 @@ object EnvGate {
      * sites' calls, with the content root's pages when one of them serves its pages there (issue #2006). Empty with the
      * gate off, where the sections decide instead. Made from what the node actually loaded, so an endpoint a component
      * outside this repository adds shows here, where the generated endpoint reference never sees it. Sorted by path, then
-     * method.
+     * method. Not among them is what a direct read reaches (issue #2202), since no visitor's request is one: the operator
+     * view says where one may come from ([EGATE.directAccess]).
      *
      * Themes: #ENVAT, #SVCPR.
      */
@@ -914,6 +928,12 @@ object EnvGate {
                 type = SCT.array
                 items { ref(EGATE.surfaceEntryType) }
             }
+            property(
+                EGATE.directAccess,
+                "Where a request made through no proxy may come from (`${DirectAccess.directAccessEnvVar.name}`) to read the " +
+                    "operator section without env access or a login. The entries leave those reads out.",
+                required = true,
+            )
         }
         generalEndpoint(
             EGATE.surfacePath,
@@ -930,6 +950,7 @@ object EnvGate {
                         EGATE.component to it.component, EGATE.actsAs to it.actsAs,
                     )
                 },
+                EGATE.directAccess to DirectAccess.mode(c.instanceConfig).name,
             )
         }
     }

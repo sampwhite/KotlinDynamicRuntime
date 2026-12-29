@@ -77,7 +77,7 @@ The deployment flavors this node runs with, comma-separated in order -- for exam
 
 **Default when unset:** loopback
 
-Where a request that reached this node without a proxy -- carrying neither `X-Forwarded-For` nor `Forwarded` -- may come from and count as direct, which lets it read the `operator` section without a login (its GETs, not its POSTs; issue #1255). `loopback` (the default): from this machine, so a command run on the node over SSH can read it. `network`: from any address, for a node only its own private network can reach, such as one behind an edge. `off`: never, for a machine shared with other users or services. Any proxy in front of the node must set one of the two headers, or every request through it would count as direct. Another value refuses the start.
+Where a request that reached this node without a proxy -- carrying neither `X-Forwarded-For` nor `Forwarded` -- may come from and count as direct, which lets it read the `operator` section without a login (its GETs, not its POSTs; issue #1255), and past the env gate where there is one. `loopback` (the default): from this machine, so a command run on the node over SSH can read it. `network`: from any address, for a node only its own private network can reach, such as one behind an edge. `off`: never, for a machine shared with other users or services. Any proxy in front of the node must set one of the two headers, or every request through it would count as direct. Another value refuses the start.
 
 ### `KDR_DISPLAY_TIME_ZONE`
 
