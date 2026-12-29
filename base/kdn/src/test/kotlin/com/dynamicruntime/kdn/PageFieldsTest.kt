@@ -251,7 +251,7 @@ class PageFieldsTest : StringSpec({
     }
 
     // A purchase over 100 names who approved it, and whether it is over 100 is computed by the server. A page that has only the
-    // amount lowers it to 50. The approver no longer applies, by a value the page cannot know, and is cleared in the same way.
+    // amount lowers it to 50. The approver no longer applies, by a value the save works out, and is cleared in the same way.
     "a computed value that rules out a field the page does not show clears it too" {
         val form = newForm(entry("spend", mapOf("amount" to 500, "approver" to "Kim")))
         val spend = entry("spend", mapOf("amount" to 50, "approver" to "Kim"))

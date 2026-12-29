@@ -8,6 +8,8 @@ import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GEP
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.childPath
+import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
@@ -132,7 +134,9 @@ fun drawsField(type: SchType, values: Map<String, Any?>, field: String, opts: Fo
 
 /** What an edited form does with each field of an object of [type] at [path] in it, its root by default, as [SchemaForm] plans it. */
 internal fun editedFieldPlan(type: SchType, values: Map<String, Any?>, opts: FormOpts, path: String = ""): List<PlannedField> =
-    formFieldPlan(type, values, path, editable = true, forbiddenOnForm(type, values, editable = true), opts)
+    formFieldPlan(
+        type, values, path, editable = true, forbiddenOnForm(type, values, editable = true, opts.workedOut[path]?.values?.holds), opts,
+    )
 
 /**
  * Whether an edited form section of [type] holding [values] has nothing to show until the form is saved (issue #1852): a
@@ -161,34 +165,38 @@ fun idsGivenAtSave(entries: List<Map<String, Any?>>, onSave: Set<String>, dataTy
 /**
  * The counter fields of [entries] -- a create's `{traitId, data}` entries -- that have no id yet, one slot an entry and
  * field, so two entries of a keyed trait are each given their own. [dataTypeOf] is a trait's data type, or null for one
- * the page does not know, and [opts] how the form is drawn, which says whether a field is to have one ([wantsId]). Pure,
- * and covered under `jsNodeTest`.
+ * the page does not know, and [opts] how the form of these entries is drawn, which says whether a field is to have one
+ * ([wantsId]). Pure, and covered under `jsNodeTest`.
  */
 fun counterSlotsInEntries(
     entries: List<Map<String, Any?>>,
     opts: FormOpts,
     dataTypeOf: (String) -> SchType?,
 ): List<CounterSlot> =
-    entries.flatMap { entry ->
-        val traitId = entry[GE.traitId].toOptStr() ?: return@flatMap emptyList()
-        counterSlotsToFill(listOfNotNull(dataTypeOf(traitId)?.let { traitId to it }), opts) { entry[GE.data].toJsonMapOrEmpty() }
+    entries.flatMapIndexed { i, entry ->
+        val traitId = entry[GE.traitId].toOptStr() ?: return@flatMapIndexed emptyList()
+        val traits = listOfNotNull(dataTypeOf(traitId)?.let { traitId to it })
+        counterSlotsToFill(traits, opts.rootedAt(entryDataPath(i))) { entry[GE.data].toJsonMapOrEmpty() }
     }
+
+/** Where a create's form has the data of its entry [i]. */
+private fun entryDataPath(i: Int): String = childPath(indexPath(GDF.entries, i), GE.data)
 
 /**
  * [entries] -- a create's `{traitId, data}` entries -- with [value] put in [slot]'s field of the first entry of its trait
- * that has none and whose data [takes] one, or as they were when there is no such entry. How an id the page asked for
+ * that has none and [takes] one, given its place in the list and its data, or as they were when there is no such entry. How an id the page asked for
  * lands where it was asked for, even if the person added or moved sections, or changed an answer, while it was on its way.
  */
 fun withCounterId(
     entries: List<Map<String, Any?>>,
     slot: CounterSlot,
     value: String,
-    takes: (Map<String, Any?>) -> Boolean = { true },
+    takes: (index: Int, data: Map<String, Any?>) -> Boolean = { _, _ -> true },
 ): List<Map<String, Any?>> {
-    val at = entries.indexOfFirst { entry ->
-        val data = entry[GE.data].toJsonMapOrEmpty()
-        entry[GE.traitId] == slot.traitId && data[slot.field].toOptStr().isNullOrEmpty() && takes(data)
-    }
+    val at = entries.indices.firstOrNull { i ->
+        val data = entries[i][GE.data].toJsonMapOrEmpty()
+        entries[i][GE.traitId] == slot.traitId && data[slot.field].toOptStr().isNullOrEmpty() && takes(i, data)
+    } ?: -1
     if (at < 0) return entries
     val entry = entries[at]
     return entries.toMutableList().also { it[at] = entry + (GE.data to (entry[GE.data].toJsonMapOrEmpty() + (slot.field to value))) }
@@ -203,14 +211,14 @@ class CounterIds(val tokens: List<String>, val error: DisplayError?)
  * its id as it is added, so the person sees it before the form is saved, and [values] are updated through
  * [updateValues]. Asked of [client]'s copy of the endpoint when one is named. The ask runs again only when the sections
  * still lacking an id change, not on each keystroke; a section removed, or an answer changed, while its id is on its way
- * leaves a gap. Once it has arrived it is kept ([KeptId]) for a section of that trait that wants one later. [opts] is how
- * the form is drawn, which says whether a field is to have one ([wantsId]).
+ * leaves a gap. Once it has arrived it is kept ([KeptId]) for a section of that trait that wants one later. [optsFor] is how
+ * the form is drawn when it holds the values given, which says whether a field is to have one ([wantsId]).
  */
 fun useCounterIds(
     inputType: SchType?,
     values: Map<String, Any?>,
     updateValues: StateSetter<Map<String, Any?>>,
-    opts: FormOpts,
+    optsFor: (Map<String, Any?>) -> FormOpts,
     client: String? = null,
 ): CounterIds {
     val keptState = useState<List<KeptId>>(emptyList())
@@ -220,7 +228,7 @@ fun useCounterIds(
     val variants = inputType?.properties?.get(GDF.entries)?.valueType?.itemType?.variants
     fun dataTypeOf(traitId: String): SchType? = variants?.select(traitId)?.properties?.get(GE.data)?.valueType
     val entries = values[GDF.entries].toJsonListOfMaps()
-    val slots = counterSlotsInEntries(entries, opts, ::dataTypeOf)
+    val slots = counterSlotsInEntries(entries, optsFor(values), ::dataTypeOf)
     useEffect(slots.joinToString { "${it.traitId}.${it.field}" }, client) {
         error = null
         if (slots.isEmpty()) return@useEffect
@@ -234,7 +242,10 @@ fun useCounterIds(
             updateValues { current ->
                 current + (GDF.entries to ids.fold(current[GDF.entries].toJsonListOfMaps()) { acc, id ->
                     val type = dataTypeOf(id.slot.traitId)
-                    withCounterId(acc, id.slot, id.value) { data -> type != null && wantsId(type, data, id.slot.field, opts) }
+                    val opts = optsFor(current + (GDF.entries to acc))
+                    withCounterId(acc, id.slot, id.value) { i, data ->
+                        type != null && wantsId(type, data, id.slot.field, opts.rootedAt(entryDataPath(i)))
+                    }
                 })
             }
         } catch (e: CancellationException) {

@@ -87,6 +87,7 @@ class SummarizeTableFn(
     override val fn: String = STF.fn
     override val writes: Set<String> = setOf(target)
     override val reads: Set<String> = setOf(table)
+    override val readsEnv: Boolean get() = spec.where?.readsEnv == true || spec.columns.any { it.computed?.readsEnv == true }
 
     override fun onWrite(
         cxt: KdrCxt,
@@ -141,6 +142,7 @@ class SummarizeTableFn(
 object SummarizeTableCreation : SchFunctionCreation {
     override val fn: String = STF.fn
     override val event: SchEventType = SchEventType.write
+    override val runsInPage: Boolean = true
     override val initDataTypeName: String = "${STF.namespace}.${STF.initDataType}"
 
     override fun initDataDefs(cxt: KdrCxtBase): Map<String, Any?> = schemaDefs(cxt, STF.namespace) {

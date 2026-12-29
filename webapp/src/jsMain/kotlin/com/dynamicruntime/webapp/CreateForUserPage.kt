@@ -64,12 +64,19 @@ val CreateForUserPage = FC<Props> {
     // endpoint on that client's surface). Re-runs when the picked user changes -- including to null (the box was
     // cleared or edited), which resets the form so a stale one is never left under a changed pick.
     val entryLabel = useShellFacts().entryLabel
+    /** How the form is drawn when it holds [held], its computed values worked out from them (issue #2126). */
+    fun optsFor(held: Map<String, Any?>): FormOpts {
+        val cat = catalog ?: return FormOpts()
+        val opts = cat.formOpts(entryLabel)
+        return endpoint?.let { opts.workingOn(cat.inputType(it), held) } ?: opts
+    }
+
     // A unique field (issue #1851): asked about as it is left, of the picked user's forms.
     val uniqueChecks = useUniqueChecks(
         client = picked?.client, userRef = picked?.ref,
         pathOf = { traitId, field ->
             val type = catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }
-            drawnEntryField(type, values, GDF.entries, traitId, field, catalog?.formOpts(entryLabel) ?: FormOpts())
+            drawnEntryField(type, values, GDF.entries, traitId, field, optsFor(values))
         },
     ) { path ->
         uniqueAskInEntries(values, path) { s -> entryDataType(catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, GDF.entries, s) }
@@ -80,7 +87,7 @@ val CreateForUserPage = FC<Props> {
     // #1852), when the field is left to the server and not drawn.
     val counterIds = useCounterIds(
         catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, values, updateValues,
-        catalog?.formOpts(entryLabel) ?: FormOpts(), picked?.client,
+        ::optsFor, picked?.client,
     )
 
     useEffect(picked?.userId) {
@@ -189,7 +196,7 @@ val CreateForUserPage = FC<Props> {
                         type = "primary"
                         loading = running
                         onClick = {
-                            val check = checkInput(inputType, values)
+                            val check = checkInput(inputType, values, workedOut = optsFor(values).workedOut)
                             failures = check.failures
                             revalidate = false
                             val payload = check.payload

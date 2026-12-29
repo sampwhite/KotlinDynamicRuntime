@@ -70,6 +70,8 @@ class ScriptFunction(
     val checkArgs: ((ScriptState, List<ScriptNode>) -> Unit)? = null,
     /** Whether it answers yes or no (issue #2053), so a call can be a test by itself ([ScriptExpression.canBeTrue]). */
     val answersYesNo: Boolean = false,
+    /** Whether it reads the evaluation's [ScriptEnv], its zone or its now (issue #2126), and not only its arguments. */
+    val readsEnv: Boolean = false,
     val invoke: (ScriptState, List<Any?>) -> Any?,
 )
 
@@ -137,7 +139,7 @@ val scriptFunctions: Map<String, ScriptFunction> = listOf(
             "ago or ahead it is (12m ago, in 3h, or the day from 48 hours on), \"moment\" for the date and time in the " +
             "page's time zone, labeled, or \"day\" for the day there.",
         listOf("date", "style"), "formatDate(\"2026-10-17T21:48:00Z\")", "2026-10-17T21:48:00.000Z",
-        checkArgs = ::checkDateStyleLiteral,
+        checkArgs = ::checkDateStyleLiteral, readsEnv = true,
     ) { state, args ->
         val at = instantArg(state, SFN.formatDate, args[0])
         if (args.size < 2) return@ScriptFunction at.formatDate()
@@ -152,7 +154,7 @@ val scriptFunctions: Map<String, ScriptFunction> = listOf(
     },
     ScriptFunction(
         SFN.formatDay, 1, 1, "The day a date and time falls on in the page's time zone, written yyyy-MM-dd.", listOf("date"),
-        "formatDay(\"2026-10-17T21:48:00Z\")", "2026-10-17",
+        "formatDay(\"2026-10-17T21:48:00Z\")", "2026-10-17", readsEnv = true,
     ) { state, args ->
         zonedDayText(instantArg(state, SFN.formatDay, args[0]), state.envOrDefault.zone)
     },

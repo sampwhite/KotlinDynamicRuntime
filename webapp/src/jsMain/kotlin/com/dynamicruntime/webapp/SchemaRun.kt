@@ -39,9 +39,18 @@ class InputCheck(val failures: List<SchFailure>, val coerced: Any?) {
  *
  * Pure -- the shared kernel does the work -- so both the endpoint catalog and the new-form page check input
  * identically, and the rule is covered by `jsNodeTest` rather than only by driving a browser.
+ *
+ * [workedOut] is what the form worked out from these [values] ([FormOpts.workedOut], issue #2126): what it rules out is left
+ * out of what is checked and sent, and a condition on it is held to.
  */
-fun checkInput(type: SchType, values: Map<String, Any?>, labelOf: SchLabelSource? = null): InputCheck {
-    val result = coerceAndValidate(type, values, SchOpts(keepAdditionalProperties = true, forInput = true, labelOf = labelOf))
+fun checkInput(
+    type: SchType,
+    values: Map<String, Any?>,
+    labelOf: SchLabelSource? = null,
+    workedOut: Map<String, WorkedOut> = emptyMap(),
+): InputCheck {
+    val opts = SchOpts(keepAdditionalProperties = true, forInput = true, labelOf = labelOf, workedOut = workedOut.verdicts())
+    val result = coerceAndValidate(type, withoutRuledOut(values, workedOut), opts)
     return InputCheck(result.failures, result.value)
 }
 
@@ -57,12 +66,15 @@ fun checkFormInput(
     values: Map<String, Any?>,
     layouts: Map<String, SchLayout>,
     given: Set<String> = emptySet(),
+    workedOut: Map<String, WorkedOut> = emptyMap(),
 ): InputCheck {
     // What the form calls a field (issue #1918), for a message that gives its label.
     val opts = FormOpts(friendly = true, fieldLayouts = layouts)
     val labelOf: SchLabelSource = { owner, field, data -> layoutCopy(owner, field, data.toJsonMapOrEmpty(), opts)?.label }
-    val check = checkInput(type, values, labelOf)
-    val form = formRequirementFailures(type, layouts, check.coerced as? Map<*, *> ?: values, excused = given, labelOf = labelOf)
+    val check = checkInput(type, values, labelOf, workedOut)
+    val form = formRequirementFailures(
+        type, layouts, check.coerced as? Map<*, *> ?: values, excused = given, labelOf = labelOf, workedOut = workedOut.verdicts(),
+    )
     return if (form.isEmpty()) check else InputCheck(check.failures + form, check.coerced)
 }
 

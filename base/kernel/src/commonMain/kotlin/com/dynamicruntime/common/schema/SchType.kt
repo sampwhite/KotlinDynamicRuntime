@@ -292,7 +292,10 @@ class SchType(
      * ([choicesFor]), or null for a list that is the same for every row. Presentation only; validation reads [options].
      */
     val optionsBy: String? = null,
-)
+) {
+    /** The [onWrite] functions a page may run itself (issue #2126), in run order: those the server marked ([SFU.inPage]). */
+    val pageFunctions: List<SchPageFunction> by lazy { pageFunctionsOf(this) }
+}
 
 /**
  * Whether this is an object with fields of its own to walk into: declared ones, or a map's entries (issue #1055).

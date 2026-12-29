@@ -24,6 +24,7 @@ import com.dynamicruntime.common.schema.isDataTable
 import com.dynamicruntime.common.table.TableSummaryUsage
 import com.dynamicruntime.common.table.tableSummaryUsages
 import com.dynamicruntime.common.schema.SchOption
+import com.dynamicruntime.common.schema.SchPageValues
 import com.dynamicruntime.common.schema.SchProperty
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.SchVariants
@@ -70,7 +71,7 @@ import web.dom.ElementId
  * the wire-documenting catalog view, and any root fields to omit. The defaults reproduce the catalog's
  * behavior exactly, so a caller that passes nothing is unchanged.
  */
-class FormOpts(
+data class FormOpts(
     /**
      * Friendly mode: label a field with its schema `title`, or a humanized key when it declares none, and
      * **hide** derived fields entirely rather than showing them read-only. The catalog wants the opposite --
@@ -184,6 +185,12 @@ class FormOpts(
      * without its add and remove, since every one of them is a change the save refuses.
      */
     val setsUsers: Boolean = true,
+    /**
+     * The computed values of a [friendly] form being edited, as it now stands (issue #2126), by the path of the trait data
+     * they are of: set by [workingOn], from the values the form holds. Empty means none is known, and what a condition on one
+     * decides is then drawn, marked as nothing, until the save settles it (issue #2111).
+     */
+    val workedOut: Map<String, WorkedOut> = emptyMap(),
 ) {
     /**
      * Whether a derived field at [path] holding [value] should be shown read-only rather than hidden (issue
@@ -639,7 +646,7 @@ val SchemaForm = FC<SchemaFormProps> { props ->
     val errors = FieldErrors(props.failures ?: emptyList(), props.onFieldEdit ?: {}, props.onFieldCommit ?: {})
     // An external-interface Boolean arrives as `undefined` when a caller omits it, so read it as `== true`
     // rather than trusting the declared type; the catalog omits both and gets the plain wire view.
-    val opts = FormOpts(
+    val plain = FormOpts(
         friendly = props.friendly == true,
         omit = props.omit?.toSet() ?: emptySet(),
         gateAllows = buildCfactGate(props.cfacts),
@@ -658,6 +665,7 @@ val SchemaForm = FC<SchemaFormProps> { props ->
         entryLabel = useShellFacts().entryLabel,
         setsUsers = maySetUsers(useShellFacts()),
     )
+    val opts = useWorkedOut(plain, props.type, props.values, props.editable)
     div {
         // `friendly` on the root lets the stylesheet give a data-entry / read form's field groups room to breathe
         // while the wire-documenting catalog keeps its density (issue #694 review); see `.schema-form.friendly`.
@@ -757,13 +765,15 @@ private fun ChildrenBuilder.renderProperties(
     // A conditional-presence rule decides, from what the watched field currently holds, which properties are
     // required and which may not appear at all.
     val condition = type.condition
-    val forbidden = forbiddenOnForm(type, values, editable)
-    val alsoRequired = condition?.requiredOf(type, values, written = !editable) ?: emptySet()
+    val worked = if (editable) opts.workedOut[path]?.values?.holds else null
+    val forbidden = forbiddenOnForm(type, values, editable, worked)
+    val alsoRequired = condition?.requiredOf(type, values, written = !editable, workedOut = worked) ?: emptySet()
     // Whose place only the save can settle (issue #2111): drawn, and marked as required by nothing.
-    val undecided = if (editable) condition?.undecidedOf(type).orEmpty() else emptySet()
+    val undecided = if (editable) condition?.undecidedOf(type, worked).orEmpty() else emptySet()
     // Changing the watched field re-decides the rule, so anything it now forbids has to go with it. The same
     // reasoning as switching a union's branch: leaving the value behind puts a field on the wire that
-    // validation refuses, and the form is no longer showing, which is unfixable from the screen.
+    // validation refuses, and the form is no longer showing, which is unfixable from the screen. (Nobody edits a computed
+    // field, so what one rules out is kept, hidden, and left out where the form is checked and sent: [withoutRuledOut].)
     fun settle(next: Map<String, Any?>, edited: String): Map<String, Any?> =
         if (condition == null || edited != condition.property) next
         else next - condition.forbiddenWhen(condition.holds(type, next))
@@ -780,14 +790,16 @@ private fun ChildrenBuilder.renderProperties(
         // A key is drawn from the nested object, so the nested object's own rules decide it -- the same guards
         // the property loop below applies, evaluated here against that object and its values (issue #642), so
         // the promotion cannot turn a derived or gated key into an editable box the schema says nobody supplies.
-        val objForbidden = forbiddenOnForm(objType, subMap, editable)
-        val objAlsoRequired = objType.condition?.requiredOf(objType, subMap, written = !editable) ?: emptySet()
+        val objWorked = if (editable) opts.workedOut[childPath(path, objName)] else null
+        val objHolds = objWorked?.values?.holds
+        val objForbidden = forbiddenOnForm(objType, subMap, editable, objHolds)
+        val objAlsoRequired = objType.condition?.requiredOf(objType, subMap, written = !editable, workedOut = objHolds) ?: emptySet()
         for (keyName in keyFields) {
             val keyProp = objType.properties[keyName] ?: continue
             val derived = keyProp.valueType.derived
             if (opts.friendly && derived) continue
             if (editable && keyProp.visibleWhen?.let { !opts.gateAllows(it) } == true) continue
-            if (keyName in objForbidden && isBlankValue(subMap[keyName])) continue
+            if (keyName in objForbidden && (objWorked?.ruledOut != null || isBlankValue(subMap[keyName]))) continue
             renderField(
                 keyName, keyProp,
                 (keyName in objType.required || keyName in objAlsoRequired) && !derived,
@@ -867,7 +879,7 @@ private fun ChildrenBuilder.renderProperties(
                 // Or required on this form by its layout (issue #1022): drawn here, so the schema offers it now.
                 (name in type.required || name in alsoRequired || copy?.entry?.required == true && name !in undecided) &&
                     !prop.valueType.derived && prop.valueType.counter == null,
-                values[name], seen,
+                planned.workedOut?.let { storedForm(it.shown(name)) } ?: values[name].takeIf { planned.workedOut == null }, seen,
                 // A counter's field (issue #1849) holds the id the page asked for, which nobody types: drawn read-only,
                 // and never marked required, for the reason a derived one is not.
                 editable && !prop.valueType.derived && prop.valueType.counter == null,
@@ -889,19 +901,6 @@ private fun ChildrenBuilder.renderProperties(
     }
 }
 
-/**
- * The fields of an object of [type] holding [values] its condition keeps off the form: those it forbids for the answers as
- * they stand. Where the answer is a **computed** one (issue #2111), an [editable] form cannot know it -- the save works it
- * out, and the value stored before may no longer be it -- so the fields it decides are drawn, and the save says what was
- * wrong. All but a counter's, which nobody types: asking for an id the save may then refuse would leave the form
- * unsaveable, and a create is given one by the server where it turns out to belong.
- */
-fun forbiddenOnForm(type: SchType, values: Map<String, Any?>, editable: Boolean): Set<String> {
-    val condition = type.condition ?: return emptySet()
-    if (!editable || !condition.awaitsWrite(type)) return condition.forbiddenWhen(condition.holds(type, values))
-    return condition.undecidedOf(type).filterTo(mutableSetOf()) { type.properties[it]?.valueType?.counter != null }
-}
-
 /** One field of an object's form, in drawing order, and -- when the form leaves it out -- why (issue #972). */
 class PlannedField(
     val name: String,
@@ -909,6 +908,8 @@ class PlannedField(
     val hidden: FieldHidden?,
     /** A stored summary a form being edited shows following the grid (issue #1956), drawn read-only though derived. */
     val liveSummary: TableSummaryUsage? = null,
+    /** On a form being edited, the values worked out for its object, when they have this derived field's (issue #2126). */
+    val workedOut: SchPageValues? = null,
 )
 
 /**
@@ -936,10 +937,14 @@ fun formFieldPlan(
     val drawnElsewhere = hideFields + listOfNotNull(skip)
     // The stored summaries a form being edited shows following the grid (issue #1956), though they are derived.
     val live = if (editable && opts.friendly) type.tableSummaryUsages().associateBy { it.target } else emptyMap()
+    // And the other computed values the form works out as it is filled in (issue #2126).
+    val worked = opts.workedOut[path]?.values?.takeIf { editable }
     val considered = ordered.filter { it !in drawnElsewhere }.mapNotNull { name ->
         type.properties[name]?.let { prop ->
             val summary = live[name]?.takeIf { prop.valueType.derived }
-            PlannedField(name, prop, fieldHiddenReason(name, prop, path, values, editable, forbidden, opts, summary != null), summary)
+            val computed = worked?.takeIf { prop.valueType.derived && summary == null && it.covers(name) }
+            val shownDerived = summary != null || computed != null
+            PlannedField(name, prop, fieldHiddenReason(name, prop, path, values, editable, forbidden, opts, shownDerived), summary, computed)
         }
     }
     val leftOut = type.properties.filterKeys { it !in ordered && it !in drawnElsewhere }
@@ -960,8 +965,9 @@ fun fieldHiddenReason(
     editable: Boolean,
     forbidden: Set<String>,
     opts: FormOpts,
-    // A stored summary on a form being edited (issue #1956): shown following the grid, though derived.
-    liveSummary: Boolean = false,
+    // A stored summary (issue #1956), or another computed value the form works out (issue #2126), on a form being edited: shown
+    // following what is entered, though derived.
+    follows: Boolean = false,
 ): FieldHidden? = when {
     // A field the form was told to omit, only at the root: an advanced flag an end-user form should not offer (issue
     // #408). A same-named field deeper in the tree is a different field and stays.
@@ -974,7 +980,7 @@ fun fieldHiddenReason(
     // one -- an expense report's total, computed by the backend -- read-only, while a derived *envelope* field (an id, an
     // entry's audit stamps) stays hidden. `revealsDerivedAt` draws that content/envelope line structurally, from the
     // field's path. The render path already draws a shown derived field read-only and never marks it required.
-    opts.friendly && prop.valueType.derived && !liveSummary && !opts.revealsDerivedAt(childPath(path, name), editable, values[name]) ->
+    opts.friendly && prop.valueType.derived && !follows && !opts.revealsDerivedAt(childPath(path, name), editable, values[name]) ->
         FieldHidden.derived
     // A field gated by g-visibleWhen (issue #564) is hidden when the caller's cfacts fail its expression -- but only in
     // an *editable* form, where the caller would be entering a value. A read-only render (the catalog documenting the
@@ -985,8 +991,9 @@ fun fieldHiddenReason(
     editable && prop.visibleWhen?.let { !opts.gateAllows(it) } == true -> FieldHidden.notForViewer
     // A forbidden field is hidden -- unless it still holds something, in which case hiding it would hide its failure
     // too, leaving a complaint about a field with nowhere to go and no way to clear it. Shown, it carries its own "not
-    // allowed" message and can be emptied.
-    name in forbidden && isBlankValue(values[name]) -> FieldHidden.forbidden
+    // allowed" message and can be emptied. One a computed value rules out (issue #2126) is hidden with its text, which is
+    // left out of what is sent, and so has no failure to show.
+    name in forbidden && (isBlankValue(values[name]) || editable && opts.workedOut[path]?.ruledOut != null) -> FieldHidden.forbidden
     // A field a counter fills when the form is saved (issue #1852): nobody enters it, and until the form is stored it
     // has nothing to show, so an editable form leaves it off. Once it holds its id it is drawn read-only, as any is.
     // Last, so a field with another reason to be left off has that one, and is given no id ([fieldsGivenAtSave]).

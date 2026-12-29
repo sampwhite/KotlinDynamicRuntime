@@ -162,11 +162,11 @@ class CounterIdsTest {
         fun entry(kind: String) = mapOf(GE.traitId to "refund", GE.data to mapOf("kind" to kind))
         val entries = listOf(entry("sale"), entry("refund"))
         val slot = counterSlotsInEntries(entries, person) { refund }.single()
-        val filled = withCounterId(entries, slot, "RF-1") { wantsId(refund, it, slot.field, person) }
+        val filled = withCounterId(entries, slot, "RF-1") { _, data -> wantsId(refund, data, slot.field, person) }
         assertEquals(listOf(null, "RF-1"), filled.map { (it[GE.data] as Map<*, *>)["refundNo"] })
         // With the answer changed while it was on its way, it goes nowhere.
         val changed = listOf(entry("sale"), entry("sale"))
-        assertEquals(changed, withCounterId(changed, slot, "RF-1") { wantsId(refund, it, slot.field, person) })
+        assertEquals(changed, withCounterId(changed, slot, "RF-1") { _, data -> wantsId(refund, data, slot.field, person) })
     }
 
     /** An id taken off a form is put back where it was, and no other is asked for. */

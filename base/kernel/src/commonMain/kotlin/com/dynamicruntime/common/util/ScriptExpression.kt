@@ -29,7 +29,13 @@ class ScriptExpression private constructor(
     }
 
     /** Whether the expression pulls fragment copy with `@t`, literal key or computed. */
-    val pullsFragments: Boolean by lazy { pulls(node, 0) }
+    val pullsFragments: Boolean by lazy { anyNode(node, 0) { it is FragmentNode } }
+
+    /**
+     * Whether the expression calls a function that reads the zone or the clock (issue #2126, [ScriptFunction.readsEnv]), so
+     * that its value depends on where and when it is worked out and not only on the data.
+     */
+    val readsEnv: Boolean by lazy { anyNode(node, 0) { it is CallNode && it.fn.readsEnv } }
 
     /**
      * The value of the expression over [data] -- a number, text, a boolean, a list, a map, or null -- or a thrown
@@ -67,18 +73,19 @@ class ScriptExpression private constructor(
         }
     }
 
-    private fun pulls(n: ScriptNode, depth: Int): Boolean {
+    /** Whether [test] is true of [n] or of a part of it. */
+    private fun anyNode(n: ScriptNode, depth: Int, test: (ScriptNode) -> Boolean): Boolean {
         if (depth >= SEXP.maxDepth) return false
-        val next = depth + 1
-        return when (n) {
-            is LiteralNode, is PathNode -> false
-            is FragmentNode -> true
-            is CallNode -> n.args.any { pulls(it, next) }
-            is UnaryNode -> pulls(n.operand, next)
-            is BinaryNode -> pulls(n.left, next) || pulls(n.right, next)
-            is ElvisNode -> pulls(n.left, next) || pulls(n.right, next)
-            is TernaryNode -> pulls(n.cond, next) || pulls(n.whenTrue, next) || pulls(n.whenFalse, next)
+        if (test(n)) return true
+        val parts = when (n) {
+            is LiteralNode, is PathNode, is FragmentNode -> emptyList()
+            is CallNode -> n.args
+            is UnaryNode -> listOf(n.operand)
+            is BinaryNode -> listOf(n.left, n.right)
+            is ElvisNode -> listOf(n.left, n.right)
+            is TernaryNode -> listOf(n.cond, n.whenTrue, n.whenFalse)
         }
+        return parts.any { anyNode(it, depth + 1, test) }
     }
 
     companion object {

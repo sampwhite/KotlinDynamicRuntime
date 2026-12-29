@@ -5,14 +5,11 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.gedra.GCFG
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GU
-import com.dynamicruntime.common.gedra.report.reportNumber
-import com.dynamicruntime.common.table.TableSummary
-import com.dynamicruntime.common.util.fmt
+import com.dynamicruntime.common.util.ScriptExpression
 import com.dynamicruntime.common.util.jsonEquals
+import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.context.KdrCxtBase
-import kotlinx.datetime.LocalDate
-import kotlin.time.Instant
 
 /**
  * The `base:common` half of a schema function kind (issue #1501): the Kotlin that turns a kernel [SchFunctionUsage]
@@ -43,6 +40,13 @@ interface SchFunctionCreation {
      * [KdrException] saying what is wrong, which the check reports ([writeFunctionProblems]) and the run skips.
      */
     fun create(cxt: KdrCxt, usage: SchFunctionUsage, dataType: SchType): SchFunction
+
+    /**
+     * Whether a page may run functions of this kind itself (issue #2126), over what is typed, before the save does: the kernel
+     * has the code ([SchType.pageFunctions]), and it needs nothing but the object's own data. Not so of a kind that reads the
+     * server's clock, or other users. A kind that does not say is the server's alone.
+     */
+    val runsInPage: Boolean get() = false
 }
 
 /** A resolved, runnable schema function (issue #1501): what a [SchFunctionCreation] builds from a usage. */
@@ -66,6 +70,12 @@ interface SchWriteFunction : SchFunction {
     val reads: Set<String>
 
     /**
+     * Whether it reads the zone or the clock, as a script's date functions do ([ScriptExpression.readsEnv]), so that a page may
+     * come to another value than the save (issue #2126).
+     */
+    val readsEnv: Boolean get() = false
+
+    /**
      * The data to store, from [data] as the write has it -- an edit already merged, the functions listed before this
      * one already run, a day or a moment as the text it is stored as. [stored] is the entry as stored before this write, or
      * null when there is none (a create, an import), for a function whose value depends on what it held before (issue
@@ -82,29 +92,6 @@ interface SchWriteFunction : SchFunction {
         faults: MutableList<SchWriteFault>,
     ): Map<String, Any?>
 }
-
-/**
- * Why a write function could not give a field its value (issue #2176): the [failure], its path from the data the function
- * runs on, and the [value] it came to, when it came to one. [reads] is what the function reads: when one of those answers is
- * itself refused, that is what a person has to put right, and this only follows from it.
- */
-class SchWriteFault(val failure: SchFailure, val reads: Set<String>, val value: Any? = null)
-
-/**
- * The faults of [value], worked out for the field [target] from what the function [reads] and refused by its type with
- * [failures], whose paths start at [target] ([coerceAndValidate]'s `at`): each failure says first what the value came to, in
- * the platform's own message. An author's message says what the author wrote, with the value as its `value` parameter.
- */
-fun resultFaults(target: String, reads: Set<String>, value: Any?, failures: List<SchFailure>): List<SchWriteFault> = failures.map { f ->
-    // Within a map, such as a summary for each group, what the entry at fault came to.
-    val at = valuesAtPath(mapOf(target to value), f.path).firstOrNull() ?: value
-    val shown = if (at is Double) reportNumber(TableSummary.roundTo(at, TableSummary.avgPlaces)) ?: at else at
-    val text = shown.fmt().let { if (it.length > shownResultLength) it.take(shownResultLength) + "..." else it }
-    SchWriteFault(f.copy(message = "Works out to $text. ${f.message}"), reads, shown)
-}
-
-/** How much of a result a message shows: a number or a day whole, and enough of a long text to know it by. */
-private const val shownResultLength = 60
 
 /**
  * An entry's data as stored before a write (issue #2177), as a write function is handed it. [data] is what was stored.
@@ -211,6 +198,56 @@ fun writeFunctionProblems(
     return out
 }
 
+/**
+ * Which of [dataType]'s `g-onWrite` usages a page may work out (issue #2126), before the save does. One may when:
+ *
+ * - its kind says so ([SchFunctionCreation.runsInPage]) and it reads neither a zone nor the clock ([SchWriteFunction.readsEnv]);
+ * - everything it reads is entered, or is itself such a value. A property another function writes, one the server
+ *   fills some other way (`g-derived`), and a counter's are not.
+ *
+ * Whether the inputs are on the page is the page's to check, since it is not so for every viewer or form.
+ */
+fun pageFunctionUsages(cxt: KdrCxt, creations: Map<String, SchFunctionCreation>, dataType: SchType): List<SchFunctionUsage> {
+    val resolved = resolveWriteFunctions(cxt, creations, dataType)
+    val written = resolved.flatMap { it.function?.writes.orEmpty() }.toSet()
+    val inPage = HashSet<String>()
+    fun onPage(property: String): Boolean {
+        if (property in written) return property in inPage
+        val type = dataType.properties[property]?.valueType ?: return false
+        return !type.derived && type.counter == null
+    }
+    return resolved.mapNotNull { r ->
+        val function = r.function ?: return@mapNotNull null
+        val may = creations[function.fn]?.runsInPage == true && !function.readsEnv && function.reads.all(::onPage)
+        if (!may) return@mapNotNull null
+        inPage.addAll(function.writes)
+        r.usage
+    }
+}
+
+/** [pageFunctionUsages] of each of [types] that lists functions, by its name: what a schema store marks where it is served. */
+fun pageFunctionsByType(
+    cxt: KdrCxt,
+    creations: Map<String, SchFunctionCreation>,
+    types: Map<String, SchType>,
+): Map<String, List<SchFunctionUsage>> =
+    types.filterValues { it.onWrite.isNotEmpty() }.mapValues { pageFunctionUsages(cxt, creations, it.value) }.filterValues { it.isNotEmpty() }
+
+/**
+ * [defs] with each usage in [inPage], by its type's name, marked as one a page may work out ([SFU.inPage], issue #2126).
+ * Non-destructive, and a type with none is returned as it is.
+ */
+fun withPageFunctions(defs: Map<String, Any?>, inPage: Map<String, List<SchFunctionUsage>>): Map<String, Any?> {
+    if (inPage.isEmpty()) return defs
+    return defs.mapValues { (name, body) ->
+        val marked = inPage[name]?.map { it.initData } ?: return@mapValues body
+        val type = body.toJsonMapOrEmpty()
+        type + (SCH.onWrite to type[SCH.onWrite].toJsonListOrEmpty().map { usage ->
+            if (usage in marked) usage.toJsonMapOrEmpty() + (SFU.inPage to true) else usage
+        })
+    }
+}
+
 /** What a skipped `g-onWrite` function's config problem says the node does instead. */
 const val skippedWriteFunction = "Skipping that function; the type's other functions run."
 
@@ -263,23 +300,6 @@ fun runWriteFunctions(
         }
     }
     return out
-}
-
-/** [data] with each day and moment in it, at any depth, as the text the JSON writer stores it as; [data] itself when it has none. */
-private fun datesAsStored(data: Map<String, Any?>): Map<String, Any?> {
-    fun hasDate(value: Any?): Boolean = when (value) {
-        is Instant, is LocalDate -> true
-        is Map<*, *> -> value.values.any(::hasDate)
-        is Collection<*> -> value.any(::hasDate)
-        else -> false
-    }
-    fun asStored(value: Any?): Any? = when (value) {
-        is Instant, is LocalDate -> value.fmt()
-        is Map<*, *> -> value.mapValues { asStored(it.value) }
-        is Collection<*> -> value.map(::asStored)
-        else -> value
-    }
-    return if (hasDate(data)) data.mapValues { asStored(it.value) } else data
 }
 
 /**

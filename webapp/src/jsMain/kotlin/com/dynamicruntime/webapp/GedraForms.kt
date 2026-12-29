@@ -776,10 +776,15 @@ fun patchNamesUnknownTrait(targetType: SchType?, values: Map<String, Any?>): Boo
  * the form walk, so they mark the field.
  *
  * A **merge** is partial by design and a **delete** needs only its key, so both are left to the server as
- * before. [targetType] is the one-target patch shape ([formDocPatchTargetType]); [values] is that target as the
- * form holds it. Pure, and covered under `jsNodeTest`.
+ * before. [targetType] is the one-target patch shape ([formDocPatchTargetType]); [entered] is that target as the
+ * form holds it, and [workedOut] what the form worked out from it (issue #2126). Pure, and covered under `jsNodeTest`.
  */
-fun editDataCompletenessFailures(targetType: SchType?, values: Map<String, Any?>): List<SchFailure> {
+fun editDataCompletenessFailures(
+    targetType: SchType?,
+    entered: Map<String, Any?>,
+    workedOut: Map<String, WorkedOut> = emptyMap(),
+): List<SchFailure> {
+    val values = withoutRuledOut(entered, workedOut)
     val editsUnion = targetType?.properties?.get(GPF.edits)?.valueType?.itemType ?: return emptyList()
     val out = mutableListOf<SchFailure>()
     values[GPF.edits].toJsonListOfMaps().forEachIndexed { i, edit ->
@@ -800,9 +805,11 @@ fun editDataCompletenessFailures(targetType: SchType?, values: Map<String, Any?>
             // wrong type or a bad option is already reported there and adding it here would double it. Read as the request
             // it is, so nothing is asked for that the server works out, or that waits on it (issue #2111).
             val data = supplied.toJsonMapOrEmpty()
-            val missing = validate(dataType, data, SchOpts(forInput = true)).filter { it.code == SchFailCode.missingRequired }
+            val holds = workedOut[prefix]?.values?.holds
+            val opts = SchOpts(forInput = true, workedOut = listOfNotNull(holds?.let { "" to it }).toMap())
+            val missing = validate(dataType, data, opts).filter { it.code == SchFailCode.missingRequired }
             // But for a counter's id, which the server gives on a create alone: an edit must hold the one it has.
-            val required = dataType.required + dataType.condition?.requiredOf(dataType, data).orEmpty()
+            val required = dataType.required + dataType.condition?.requiredOf(dataType, data, workedOut = holds).orEmpty()
             val noId = counterFieldsOf(dataType).keys.filter { it in required && data[it].toOptStr().isNullOrBlank() }
                 .map { SchFailure(it, SchFailCode.missingRequired, requiredMsg) }
             (missing + noId).forEach { f -> out += f.copy(path = if (f.path.isEmpty()) prefix else childPath(prefix, f.path)) }

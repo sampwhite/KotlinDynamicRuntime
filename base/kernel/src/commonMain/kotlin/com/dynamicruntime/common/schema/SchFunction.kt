@@ -11,6 +11,12 @@ object SFU {
 
     /** Run order within the usage's list -- lower first, ties keeping the order written. Zero when unstated. */
     const val priority = "priority"
+
+    /**
+     * Set to true by the server, on a usage of a type as it serves it (issue #2126): a page may work this function's value out
+     * from what is typed ([SchType.pageFunctions]). Never part of a definition, whose settings' schema refuses it.
+     */
+    const val inPage = "inPage"
 }
 
 /**
@@ -44,6 +50,9 @@ class SchFunctionUsage(val initData: Map<String, Any?>) : JsonMappable {
 
     /** Run order within the list -- lower first, ties keeping the order written. */
     val priority: Int = (initData[SFU.priority] as? Number)?.toInt() ?: 0
+
+    /** Whether the server says a page may work this function's value out ([SFU.inPage]). */
+    val inPage: Boolean = initData[SFU.inPage] == true
 
     /** The usage is its own settings, so a code-built and a stored definition round-trip identically. */
     override fun toJsonMap(): Map<String, Any?> = initData

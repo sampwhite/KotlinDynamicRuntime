@@ -1096,8 +1096,9 @@ class FieldBoundsTest {
 }
 
 /**
- * A condition on a computed field (issue #2111): a form being filled in cannot know the answer, so it offers the field the
- * condition decides, asks for nothing, and leaves it to the save; one being read has the answer, and follows it.
+ * A condition on a computed field no page may work out (issue #2111), as nothing here marks one that may (`WorkedOutTest` has
+ * those): a form being filled in cannot know the answer, so it offers the field the condition decides, asks for nothing, and
+ * leaves it to the save; one being read has the answer, and follows it.
  */
 class ComputedConditionFormTest {
     private val spend = parseSchemaTypes(

@@ -68,6 +68,9 @@ fun fieldChoices(vt: SchType, entry: SchLayoutField?, siblings: Map<String, Any?
  *
  * [written] says [data] is stored data, with its computed values in it, so a condition on one can be read (issue #2111).
  *
+ * [workedOut] is, by an object's path, whether its condition on a computed value holds, where the page worked that value out
+ * (issue #2126, [pageValues]).
+ *
  * [labelOf] is what the form calls a field, for an author's message that gives its label (issue #1918): the layouts' own,
  * with nothing filled in, when the caller does not say.
  *
@@ -82,9 +85,10 @@ fun formRequirementFailures(
     excused: Set<String> = emptySet(),
     written: Boolean = false,
     labelOf: SchLabelSource = plainLabels(layouts),
+    workedOut: Map<String, Boolean> = emptyMap(),
 ): List<SchFailure> {
     val out = mutableListOf<SchFailure>()
-    collectFormFailures(type, layouts, data, path, out, depth = 0, labelOf, written, excused)
+    collectFormFailures(type, layouts, data, path, out, depth = 0, labelOf, written, workedOut, excused)
     return out
 }
 
@@ -100,6 +104,7 @@ private fun collectFormFailures(
     depth: Int,
     labelOf: SchLabelSource,
     written: Boolean,
+    workedOut: Map<String, Boolean>,
     excused: Set<String> = emptySet(),
 ) {
     if (depth >= maxFormRuleDepth) return
@@ -107,10 +112,11 @@ private fun collectFormFailures(
     // What the schema withdraws for the answers given so far; the form asks nothing of it. And what the schema already
     // requires, whose absence is the validator's failure to report, not a second one here.
     val condition = type.condition
-    val withdrawn = condition?.forbiddenOf(type, data, written).orEmpty()
-    val schemaRequires = type.required + condition?.requiredOf(type, data, written).orEmpty()
+    val known = workedOut[path]
+    val withdrawn = condition?.forbiddenOf(type, data, written, known).orEmpty()
+    val schemaRequires = type.required + condition?.requiredOf(type, data, written, known).orEmpty()
     // One whose place waits for a value the write computes (issue #2111) may turn out not to belong: not asked for.
-    val undecided = if (written) emptySet() else condition?.undecidedOf(type).orEmpty()
+    val undecided = if (written) emptySet() else condition?.undecidedOf(type, known).orEmpty()
     for ((name, prop) in type.properties) {
         if (name in withdrawn) continue
         val vt = prop.valueType
@@ -133,13 +139,13 @@ private fun collectFormFailures(
                 }
             }
         }
-        collectNestedFormFailures(vt, layouts, value, at, out, depth, labelOf, written)
+        collectNestedFormFailures(vt, layouts, value, at, out, depth, labelOf, written, workedOut)
     }
     // A map's entries (issue #1055): each is a value of the map's value type, judged under that type's layout.
     type.additionalValueType?.let { entryType ->
         for ((key, value) in data) {
             if (key !is String || key in type.properties) continue
-            collectNestedFormFailures(entryType, layouts, value, childPath(path, key), out, depth, labelOf, written)
+            collectNestedFormFailures(entryType, layouts, value, childPath(path, key), out, depth, labelOf, written, workedOut)
         }
     }
 }
@@ -154,14 +160,15 @@ private fun collectNestedFormFailures(
     depth: Int,
     labelOf: SchLabelSource,
     written: Boolean,
+    workedOut: Map<String, Boolean>,
 ) {
     when (value) {
-        is Map<*, *> if vt.holdsFields() -> collectFormFailures(vt, layouts, value, at, out, depth + 1, labelOf, written)
+        is Map<*, *> if vt.holdsFields() -> collectFormFailures(vt, layouts, value, at, out, depth + 1, labelOf, written, workedOut)
 
         is List<*> -> vt.itemType?.takeIf { it.holdsFields() }?.let { item ->
             value.forEachIndexed { i, element ->
                 if (element is Map<*, *>) {
-                    collectFormFailures(item, layouts, element, indexPath(at, i), out, depth + 1, labelOf, written)
+                    collectFormFailures(item, layouts, element, indexPath(at, i), out, depth + 1, labelOf, written, workedOut)
                 }
             }
         }

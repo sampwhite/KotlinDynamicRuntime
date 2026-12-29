@@ -9,6 +9,7 @@ import com.dynamicruntime.common.gedra.GT
 import com.dynamicruntime.common.schema.LAYSTR
 import com.dynamicruntime.common.schema.SLDM
 import com.dynamicruntime.common.schema.SchFailure
+import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.util.analyzeTemplate
 import kotlinx.browser.document
 import kotlinx.coroutines.CancellationException
@@ -239,13 +240,25 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // judged by the same plan that draws the field, or leaves it off.
     val fieldOpts = FormOpts(
         friendly = true, gateAllows = buildCfactGate(wf.cfacts), fieldLayouts = wf.fieldLayouts, countersOnSave = wf.countersOnSave,
+        derivedRootIsTraitData = true,
     )
+
+    /** The same for the section of the trait [traitId] when it holds [held], its computed values worked out (issue #2126). */
+    fun optsFor(traitId: String, type: SchType, held: Map<String, Any?>): FormOpts =
+        fieldOpts.workingOn(type, held, FormTables(drafts, traitId))
+
+    /** [held], [trait]'s values, as a save sends them: without the text of a field its computed values have taken off the form. */
+    fun sentOf(trait: WfTraitView, held: Map<String, Any?>): Map<String, Any?> =
+        withoutRuledOut(held, optsFor(trait.traitId, trait.type, held).workedOut)
     var counterError by useState<DisplayError?>(null)
     val savedTypes = wf.tasks.flatMap { wf.savedTraits(it) }.associate { it.traitId to it.type }
     val counterSlots = if (isEdit && !editing) {
         emptyList()
     } else {
-        counterSlotsToFill(savedTypes.toList(), fieldOpts) { valuesByTrait[it] ?: emptyMap() }
+        savedTypes.flatMap { (traitId, type) ->
+            val held = valuesByTrait[traitId] ?: emptyMap()
+            counterSlotsToFill(listOf(traitId to type), optsFor(traitId, type, held)) { held }
+        }
     }
     // Which supplied `filled` defaults are still suggestions (issue #710), by trait: seeded from the view's
     // filled defaults, a field leaving the set the first time it is touched (below) and a "reset" putting it
@@ -284,7 +297,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             updateValues { current ->
                 ids.fold(current) { acc, id ->
                     val values = acc[id.slot.traitId].orEmpty()
-                    val wanted = savedTypes[id.slot.traitId]?.let { wantsId(it, values, id.slot.field, fieldOpts) } == true
+                    val wanted = savedTypes[id.slot.traitId]
+                        ?.let { wantsId(it, values, id.slot.field, optsFor(id.slot.traitId, it, values)) } == true
                     if (wanted) acc + (id.slot.traitId to (values + (id.slot.field to id.value))) else acc
                 }
             }
@@ -368,19 +382,22 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
     // Whether any task holds unsaved edits (issue #700): reported to the page when it changes, so the page can
     // arm the leave guard while there is something to lose and disarm it once saved or reverted.
-    val anyUnsaved = isEdit && (wf.tasks.any { taskUnsaved(it, valuesByTrait, stored) } || drafts.anyDirty())
+    val anyUnsaved = isEdit && (wf.tasks.any { taskUnsaved(it, valuesByTrait, stored, ::sentOf) } || drafts.anyDirty())
     useEffect(anyUnsaved) { props.onDirtyChange?.invoke(anyUnsaved) }
 
     fun valuesOf(traitId: String): Map<String, Any?> = valuesByTrait[traitId] ?: emptyMap()
 
+    /** How the section of [trait] is drawn as it stands ([optsFor]). */
+    fun optsOf(trait: WfTraitView): FormOpts = optsFor(trait.traitId, trait.type, valuesOf(trait.traitId))
+
     /** Whether [task] holds edits not yet saved: its fields' values, or its traits' grids' rows (issue #1885). */
     fun taskHasUnsaved(task: WfTaskView): Boolean =
-        taskUnsaved(task, valuesByTrait, stored) || drafts.anyDirty(wf.savedTraits(task).map { it.traitId }.toSet())
+        taskUnsaved(task, valuesByTrait, stored, ::sentOf) || drafts.anyDirty(wf.savedTraits(task).map { it.traitId }.toSet())
 
     /** The fields of [trait] a counter gives an id when this form is saved (issue #1852); none of a trait not written here. */
     fun givenAtSave(trait: WfTraitView): Set<String> = when {
         wf.countersOnSave.isEmpty() || !wf.writes(trait) -> emptySet()
-        else -> fieldsGivenAtSave(trait.type, valuesOf(trait.traitId), fieldOpts)
+        else -> fieldsGivenAtSave(trait.type, valuesOf(trait.traitId), optsOf(trait))
     }
 
     // A unique field (issue #1851): asked about as it is left, of the forms of whoever this form is or is being made for. A
@@ -391,7 +408,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         pathOf = { traitId, field ->
             val shown = shownTask?.let { listOf(it) } ?: wf.tasks
             shown.firstNotNullOfOrNull { t -> t.traits.firstOrNull { it.traitId == traitId } }
-                ?.takeIf { drawsField(it.type, valuesOf(traitId), field, fieldOpts) }
+                ?.takeIf { drawsField(it.type, valuesOf(traitId), field, optsOf(it)) }
                 ?.let { "$traitId$uniqueKeyMark$field" }
         },
     ) { key ->
@@ -425,9 +442,10 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
 
     /** [trait]'s values as they stand, checked as its save would be. */
     fun checkTrait(trait: WfTraitView, values: Map<String, Any?> = valuesOf(trait.traitId)): InputCheck {
-        val check = checkFormInput(trait.type, values, wf.fieldLayouts, givenAtSave(trait))
+        val opts = optsFor(trait.traitId, trait.type, values)
+        val check = checkFormInput(trait.type, values, wf.fieldLayouts, givenAtSave(trait), opts.workedOut)
         if (!isEdit) return check
-        return withoutUnseen(check, trait.type, stored[trait.traitId].orEmpty()) { drawsFailure(trait.type, values, it, fieldOpts) }
+        return withoutUnseen(check, trait.type, stored[trait.traitId].orEmpty()) { drawsFailure(trait.type, values, it, opts) }
     }
 
     // The per-field supplied-default descriptors for a trait's form (issue #710): each defaulted field's mode, an
@@ -519,6 +537,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         // Not a trait the task only shows (issue #2071): another task here may hold unsaved changes to it.
         val savedTraitIds = wf.savedTraits(task).map { it.traitId }.toSet()
         var sent = byTrait.filterKeys { it in savedTraitIds }
+        val hidden = wf.savedTraits(task).associate { it.traitId to optsFor(it.traitId, it.type, sent[it.traitId].orEmpty()).workedOut }
         savingTask = task.id
         runError = null
         uniqueChecks.saving()
@@ -593,7 +612,9 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                         val storedNow = seedValuesOf(fresh)
                         updateStored { storedNow }
                         updateValues { current ->
+                            // With what the form was keeping out of sight (issue #2126), which it keeps.
                             current + storedNow.filterKeys { it in savedTraitIds && current[it] == sent[it] }
+                                .mapValues { (traitId, now) -> keepingRuledOut(now, sent[traitId].orEmpty(), hidden[traitId].orEmpty()) }
                         }
                     } else {
                         // The save landed but the view was not read back: what was sent is what is stored, so the
@@ -695,7 +716,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
             withServerFailures(failuresByTrait[trait.traitId].orEmpty(), taken, refused).orEmpty()
                 .distinctBy { it.path }.map { trait to it }
         }
-        val (marked, unseen) = wrong.partition { (trait, f) -> drawsFailure(trait.type, valuesOf(trait.traitId), f, fieldOpts) }
+        val (marked, unseen) = wrong.partition { (trait, f) -> drawsFailure(trait.type, valuesOf(trait.traitId), f, optsOf(trait)) }
         stoppedSave(
             marked.size,
             unseen.map { (trait, f) ->
@@ -721,7 +742,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // a required field drops the check at once; otherwise the server's verdict from the view (re-read after a save),
     // which stays the authority for anything the kernel check cannot see.
     fun statusFor(task: WfTaskView, unsaved: Boolean): WfTaskStatus? =
-        if (unsaved) localTaskStatus(task, valuesByTrait, wf.fieldLayouts, ::givenAtSave) else task.status
+        if (unsaved) localTaskStatus(task, valuesByTrait, wf.fieldLayouts, ::givenAtSave) { optsOf(it).workedOut } else task.status
 
     // An approval task drawn in its own way (issue #832): once approved, who approved it and when; before, the prompt
     // and -- for a reviewer -- the button, which asks first, since an approval cannot be taken back. Anyone else is
@@ -792,7 +813,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     // each step reversed and not given again, saying who, when, and why. Facts rather than the workflow's copy, so drawn
     // under a display's text too, which says the approval in its own words (and so without the given lines).
     fun ChildrenBuilder.approvalRecord(task: WfTaskView, approval: WfApprovalView, withGiven: Boolean) {
-        val anyUnsaved = wf.tasks.any { taskUnsaved(it, valuesByTrait, stored) } || drafts.anyDirty()
+        val anyUnsaved = wf.tasks.any { taskUnsaved(it, valuesByTrait, stored, ::sentOf) } || drafts.anyDirty()
         val busy = approvingTask != null || reversingKey != null
         approval.steps.filter { it.approved }.forEach { step ->
             if (withGiven) {
@@ -816,7 +837,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
         val gid = gedraId ?: return
         if (!task.canTake && !task.canRelease) return
         val release = task.canRelease
-        val anyUnsaved = wf.tasks.any { taskUnsaved(it, valuesByTrait, stored) } || drafts.anyDirty()
+        val anyUnsaved = wf.tasks.any { taskUnsaved(it, valuesByTrait, stored, ::sentOf) } || drafts.anyDirty()
         val busy = approvingTask != null || reversingKey != null
         div {
             className = ClassName("row")
@@ -853,7 +874,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     fun ChildrenBuilder.approvalBlock(task: WfTaskView, approval: WfApprovalView) {
         // Approving reloads the view, which starts every task's working copy afresh -- so while any task holds edits
         // not yet saved, approving waits, rather than silently dropping them (and approving what they would change).
-        val anyUnsaved = wf.tasks.any { taskUnsaved(it, valuesByTrait, stored) } || drafts.anyDirty()
+        val anyUnsaved = wf.tasks.any { taskUnsaved(it, valuesByTrait, stored, ::sentOf) } || drafts.anyDirty()
         val busy = approvingTask != null || reversingKey != null
         div {
             className = ClassName("wf-approval")
@@ -950,7 +971,7 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
     /** Whether [trait]'s section has nothing to show until this form is saved and its id is given (issue #1852). */
     fun sectionHidden(task: WfTaskView, trait: WfTraitView): Boolean =
         editing && wf.isEditable(task, isEdit) && wf.writes(trait) &&
-            hiddenUntilSaved(trait.type, valuesOf(trait.traitId), fieldOpts)
+            hiddenUntilSaved(trait.type, valuesOf(trait.traitId), optsOf(trait))
 
     // One trait of a task, as its panel draws it (issue #1695 made it its own, so an approval draws the traits of the
     // task it approves the same way, read-only: an approval task saves nothing, so nothing in it is editable). Drawn for

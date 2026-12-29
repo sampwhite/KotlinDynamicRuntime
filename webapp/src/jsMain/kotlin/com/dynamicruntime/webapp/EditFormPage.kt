@@ -115,12 +115,23 @@ val EditFormPage = FC<Props> {
     val entryLabel = shellFacts.entryLabel
     // The client's word for a form (issue #1940): the raw editor is reached from a form's own page.
     val words = shellFacts.formWords
+    /** How the form is drawn when it holds [held], its computed values worked out from them (issue #2126). */
+    fun optsFor(held: Map<String, Any?>): FormOpts {
+        val cat = catalog ?: return FormOpts()
+        val opts = cat.formOpts(entryLabel)
+        val target = patchEndpoint?.let { formDocPatchTargetType(cat.inputType(it)) } ?: return opts
+        return opts.workingOn(target, held, FormTables(drafts))
+    }
+
+    /** [held] as a save would send it: without the text of a field its computed values have taken off the form. */
+    fun sentOf(held: Map<String, Any?>): Map<String, Any?> = withoutRuledOut(held, optsFor(held).workedOut)
+
     // A unique field (issue #1851): asked about as it is left, of the form's owner's other forms.
     val uniqueChecks = useUniqueChecks(
         gedraId = gedraId,
         pathOf = { traitId, field ->
             val type = catalog?.let { cat -> patchEndpoint?.let { formDocPatchTargetType(cat.inputType(it)) } }
-            drawnEntryField(type, values, GPF.edits, traitId, field, catalog?.formOpts(entryLabel) ?: FormOpts())
+            drawnEntryField(type, values, GPF.edits, traitId, field, optsFor(values))
         },
     ) { path ->
         uniqueAskInEntries(values, path) { traitId ->
@@ -245,7 +256,7 @@ val EditFormPage = FC<Props> {
     // tab gets the browser's own prompt. Dirty is the working values differing from the last seeded snapshot;
     // it clears the moment a save re-seeds, so a clean page never nags. "Still here" is this page AND this form:
     // another form's editor is a keyed reload that would drop the edits, so it counts as a leave.
-    val dirty = values != seeded || drafts.anyDirty()
+    val dirty = sentOf(values) != sentOf(seeded) || drafts.anyDirty()
     useEffect(dirty, gedraId) {
         if (dirty) {
             val form = gedraId
@@ -404,11 +415,12 @@ val EditFormPage = FC<Props> {
 
                 // The save itself, from [sending]: the form's values with any grid's new file in its field.
                 fun saveWith(sending: Map<String, Any?>) {
-                    val check = checkInput(targetType, sending)
+                    val workedOut = optsFor(sending).workedOut
+                    val check = checkInput(targetType, sending, workedOut = workedOut)
                     // An addOrReplace must carry complete data; checkInput does not demand it (the edit's
                     // data is an optionalContents fragment), so surface that completeness inline rather
                     // than as the server's form-level "carries no data" (issue #662).
-                    val completeness = editDataCompletenessFailures(targetType, sending)
+                    val completeness = editDataCompletenessFailures(targetType, sending, workedOut)
                     val allFailures = check.failures + completeness
                     failures = allFailures.ifEmpty { null }
                     revalidate = false
@@ -416,7 +428,7 @@ val EditFormPage = FC<Props> {
                     // Locked sections (issue #857): an untouched one is left out -- the backend would pass it
                     // unchanged anyway, but there is no reason to send it -- and a changed one goes only as an
                     // override, by someone every such lock allows, with a reason, so a refusal is said here.
-                    val split = checked?.let { splitLockedEdits(it, seeded, locks.map { l -> l.traitId }.toSet()) }
+                    val split = checked?.let { splitLockedEdits(it, sentOf(seeded), locks.map { l -> l.traitId }.toSet()) }
                     val reason = overrideReason.trim().ifBlank { null }
                     val changedLocks = locks.filter { it.traitId in split?.changedLocked.orEmpty() }
                     // A local, not the state: a state set in this click still reads as its old value here.
@@ -474,7 +486,8 @@ val EditFormPage = FC<Props> {
                                         // -- their newer keystrokes are not overwritten (issue #726 review),
                                         // and they read as unsaved against the re-seeded snapshot.
                                         seeded = stored
-                                        if (editedSinceSave.current != true) values = stored
+                                        // What the form was keeping out of sight, it keeps (issue #2126).
+                                        if (editedSinceSave.current != true) values = keepingRuledOut(stored, sending, workedOut)
                                     }
                                 }
                                 // "Saved." only beside a form that still shows what was saved.

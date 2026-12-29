@@ -47,6 +47,7 @@ fun workflowSchemaStore(clientStore: KdrSchemaStore, declared: WfDeclared): KdrS
         endpoints = clientStore.endpoints,
         tables = clientStore.tables,
         defs = overlayDefs(clientStore.defs, alterations),
+        inPage = clientStore.inPage,
     )
     holder.storeCache = clientStore to built
     return built
@@ -162,6 +163,7 @@ fun approvalSchemaStore(clientStore: KdrSchemaStore, declared: WfDeclared, task:
         endpoints = workflowStore.endpoints,
         tables = workflowStore.tables,
         defs = overlayDefs(workflowStore.defs, alterations),
+        inPage = workflowStore.inPage,
     )
 }
 

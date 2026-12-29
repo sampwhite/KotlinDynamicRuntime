@@ -848,15 +848,19 @@ fun railExplanation(
  * back as its original, or a field emptied that was never set, as an edit.
  *
  * A trait the task only shows (issue #2071) is never its unsaved work, though another task of the page may be changing it.
+ *
+ * [sent] is a trait's values as a save would send them: without the text of a field its computed values have taken off the
+ * form (issue #2126), which the form keeps and no save would store.
  */
 fun taskUnsaved(
     task: WfTaskView,
     values: Map<String, Map<String, Any?>>,
     stored: Map<String, Map<String, Any?>>,
+    sent: (WfTraitView, Map<String, Any?>) -> Map<String, Any?> = { _, values -> values },
 ): Boolean = task.traits.filterNot { it.onlyWithValue }.any { trait ->
     val working: Map<String, Any?> = values[trait.traitId] ?: emptyMap()
     val kept: Map<String, Any?> = stored[trait.traitId] ?: emptyMap()
-    comparableValues(working) != comparableValues(kept)
+    comparableValues(sent(trait, working)) != comparableValues(sent(trait, kept))
 }
 
 /**
@@ -905,6 +909,8 @@ fun localTaskStatus(
     layouts: Map<String, SchLayout> = emptyMap(),
     /** The fields of a trait a counter gives an id at the save (issue #1852), which are not missing. */
     givenAtSave: (WfTraitView) -> Set<String> = { emptySet() },
+    /** What a trait's form worked out from its working values (issue #2126). */
+    workedOut: (WfTraitView) -> Map<String, WorkedOut> = { emptyMap() },
 ): WfTaskStatus {
     val missing = mutableListOf<String>()
     val problems = mutableListOf<WfProblem>()
@@ -915,7 +921,7 @@ fun localTaskStatus(
         val working = values[trait.traitId] ?: emptyMap()
         // An optional trait left empty has nothing to judge. A required one is judged by its schema, empty or not.
         if (!trait.required && comparableValues(working).isEmpty()) continue
-        val check = checkFormInput(trait.type, working, layouts, givenAtSave(trait))
+        val check = checkFormInput(trait.type, working, layouts, givenAtSave(trait), workedOut(trait))
         val failures = check.failures
         data.add(check.coerced.toJsonMapOrEmpty())
         if (failures.any { it.code == SchFailCode.missingRequired }) missing.add(trait.traitId)
