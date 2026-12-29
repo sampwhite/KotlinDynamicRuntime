@@ -770,6 +770,9 @@ object CLD {
      */
     const val present = "present"
 
+    /** On a definition (issue #2190): the live member sites whose visitors join the client, each as `CSITE` names its keys. */
+    const val memberSites = "memberSites"
+
     /** On a summary row (issue #828): where the client stands on this node, a [ClientStatus] name. */
     const val status = "status"
 

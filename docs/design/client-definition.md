@@ -55,8 +55,10 @@ demo's [client page](../demo-client/client.md) shows a whole definition, field b
 On the Clients page, **Definition** shows every field, grouped as **About**, **How it behaves**, and **Platform**, with
 **Where it runs**. **Edit definition** opens the fields its administrator may change: the name, the description, the
 time zone, the user labels and their notes, how long a sign-in lasts, and whether a change reaches its forms only by
-hand. Every other field stays in the rows, saying who sets it. The traits it includes are changed in the **Traits**
-editor, and its sandbox with **Add a sandbox** or **Remove the sandbox**.
+hand. Every other field stays in the rows, saying who sets it. A client with a website of its own, which the
+deployment runs for its members, has a **Websites** group too, saying where each is and who signs in there. Which
+websites run is the deployment's to change. The traits it includes are changed in the **Traits** editor, and its
+sandbox with **Add a sandbox** or **Remove the sandbox**.
 
 A change is checked, then takes effect as any change to the client's configuration does: at once, or as a draft in a
 client with a sandbox, until it is published. A program, or the configuration assistant, makes the same change with

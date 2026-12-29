@@ -1052,6 +1052,8 @@ class ClientDefinitionView(
      * labels the client does not name -- so a row can say its value is the template's. Empty for a client built on none.
      */
     val templateFills: Map<String, Any?> = emptyMap(),
+    /** The live member sites whose visitors join the client (issue #2190), none for most. */
+    val memberSites: List<ClientSiteView> = emptyList(),
 ) {
     /** The template the client is built on, or null for none. */
     val template: String? get() = info[CLD.extendsFromClientId].toOptStr()?.ifBlank { null }
@@ -1098,6 +1100,7 @@ fun parseClientDefinition(item: Map<String, Any?>): ClientDefinitionView = Clien
     workflowIds = item[CLD.workflows].toJsonListOfStrings(),
     platformDefaults = item[CLD.platformDefaults].toJsonMapOrEmpty().mapNotNull { (k, v) -> (v as? Number)?.let { k to it.toInt() } }.toMap(),
     templateFills = item[CLD.templateFills].toJsonMapOrEmpty(),
+    memberSites = clientSitesFrom(item[CLD.memberSites]),
 )
 
 /** The config bundles listing's items as [ConfigSummaryView]s; one without a name is not a configuration. Pure, and covered under `jsNodeTest`. */

@@ -9,6 +9,7 @@ import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.gedra.CLD
 import com.dynamicruntime.common.gedra.ClientAudience
 import com.dynamicruntime.common.gedra.ClientDef
 import com.dynamicruntime.common.gedra.ClientJoinRole
@@ -26,6 +27,7 @@ import com.dynamicruntime.common.mail.MCOPY
 import com.dynamicruntime.common.mail.MailService
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.node.NodeService
+import com.dynamicruntime.common.site.CSITE
 import com.dynamicruntime.common.site.MemberSites
 import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.site.SITEPH
@@ -35,18 +37,22 @@ import com.dynamicruntime.common.site.SitePlaceholder
 import com.dynamicruntime.common.site.SiteSignIn
 import com.dynamicruntime.common.site.StaticSitePages
 import com.dynamicruntime.common.startup.ComponentDefinition
+import com.dynamicruntime.common.user.ADEP
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.user.AFLD
 import com.dynamicruntime.common.user.AFRAG
 import com.dynamicruntime.common.user.PERSONA
 import com.dynamicruntime.common.user.RL
 import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UADEP
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.user.verifyCodeInMail
 import com.dynamicruntime.common.util.jsonMap
+import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonMap
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -88,7 +94,7 @@ class MemberSitesTest : StringSpec({
     val sharedSite = SiteDef("shared", sharedClient, "A shared demo space.")
     val idleSite = SiteDef("idle", "msidle2006", "Declared, never made live here.")
     val readingSite = SiteDef("reading", grantsClient, "Pages only to read.", signIn = SiteSignIn.nobody)
-    val staffSite = SiteDef("staff", staffClient, "For the client's own people.", signIn = SiteSignIn.existingUsers)
+    val staffSite = SiteDef("staff", staffClient, "For the client's own people.", pages = pages, signIn = SiteSignIn.existingUsers)
 
     fun boot(instance: String, sites: List<SiteDef>, live: String?): KdrCxt = Startup.mkTestBootCxt(
         instance, instance, live?.let { mapOf(SITE.liveEnvVar.name to it) } ?: emptyMap(),
@@ -210,7 +216,47 @@ class MemberSitesTest : StringSpec({
     "the live sites are the ones KDR_SITES names, among those the components declare" {
         val live = MemberSites.live(cxt.instanceConfig).map { it.def.name }
         live shouldBe listOf("applicants", "shared", "reading", "staff")
-        MemberSites.pagesSites(cxt.instanceConfig).map { it.def.name to it.root } shouldBe listOf("applicants" to "")
+        MemberSites.pagesSites(cxt.instanceConfig).map { it.def.name to it.root } shouldBe listOf("applicants" to "", "staff" to "/staff")
+    }
+
+    "a client's definition lists its live sites, for its own administrators and those of every client (issue #2190)" {
+        fun TestUser.sitesOf(client: String?, path: String = UADEP.clientDefinition): List<Map<String, Any?>> =
+            getItem(path, client?.let { mapOf(CLD.client to it) })[CLD.memberSites].toJsonListOfMaps()
+
+        val full = TestUser.createFullAdmin(cxt, "full@ms2190.test")
+        // Two sites may name one client, in `KDR_SITES`' order: one at the content root, and one with no pages here, which has
+        // no address and decides for itself who sees it.
+        val applicants = mapOf(
+            CSITE.name to "applicants", CSITE.description to "Applicants to the grants program.", CSITE.address to "/cp/",
+            CSITE.signIn to SiteSignIn.anyone.name, CSITE.shownToEveryone to false,
+        )
+        val reading = mapOf(
+            CSITE.name to "reading", CSITE.description to "Pages only to read.", CSITE.signIn to SiteSignIn.nobody.name,
+            CSITE.shownToEveryone to false,
+        )
+        val staff = mapOf(
+            CSITE.name to "staff", CSITE.description to "For the client's own people.", CSITE.address to "/cp/staff/",
+            CSITE.signIn to SiteSignIn.existingUsers.name, CSITE.shownToEveryone to false,
+        )
+        // Signed in to a client of their own, an administrator of every client would get either site's placeholder.
+        for (path in listOf(UADEP.clientDefinition, ADEP.clientDefinition)) {
+            full.sitesOf(grantsClient, path) shouldBe listOf(applicants + (CSITE.shownToCaller to false), reading)
+            full.sitesOf(staffClient, path) shouldBe listOf(staff + (CSITE.shownToCaller to false))
+        }
+
+        // A client's own administrator reads their client's, whose pages they are shown, and nobody else's.
+        val own = TestUser.create(cxt, "own@ms2190.test", level = ROLE.admin, userClient = staffClient)
+        own.sitesOf(null) shouldBe listOf(staff + (CSITE.shownToCaller to true))
+        own.expectError(EXC.notAuthorized, UADEP.clientDefinition, args = mapOf(CLD.client to grantsClient))
+        own.expectError(EXC.notAuthorized, ADEP.clientDefinition, args = mapOf(CLD.client to staffClient))
+        // Nobody else is told of any.
+        val member = TestUser.create(cxt, "member@ms2190.test", userClient = staffClient)
+        member.expectError(EXC.notAuthorized, UADEP.clientDefinition)
+        browser().sendGetRequest(UADEP.clientDefinition).rptStatusCode shouldBe EXC.authNeeded
+
+        // A site declared and not live is not listed, nor is anything for a client that has none.
+        createClient(idleSite.client)
+        full.sitesOf(idleSite.client).shouldBeEmpty()
     }
 
     "the boot refuses a site it cannot run" {

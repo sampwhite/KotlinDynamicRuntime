@@ -68,6 +68,25 @@ Where the client is defined, and where it runs.
 
 
 /-where none: the Clients page's explanations, an administrator's page. -/
+# @websites
+# +whatIsThis
+Websites of this client's own, apart from this application. Each is made for the client's members, or for people who
+may become members, and is written in the client's own words. It is a **member site**: a visitor who signs in there is
+signed in as a user of this client.
+
+- **Address** is where the website is on this server. Some websites are served by another server, and have no address
+  here.
+- **Who signs in** is one of three. On some, anyone may register, and becomes a member of this client. On others, only
+  the people who already have a user here may sign in, so an administrator makes their users first, on the Users page. On
+  the rest nobody signs in, since the pages only show things.
+- **Who sees it** says who is shown its pages. Most websites are for this client's people, so somebody signed in to
+  another client is shown a page saying so, with a way to sign out. An administrator who looks after several clients sees
+  that page too, until they switch to a user in this one.
+
+A website is written in code, and whoever runs the deployment chooses which of them it runs.
+
+
+/-where none: the Clients page's explanations, an administrator's page. -/
 # @formsData
 # +whatIsThis
 What the client's forms hold, how its forms listing shows them, and the steps people take to fill them in. Where

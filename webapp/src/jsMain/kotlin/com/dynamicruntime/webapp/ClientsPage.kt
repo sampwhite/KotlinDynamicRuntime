@@ -553,6 +553,8 @@ private fun ChildrenBuilder.clientDetail(
             val groups = clientSummaryGroups(clientId, row, def, acrossClients)
             val (shown, folded) = if (selfServe) groups.partition { it.heading !in platformSetGroups } else groups to emptyList()
             summaryGroups(shown, row, def, acrossClients, pageCopy)
+            // Its own websites (issue #2190), for whoever may open the page: a group only a client with one has.
+            clientSitesGroup(def?.memberSites.orEmpty(), pageCopy)
             if (folded.isNotEmpty()) {
                 MoreOptions {
                     key = "platform".unsafeCast<Key>()

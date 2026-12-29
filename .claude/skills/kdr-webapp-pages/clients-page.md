@@ -110,6 +110,14 @@ The page has a header, and then panels: each a keyed `section` (the shared `pane
   1. **Definition**: the editor first, then the read-only rows. The rows are grouped as the editor's sections are (`clientSummaryGroups`: About, How it behaves, Platform), plus *Where it runs*. The groups sit side by side where there is room. How it behaves includes **Email addresses**
      (`membersSeeEmails`, issue #1937): whether the client's members see other people's addresses where a form or a
      workflow names a person, a flag its administrator sets and off by default.
+     A client with live member sites has a last group, **Websites** (issue #2190, `clientSitesGroup` in `ClientSites.kt`),
+     drawn for whoever may open the page and nothing at all for a client with none: each site's name, description, address
+     (a link marked ↗ as leaving the application, or that its pages are served elsewhere), who signs in, and who sees it.
+     A caller its pages would not be shown to -- one signed in to another client, `allClients` included -- is told so
+     before following the link (`sitePlaceholderNote`). Whether they would be is the server's answer (`shownToCaller`, from
+     `SitePlaceholder.admits`, the rule the pages are served by), never worked out here. It comes with the definition
+     (`memberSites`, `CSITE`), for the live sites only, and is read only: `KDR_SITES` is the deployment's. Say "website" for
+     these, since "this site" on the page is the application (What a link to this site shows, below).
   2. **Forms and data**: Traits, then Listing columns, then Workflows, then Form states. Traits and Listing columns are
      drawn on every client's page whose definition was read (issue #2102), so the panel's "What is this?" describes the
      same sections everywhere and How it behaves never lists them: edited where the configuration is

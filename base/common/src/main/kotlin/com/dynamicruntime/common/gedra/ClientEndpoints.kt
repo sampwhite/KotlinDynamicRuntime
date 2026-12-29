@@ -11,6 +11,11 @@ import com.dynamicruntime.common.gedra.workflow.WorkflowService
 import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchOption
+import com.dynamicruntime.common.site.CSITE
+import com.dynamicruntime.common.site.MemberSites
+import com.dynamicruntime.common.site.SITE
+import com.dynamicruntime.common.site.SitePlaceholder
+import com.dynamicruntime.common.site.SiteSignIn
 import com.dynamicruntime.common.startup.SchemaService
 import com.dynamicruntime.common.user.ADEP
 import com.dynamicruntime.common.user.SessionLifetime
@@ -117,6 +122,31 @@ fun clientCatalogSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, CLD.catalogN
         ) { type = SCT.boolean }
     }
 
+    // One of the client's live member sites (issue #2190): a website of its own, apart from the application.
+    type(CSITE.typeName) {
+        type = SCT.kObject
+        description = "A live member site whose visitors join the client: a website of the client's own, which the deployment " +
+            "made live by naming it in ${SITE.liveEnvVar.name}."
+        property(CSITE.name, "The site's name.", required = true)
+        property(CSITE.description, "What the site is for.", required = true) { emptyIsAbsent = false }
+        property(CSITE.address, "Where this node serves the site's pages, as a path. Absent when they are served elsewhere.")
+        property(
+            CSITE.signIn,
+            "Who signs in through the site: anyone, who joins the client by it; only its existing users; or nobody.",
+            required = true,
+        ) { options(SiteSignIn.entries) }
+        property(
+            CSITE.shownToEveryone,
+            "Whether its pages are shown to every visitor, whatever client they are signed in to.",
+            required = true,
+        ) { type = SCT.boolean }
+        property(
+            CSITE.shownToCaller,
+            "Whether the caller, as they are signed in now, is shown its pages rather than a placeholder. Absent when the " +
+                "pages are served elsewhere, since the site then decides that itself.",
+        ) { type = SCT.boolean }
+    }
+
     type(CLD.definitionTypeName) {
         type = SCT.kObject
         description = "One client's definition: its attributes, supported traits, usage rules and workflow ids."
@@ -194,6 +224,15 @@ fun clientCatalogSchema(cxt: KdrCxt): SchModule = schemaModule(cxt, CLD.catalogN
         property(CLD.workflows, "The ids of the workflows this client sees.", required = true) {
             type = SCT.array
             items { type = SCT.string }
+        }
+        property(
+            CLD.memberSites,
+            "The live member sites whose visitors join this client (issue #2190), none for most clients. A site a component " +
+                "declares and the deployment does not run is not among them.",
+            required = true,
+        ) {
+            type = SCT.array
+            items { ref(CSITE.typeName) }
         }
     }
 
@@ -318,6 +357,7 @@ private fun clientDefinitionOf(cxt: KdrCxt, def: ClientDef, withStored: Boolean)
         put(CLD.traits, traits)
         put(CLD.usages, usages)
         put(CLD.workflows, workflowIdsFor(cxt, def.clientId))
+        put(CLD.memberSites, memberSitesOf(cxt, def.clientId))
     }
 }
 
@@ -363,8 +403,25 @@ private fun droppedClientDefinitionOf(cxt: KdrCxt, clientId: String): Map<String
         CLD.traits to emptyList<Any?>(),
         CLD.usages to emptyList<Any?>(),
         CLD.workflows to emptyList<Any?>(),
+        // Live all the same, though a visitor is told the client is missing.
+        CLD.memberSites to memberSitesOf(cxt, clientId),
     )
 }
+
+/** The live member sites whose visitors join [clientId] (issue #2190), as its definition lists them ([CSITE]). */
+private fun memberSitesOf(cxt: KdrCxt, clientId: String): List<Map<String, Any?>> =
+    MemberSites.ofClient(cxt.instanceConfig, clientId).map { site ->
+        buildMap {
+            put(CSITE.name, site.name)
+            put(CSITE.description, site.description)
+            put(CSITE.signIn, site.signIn.name)
+            put(CSITE.shownToEveryone, site.shownToEveryone)
+            MemberSites.addressOf(cxt.instanceConfig, site.name)?.let {
+                put(CSITE.address, it)
+                put(CSITE.shownToCaller, SitePlaceholder.admits(cxt, site))
+            }
+        }
+    }
 
 /** One row of the cross-client summary listing (issue #672): a client and short lists of what it defines. */
 private fun clientSummaryOf(cxt: KdrCxt, def: ClientDef): Map<String, Any?> {
