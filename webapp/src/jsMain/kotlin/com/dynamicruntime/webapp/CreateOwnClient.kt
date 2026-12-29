@@ -88,6 +88,13 @@ fun imageProblem(slot: String, mimeType: String, size: Long): String? {
 }
 
 /**
+ * Why Create waits (issue #2154), said beside it: the [problems] of the images picked ([imageProblem]), and where to put
+ * them right, since the section they are in may be folded. Pure.
+ */
+fun imagesHoldCreateText(problems: List<String>): String =
+    "${problems.joinToString(" ")} Change or remove ${if (problems.size == 1) "it" else "them"} under Your client's home page."
+
+/**
  * What a slot takes, for the picker beside it: "PNG, SVG, ICO, JPEG or WebP, up to 256 KB.", worded as the Clients
  * page's web assets word it ([imageTakesText]). Pure.
  */
@@ -408,7 +415,8 @@ val CreateOwnClientCard = FC<CreateOwnClientCardProps> { props ->
                     Disclosure {
                         summaryText = "Your client's home page (optional)"
                         summaryLevel = 3
-                        // An image that cannot be sent holds Create back, so the reason is never left folded away.
+                        // An image that cannot be sent holds Create back, so its reason is shown; and said beside Create too,
+                        // since the reader may fold this again.
                         openWhen = imageProblems.isNotEmpty()
                         p { className = ClassName("subtitle"); +"All of this can be changed later, from My client." }
                         fun homeText(field: String) = home[field].orEmpty()
@@ -453,6 +461,9 @@ val CreateOwnClientCard = FC<CreateOwnClientCardProps> { props ->
                                 imageProblems[def.slot]?.let { p { className = ClassName("error-text"); +it } }
                             }
                         }
+                    }
+                    if (imageProblems.isNotEmpty()) {
+                        p { className = ClassName("error-text"); +imagesHoldCreateText(imageProblems.values.filterNotNull()) }
                     }
                     Button {
                         type = "primary"

@@ -206,6 +206,13 @@ fun guestIdProblem(typed: String, rule: String = guestIdRule): String? {
 }
 
 /**
+ * The hint under the guest ID's field while nothing is wrong with what is [typed] ([guestIdProblem]): the [rule] while the
+ * ID is too short to continue with, so a disabled Continue is explained, and [help] otherwise.
+ */
+fun guestIdHint(typed: String, help: String, rule: String = guestIdRule): String =
+    if (typed.isNotBlank() && guestIdOf(typed) == null) rule else help
+
+/**
  * Continuing as a guest (issue #1995): a guest ID and nothing else, which makes the guest the first time and signs back
  * in to it after (issue #1993). The page opens with an ID filled in ([pickGuestId]), so a new guest has only to continue,
  * and says two things (issue #2154): to save the ID, since it is the whole credential, and what a guest can't do. Reached
@@ -313,18 +320,17 @@ val GuestSignIn = FC<Props> {
                         }
                     }
                 }
-                val problem = guestIdProblem(guestId, copy.t(AERR.ns, AERR.guestIdInvalid, guestIdRule))
+                val rule = copy.t(AERR.ns, AERR.guestIdInvalid, guestIdRule)
+                val problem = guestIdProblem(guestId, rule)
                 if (problem != null) {
                     p { className = ClassName("error-text"); +problem }
                 } else {
-                    p {
-                        className = ClassName("type-hint")
-                        +(if (returning) {
-                            t("idHelpReturning", "Enter the guest ID you used before.")
-                        } else {
-                            t("idHelp", "Or type one of your own. To come back to an account you had before, enter its ID.")
-                        })
+                    val help = if (returning) {
+                        t("idHelpReturning", "Enter the guest ID you used before.")
+                    } else {
+                        t("idHelp", "Or type one of your own. To come back to an account you had before, enter its ID.")
                     }
+                    p { className = ClassName("type-hint"); +guestIdHint(guestId, help, rule) }
                 }
                 // The one thing to know before going on, so a heads-up (issue #1904): the ID is the whole credential. Whoever
                 // is coming back has done it already.

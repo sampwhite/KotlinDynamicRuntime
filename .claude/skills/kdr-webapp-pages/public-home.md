@@ -158,7 +158,9 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   filled in** (issue #2154, `openingGuestId`), so **Continue**, which `POST`s `/auth/guest/signIn`, is the only step. It
   has two notes: what a guest gives and can't do (`guest.limits`), and to save the ID, the only way back, which lets in
   anyone who enters it (`guest.keep`). The ID is checked in the browser by the kernel's `guestIdOf`, the server's rule
-  (`guestIdProblem`). Coming back is the same page and the same ID. Where guests are not offered, or for a caller already signed in, the page says so instead.
+  (`guestIdProblem`), and the hint under the field gives that rule while an ID is too short to continue with
+  (`guestIdHint`). Coming back is the same page and the same ID. Where guests are not offered, or for a caller already
+  signed in, the page says so instead.
 - **New or returning, and an ID picked** (issue #2041). The sign-in's answer says whether it made the guest
   (`AFLD.guestMade`, the `GuestSignInInfo` type), and the page leaves one line for Home (`GuestWelcome`, taken once):
   "New guest account made", or "Welcome back" with the warning that an ID not used before is somebody else's account
@@ -179,7 +181,8 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   under Account in the menu beside Log in (`HMENU.guestSignIn`, on `kdr:guestSignInOffered`) and the login page's line
   above the email field for a returning guest, "Have a guest ID? Sign in with it" (`guest.returning`,
   `guest.returningLink`). That link opens `/wa/guest?returning=1` (`HP.returning`), which fills no ID in, since Continue
-  would then make a second account, and leaves out **Pick another** and the word about saving it (issue #2154).
+  would then make a second account, and leaves out **Pick another** and the word about saving it (issue #2154). The two
+  are separate pages to `App.kt`'s page key, so the menu's **Continue as a guest** goes from one to the other.
 - **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says
   the account is temporary; clicked, it says when it ends, as an absolute moment in the client's zone
   (`state.guestExpiresAt`, `formatTimestamp`), and what a guest can't do (`guestNoteText`): invite
@@ -242,7 +245,9 @@ else before the person's one client is claimed. The sample component ships one, 
 
 **Setting up the new client's home page as it is made** (issue #1336). Under those fields an optional group, folded
 until it is opened (issue #2154), "Your client's home page", takes a wordmark, a title, and an introduction (the
-`home.md` keys `brand`, `title`, and `intro`, sent as `CLD.homeBrand` and its neighbours, blanks left out), and a favicon and a brand mark. The copy
+`home.md` keys `brand`, `title`, and `intro`, sent as `CLD.homeBrand` and its neighbors, blanks left out), and a
+favicon and a brand mark. An image that can't be sent holds **Create** back, and the reason is said beside the button as
+well as under the image, since the group may be folded again (`imagesHoldCreateText`). The copy
 rides the create: the backend writes it as the client's `copy` config beside `main`, in the same trial-judged write,
 and **publishes both**, so it is live at once although a self-serve client has a sandbox and every later copy edit is
 a draft. It lands where the Clients page's copy editor would put it, so editing it there later behaves as for any
@@ -409,7 +414,8 @@ none of its own.
 - **The deployment's promise about an address** (issue #2040): the auth file's `privacy.promise` (`AUTHP`), empty in
   core, drawn under the form on the Log in, Register, and claim pages alike (`.privacy-promise`), since each takes an
   address. The `reference` flavor's says only what its privacy policy does: the address signs you in and is never sold,
-  shared for anyone else's use, or used for marketing, and other visitors never see it (issue #2039). The Register card's second paragraph is the same words, since a card reads only the `home` file;
+  shared for anyone else's use, or used for marketing, and other visitors never see it (issue #2039). The Register
+  card's second paragraph is the same words, since a card reads only the `home` file;
   `SitePoliciesTest` holds the two together. Every mail closes with the deployment's `common.privacyNote`, after the
   footer and the deployment's line, empty in core. The guest page says that it asks for no email and no name
   (`guest.limits`), shipped, since it is true wherever guests are offered, and the guest card leads with it.

@@ -115,10 +115,12 @@ section, and says what to read for what you want to do.
 /- Above the introduction, for a visitor who has not signed in (issue #2151): that an AI sets up what they describe.
    Empty as shipped; the assistant's module fills it, only where a client a visitor makes is offered the assistant, so a
    site without one never promises it. -/
+/-where none: seen before signing in, so in the deployment's words. -/
 # +assistantIntro
 /- The introduction for a visitor who has not signed in, in place of `home.intro` (issue #2154). As shipped it is the same
    words. A deployment that introduces itself at length does it here, as the `reference` flavor does, and says a line in
    `home.intro`, since somebody signed in has read it. -/
+/-where none: seen before signing in, so in the deployment's words. -/
 # +visitorIntro ${@t("home.intro")}
 /- Above the sections (issue #1429). Empty as shipped; the `reference` flavor links its walk-through here. -/
 # +walkThrough
