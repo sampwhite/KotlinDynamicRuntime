@@ -28,7 +28,7 @@ import io.kotest.matchers.shouldBe
 class EdgeTablesTest : StringSpec({
 
     fun collectFor(role: String?): SchemaCollector {
-        val config = KdrInstanceConfig("edgeTables", ENV.unit, ENV.liveSource, role)
+        val config = KdrInstanceConfig("edgeTables", ENV.unit, role)
         val cxt = KdrCxt("edgeTables", config)
         val collector = SchemaCollector(NodeProfile.of(config))
         CommonComponent().addSchema(cxt, collector)

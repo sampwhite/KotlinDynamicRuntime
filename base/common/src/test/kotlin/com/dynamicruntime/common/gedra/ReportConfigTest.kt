@@ -20,7 +20,7 @@ import io.kotest.matchers.string.shouldContain
  * sandbox and a template's copy, and named by the owner-root rule (#921).
  */
 class ReportConfigTest : StringSpec({
-    val cxt = KdrCxt("reportConfig", KdrInstanceConfig("reportConfig", ENV.local, ENV.liveSource))
+    val cxt = KdrCxt("reportConfig", KdrInstanceConfig("reportConfig", ENV.local))
 
     fun clientConfig(client: String = "acme", name: String = "main", build: GedraConfigBuilder.() -> Unit) =
         gedraConfig(cxt, name, "client.$client", client, build = build)

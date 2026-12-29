@@ -9,6 +9,7 @@ import java.io.File
 import java.nio.file.Files
 
 /** Covers the default-environment-variables file loading used by the pre-boot config (real environment wins). */
+@Suppress("BlockingMethodInNonBlockingContext")
 class KdrInstanceConfigTest : StringSpec({
 
     "readDefaultEnvVars keeps only keys not already defined in the environment" {
@@ -30,7 +31,7 @@ class KdrInstanceConfigTest : StringSpec({
 
     // --- isTestInstance: the env var, the unit environment, or inMemoryOnly each makes it a test instance ----
 
-    fun config(env: String) = KdrInstanceConfig("isTestInstance", env, ENV.liveSource)
+    fun config(env: String) = KdrInstanceConfig("isTestInstance", env)
 
     "the unit environment is always a test instance" {
         config(ENV.unit).isTestInstance shouldBe true

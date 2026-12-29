@@ -44,7 +44,7 @@ class ClientWebAssetServiceTest : StringSpec({
 
     fun rig(): Rig {
         val api = FakeS3Api(bucket)
-        val config = KdrInstanceConfig("webAssetService${instances++}", ENV.unit, ENV.liveSource)
+        val config = KdrInstanceConfig("webAssetService${instances++}", ENV.unit)
         config.put(FSENV.type.name, FST.s3)
         config.put(FileStoreService.s3ApiConfigKey, api)
         config.put(SchemaCollector.key, SchemaCollector().apply { addFileBucket(ClientWebAssetService.bucketDef()) })

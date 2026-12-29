@@ -140,7 +140,7 @@ class ContentDataTest : StringSpec({
     // the part a caller depends on. A test-mode handler captures into its rpt* fields rather than a socket.
 
     "sending binary content sets the type, the disposition, and the bytes" {
-        val handler = RequestHandler(KdrInstanceConfig("contentDataTest", ENV.unit, ENV.liveSource), "GET", "/cp/chart.png", emptyMap(), mutableMapOf())
+        val handler = RequestHandler(KdrInstanceConfig("contentDataTest", ENV.unit), "GET", "/cp/chart.png", emptyMap(), mutableMapOf())
         val body = byteArrayOf(1, 2, 3)
         handler.sendContentResponse(
             ContentData(body, "image/png", saveAsFilename = "chart.png", inLine = false),
@@ -158,7 +158,7 @@ class ContentDataTest : StringSpec({
     }
 
     "sending text content captures text, not bytes" {
-        val handler = RequestHandler(KdrInstanceConfig("contentDataTest", ENV.unit, ENV.liveSource), "GET", "/cp/report.csv", emptyMap(), mutableMapOf())
+        val handler = RequestHandler(KdrInstanceConfig("contentDataTest", ENV.unit), "GET", "/cp/report.csv", emptyMap(), mutableMapOf())
         handler.sendContentResponse(
             ContentData("a,b,c", "text/csv", saveAsFilename = "report.csv", inLine = false),
             200,
@@ -172,7 +172,7 @@ class ContentDataTest : StringSpec({
     }
 
     "sending with a bare mime type sets no disposition -- the existing callers are unchanged" {
-        val handler = RequestHandler(KdrInstanceConfig("contentDataTest", ENV.unit, ENV.liveSource), "GET", "/cp/page", emptyMap(), mutableMapOf())
+        val handler = RequestHandler(KdrInstanceConfig("contentDataTest", ENV.unit), "GET", "/cp/page", emptyMap(), mutableMapOf())
         handler.sendStringResponse("hello", 200, "text/plain")
 
         handler.rptResponseMimeType shouldBe "text/plain"

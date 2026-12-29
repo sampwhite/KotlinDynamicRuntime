@@ -32,7 +32,7 @@ class ClientCheckTest : StringSpec({
     // A context in a named environment, built without booting: the checks read the environment and an
     // optional env var, both of which live on the instance config.
     fun cxtIn(env: String): KdrCxt =
-        KdrCxt("clients", KdrInstanceConfig("clients-$env", env, ENV.liveSource))
+        KdrCxt("clients", KdrInstanceConfig("clients-$env", env))
 
     val devCxt = cxtIn(ENV.local)
     val prodCxt = cxtIn(ENV.prod)

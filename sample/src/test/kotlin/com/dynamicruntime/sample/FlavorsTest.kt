@@ -61,7 +61,7 @@ class FlavorsTest : StringSpec({
     "every declared flavor boots on its own, so a flavor's overlay naming a dropped key fails here" {
         // One boot per flavor, enumerated from the declarations: flavors do not interact, so each is checked alone, and
         // a flavor added later is covered with no change here.
-        val probe = KdrCxt.mkSimpleCxt("flavorEnum", KdrInstanceConfig("flavorEnum", ENV.unit, ENV.liveSource))
+        val probe = KdrCxt.mkSimpleCxt("flavorEnum", KdrInstanceConfig("flavorEnum", ENV.unit))
         val declared = listOf(CommonComponent(), KdnComponent(), SampleComponent()).flatMap { it.flavorDefs(probe) }
         for (def in declared) {
             val cxt = boot("eachFlavor_${def.name}", mapOf(FLV.deployFlavorsEnvVar.name to def.name, SampleComponent.loadSampleEnvVar.name to "true"))

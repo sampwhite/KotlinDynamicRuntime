@@ -104,8 +104,6 @@ class KdrInstanceConfig(
     val instanceName: String,
     /** Environment name, e.g. [ENV.unit] or [ENV.dev]. */
     val env: String,
-    /** Environment type, e.g. [ENV.deployed] or [ENV.liveSource]. */
-    val envType: String,
     /**
      * The boot role this process runs as (issue #377) -- `edge` for a `StartEdge` node, null for an ordinary
      * one. Every environment variable then gains a per-role override; see [getEnvVar].
@@ -371,15 +369,14 @@ class KdrInstanceConfig(
 
         /** Placeholder instance config used for code and unit tests. */
         fun codeTest(): KdrInstanceConfig =
-            KdrInstanceConfig("codeTest", ENV.unit, ENV.liveSource)
+            KdrInstanceConfig("codeTest", ENV.unit)
 
         /**
          * Builds the pre-boot instance config used to load deployment configuration before the application
-         * boots. The environment name comes from `KDR_ENV` (default [ENV.local]); the env type is
-         * [ENV.liveSource]. Every entry in the defaults file ([defaultsFileFor]: normally
-         * [defaultEnvVarsFileName], or none) whose key is not already a defined environment variable is pushed
-         * into the config, so it serves as a default the rest of startup reads through [getEnvVar]. [getEnv] is
-         * the real environment, injectable for testing.
+         * boots. The environment name comes from `KDR_ENV` (default [ENV.local]). Every entry in the defaults file
+         * ([defaultsFileFor]: normally [defaultEnvVarsFileName], or none) whose key is not already a defined
+         * environment variable is pushed into the config, so it serves as a default the rest of startup reads
+         * through [getEnvVar]. [getEnv] is the real environment, injectable for testing.
          */
         fun preBootLoadConfig(bootRole: String? = null, getEnv: (String) -> String? = System::getenv): KdrInstanceConfig {
             // Resolved against the WORKSPACE, not the working directory (issue #380). A bare relative path
@@ -402,7 +399,7 @@ class KdrInstanceConfig(
             val env = envVarNamesFor(envName.name, bootRole)
                 .firstNotNullOfOrNull { getEnv(it) ?: fileDefaults[it] }
                 ?: ENV.local
-            val config = KdrInstanceConfig(env, env, ENV.liveSource, bootRole)
+            val config = KdrInstanceConfig(env, env, bootRole)
             for ((k, v) in fileDefaults) {
                 config.put(k, v)
             }

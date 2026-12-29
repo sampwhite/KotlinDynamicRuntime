@@ -34,7 +34,7 @@ import io.kotest.matchers.shouldBe
 class BootCheckTest : StringSpec({
 
     fun cxtIn(env: String, name: String): KdrCxt =
-        KdrCxt("bootCheck", KdrInstanceConfig(name, env, ENV.liveSource))
+        KdrCxt("bootCheck", KdrInstanceConfig(name, env))
 
     // --- the mode, which is per check and used to be written twice ---------------------------------------
 

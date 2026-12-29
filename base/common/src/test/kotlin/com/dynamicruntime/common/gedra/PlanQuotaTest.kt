@@ -18,7 +18,7 @@ import io.kotest.matchers.shouldBe
  * client holds.
  */
 class PlanQuotaTest : StringSpec({
-    val cxt = KdrCxt("plans", KdrInstanceConfig("plans", ENV.local, ENV.liveSource))
+    val cxt = KdrCxt("plans", KdrInstanceConfig("plans", ENV.local))
 
     "a type's attributes are its own properties, at any depth inline, and a reference counts one" {
         val body = mapOf(

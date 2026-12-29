@@ -27,7 +27,7 @@ class GoogleJwksKeySourceTest : StringSpec({
     val keyB = rsaKey()
 
     /** A fresh context per test, each with its own travellable clock. */
-    fun cxt() = KdrCxt("jwks", KdrInstanceConfig("jwks", ENV.unit, ENV.liveSource))
+    fun cxt() = KdrCxt("jwks", KdrInstanceConfig("jwks", ENV.unit))
 
     val pastInterval = (GOOG.jwksMinRefetchMs + 1).milliseconds
 

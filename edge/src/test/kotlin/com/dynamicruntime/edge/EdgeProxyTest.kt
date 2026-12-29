@@ -96,7 +96,7 @@ class EdgeProxyTest : StringSpec({
     // The default exists so a bare local edge finds the ordinary development application; an explicit
     // configuration is what a deployment (or a second workspace) uses instead.
     "the upstream comes from config, and falls back to the development application" {
-        val c = KdrInstanceConfig("upstreamTest", ENV.unit, ENV.liveSource, BOOT.edge)
+        val c = KdrInstanceConfig("upstreamTest", ENV.unit, BOOT.edge)
         upstreamFor(KdrCxt.mkSimpleCxt("t", c)) shouldBe EDGEUP.defaultUpstream
         c.put(ACFG.edgeUpstream, "http://elsewhere:9999")
         upstreamFor(KdrCxt.mkSimpleCxt("t", c)) shouldBe "http://elsewhere:9999"

@@ -49,7 +49,7 @@ class SqlTableCreateRaceTest : StringSpec({
         val pool = Executors.newFixedThreadPool(creators)
         try {
             for (i in 1..creators) {
-                val cxt = KdrCxt.mkSimpleCxt("tableRace$i", KdrInstanceConfig("tableRace", ENV.unit, ENV.liveSource))
+                val cxt = KdrCxt.mkSimpleCxt("tableRace$i", KdrInstanceConfig("tableRace", ENV.unit))
                 cxt.instanceConfig.put(KdrSchemaStore.key, KdrSchemaStore(tables = tables.associateBy { t -> t.tableName }))
                 val service = SqlTopicService()
                 creatorsSetUp.add(cxt to service)

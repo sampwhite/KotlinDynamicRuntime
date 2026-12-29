@@ -32,7 +32,7 @@ import io.kotest.matchers.string.shouldContain
  */
 class WorkflowRegistryTest : StringSpec({
 
-    fun cxtIn(env: String): KdrCxt = KdrCxt("wf", KdrInstanceConfig("wf-$env", env, ENV.liveSource))
+    fun cxtIn(env: String): KdrCxt = KdrCxt("wf", KdrInstanceConfig("wf-$env", env))
     val devCxt = cxtIn(ENV.local)
     val prodCxt = cxtIn(ENV.prod)
 
@@ -100,7 +100,7 @@ class WorkflowRegistryTest : StringSpec({
     ): Pair<WorkflowRegistries, List<GedraConfigIssue>> {
         val checkCxt = mode?.let { m ->
             val env = cxt.instanceConfig.env
-            KdrCxt("wf", KdrInstanceConfig("wf-$env-$m", env, ENV.liveSource)).also {
+            KdrCxt("wf", KdrInstanceConfig("wf-$env-$m", env)).also {
                 it.instanceConfig.put(GCFG.checkEnvVar.name, m.name)
             }
         } ?: cxt

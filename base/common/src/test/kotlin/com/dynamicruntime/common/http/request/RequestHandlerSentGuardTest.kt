@@ -23,7 +23,7 @@ import kotlin.time.Instant
 class RequestHandlerSentGuardTest : StringSpec({
 
     fun handler() =
-        RequestHandler(KdrInstanceConfig("sentGuardTest", ENV.unit, ENV.liveSource), "GET", "/kda/thing", emptyMap(), mutableMapOf())
+        RequestHandler(KdrInstanceConfig("sentGuardTest", ENV.unit), "GET", "/kda/thing", emptyMap(), mutableMapOf())
 
     /** A handler whose response has gone out -- the state every test below starts from. */
     fun sentHandler() = handler().also { it.sendJsonResponse(mapOf("ok" to true), 200) }

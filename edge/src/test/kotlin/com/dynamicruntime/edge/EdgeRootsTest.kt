@@ -27,7 +27,7 @@ import io.kotest.matchers.string.shouldContain
 class EdgeRootsTest : StringSpec({
 
     fun config(role: String? = BOOT.edge) =
-        KdrInstanceConfig("edgeRootsTest", ENV.unit, ENV.liveSource, role)
+        KdrInstanceConfig("edgeRootsTest", ENV.unit, role)
 
     /**
      * The gate that lets the component be *discovered* rather than referenced: `ServiceLoader` finds it in
@@ -45,8 +45,8 @@ class EdgeRootsTest : StringSpec({
 
     // The normalization BOOT.app asks for, exercised where it actually happens.
     "a node that declares no role reads as the application role" {
-        NodeProfile.of(KdrInstanceConfig("t", ENV.unit, ENV.liveSource, null)).role shouldBe BOOT.app
-        NodeProfile.of(KdrInstanceConfig("t", ENV.unit, ENV.liveSource, BOOT.edge)).role shouldBe BOOT.edge
+        NodeProfile.of(KdrInstanceConfig("t", ENV.unit, null)).role shouldBe BOOT.app
+        NodeProfile.of(KdrInstanceConfig("t", ENV.unit, BOOT.edge)).role shouldBe BOOT.edge
     }
 
     "the component contributes its roots and its port" {

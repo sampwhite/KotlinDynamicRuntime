@@ -34,7 +34,7 @@ class GedraConfigCollectorTest : StringSpec({
     // A context in a named environment, built without booting: what the check reads is the environment and an
     // optional env var, both of which live on the instance config.
     fun cxtIn(env: String, override: String? = null): KdrCxt {
-        val config = KdrInstanceConfig("collect-$env-$override", env, ENV.liveSource)
+        val config = KdrInstanceConfig("collect-$env-$override", env)
         override?.let { config.put(GCFG.checkEnvVar.name, it) }
         return KdrCxt("collect", config)
     }
@@ -136,7 +136,7 @@ class GedraConfigCollectorTest : StringSpec({
             gedraConfigCheckMode(cxtIn(env)) shouldBe BootCheckMode.strict
         }
         // An in-memory local instance is a "test instance" by inference and still gets the strict answer.
-        val inMemoryLocal = KdrInstanceConfig("inMem", ENV.local, ENV.liveSource)
+        val inMemoryLocal = KdrInstanceConfig("inMem", ENV.local)
             .apply { put(ACFG.inMemoryOnly, true) }
         gedraConfigCheckMode(KdrCxt("collect", inMemoryLocal)) shouldBe BootCheckMode.strict
     }
@@ -162,7 +162,7 @@ class GedraConfigCollectorTest : StringSpec({
     // strict only in unit tests, where a bad fixture should fail loudly.
     "stored config warns everywhere but unit, and has its own override" {
         fun storedIn(env: String, override: String? = null): KdrCxt {
-            val config = KdrInstanceConfig("stored-$env-$override", env, ENV.liveSource)
+            val config = KdrInstanceConfig("stored-$env-$override", env)
             override?.let { config.put(GCFG.storedCheckEnvVar.name, it) }
             return KdrCxt("collect", config)
         }
@@ -203,7 +203,7 @@ class GedraConfigCollectorTest : StringSpec({
     }
 
     "a strict stored-config refusal names the stored config and its own variable" {
-        val unitCxt = KdrCxt("collect", KdrInstanceConfig("stored-unit", ENV.unit, ENV.liveSource))
+        val unitCxt = KdrCxt("collect", KdrInstanceConfig("stored-unit", ENV.unit))
         val collector = GedraConfigCollector()
         collector.add(unitCxt, nameConfig())
         val message = shouldThrow<KdrException> { collector.add(unitCxt, storedNameConfig("storedTraits", "kdr.stored")) }

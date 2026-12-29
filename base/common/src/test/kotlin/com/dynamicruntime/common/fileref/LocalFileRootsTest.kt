@@ -23,9 +23,10 @@ import java.nio.file.Files
  * The local files a file ref may name (issue #1154): where the deployment says they are, the places that may not be
  * a root, and -- case by case -- everything a root and a path are held to before a byte is handed back.
  */
+@Suppress("BlockingMethodInNonBlockingContext")
 class LocalFileRootsTest : StringSpec({
     val tempDirs = mutableListOf<File>()
-    var instances = 0
+    @Suppress("CanBeVal") var instances = 0
 
     fun tempDir(): File = Files.createTempDirectory("kdrLocalFiles").toFile().also { tempDirs.add(it) }
 
@@ -35,7 +36,7 @@ class LocalFileRootsTest : StringSpec({
     val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>""".toByteArray()
 
     fun cxtWith(env: String, vararg settings: Pair<String, Any?>): KdrCxt {
-        val config = KdrInstanceConfig("localFileRoots${instances++}", env, ENV.liveSource)
+        val config = KdrInstanceConfig("localFileRoots${instances++}", env)
         settings.forEach { (key, value) -> config.put(key, value) }
         return KdrCxt("localFileRoots", config)
     }

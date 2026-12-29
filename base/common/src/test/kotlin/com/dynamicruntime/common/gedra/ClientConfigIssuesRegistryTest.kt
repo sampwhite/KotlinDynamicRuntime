@@ -41,7 +41,7 @@ class ClientConfigIssuesRegistryTest : StringSpec({
     // Every forgiven client gets its issues, not only stored ones: a source-code client forgiven in production
     // (where source problems warn) is recorded on its client just the same.
     "a source problem forgiven in production is kept on its client" {
-        val prod = KdrCxt("issues", KdrInstanceConfig("issues-prod", ENV.prod, ENV.liveSource))
+        val prod = KdrCxt("issues", KdrInstanceConfig("issues-prod", ENV.prod))
         reportConfigProblem(prod, issue("acme", "A source problem."), mutableListOf())
         val kept = ClientConfigIssues.get(prod).issuesFor("acme").single()
         kept.message shouldBe "A source problem."

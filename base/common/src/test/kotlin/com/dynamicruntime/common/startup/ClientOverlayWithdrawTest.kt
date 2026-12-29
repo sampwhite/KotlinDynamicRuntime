@@ -18,7 +18,7 @@ import io.kotest.matchers.shouldBe
  * reload use: what the client's overlay map holds after each is added and withdrawn.
  */
 class ClientOverlayWithdrawTest : StringSpec({
-    val cxt = KdrCxt("withdraw", KdrInstanceConfig("withdraw-1014", ENV.local, ENV.liveSource))
+    val cxt = KdrCxt("withdraw", KdrInstanceConfig("withdraw-1014", ENV.local))
     val client = "acme1014"
     val typeName = "client.$client.Thing"
 

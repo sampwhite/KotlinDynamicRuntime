@@ -25,7 +25,7 @@ import io.kotest.matchers.shouldBe
  * configuration takes out of the template's copy, kind by kind, and what its definition inherits.
  */
 class ClientExtensionTest : StringSpec({
-    val cxt = KdrCxt("extension", KdrInstanceConfig("extension", ENV.unit, ENV.liveSource))
+    val cxt = KdrCxt("extension", KdrInstanceConfig("extension", ENV.unit))
     val tpl = "tpl"
     val kid = "kid"
 

@@ -50,7 +50,7 @@ class ValidateOutputTest : StringSpec({
 
     /** A context whose instance config holds the flag as [flag] says, or not at all for null -- a deployment's default. */
     fun cxtWith(flag: Boolean?): KdrCxt {
-        val config = KdrInstanceConfig("validateOutput", ENV.unit, ENV.liveSource, null)
+        val config = KdrInstanceConfig("validateOutput", ENV.unit, null)
         flag?.let { config.put(ACFG.validateResponseSchema, it) }
         return KdrCxt("validateOutput", config)
     }
@@ -94,7 +94,7 @@ class ValidateOutputTest : StringSpec({
     // endpoint that asked, with the flag off, and that a refused response is never sent.
     "serving a request holds the response to the schema before anything is sent" {
         fun serve(validateOutput: Boolean, payload: Map<String, Any?>): RequestHandler {
-            val config = KdrInstanceConfig("validateOutputServe", ENV.unit, ENV.liveSource, null)
+            val config = KdrInstanceConfig("validateOutputServe", ENV.unit, null)
             // What serving reads besides the endpoint: the schema it resolves input against, and the node, asked
             // for on the way to the auth cookie this request never sets.
             config.put(KdrSchemaStore.key, store)
@@ -126,7 +126,7 @@ class ValidateOutputTest : StringSpec({
         )
         val old = endpoint(validateOutput = true)
         val replacement = endpoint(validateOutput = true, outputSchema = asText)
-        val config = KdrInstanceConfig("validateOutputReplace", ENV.unit, ENV.liveSource, null)
+        val config = KdrInstanceConfig("validateOutputReplace", ENV.unit, null)
         val cxt = KdrCxt("validateOutputReplace", config)
         val service = RequestService()
         val words = mapOf(EP.results to mapOf("count" to "three"))

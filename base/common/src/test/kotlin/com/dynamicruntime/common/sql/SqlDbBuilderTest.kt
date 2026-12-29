@@ -124,7 +124,7 @@ class SqlDbBuilderTest : StringSpec({
     // Issue #836: a shared default name made every instance in one JVM -- every spec in a module's test run --
     // share one set of tables. The file and PostgreSQL defaults are untouched: they are real, named databases.
     "an in-memory database is named after its instance unless KDR_DB_NAME names it" {
-        fun instanceCxt(name: String) = KdrCxt(name, KdrInstanceConfig(name, ENV.unit, ENV.liveSource))
+        fun instanceCxt(name: String) = KdrCxt(name, KdrInstanceConfig(name, ENV.unit))
         val a = instanceCxt("dbNameInstA")
         val b = instanceCxt("dbNameInstB")
         SqlDbBuilder.dbNameOf(SqlDbBuilder.resolveDbConfig(a, isInMemory = true)) shouldBe "dbNameInstA"
@@ -182,7 +182,7 @@ class SqlDbBuilderTest : StringSpec({
     }
 
     "in the local environment, PostgreSQL defaults the host to localhost and the user to kdr" {
-        val c = KdrCxt("pglocal", KdrInstanceConfig("pglocal", ENV.local, ENV.liveSource))
+        val c = KdrCxt("pglocal", KdrInstanceConfig("pglocal", ENV.local))
         c.instanceConfig.put(DbEnv.dbType.name, "postgres")
         val cfg = SqlDbBuilder.resolveDbConfig(c, isInMemory = false)
         cfg[DBC.host] shouldBe SqlDbBuilder.defaultLocalDbHost

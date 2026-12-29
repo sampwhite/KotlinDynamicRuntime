@@ -35,7 +35,7 @@ class PublicApiSectionTest : StringSpec({
 
     /** Boots a bare RequestService against a store holding exactly [eps], in [env]. */
     fun initWith(vararg eps: KdrEndpoint, env: String = ENV.unit) {
-        val config = KdrInstanceConfig("publicApiCheck", env, ENV.liveSource, null)
+        val config = KdrInstanceConfig("publicApiCheck", env, null)
         config.put(KdrSchemaStore.key, KdrSchemaStore(endpoints = eps.associateBy { it.collationKey }))
         RequestService().onCreate(KdrCxt("publicApiCheck", config))
     }

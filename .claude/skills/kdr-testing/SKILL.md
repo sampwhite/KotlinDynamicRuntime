@@ -837,7 +837,7 @@ through) reads **instance-config entries before the real process
 environment**, so you can inject an "env var" with `put`:
 
 ```kotlin
-val c = KdrInstanceConfig("t", ENV.local, ENV.liveSource).apply { put(SomeObj.someEnvVar, "true") }
+val c = KdrInstanceConfig("t", ENV.local).apply { put(SomeObj.someEnvVar, "true") }
 SomeObj.resolves(c) shouldBe true
 ```
 

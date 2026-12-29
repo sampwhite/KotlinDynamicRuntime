@@ -20,7 +20,7 @@ import io.kotest.matchers.string.shouldContain
  * `ClientService.customerOf`, which answers only for a customer that is there.
  */
 class CustomerCheckTest : StringSpec({
-    fun cxtIn(env: String): KdrCxt = KdrCxt("customers", KdrInstanceConfig("customers-$env", env, ENV.liveSource))
+    fun cxtIn(env: String): KdrCxt = KdrCxt("customers", KdrInstanceConfig("customers-$env", env))
     val devCxt = cxtIn(ENV.local)
     val prodCxt = cxtIn(ENV.prod)
 
@@ -61,7 +61,7 @@ class CustomerCheckTest : StringSpec({
     }
 
     "core's own customer is declared beside hub, and hub and public belong to it" {
-        val ctx = KdrCxt("core", KdrInstanceConfig("customers-core", ENV.local, ENV.liveSource))
+        val ctx = KdrCxt("core", KdrInstanceConfig("customers-core", ENV.local))
         val result = checkClientDefs(ctx, collectorOf(*coreClients(ctx).toTypedArray()))
         result.issues.shouldBeEmpty()
         result.customers.getValue(CUST.kdr).def.rootClientId shouldBe CL.hub

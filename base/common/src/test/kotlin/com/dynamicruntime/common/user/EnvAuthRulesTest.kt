@@ -18,7 +18,7 @@ class EnvAuthRulesTest : StringSpec({
 
     // A hand-built config: `local` env, nothing in memory, so `isTestInstance` infers false and the default is
     // genuinely off. `unit` flips that inference on, which is what the first test contrasts.
-    fun config(env: String = ENV.local) = KdrInstanceConfig("envAuthTest", env, ENV.liveSource)
+    fun config(env: String = ENV.local) = KdrInstanceConfig("envAuthTest", env)
 
     /**
      * Every case below describes a request that arrived **through a proxy** unless it says otherwise, so the
@@ -191,7 +191,7 @@ class EnvAuthRulesTest : StringSpec({
      * being unable to reach its own sign-in page.
      */
     "an edge does not assume, because there is no edge in front of it" {
-        val edge = KdrInstanceConfig("edgeAssume", ENV.local, ENV.liveSource, BOOT.edge)
+        val edge = KdrInstanceConfig("edgeAssume", ENV.local, BOOT.edge)
             .apply { put(ACFG.isTestInstance, true) }
         EnvAuthRules.assumesEnvAuth(edge) shouldBe false
 
