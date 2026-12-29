@@ -4,6 +4,7 @@ import com.dynamicruntime.common.exception.ACT
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.exception.SRC
+import org.eclipse.jetty.client.CompletableResponseListener
 import org.eclipse.jetty.client.ContentResponse
 import org.eclipse.jetty.client.HttpClient
 import org.eclipse.jetty.client.StringRequestContent
@@ -11,7 +12,7 @@ import org.eclipse.jetty.http.HttpCookieStore
 import org.eclipse.jetty.util.thread.QueuedThreadPool
 import java.util.concurrent.TimeUnit
 
-/** Timeout profiles for the two named outbound clients (issue #420). */
+/** The two named outbound clients' timeout profiles, and the most any answer may hold (issue #420). */
 @Suppress("ConstPropertyName")
 object HTTPC {
     // `fast` -- the default. Nearly every outbound call we make should be answered promptly.
@@ -23,6 +24,12 @@ object HTTPC {
     const val slowConnectMs = 10_000L
     const val slowRequestMs = 300_000L
     const val slowIdleMs = 60_000L
+
+    /**
+     * The most bytes an answer may hold, 16 MiB: one is held whole in memory, and Jetty's own 2 MiB is less than an
+     * ordinary public API may answer with. A larger one fails the call.
+     */
+    const val maxAnswerBytes = 16 * 1024 * 1024
 }
 
 /** A completed outbound call: the HTTP status and the response body. Jetty stays hidden behind this. */
@@ -108,8 +115,8 @@ class KdrHttpClient(
 
     /**
      * The general form: any [method], with optional [headers] and an optional [body] sent as [contentType].
-     * Throws [KdrException] only when the call could not complete (connect refused, timeout) -- an HTTP error
-     * status is returned on the [KdrHttpResponse], because the status is the answer the caller asked for.
+     * Throws [KdrException] only when the call could not complete (connect refused, timeout, an answer larger than
+     * [HTTPC.maxAnswerBytes]) -- an HTTP error status is returned on the [KdrHttpResponse], because the status is the answer the caller asked for.
      */
     fun send(
         method: String,
@@ -131,7 +138,7 @@ class KdrHttpClient(
             if (body != null) {
                 request.body(StringRequestContent(contentType ?: "text/plain", body))
             }
-            request.send()
+            CompletableResponseListener(request, HTTPC.maxAnswerBytes).send().get()
         } catch (e: Exception) {
             throw KdrException(
                 "Could not complete the $method request to '$url'.", e, EXC.internalError, SRC.network, ACT.io,

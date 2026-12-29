@@ -61,6 +61,58 @@ class RowChoicesGridTest {
     }
 
     @Test
+    fun aLabelIsReadAsItsOwnRowsAlone() {
+        val g = loadGrid(reading, 10, Csv.parse("section,chapter\r\n,\r\n1,\r\n"), "gd.df.c.1")
+        fun shown(s: GridState, row: Int) =
+            tableCellText(s.rows[row].cells[1], s.columns[1], s.columns[1].choicesInRow(s.columns, s.rows[row].cells))
+        // With no section, a chapter's number is shown as the number, and a section's label is refused rather than guessed.
+        assertEquals("1", shown(g.setCells(mapOf(GridCell(0, 1) to "1")), 0))
+        assertTrue(g.setCells(mapOf(GridCell(0, 1) to "1 · Return")).rows[0].problems.isNotEmpty())
+        assertTrue(g.setCells(mapOf(GridCell(1, 1) to "1 · Return")).rows[1].problems.isNotEmpty())
+        // Entered before its section, it is stored as the value once the section makes it one, and named afresh by another.
+        val waiting = g.setCells(mapOf(GridCell(0, 1) to "1 · Return")).setCells(mapOf(GridCell(0, 0) to "2"))
+        assertEquals(listOf("2", "1"), waiting.rows[0].cells)
+        assertTrue(waiting.rows[0].problems.isEmpty())
+        assertEquals("1 · Opening", shown(waiting.setCells(mapOf(GridCell(0, 0) to "1")), 0))
+        // Pasted beside its section, whichever cell comes first, it is that section's.
+        val pasted = g.setCells(linkedMapOf(GridCell(0, 1) to "1 · Return", GridCell(0, 0) to "2"))
+        assertEquals(listOf("2", "1"), pasted.rows[0].cells)
+        assertEquals("1 · Return", shown(pasted, 0))
+        // So is a file's, its chapter before its section.
+        val loaded = g.loadFile(Csv.parse("chapter,section\r\n1 · Return,2\r\n"), GridLoadMode.replace).state
+        assertEquals(listOf("2", "1"), loaded.rows.single().cells)
+    }
+
+    @Test
+    fun aTextColumnSortsByItsOwnRowsLabels() {
+        fun choice(value: String, label: String, of: Long) = mapOf(SCH.value to value, SCH.label to label, SCH.optionOf to of)
+        val type = parseSchemaTypes(
+            mapOf(
+                "ns.Part" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        "section" to mapOf(SCH.type to SCT.integer),
+                        "part" to mapOf(
+                            SCH.type to SCT.string, SCH.optionsBy to "section",
+                            SCH.options to listOf(choice("a", "Zebra", 1L), choice("a", "Apple", 2L), choice("b", "Mango", 1L)),
+                        ),
+                    ),
+                ),
+            ),
+        ).getValue("ns.Part")
+        val g = loadGrid(type, 10, Csv.parse("section,part\r\n1,a\r\n1,b\r\n2,a\r\n"), "gd.df.c.1").sortBy(1, descending = false)
+        assertEquals(listOf("2" to "a", "1" to "b", "1" to "a"), g.rows.map { it.cells[0] to it.cells[1] })
+    }
+
+    @Test
+    fun aNumberTypedInAFormIsReadAsTheNumber() {
+        // A box holds what was typed: "2.0" is section 2 for the chapter beside it.
+        val values = siblingValues(reading, mapOf("section" to "2.0", "chapter" to "x"))
+        assertEquals(listOf("1 · Return"), siblingChoices(reading.properties.getValue("chapter").valueType, values).orEmpty().map { it.label })
+        assertEquals("x", values["chapter"])
+    }
+
+    @Test
     fun aFormsFieldsFollowTheirObjectsSection() {
         val tags = parseSchemaTypes(
             mapOf(
@@ -87,8 +139,8 @@ class RowChoicesGridTest {
         val inTwo = siblingChoices(tags, mapOf("section" to 2L))
         assertEquals(listOf("Apple"), inTwo.orEmpty().map { it.label })
         assertEquals("Apple", friendlyValueText(tags, listOf("a"), choices = inTwo))
-        // With no section, every choice; a field following nothing, its own list.
-        assertEquals(2, siblingChoices(tags, emptyMap()).orEmpty().size)
+        // With no section, none of a section's; a field following nothing, its own list.
+        assertEquals(emptyList(), siblingChoices(tags, emptyMap()))
         assertEquals(null, siblingChoices(reading.properties.getValue("section").valueType, mapOf("chapter" to 1L)))
         val chapter = reading.properties.getValue("chapter").valueType
         assertEquals(listOf("1 · Return"), siblingChoices(chapter, mapOf("section" to 2L)).orEmpty().map { it.label })

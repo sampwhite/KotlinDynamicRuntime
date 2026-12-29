@@ -72,9 +72,9 @@ class SchRowChoicesTest {
         assertEquals("section", chapter.optionsBy)
         assertEquals(listOf("1 · Opening", "2 · Middle", "9 · Notes"), chapter.choicesFor(1L)!!.map { it.label })
         assertEquals(listOf("1 · Return", "9 · Notes"), chapter.choicesIn(mapOf("section" to "2"))!!.map { it.label })
-        // A row whose sibling is empty is offered every choice.
-        assertEquals(4, chapter.choicesIn(emptyMap())!!.size)
-        assertEquals(4, chapter.choicesFor(" ")!!.size)
+        // A row whose sibling is empty is offered only the choices of every row: a 1 picked there would not say whose.
+        assertEquals(listOf("9 · Notes"), chapter.choicesIn(emptyMap())!!.map { it.label })
+        assertEquals(listOf("9 · Notes"), chapter.choicesFor(" ")!!.map { it.label })
         // The same value is named as each row's choice of it.
         assertEquals("1 · Return", choiceLabelOf(1L, chapter.choicesFor(2L)))
         assertEquals("1 · Opening", choiceLabelOf(1.0, chapter.choicesFor(1L)))
@@ -92,6 +92,25 @@ class SchRowChoicesTest {
         assertTrue("no choices" in refusal(mapOf(SCH.type to SCT.integer, SCH.optionsBy to "section")))
         assertTrue("not another property" in refusal(chapter + (SCH.optionsBy to "volume")))
         assertTrue("not another property" in refusal(chapter + (SCH.optionsBy to "chapter")))
+        // What is followed holds one value: not a list, nor an object, even by a reference; and no circle.
+        fun followed(volume: Map<String, Any?>, more: Map<String, Any?> = emptyMap()) = parseSchemaTypes(
+            mapOf(
+                "ns.Volume" to mapOf(SCH.type to SCT.kObject, SCH.properties to mapOf("n" to mapOf(SCH.type to SCT.integer))),
+                "ns.Reading" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf("chapter" to chapter + (SCH.optionsBy to "volume"), "volume" to volume) + more,
+                ),
+            ),
+        )
+        fun followedRefusal(volume: Map<String, Any?>, more: Map<String, Any?> = emptyMap()) =
+            assertFailsWith<KdrException> { followed(volume, more) }.message.orEmpty()
+        val several = mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.type to SCT.string))
+        assertTrue("which is a list" in followedRefusal(several))
+        assertTrue("which is an object" in followedRefusal(mapOf(SCH.dRef to $$"#/$defs/ns.Volume")))
+        assertTrue("leads back" in followedRefusal(chapter + (SCH.optionsBy to "chapter")))
+        // One that follows a third's is fine.
+        assertEquals("shelf", followed(chapter + (SCH.optionsBy to "shelf"), mapOf("shelf" to mapOf(SCH.type to SCT.integer)))
+            .getValue("ns.Reading").properties.getValue("volume").valueType.optionsBy)
         // A sourced list may follow a sibling too: its choices arrive when the schema is served.
         assertEquals("section", type("chapter", chapters(mapOf(SCH.type to SCT.integer, SCH.optionsSource to "x", SCH.optionsBy to "section"))).optionsBy)
         // So may a list of choices, by its items.

@@ -5,6 +5,7 @@ import com.dynamicruntime.common.context.KdrCxt
 import com.dynamicruntime.common.context.KdrInstanceConfig
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.exception.KdrException
+import com.dynamicruntime.common.http.client.HTTPC
 import com.dynamicruntime.common.http.client.KdrHttpClient
 import com.dynamicruntime.common.http.client.OutboundHttpService
 import com.dynamicruntime.common.http.request.ROLE
@@ -14,12 +15,14 @@ import com.dynamicruntime.common.test.TEP
 import com.dynamicruntime.common.user.ADEP
 import com.dynamicruntime.common.user.ENVA
 import com.dynamicruntime.common.util.toJsonStr
+import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.core.spec.style.stringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import java.net.InetSocketAddress
 
 /**
  * Outbound HTTP (issue #1739 gathered these; issue #420): the one outbound client against a real socket, and the service
@@ -76,6 +79,26 @@ private fun kdrHttpClientTests() = stringSpec {
             headers = mapOf(ENVA.header to TestHttpClient.fixtureEnvAddress),
         )
         resp.status shouldBe 200
+    }
+
+    // Jetty holds 2 MiB of an answer unless told otherwise, less than a public API may answer with.
+    "a large answer is held whole, and one past the limit fails the call" {
+        val big = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        big.createContext("/") { exchange ->
+            val bytes = ByteArray(exchange.requestURI.path.removePrefix("/").toInt()) { 'x'.code.toByte() }
+            runCatching {
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+        }
+        big.start()
+        try {
+            val at = "http://localhost:${big.address.port}/"
+            client.get("$at${3 * 1024 * 1024}").body.length shouldBe 3 * 1024 * 1024
+            shouldThrow<KdrException> { client.get("$at${HTTPC.maxAnswerBytes + 1}") }.fullMessage() shouldContain "Could not complete"
+        } finally {
+            big.stop(0)
+        }
     }
 
     // Close is terminal: a use-after-close must fail, not silently start a fresh, unowned client whose threads

@@ -469,9 +469,10 @@ Two things follow, and both are deliberate:
 or column of the same row -- and each choice says the value of it that it belongs to (`{"value", "label", "of"}`,
 `SchOption.of`); one that says none belongs to every row. Wherever choices are offered or a value is named by its
 label -- a grid's editors, cells, and quick filter, a form's field and read-only value -- only the row's or object's
-choices count (`SchType.choicesFor` / `choicesIn`, `TableColumn.choicesInRow`), and an empty sibling is offered them
-all. It is presentation, as a sourced list is: a closed list is checked against all its choices. The parser refuses it
-on a field with no choices, and naming no other property of the same object.
+choices count (`SchType.choicesFor` / `choicesIn`, `TableColumn.choicesInRow`), and while the sibling is empty
+only the choices of every row are offered. It is presentation, as a sourced list is: a closed list is checked against all its choices. The parser refuses it
+on a field with no choices, naming no other property of the same object, naming one that holds a list or an object, or
+leading back to itself (a chain is fine: chapter by section, section by volume).
 
 Declaring both an `option` and an `optionsSource` fails the boot, as does an id no component registered. Both
 checks run in `SchemaService.checkInit`, which is the one moment holding the compiled document and the full

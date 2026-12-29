@@ -129,6 +129,7 @@ class SchParseState {
     val pendingKeyedTypes = mutableListOf<PendingTypeCheck>()
     val pendingFileRowRefs = mutableListOf<PendingFileRowRef>()
     val pendingTableTypes = mutableListOf<PendingTypeCheck>()
+    val pendingFollowers = mutableListOf<PendingTypeCheck>()
     private val segments = ArrayDeque<String>()
 
     fun enter(segment: String) = segments.addLast(segment)
