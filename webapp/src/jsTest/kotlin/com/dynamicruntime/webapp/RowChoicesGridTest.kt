@@ -4,6 +4,8 @@ import com.dynamicruntime.common.schema.SCH
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.parseSchemaTypes
+import com.dynamicruntime.common.schema.siblingChoices
+import com.dynamicruntime.common.schema.siblingValues
 import com.dynamicruntime.common.table.Csv
 import kotlin.test.Test
 import kotlin.test.assertEquals

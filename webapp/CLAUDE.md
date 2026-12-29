@@ -718,7 +718,7 @@ for both.
   be stored without its section and named as another's. What a column follows may itself follow another, never in a circle,
   and a paste, a file, or an edit sets each after what it follows (`followDepth`), storing then a label entered before its
   section was. The header says what they follow (`choicesTitle`'s `columns`). A form's field does the same from its object's values,
-  a list of choices by its items' (`siblingChoices`, from `renderField`'s `siblings`; `friendlyValueText`'s `choices`). **A number column may have choices** too: their values
+  a list of choices by its items' (the kernel's `fieldChoices`, which `embed.js` draws a site's own form by too, from `renderField`'s `siblings`; `friendlyValueText`'s `choices`). **A number column may have choices** too: their values
   are the numbers' text, a pick goes back as text a number field reads, and such a column sorts by the number.
 - **Several choices to a cell** (issue #2011): a column that is a list of text choices (`TableColumn.multiple`, its
   `type` the list's item type, so its choices read as a single choice's do) holds them in one cell joined by

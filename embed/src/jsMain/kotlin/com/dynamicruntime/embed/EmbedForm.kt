@@ -44,6 +44,12 @@ class FormControl(
     val disabled: Boolean = false,
     /** What is stored for its field, when it was filled and could not show it. */
     val unshown: Unshown? = null,
+    /** Whether the page asks for its field's choices to be drawn on it (issue #2198). */
+    val asks: Boolean = false,
+    /** Whether what it holds is an answer: its choices were drawn, or the visitor changed it, so it is not only the page's writing. */
+    val answered: Boolean = false,
+    /** Whether a select holds its first option only because the browser starts it there, which nobody chose. */
+    val byDefault: Boolean = false,
 )
 
 /**
@@ -57,7 +63,7 @@ class Unshown(val stored: Any?, val shown: Any?)
  * Control kinds that hold nothing a form's data takes: buttons, a file, which a site's form does not send yet, and the
  * named elements a form lists beside its controls (a fieldset, an output).
  */
-private val notRead = setOf("submit", "button", "reset", "image", "file", "fieldset", "output")
+internal val notRead = setOf("submit", "button", "reset", "image", "file", "fieldset", "output")
 
 /**
  * What the [controls] hold, by name, as the page's values (issue #1977):
@@ -519,7 +525,7 @@ fun isListField(plan: EmbedPlan, name: String): Boolean {
  * on a value (a union) is taken to have whatever is asked of it, since which branch applies is the data's to say: the
  * walk stops there, with the union.
  */
-private fun typeAt(type: SchType, segments: List<Any>): SchType? {
+internal fun typeAt(type: SchType, segments: List<Any>): SchType? {
     var at = type
     for (seg in segments) {
         if (at.variants != null) return at
@@ -577,7 +583,7 @@ fun controlValuesOf(data: Map<String, Map<String, Any?>>): Map<String, Any?> {
  */
 fun filledControl(control: FormControl, value: Any?): FormControl {
     fun with(value: String = control.value, checked: Boolean = control.checked, selected: List<String> = control.selected) =
-        FormControl(control.name, control.kind, value, checked, selected, control.disabled)
+        FormControl(control.name, control.kind, value, checked, selected, control.disabled, asks = control.asks, answered = control.answered)
     return when (control.kind) {
         in notRead, "hidden" -> control
         "checkbox" -> {

@@ -468,8 +468,9 @@ Two things follow, and both are deliberate:
 **Choices that follow another field** (issue #2169): `optionsBy(sibling)` names another property of the same object --
 or column of the same row -- and each choice says the value of it that it belongs to (`{"value", "label", "of"}`,
 `SchOption.of`); one that says none belongs to every row. Wherever choices are offered or a value is named by its
-label -- a grid's editors, cells, and quick filter, a form's field and read-only value -- only the row's or object's
-choices count (`SchType.choicesFor` / `choicesIn`, `TableColumn.choicesInRow`), and while the sibling is empty
+label -- a grid's editors, cells, and quick filter, a form's field and read-only value, a control of a website's own form
+marked `data-kdr-choices` (`embed.js`, issue #2198) -- only the row's or object's choices count (`SchType.choicesFor` /
+`choicesIn`, a form's by `fieldChoices`, `TableColumn.choicesInRow`), and while the sibling is empty
 only the choices of every row are offered. It is presentation, as a sourced list is: a closed list is checked against all its choices. The parser refuses it
 on a field with no choices, naming no other property of the same object, naming one that holds a list or an object, or
 leading back to itself (a chain is fine: chapter by section, section by volume).

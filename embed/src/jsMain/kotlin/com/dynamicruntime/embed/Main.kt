@@ -51,6 +51,7 @@ private fun countIn(options: Map<String, Any?>, key: String, call: String): Int?
  * const form = await kdr.getForm({ client: "acme", id: page.forms[0].id });
  * budgetForm.setAttribute("data-kdr-id", form.id); // a form that edits this one (issue #2029)
  * const data = await kdr.loadForm(budgetForm);     // its controls filled from the form's data
+ * await kdr.loadChoices(budgetForm);               // the server's choices in its controls, asked for afresh (issue #2198)
  * await kdr.fillCopy("grantsSite"); // a member site's page: its client's words into each data-kdr-copy element
  * ```
  */
@@ -60,18 +61,19 @@ private fun facade(): dynamic {
     kdr.register = { email: String, code: String, options: dynamic ->
         call {
             val opts = EmbedJs.optionsOf(options)
-            EmbedApi.register(email, code, nameIn(opts, "register"), acknowledgedIn(opts, "register"))
+            EmbedApi.register(email, code, nameIn(opts, "register"), acknowledgedIn(opts, "register")).also { EmbedDom.drawForVisitor() }
         }
     }
     kdr.signInOrRegister = { email: String, code: String, options: dynamic ->
         call {
             val opts = EmbedJs.optionsOf(options)
             EmbedApi.signInOrRegister(email, code, nameIn(opts, "signInOrRegister"), acknowledgedIn(opts, "signInOrRegister"))
+                .also { EmbedDom.drawForVisitor() }
         }
     }
     kdr.sendSignInCode = { loginId: String -> call { EmbedApi.sendSignInCode(loginId) } }
     kdr.signIn = { loginId: String, code: String, options: dynamic ->
-        call { EmbedApi.signIn(loginId, code, acknowledgedIn(EmbedJs.optionsOf(options), "signIn")) }
+        call { EmbedApi.signIn(loginId, code, acknowledgedIn(EmbedJs.optionsOf(options), "signIn")).also { EmbedDom.drawForVisitor() } }
     }
     kdr.me = { call { EmbedApi.me() } }
     kdr.signOut = { call { EmbedApi.signOut() } }
@@ -116,6 +118,13 @@ private fun facade(): dynamic {
         call {
             val element = form as? HTMLFormElement ?: error("loadForm needs a form element.")
             EmbedDom.load(element)
+        }
+    }
+    kdr.loadChoices = { form: dynamic ->
+        call {
+            val element = form as? HTMLFormElement ?: error("loadChoices needs a form element.")
+            EmbedDom.loadChoices(element)
+            null
         }
     }
     kdr.attachForms = { EmbedDom.attachAll() }

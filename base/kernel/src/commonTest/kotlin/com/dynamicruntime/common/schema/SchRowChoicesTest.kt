@@ -86,6 +86,22 @@ class SchRowChoicesTest {
         assertEquals(mapOf(SCH.label to "x", SCH.value to "1"), SchOption("1", "x").toSchemaMap())
     }
 
+    /** What the web app's form and a website's own both draw a field's choices by (issue #2198). */
+    @Test
+    fun aFormsFieldIsOfferedItsLayoutsChoicesOrItsSiblings() {
+        val reading = chapters(chapter)
+        val siblings = siblingValues(reading, mapOf("section" to "2.0"))
+        assertEquals(listOf("1 · Return", "9 · Notes"), fieldChoices(type("chapter"), null, siblings, "1")!!.map { it.label })
+        // A field that follows none keeps its own list, unless the form's layout restates it.
+        assertNull(fieldChoices(type("section"), null, siblings, null))
+        val entry = parseSchLayout(
+            "Type 'Reading'",
+            mapOf(SL.schemaFields to listOf(mapOf(SL.field to "section", SL.choices to listOf(mapOf(SL.value to "1"))))),
+        ).fieldFor("section")
+        assertEquals(listOf("1"), fieldChoices(type("section"), entry, siblings, null)!!.map { it.label })
+        assertEquals(listOf("1", "Two (not offered on this form)"), fieldChoices(type("section"), entry, siblings, 2L)!!.map { it.label })
+    }
+
     @Test
     fun followingAFieldNeedsChoicesAndASibling() {
         fun refusal(chapter: Map<String, Any?>) = assertFailsWith<KdrException> { chapters(chapter) }.message.orEmpty()

@@ -7,6 +7,7 @@ import com.dynamicruntime.common.schema.SchFailCode
 import com.dynamicruntime.common.schema.SchOption
 import com.dynamicruntime.common.schema.parseSchLayout
 import com.dynamicruntime.common.schema.parseSchemaTypes
+import com.dynamicruntime.common.schema.formChoiceList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

@@ -81,7 +81,7 @@ the site's calls. The calls below use these:
 | `myForms` | `GET /gedra/<client>/formDocs` |
 | `getForm` | `GET /gedra/<client>/formDoc`, and with `withApprovals`, `GET /gedra/<client>/formDoc/states` |
 | `copy`, `fillCopy` | `GET /app/site/copy` |
-| A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info` when the form names no client; for [a form that edits one](#a-form-that-edits-one-that-exists) in a `normal` workflow, `POST /gedra/<client>/workflow/engage` too |
+| A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info`; for [a form that edits one](#a-form-that-edits-one-that-exists) in a `normal` workflow, `POST /gedra/<client>/workflow/engage` too |
 
 ## A page of a member site
 
@@ -187,6 +187,7 @@ The page is the form's layout, so it shows the fields you choose, in your order 
 | `data-kdr-save` | the form | That save, by id. Left out, the task's first save that creates, or, with `data-kdr-id`, that edits. |
 | `data-kdr-ftype` | the form | The form type your page fixes. It is sent as the form's type, even if a control on your page names another. |
 | `data-kdr-dev` | the form | Reports on the browser's console what your markup lacks or names wrong (below). |
+| `data-kdr-choices` | a select, or a text or number box | Shows the choices the server gives for the field ([below](#the-servers-choices-for-a-field)). |
 | `data-kdr-error-for` | any element in the form | Shows the problem with the field it names, such as `inquiry.useCase`. |
 | `data-kdr-error` | any element in the form | Shows what is wrong with the form as a whole, or with a field your page has no control for. |
 
@@ -262,12 +263,61 @@ with the calls below before they submit it. Submitted with nobody signed in, it 
 
 **Check your markup while you build the page.** With `data-kdr-dev` on the form, the first check (a submit, or
 `kdr.checkForm`) reports on the console the required fields your page has no control for, and the controls whose names
-the workflow does not know. For a form that edits one, a required field that form already has is not reported.
+the workflow does not know, or that ask for choices the script cannot draw. For a form that edits one, a required field that
+form already has is not reported.
 `kdr.checkForm(form)` resolves with the same report at any time once someone is signed in, and shows the form's problems
 on the page as a submit would.
 
 **A form your page adds later** is picked up when your code calls `kdr.attachForms()`. The script picks up the forms
 already on the page by itself.
+
+### The server's choices for a field
+
+A field's choices may come from the server, so your page cannot write them ahead of time: they differ by visitor, are read
+from the form being edited, or follow another field, as a chapter's follow the section. Mark the field's control
+`data-kdr-choices`, and the script draws them:
+
+```html
+<label for="section">Section</label>
+<select id="section" name="reading.section" data-kdr-choices><option value="">Choose a section</option></select>
+
+<label for="chapter">Chapter</label>
+<select id="chapter" name="reading.chapter" data-kdr-choices><option value="">Choose a chapter</option></select>
+
+<label for="place">Where you read it</label>
+<input id="place" name="reading.place" data-kdr-choices>
+```
+
+- **A select** gets an option for each choice, after the first option your page wrote if its value is blank. Anything else
+  your page wrote in it is replaced, but for a choice the field offers that your page marked `selected`. With no blank
+  option, nothing is selected until the visitor chooses, and nothing is again after the form is reset.
+- **A text or number box** gets them as suggestions, in a `datalist` the script adds at the end of the form. That suits a
+  field that takes other values too.
+- **Any other control is yours to write**: a group of radio buttons or checkboxes has your own markup around each. So is a
+  control without the attribute, which is left alone.
+
+**Choices that follow another field** change as the visitor changes that field's control. While it is empty, only the
+choices that belong to no value of it are offered. In a list, a row follows its own row: `rows[2].chapter` follows
+`rows[2].section`. When your page has no control for the field followed, the value the form has stored decides. If your code
+changes a control itself, dispatch a `change` event on it, as a visitor's own change does.
+
+**A choice already made is kept** when the field no longer offers it, as KDR's web application keeps it. A select shows it
+by its value, until the visitor picks another. So is one the visitor picked before the server's choices were drawn.
+
+**When they are drawn:** once the visitor is signed in, as the page loads or after `signIn`, `register`, or
+`signInOrRegister`; for a form that edits one, as it is filled, before its values are set; and for a row your page adds
+later, as it is added. If they could not be loaded, the next submit asks again. `kdr.loadChoices(form)` asks the server
+afresh at any time, and resolves once they are drawn, so your page can then set one itself:
+
+```js
+await kdr.loadChoices(form);
+form.elements["reading.section"].value = "2";
+form.elements["reading.section"].dispatchEvent(new Event("change", { bubbles: true }));
+```
+
+With `data-kdr-dev` on the form, the console names each control that asks and is given none, such as one whose field has no
+choices, and says why when they could not be loaded. `kdr.checkForm(form)` lists such controls as `undrawn`. A field of a
+type whose fields depend on another answer (a union) is one of them.
 
 ### A form that edits one that exists
 
@@ -322,7 +372,7 @@ an explanation only when there is a problem, and your page has the question alon
 explanation. Show both if the visitor should see what goes.
 
 **A stored value a control cannot show is kept** until the visitor changes that control: a choice your select does not
-offer, say, which leaves the select blank. With `data-kdr-dev` on the form, the console names such controls as the form is
+offer, say, which leaves the select blank. (One marked `data-kdr-choices` is given an option for it.) With `data-kdr-dev` on the form, the console names such controls as the form is
 filled, and `kdr.checkForm(form)` lists them as `unshown`.
 
 Three things decide what counts as a field your page has:
@@ -364,8 +414,9 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.copy(file)` | A [member site's page](#the-clients-words-on-the-page) only: the client's words in its fragment file `file`, each namespace to its keys' Markdown. |
 | `kdr.fillCopy(file)` | A member site's page only: puts the words of `file` into each element marked `data-kdr-copy`. Resolves with how many it filled. |
 | `kdr.createForm({ client, workflow, task, save, traits })` | Creates a form through a client's creation workflow: its id, the task and save that create, and the data of each trait the save collects, by trait id. Resolves with the save's answer: `saved` says whether the form was created, `item` is the form when it was (its id is `item.gedraId`), and, when it was not, `unmetTraits` lists the traits it still needs. |
-| `kdr.checkForm(form)` | Checks a form your markup gives (above) without sending it, and shows its problems on the page. Resolves with `valid`, `problems` (each a `name` and a `message`), the development report's `missing` and `unknown`, and `unshown`, the controls of a form that edits one that cannot show the value it has. A form that edits one is filled first if it was not yet. |
+| `kdr.checkForm(form)` | Checks a form your markup gives (above) without sending it, and shows its problems on the page. Resolves with `valid`, `problems` (each a `name` and a `message`), the development report's `missing` and `unknown`, `undrawn`, the controls that [ask for choices](#the-servers-choices-for-a-field) and are given none, and `unshown`, the controls of a form that edits one that cannot show the value it has. A form that edits one is filled first if it was not yet. |
 | `kdr.loadForm(form)` | Fills a form that edits one that exists (its `data-kdr-id`, [above](#a-form-that-edits-one-that-exists)) from that form's data, after dispatching `kdr:loaded`. Resolves with the data, each trait's by trait id. |
+| `kdr.loadChoices(form)` | Draws the choices of the controls marked `data-kdr-choices` ([above](#the-servers-choices-for-a-field)), asked of the server afresh. Resolves once they are drawn. |
 | `kdr.attachForms()` | Picks up the forms with `data-kdr-form` your page added since the script loaded. |
 
 ### When your page does not ask
