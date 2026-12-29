@@ -62,7 +62,11 @@ section, and says what to read for what you want to do.
  "$comment": "That an AI can set the reader's client up, for a visitor not signed in; empty where no assistant is offered."}
 ```
 ```kdr-ui
-{"id": "intro", "copy": "home.intro"}
+{"id": "visitorIntro", "copy": "publicHome.visitorIntro", "cfactExpression": "kdr:anonymous",
+ "$comment": "The introduction for a visitor not signed in: the one below, unless the deployment says more to them."}
+```
+```kdr-ui
+{"id": "intro", "copy": "home.intro", "cfactExpression": "~kdr:anonymous"}
 ```
 ```kdr-ui
 {"id": "cards", "widget": "cardsBlock", "block": "homeCards", "except": ["checklist"],
@@ -73,12 +77,12 @@ section, and says what to read for what you want to do.
  "$comment": "The walk-through's note, for a visitor signed in to the public client."}
 ```
 ```kdr-ui
-{"id": "demos", "widget": "joinableDemos", "copy": "publicHome.demos", "jumpLabel": "Try a demo",
- "$comment": "Drawn only for a visitor signed in to the public client, on a deployment that offers joining a demo."}
+{"id": "ownClient", "widget": "createOwnClient", "jumpLabel": "Your own client",
+ "$comment": "Drawn only for a visitor signed in to the public client: making a client of their own, then opening it."}
 ```
 ```kdr-ui
-{"id": "ownClient", "widget": "createOwnClient", "jumpLabel": "Your own client",
- "$comment": "Drawn only for a visitor signed in to the public client."}
+{"id": "demos", "widget": "joinableDemos", "copy": "publicHome.demos", "jumpLabel": "Try a demo",
+ "$comment": "Drawn only for a visitor signed in to the public client, on a deployment that offers joining a demo."}
 ```
 ```kdr-ui
 {"id": "docs", "widget": "docLinks",
@@ -107,11 +111,17 @@ section, and says what to read for what you want to do.
 /-where none: the public home page, which only people signed in to the deployment's public client see. -/
 # @publicHome
 /- The public home page (issue #1324): for a person signed in to `public`, under the intro, what they can do next --
-   try a demo, or make a client of their own. Their other users are in the account menu (issue #1672). -/
+   make a client of their own, or try a demo. Their other users are in the account menu (issue #1672). -/
 /- Above the introduction, for a visitor who has not signed in (issue #2151): that an AI sets up what they describe.
    Empty as shipped; the assistant's module fills it, only where a client a visitor makes is offered the assistant, so a
    site without one never promises it. -/
+/-where none: seen before signing in, so in the deployment's words. -/
 # +assistantIntro
+/- The introduction for a visitor who has not signed in, in place of `home.intro` (issue #2154). As shipped it is the same
+   words. A deployment that introduces itself at length does it here, as the `reference` flavor does, and says a line in
+   `home.intro`, since somebody signed in has read it. -/
+/-where none: seen before signing in, so in the deployment's words. -/
+# +visitorIntro ${@t("home.intro")}
 /- Above the sections (issue #1429). Empty as shipped; the `reference` flavor links its walk-through here. -/
 # +walkThrough
 /- Above the demo cards (issue #1794): the demos' heading, introduction, and note, each its own key below, so whoever
@@ -147,8 +157,8 @@ starts from being signed in. If you have registered before, log in instead.
    guest accounts (`HCARD.guest`, issue #1993). Its title and button are the card's own; this is its text. Empty draws
    the card with no text. -/
 # +text
-We ask for nothing: no email, no name. Choose a guest ID, and enter it again to come back. Anyone who enters the same
-ID gets the same account, which ends some days after it is made. For an account only you can use, register instead.
+We ask for nothing: no email, no name. You are given a guest ID, which is how you come back. The account ends some days
+after it is made. For an account only you can use, register instead.
 
 # @forms
 /- What a forms-listing row with no workflows shows in the workflow column (issue #791). A client overlays it:

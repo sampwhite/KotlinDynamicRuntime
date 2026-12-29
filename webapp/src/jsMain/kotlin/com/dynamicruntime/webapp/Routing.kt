@@ -182,6 +182,12 @@ object HP {
     const val reportChart = "chart"
     const val reportMeasure = "measure"
 
+    /**
+     * Guest page (issue #2154): present for somebody coming back to a guest account they have, so the page leaves the guest
+     * ID to them rather than filling a new one in. From the login page's "Have a guest ID?".
+     */
+    const val returning = "returning"
+
     /** Configuration assistant page (issue #1527): the conversation open, so a reload or Back reopens it; absent for a new one. */
     const val conversation = "cv"
 

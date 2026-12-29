@@ -34,10 +34,10 @@ client: the one you start the first three parts from. To come back to it from an
 the top of the page, and choose your **Public** user.
 
 **Or continue as a guest.** Where the site offers it, **Continue as a guest** lets you in with no email address and no
-name. Type a guest ID, or choose **Pick one for me**, and choose **Continue**. Keep the ID, since entering it again is
-the only way back to what you made. Where this page speaks of your email address, a guest has the guest ID instead. Other
-visitors never see the ID. They see you by a plain name the site makes for you, such as **Guest 4821**, until you choose
-another on your [profile](/wa/profile).
+name. The page gives you a guest ID, which you may replace with one of your own. Save it, since entering it again is the
+only way back to what you made, and choose **Continue**. Where this page speaks of your email address, a guest has the
+guest ID instead. Other visitors never see the ID. They see you by a plain name the site makes for you, such as
+**Guest 4821**, until you choose another on your [profile](/wa/profile).
 
 A guest can follow all of Parts 1 and 2, and almost all of the rest. Two things differ, and the page says what to do
 when you reach each:
@@ -938,9 +938,9 @@ for **Seen by**, and choose **Save**. If you made it by hand in the bundle edito
 ## On another site
 
 This page is written for the public reference site, [dynamicruntime.org](https://dynamicruntime.org). There, everything
-you make is kept in a temporary database, which is cleared from time to time, so nothing you do can break anything for
-long. On another site, what you make is kept, unless the site runs in memory, as a developer's own server often does:
-then it is lost when the server stops.
+you make is erased every month, sometimes sooner, so nothing you do can break anything for long. On another site, what
+you make is kept, unless the site runs in memory, as a developer's own server often does: then it is lost when the
+server stops.
 
 Another site may also lack some of what this page uses. Everything not listed here works on any site you can sign in to.
 

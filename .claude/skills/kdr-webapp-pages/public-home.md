@@ -15,8 +15,12 @@ sticky bar. Every mail says the same beneath its footer (`common.testDeploymentN
 The band's words are copy (issue #1697): the `home` file's `testDeployment.band` for the caller's client, as plain text,
 which the app config serves as the `testDeploymentBand` setting beside the flag, so the band has them from its first
 frame rather than switching words once the page's copy arrives. Blank or absent, it says `APP.defaultTestDeploymentBand`,
-since the band is never drawn empty. The `reference` flavor says "A demonstration site: what you add here is cleared
-from time to time."
+since the band is never drawn empty. The `reference` flavor says "A demonstration site. Don't enter anything
+real: all of it is erased every month, sometimes sooner." **"Erased every month, sometimes sooner" is the one wording for
+it** (issue #2154), in the site's copy and in the documents a visitor starts from. The band says it on every page, and
+the Log in and Register pages say it above the form, where somebody is about to type something about themselves. Nothing
+else on the home page or the guest page repeats it: not the introduction, the cards, or the promise about an address.
+`SitePoliciesTest` holds both.
 
 ## The product's name on a reference deployment (issue #1769)
 
@@ -150,15 +154,18 @@ cfact `kdr:guestSignInOffered`), a visitor may sign in with a **guest ID** and n
 anyone who types it gets the account, and that is said wherever the ID is chosen.
 
 - **The guest page** (`/wa/guest`, `HMENU.pageGuest`, `GuestSignIn.kt`) is its own page rather than a fourth mode of
-  `AuthFlow`, since it shares only the auth config and copy (the `auth` file's `guest` namespace). A guest ID, a
-  heads-up that anyone who enters it gets the account, and **Continue**, which `POST`s `/auth/guest/signIn`. The ID is
-  checked in the browser by the kernel's `guestIdOf`, the server's rule (`guestIdProblem`). Coming back is the same
-  page and the same ID. Where guests are not offered, or for a caller already signed in, the page says so instead.
+  `AuthFlow`, since it shares only the auth config and copy (the `auth` file's `guest` namespace). **It opens with an ID
+  filled in** (issue #2154, `openingGuestId`), so **Continue**, which `POST`s `/auth/guest/signIn`, is the only step. It
+  has two notes: what a guest gives and can't do (`guest.limits`), and to save the ID, the only way back, which lets in
+  anyone who enters it (`guest.keep`). The ID is checked in the browser by the kernel's `guestIdOf`, the server's rule
+  (`guestIdProblem`), and the hint under the field gives that rule while an ID is too short to continue with
+  (`guestIdHint`). Coming back is the same page and the same ID. Where guests are not offered, or for a caller already
+  signed in, the page says so instead.
 - **New or returning, and an ID picked** (issue #2041). The sign-in's answer says whether it made the guest
   (`AFLD.guestMade`, the `GuestSignInInfo` type), and the page leaves one line for Home (`GuestWelcome`, taken once):
   "New guest account made", or "Welcome back" with the warning that an ID not used before is somebody else's account
-  (`guestWelcomeText`). **Pick one for me** (`guest.pick`) fills in a readable ID hard to guess (`pickGuestId`:
-  `calm-otter-4821`); while the field holds it, a Copy button and "Keep this ID" (`guest.keep`) show.
+  (`guestWelcomeText`). **Pick another** (`guest.pick`) fills in another readable ID hard to guess (`pickGuestId`:
+  `calm-otter-4821`), and a Copy button shows while the field holds an ID.
 - **Log out reminds a guest of the ID** (issue #2041): the bar's and Profile's ask first (`guestLogoutText`, through the
   browser's confirm; the `home` file's `guest.logout`, Profile's `profile.logoutGuest`). **The chip says when the
   account ends** in its last `GUESTK.endingDays` days, counted by the calendar in the client's zone, so "today" and
@@ -173,7 +180,9 @@ anyone who types it gets the account, and that is said wherever the ID is chosen
   home page's guest card (below), and, since a guest has no email to log in with (issue #2041), **Continue as a guest**
   under Account in the menu beside Log in (`HMENU.guestSignIn`, on `kdr:guestSignInOffered`) and the login page's line
   above the email field for a returning guest, "Have a guest ID? Sign in with it" (`guest.returning`,
-  `guest.returningLink`).
+  `guest.returningLink`). That link opens `/wa/guest?returning=1` (`HP.returning`), which fills no ID in, since Continue
+  would then make a second account, and leaves out **Pick another** and the word about saving it (issue #2154). The two
+  are separate pages to `App.kt`'s page key, so the menu's **Continue as a guest** goes from one to the other.
 - **The Guest chip** in the bar, while the shell config carries `state.guestId` (`HomeConfig.guest`, `GuestFacts`), says
   the account is temporary; clicked, it says when it ends, as an absolute moment in the client's zone
   (`state.guestExpiresAt`, `formatTimestamp`), and what a guest can't do (`guestNoteText`): invite
@@ -209,7 +218,7 @@ could not be made (`userFailure`), or this node does not carry it -- says so (`c
 re-reads the config. A person creates one, so the card asks the shell config which they made (`state.selfServeClient`,
 read off the identity, for `public` callers only) rather than trying the create: once made, the card opens it
 (`AuthApi.switchClient`), and a client this node no longer carries is said to be gone
-(`state.selfServeClientAbsent`). It is the last section of the public home page, below.
+(`state.selfServeClientAbsent`). It comes before the demos on the public home page, below.
 
 **Its administrators have the site mail only themselves**, where the deployment says so (issue #2044,
 `SSML.ownAddressOnlyKey`, which the `reference` flavor sets; `SelfServeMail`): anyone may make such a client, so in it --
@@ -234,9 +243,11 @@ New form is the template's until it writes its own creation workflow, which repl
 else before the person's one client is claimed. The sample component ships one, `starterkit`, enabled in `unit` and
 `local` only, so a deployment running as `dev` does not show it to the public.
 
-**Setting up the new client's home page as it is made** (issue #1336). Under those fields an optional group,
-"Your client's home page", takes a wordmark, a title, and an introduction (the `home.md` keys `brand`, `title`, and
-`intro`, sent as `CLD.homeBrand` and its neighbours, blanks left out), and a favicon and a brand mark. The copy
+**Setting up the new client's home page as it is made** (issue #1336). Under those fields an optional group, folded
+until it is opened (issue #2154), "Your client's home page", takes a wordmark, a title, and an introduction (the
+`home.md` keys `brand`, `title`, and `intro`, sent as `CLD.homeBrand` and its neighbors, blanks left out), and a
+favicon and a brand mark. An image that can't be sent holds **Create** back, and the reason is said beside the button as
+well as under the image, since the group may be folded again (`imagesHoldCreateText`). The copy
 rides the create: the backend writes it as the client's `copy` config beside `main`, in the same trial-judged write,
 and **publishes both**, so it is live at once although a self-serve client has a sandbox and every later copy edit is
 a draft. It lands where the Clients page's copy editor would put it, so editing it there later behaves as for any
@@ -265,15 +276,22 @@ read from `home.md` as the reference is generated (`pageWidgetsReference`).
 
 - **The order of the page is the order of its document.** As shipped: `testAccess`, `hero`, the title (`pageTitle`,
   whose copy is `home.title`), `jumpLinks`, the cards above the introduction (`cardsBlock` with `ids: ["checklist"]`),
-  the intro (a fence with copy alone), the rest of the cards (`except: ["checklist"]`), the walk-through's note, the
-  demos (`joinableDemos`), creating your own client (`createOwnClient`), and the inline document links (`docLinks`). A
+  the intro (two fences with copy alone, of which one is drawn, below), the rest of the cards
+  (`except: ["checklist"]`), the walk-through's note, creating your own client (`createOwnClient`), the demos
+  (`joinableDemos`), and the inline document links (`docLinks`). A
   client or a flavor rewords the title and the intro by their own keys, as before, and rearranges the page by
   overlaying `page.home`. That is also where a component or a flavor puts a word of its own: the home page once had a
   slot for one under the intro (`home.note`, issue #1221), which the document replaced (issue #1795).
 - **Each widget decides from its own data whether it draws** (`AppWidget.shows`), so who sees what needs no
   conditions: the demos only for a public member where joining is offered, the create card only for a public member,
-  the test card only with test access, a cards block only with a card to draw. The one condition in the document is the
-  walk-through's note, `kdr:publicMember`, which the shell config sends for it (`state.cfacts`, issue #1793).
+  the test card only with test access, a cards block only with a card to draw. The document's own conditions are for
+  fences with copy alone: `kdr:anonymous` for the assistant's line above the intro and for which introduction is
+  drawn, and `kdr:publicMember` for the walk-through's note. The shell config sends both (`state.cfacts`, issue #1793).
+- **The introduction differs once signed in** (issue #2154): a visitor who has not signed in reads
+  `publicHome.visitorIntro`, and everyone else `home.intro`, which a client rewords as before. As shipped the first pulls
+  the second, so they are the same words. The `reference` flavor introduces Gedra in the first and says one line, with the
+  link to Start here, in the second, which is also what a visitor's own new client shows until its administrator rewords
+  it.
 - **What is drawn is planned first** (`PagePlan.kt`, pure and covered by `PagePlanTest`). The document is read once per
   copy (`parsePage`, memoized in `PageView`): Markdown between fences, and a fence's copy, get the frontend template
   pass, so a part pulls a key with `${@t("ns.key")}` (`publicHome.demos` pulls the demos' title, intro, and note, so
@@ -396,14 +414,15 @@ none of its own.
 - **The deployment's promise about an address** (issue #2040): the auth file's `privacy.promise` (`AUTHP`), empty in
   core, drawn under the form on the Log in, Register, and claim pages alike (`.privacy-promise`), since each takes an
   address. The `reference` flavor's says only what its privacy policy does: the address signs you in and is never sold,
-  shared for anyone else's use, or used for marketing, other visitors never see it (issue #2039), and it is erased with
-  everything else. The Register card's second paragraph is the same words, since a card reads only the `home` file;
+  shared for anyone else's use, or used for marketing, and other visitors never see it (issue #2039). The Register
+  card's second paragraph is the same words, since a card reads only the `home` file;
   `SitePoliciesTest` holds the two together. Every mail closes with the deployment's `common.privacyNote`, after the
-  footer and the deployment's line, empty in core. The guest page says `guest.privacy` ("We ask for nothing"), shipped,
-  since it is true wherever guests are offered, and the guest card leads with it.
-- **That it is a demonstration, so to enter nothing real** (issue #2040): the `reference` flavor's `login.intro`, `register.intro`,
-  and `guest.notice`, the same words (empty in core), which only its privacy policy said before. A sign-in page's intro and the guest notice
-  are drawn as heads-ups (`.heads-up.auth-intro`, issue #1904): a word to take in before typing, never a new color or
+  footer and the deployment's line, empty in core. The guest page says that it asks for no email and no name
+  (`guest.limits`), shipped, since it is true wherever guests are offered, and the guest card leads with it.
+- **That it is a demonstration, so to enter nothing real** (issue #2040): the `reference` flavor's `login.intro` and
+  `register.intro`, the same words (empty in core), which only its privacy policy said before. The guest page leaves it to
+  the band, and `guest.notice` is there for a deployment's own word (issue #2154). A sign-in page's intro and the guest
+  notice are drawn as heads-ups (`.heads-up.auth-intro`, issue #1904): a word to take in before typing, never a new color or
   font.
 - **The sign-in, Register, and claim fields are typed on phones and filled by password managers** (issues #1785, #1790,
   #1805).
@@ -509,21 +528,22 @@ page's file).
 
 ## The public home page (issue #1324)
 
-For a caller **signed in** to `public` (`isPublicHome`, the `kdr:publicMember` fact), Home's document draws, under its
-cards, what a person can do next on a teaching site, each worded by `home.md`'s `@publicHome` keys (the `reference`
+For a caller **signed in** to `public` (`isPublicHome`, the `kdr:publicMember` fact), Home's document draws what
+a person can do next on a teaching site, under its cards, each part worded by `home.md`'s `@publicHome` keys (the `reference`
 flavor rewords `demosIntro` for its teaching site):
 
 1. **The walk-through's note** (`publicHome.walkThrough`, issue #1429), a fence with copy alone under the condition
    `kdr:publicMember`. Empty as shipped, so nothing shows; the `reference` flavor links its walk-through.
-2. **Try a demo** (`joinableDemos`, `JoinableDemos` in `PublicHome.kt`), only where the shell config says joining is
+2. **Your own client** (`createOwnClient`): `CreateOwnClientCard`, before the demos (issue #2154), since it is where the
+   assistant is, and once the client is made the card is the way back to it.
+3. **Try a demo** (`joinableDemos`, `JoinableDemos` in `PublicHome.kt`), only where the shell config says joining is
    offered (`state.joinOffered`) -- absent rather than empty elsewhere, and the page never asks: under its fence's copy
    (`publicHome.demos`, pulling `demosTitle`, `demosIntro`, and `demosNote`), a card per client `GET /user/self/joinable`
    lists, its roles, an **Open as** switch for each role joined (`joinedRoles`), and **Join…** to the Join page while a
    role remains (`hasRoleToJoin`; one an administrator disabled is neither).
-3. **Your own client** (`createOwnClient`): `CreateOwnClientCard`.
 
 There is no list of the person's other users (issue #1672): the account menu switches between them, and a demo's card
-opens each role joined. It was a third section, drawn between these two once a person had a second user, and was
+opens each role joined. It was once a section of its own, drawn once a person had a second user, and was
 removed because it offered only switches the page and the menu already had.
 
 ### Jump links under the title (issues #1576, #1794)

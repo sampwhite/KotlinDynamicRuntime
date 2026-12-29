@@ -251,7 +251,8 @@ val TimeZonePicker = FC<TimeZonePickerProps> { props ->
         placeholder = "None: the deployment's"
         notFoundContent = "No zone matches. Try a city, a name, or an offset such as -5."
         disabled = props.disabled
-        style = js("({ minWidth: 340 })")
+        // Capped at its container, as [choiceStyle] is, so it does not push a phone's page wide.
+        style = js("({ minWidth: 'min(340px, 100%)' })")
         onChange = { v ->
             query = ""
             props.onChange((v as? String).orEmpty())

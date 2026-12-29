@@ -63,6 +63,15 @@ class GuestAccountTest {
     }
 
     @Test
+    fun aGuestIdTooShortToContinueWithIsToldTheRule() {
+        // Not yet wrong, but Continue waits for it (issue #2154), so the hint says what it waits for.
+        assertEquals(guestIdRule, guestIdHint("jo", "Or type one."))
+        assertEquals("Its rule.", guestIdHint("jo", "Or type one.", rule = "Its rule."))
+        assertEquals("Or type one.", guestIdHint("", "Or type one."))
+        assertEquals("Or type one.", guestIdHint("joe", "Or type one."))
+    }
+
+    @Test
     fun theGuestPageIsOneACardMayOpen() {
         assertEquals("guest", UiPages.forName(HMENU.pageGuest)?.path)
     }
@@ -98,6 +107,14 @@ class GuestAccountTest {
             assertEquals(id, com.dynamicruntime.common.user.guestIdOf(id), id)
             assertTrue(Regex("[a-z]+-[a-z]+-[0-9]{4}").matches(id), id)
         }
+    }
+
+    @Test
+    fun theGuestPageOpensWithAnIdUnlessTheGuestIsComingBack() {
+        // Ready to continue with (issue #2154): the field's rule finds nothing wrong with it.
+        val id = openingGuestId(returning = false)
+        assertEquals(id, com.dynamicruntime.common.user.guestIdOf(id))
+        assertEquals("", openingGuestId(returning = true))
     }
 
     @Test

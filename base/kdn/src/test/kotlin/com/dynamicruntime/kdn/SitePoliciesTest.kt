@@ -110,11 +110,40 @@ class SitePoliciesTest : StringSpec({
         MailCopy.render(plain, null, MCOPY.verifyCode, mapOf(MCOPY.codeParam to "123456")).text shouldNotContain
             "It never sells your address"
         // The guest page's own words are true anywhere guests are offered, so they ship.
-        auth(plain, "guest", "privacy") shouldContain "We ask for nothing"
-        // That it is a demonstration, so to enter nothing real, above the register form and the guest page: the flavor's.
-        for ((ns, key) in listOf("login" to "intro", "register" to "intro", "guest" to "notice")) {
+        auth(plain, "guest", "limits") shouldContain "We ask for no email and no name"
+        // That it is a demonstration, so to enter nothing real, above the forms that ask who a person is: the flavor's.
+        for ((ns, key) in listOf("login" to "intro", "register" to "intro")) {
             auth(reference, ns, key) shouldContain "Don't enter anything real"
             auth(plain, ns, key) shouldBe ""
+        }
+    }
+
+    "the reference deployment says when its data is erased in one wording, and only where it is needed (issue #2154)" {
+        val wording = "erased every month, sometimes sooner"
+        fun words(file: String, ns: String, key: String) =
+            MarkdownFragmentService.get(reference).resolveFragment(reference, file, ns, key).orEmpty().replace('\n', ' ')
+        // On every page, in the band, and above the forms that ask who a person is.
+        words(HFRAG.home, "testDeployment", "band") shouldContain wording
+        words(AFRAG.auth, "login", "intro") shouldContain wording
+        words(AFRAG.auth, "register", "intro") shouldContain wording
+        // Not said again a few lines from the band: on the home page, on its cards, or on the guest page.
+        val (cardNs, cardKey) = HCARD.registerCopy.split('.')
+        val (guestNs, guestKey) = HCARD.guestCopy.split('.')
+        val quiet = listOf(
+            words(HFRAG.home, HFRAG.homeNs, "intro"), words(HFRAG.home, "publicHome", "visitorIntro"),
+            words(HFRAG.home, "publicHome", "demosIntro"), words(HFRAG.home, cardNs, cardKey), words(HFRAG.home, guestNs, guestKey),
+            words(AFRAG.auth, AUTHP.privacyNs, AUTHP.promise),
+        )
+        for (text in quiet) {
+            text.isNotBlank() shouldBe true
+            for (word in listOf("erased", "cleared", "wiped", "every month")) text shouldNotContain word
+        }
+        words(AFRAG.auth, "guest", "notice") shouldBe ""
+        // The documents a visitor starts from say it in the same words.
+        val links = signedOutState(reference)[HFLD.links].toJsonListOfMaps().associateBy { it[HFLD.docId].toOptStr() }
+        for (docId in listOf("start-here", "walk-through", SitePolicies.aboutDocId)) {
+            val served = TestHttpClient(reference.instanceConfig).sendGetRequestRaw("/st/app/doc/$docId:${links[docId]?.get(HFLD.buildId)}")
+            served.rptResponseData.orEmpty().replace('\n', ' ') shouldContain wording
         }
     }
 

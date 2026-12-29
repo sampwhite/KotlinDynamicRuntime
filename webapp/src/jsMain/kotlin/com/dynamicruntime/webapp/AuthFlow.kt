@@ -244,7 +244,7 @@ val AuthFlow = FC<AuthFlowProps> { props ->
                 +"${t(GUESTW.ns, GUESTW.returning, "Have a guest ID?")} "
                 Button {
                     type = "link"
-                    onClick = { navigate(listOf("page" to HMENU.pageGuest)) }
+                    onClick = { navigate(listOf("page" to HMENU.pageGuest, HP.returning to "1")) }
                     +t(GUESTW.ns, GUESTW.returningLink, "Sign in with it")
                 }
             }

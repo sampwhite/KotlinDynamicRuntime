@@ -88,6 +88,13 @@ fun imageProblem(slot: String, mimeType: String, size: Long): String? {
 }
 
 /**
+ * Why Create waits (issue #2154), said beside it: the [problems] of the images picked ([imageProblem]), and where to put
+ * them right, since the section they are in may be folded. Pure.
+ */
+fun imagesHoldCreateText(problems: List<String>): String =
+    "${problems.joinToString(" ")} Change or remove ${if (problems.size == 1) "it" else "them"} under Your client's home page."
+
+/**
  * What a slot takes, for the picker beside it: "PNG, SVG, ICO, JPEG or WebP, up to 256 KB.", worded as the Clients
  * page's web assets word it ([imageTakesText]). Pure.
  */
@@ -404,49 +411,59 @@ val CreateOwnClientCard = FC<CreateOwnClientCardProps> { props ->
                     }
                     // Its home page, set as it is made (issue #1336): the copy is published with the client, so it shows
                     // at once, and the images upload once the client exists. All of it optional, and all of it changeable.
-                    h3 { +"Your client's home page (optional)" }
-                    p { className = ClassName("subtitle"); +"All of this can be changed later, from My client." }
-                    fun homeText(field: String) = home[field].orEmpty()
-                    fun setHome(field: String, value: String) { home = home + (field to value) }
-                    textField("Wordmark", homeText(CLD.homeBrand), disabled = busy, placeholder = "The name beside your logo", maxLength = CLD.homeBrandMaxLength) {
-                        setHome(CLD.homeBrand, it)
-                    }
-                    textField("Title", homeText(CLD.homeTitle), disabled = busy, placeholder = "Welcome", maxLength = CLD.homeTitleMaxLength) { setHome(CLD.homeTitle, it) }
-                    choiceRow("Introduction") {
-                        TextArea {
-                            value = homeText(CLD.homeIntro)
-                            disabled = busy
-                            placeholder = "What your client is for. Markdown."
-                            maxLength = CLD.homeTextMaxLength
-                            asDynamic()["rows"] = fittedRows(homeText(CLD.homeIntro), 2, 8)
-                            onChange = { e -> setHome(CLD.homeIntro, e.target.value as String) }
+                    // Folded (issue #2154), since the card comes before the demos and none of it is needed to start.
+                    Disclosure {
+                        summaryText = "Your client's home page (optional)"
+                        summaryLevel = 3
+                        // An image that cannot be sent holds Create back, so its reason is shown; and said beside Create too,
+                        // since the reader may fold this again.
+                        openWhen = imageProblems.isNotEmpty()
+                        p { className = ClassName("subtitle"); +"All of this can be changed later, from My client." }
+                        fun homeText(field: String) = home[field].orEmpty()
+                        fun setHome(field: String, value: String) { home = home + (field to value) }
+                        textField("Wordmark", homeText(CLD.homeBrand), disabled = busy, placeholder = "The name beside your logo", maxLength = CLD.homeBrandMaxLength) {
+                            setHome(CLD.homeBrand, it)
                         }
-                    }
-                    for (def in WebAssetKinds.slotDefs) {
-                        choiceRow(def.label) {
-                            val picked = images[def.slot]
-                            FilePickButton {
-                                // Qualified: the card's own `label` (the client's) would otherwise be what this names.
-                                this.label = if (picked == null) "Choose\u2026" else "Change\u2026"
-                                accept = WebAssetKinds.acceptedMimeTypes
-                                this.busy = false
+                        textField("Title", homeText(CLD.homeTitle), disabled = busy, placeholder = "Welcome", maxLength = CLD.homeTitleMaxLength) { setHome(CLD.homeTitle, it) }
+                        choiceRow("Introduction") {
+                            TextArea {
+                                value = homeText(CLD.homeIntro)
                                 disabled = busy
-                                onPicked = { file, size ->
-                                    val f = file.asDynamic()
-                                    images = images + (def.slot to PickedImage(file, f.name as String, (f.type as? String).orEmpty(), size))
-                                }
+                                placeholder = "What your client is for. Markdown."
+                                maxLength = CLD.homeTextMaxLength
+                                asDynamic()["rows"] = fittedRows(homeText(CLD.homeIntro), 2, 8)
+                                onChange = { e -> setHome(CLD.homeIntro, e.target.value as String) }
                             }
-                            span { className = ClassName("subtitle"); +" ${picked?.name ?: imageLimitText(def.slot)}" }
-                            if (picked != null) {
-                                Button {
-                                    type = "link"
-                                    disabled = busy
-                                    onClick = { images = images - def.slot }
-                                    +"Remove"
-                                }
-                            }
-                            imageProblems[def.slot]?.let { p { className = ClassName("error-text"); +it } }
                         }
+                        for (def in WebAssetKinds.slotDefs) {
+                            choiceRow(def.label) {
+                                val picked = images[def.slot]
+                                FilePickButton {
+                                    // Qualified: the card's own `label` (the client's) would otherwise be what this names.
+                                    this.label = if (picked == null) "Choose\u2026" else "Change\u2026"
+                                    accept = WebAssetKinds.acceptedMimeTypes
+                                    this.busy = false
+                                    disabled = busy
+                                    onPicked = { file, size ->
+                                        val f = file.asDynamic()
+                                        images = images + (def.slot to PickedImage(file, f.name as String, (f.type as? String).orEmpty(), size))
+                                    }
+                                }
+                                span { className = ClassName("subtitle"); +" ${picked?.name ?: imageLimitText(def.slot)}" }
+                                if (picked != null) {
+                                    Button {
+                                        type = "link"
+                                        disabled = busy
+                                        onClick = { images = images - def.slot }
+                                        +"Remove"
+                                    }
+                                }
+                                imageProblems[def.slot]?.let { p { className = ClassName("error-text"); +it } }
+                            }
+                        }
+                    }
+                    if (imageProblems.isNotEmpty()) {
+                        p { className = ClassName("error-text"); +imagesHoldCreateText(imageProblems.values.filterNotNull()) }
                     }
                     Button {
                         type = "primary"

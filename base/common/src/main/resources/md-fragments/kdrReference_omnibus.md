@@ -15,20 +15,24 @@
 /- The product a reference deployment shows is Gedra (issue #1769): its name beside the brand mark, in place of the
    runtime's "KDR". A client with a brand of its own, as the demos have, keeps it. -/
 # +brand Gedra
-/- The title and intro are read by every visitor, signed in or not, and on the home page of every client that has not
-   reworded them, the demos' included (issue #1686): they say what the product does before what this site is, and
-   leave registering to the Register card. They name the product, Gedra, and the open-source engine it is built on
-   once (issue #1769), with the page that says more. -/
+/- The title is read by every visitor, signed in or not, and the title and the intro on the home page of every client that
+   has not reworded them (issue #1686). The intro is one line, since whoever is signed in has read `visitorIntro` below
+   (issue #2154). -/
 # +title Try Gedra
 # +intro
+[Start here](/docs/start-here.md) says what you can do on this site, and what to read for it.
+
+/- The introduction for a visitor who has not signed in: what the product does before what this site is, leaving
+   registering to the Register card. It names the product, Gedra, and the open-source engine it is built on once (issue
+   #1769), with the page that says more. -/
+# @publicHome
+# +visitorIntro
 **Gedra** runs applications built around forms. People fill in forms, others review and approve them, and the results
 end up in reports: a call for talks, a grant program, a vendor's onboarding. Each application's forms, steps, people,
 and wording are configuration, which its administrators change while it runs, with no code to write or deploy. It is
 built on KotlinDynamicRuntime, which is open source; [About Gedra](/docs/dynamicruntime-org/about-gedra.md) says more.
 
-This site runs it for you to try out. Its data is kept in a temporary database that is cleared from time to time, so
-nothing you add here lasts, and nothing you do can break anything for long. To find your way around,
-[start here](/docs/start-here.md).
+This site runs it for you to try out. To find your way around, [start here](/docs/start-here.md).
 
 /- The Register card's body (issue #1652), shown only to a visitor who has not signed in: what registering here is for,
    and what the address is used for, which once sat in the intro and so was read by the signed-in too. Its second
@@ -43,7 +47,7 @@ both, a step at a time.
 
 Your email address is used only to sign you in, with the codes you ask for, and for mail about your account here.
 It is never sold, never shared for anyone else's use, and never used for newsletters or marketing. Other visitors
-never see it. Everything on this site, your account included, is erased every month, sometimes sooner.
+never see it.
 
 If you registered here before, log in instead.
 
@@ -59,7 +63,7 @@ If you registered here before, log in instead.
 # +demosIntro
 Each demo is a small organization already set up, with forms and workflows of its own. Join one as one of its people
 or as the person who runs it, with a user of your own, and join again in another role to see the same form from
-the other side. Everyone who joins a demo shares it, and it is cleared with the rest of the site's data.
+the other side. Everyone who joins a demo shares it.
 # +createClientNote
 The two starter workflows are open to your client's people from the start. A workflow you make later from a template
 is seen **only by your client's administrators** until you change who sees it: on **My client**, under **Workflows**,
@@ -75,9 +79,12 @@ Gedra: forms, reviews, and approvals, set up as configuration and changed while 
 a demo as one of its people or as the person who runs it, or build forms and workflows of your own.
 
 
-/- The band a public test deployment draws on every page (issue #1697), in words for a site that invites visitors. -/
+/- The band a public test deployment draws on every page (issue #1697), in words for a site that invites visitors. It says
+   when the data goes, "erased every month, sometimes sooner", in the words used wherever that is said (issue #2154), and
+   the home page and the guest page leave it to the band. The sign-in pages say it as well, where a person is about to
+   type something about themselves. -/
 # @testDeployment
-# +band A demonstration site: what you add here is cleared from time to time.
+# +band A demonstration site. Don't enter anything real: all of it is erased every month, sometimes sooner.
 
 # !profile
 # @users
@@ -91,36 +98,31 @@ here. When it is ready, choose **Visibility…** on its row and **Everyone** to 
 
 # !auth
 # @login
-/- The same words as the register page's and the guest page's (issue #2040). -/
+/- The same words as the register page's (issue #2040). -/
 # +intro
 This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
-included, is erased every month.
+included, is erased every month, sometimes sooner.
 # @register
 /- Left off (issue #1699): a business account changes only how its name is labeled, which nobody trying the site
    needs. -/
 # +isEntityLabel
 /- Above the form (issue #2040): that the site is a demonstration, and so to enter nothing real, which only the privacy
-   policy said until then. The guest page says the same. -/
+   policy said until then. -/
 # +intro
 This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
-included, is erased every month.
+included, is erased every month, sometimes sooner.
 /- What the site promises about the address typed (issues #1698, #2040), under the sign-in, register, and claim forms:
    the Register card's second paragraph, word for word. It says only what is true here, and what the privacy policy
-   says: kept to sign in, never sold, shared, or used for marketing, never shown to other visitors (issue #2039), and
-   erased with everything else. -/
+   says: kept to sign in, never sold, shared, or used for marketing, and never shown to other visitors (issue #2039).
+   When it is erased is the intro's and the band's to say (issue #2154). -/
 # @privacy
 # +promise
 Your email address is used only to sign you in, with the codes you ask for, and for mail about your account here.
 It is never sold, never shared for anyone else's use, and never used for newsletters or marketing. Other visitors
-never see it. Everything on this site, your account included, is erased every month, sometimes sooner.
+never see it.
 
 /- Who every mail is from (issue #1804): the product a reference deployment presents, in place of the runtime's
    name. A client's own wording still wins over it. -/
-# @guest
-# +notice
-This is a demonstration site for trying Gedra out. Don't enter anything real: everything here, your account
-included, is erased every month.
-
 # !mail
 # @common
 # +fromName Gedra

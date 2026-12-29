@@ -249,6 +249,9 @@ val App = FC<Props> {
                                 page + (routeParams()[debugToolParam]?.let { ":$it" } ?: "") +
                                     // One page document to another is a new page, as one debug tool to another is.
                                     (if (page == pagePage) routeParams()[HP.pageId]?.let { "/$it" }.orEmpty() else "") +
+                                    // The guest page for one coming back and for a new one are two pages too (issue
+                                    // #2154): which it is decides the ID it opens with.
+                                    (if (page == HMENU.pageGuest && routeParams()[HP.returning] != null) "/${HP.returning}" else "") +
                                     (if (page in restartOnRevisit) "#$revisit" else "")
                             ).unsafeCast<Key>()
                             fallback = ErrorFallback

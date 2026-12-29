@@ -631,6 +631,9 @@ class CreateOwnClientTest {
         val empty = imageProblem(WAS.favicon, "image/png", 0)!!
         assertTrue(wrongType != empty)
         assertTrue("256 KB" in imageLimitText(WAS.favicon))
+        // Said beside Create too, naming the section it may be folded in (issue #2154).
+        assertEquals("$wrongType Change or remove it under Your client's home page.", imagesHoldCreateText(listOf(wrongType)))
+        assertTrue("remove them" in imagesHoldCreateText(listOf(wrongType, "The favicon file is empty.")))
     }
 
     @Test

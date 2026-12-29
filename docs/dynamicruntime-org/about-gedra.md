@@ -5,8 +5,8 @@ up in reports: a call for talks, a grant program, a vendor's onboarding. Each ap
 people who take part, and its wording are configuration rather than code. Its administrators change them while it
 runs, and nothing has to be written or deployed for a change to take effect.
 
-This site, dynamicruntime.org, runs Gedra so you can try it. Its data is kept in a temporary database that is cleared
-every month, so nothing you add here lasts.
+This site, dynamicruntime.org, runs Gedra so you can try it. Everything on it is erased every
+month, sometimes sooner, so nothing you add here lasts.
 
 ## Where the name comes from
 

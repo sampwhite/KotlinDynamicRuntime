@@ -1,5 +1,6 @@
 package com.dynamicruntime.kdn
 
+import com.dynamicruntime.common.cfact.CFACTS
 import com.dynamicruntime.common.content.MarkdownFragmentService
 import com.dynamicruntime.common.content.sharedCopyPageProblems
 import com.dynamicruntime.common.home.HFRAG
@@ -33,8 +34,8 @@ class HomePageDocumentTest : StringSpec({
             .map { it.widget ?: "copy:${it.copy}" }
         widgets shouldBe listOf(
             PageWidgets.testAccess.name, PageWidgets.hero.name, PageWidgets.pageTitle.name, PageWidgets.jumpLinks.name,
-            PageWidgets.cardsBlock.name, "copy:publicHome.assistantIntro", "copy:home.intro", PageWidgets.cardsBlock.name,
-            "copy:publicHome.walkThrough", PageWidgets.joinableDemos.name, PageWidgets.createOwnClient.name,
+            PageWidgets.cardsBlock.name, "copy:publicHome.assistantIntro", "copy:publicHome.visitorIntro", "copy:home.intro",
+            PageWidgets.cardsBlock.name, "copy:publicHome.walkThrough", PageWidgets.createOwnClient.name, PageWidgets.joinableDemos.name,
             PageWidgets.docLinks.name,
         )
         // The parts code links to are there (HPART): the assistant's card links the create card (issue #1795).
@@ -45,6 +46,15 @@ class HomePageDocumentTest : StringSpec({
         // And it is what the shell serves, before any client's overlay.
         MarkdownFragmentService.get(cxt).effectiveFragmentsFor(cxt, HFRAG.home, null).shouldNotBeNull()
             .content[HFRAG.pageNs]?.get(HFRAG.pageHome) shouldBe document
+    }
+
+    "a visitor not signed in has an introduction of their own, the ordinary one until it is reworded (issue #2154)" {
+        val fences = splitPageDocument(shippedHomeDocument().shouldNotBeNull()).filterIsInstance<PageFenceSource>()
+            .map { readPageFence(it).getOrThrow() }.associateBy { it.copy }
+        // One or the other, never both and never neither.
+        fences["home.intro"].shouldNotBeNull().cfactExpression shouldBe "~${CFACTS.anonymous}"
+        fences["publicHome.visitorIntro"].shouldNotBeNull().cfactExpression shouldBe CFACTS.anonymous
+        MarkdownFragmentService.get(cxt).resolveFragment(cxt, HFRAG.home, "publicHome", "visitorIntro") shouldBe $$"${@t(\"home.intro\")}"
     }
 
     "every link a home card's text makes to a part of Home leads to one" {

@@ -92,6 +92,13 @@ fun pickGuestId(random: kotlin.random.Random = kotlin.random.Random): String =
     "${guestIdWords.random(random)}-${guestIdNouns.random(random)}-${random.nextInt(1000, 10_000)}"
 
 /**
+ * What the guest page's field holds as the page opens (issue #2154): an ID picked for a new guest, who then has only to
+ * continue, and nothing for one who is [returning], whose ID is theirs to enter -- a new one there would make them another
+ * account.
+ */
+fun openingGuestId(returning: Boolean): String = if (returning) "" else pickGuestId()
+
+/**
  * A guest line from the copy (issue #2041): [template], a copy value, with [data] filled into its `${...}` places --
  * or [dflt], the app's own words, when the copy has none or its template fails (a deployment's overlay naming a value
  * that is not there), as the grid's guide leaves out a group that fails.
@@ -199,19 +206,29 @@ fun guestIdProblem(typed: String, rule: String = guestIdRule): String? {
 }
 
 /**
+ * The hint under the guest ID's field while nothing is wrong with what is [typed] ([guestIdProblem]): the [rule] while the
+ * ID is too short to continue with, so a disabled Continue is explained, and [help] otherwise.
+ */
+fun guestIdHint(typed: String, help: String, rule: String = guestIdRule): String =
+    if (typed.isNotBlank() && guestIdOf(typed) == null) rule else help
+
+/**
  * Continuing as a guest (issue #1995): a guest ID and nothing else, which makes the guest the first time and signs back
- * in to it after (issue #1993). The warning says the ID is the whole credential, since anyone who types it gets the
- * account. Reached from the login and register pages and the home page's guest card, where the deployment offers
- * guests; elsewhere it says they are not offered, and points to registering.
+ * in to it after (issue #1993). The page opens with an ID filled in ([pickGuestId]), so a new guest has only to continue,
+ * and says two things (issue #2154): to save the ID, since it is the whole credential, and what a guest can't do. Reached
+ * from the login and register pages and the home page's guest card, where the deployment offers guests; elsewhere it says
+ * they are not offered, and points to registering.
  *
  * Theme: #GUEST.
  */
 val GuestSignIn = FC<Props> {
     var config by useState<AuthConfig?>(null)
     var copy by useState(Copy.empty)
-    var guestId by useState("")
-    // The ID the page picked (issue #2041), while the field still holds it: a person forgets one they did not choose.
-    var pickedId by useState<String?>(null)
+    // Whether the person came to sign back in (issue #2154), from the login page's "Have a guest ID?": theirs to enter, so
+    // the page fills none in. Read once, as the page opens.
+    val (returning) = useState { routeParams()[HP.returning] != null }
+    // Filled in as the page opens (issue #2154), so Continue is the only step for a new guest.
+    var guestId by useState { openingGuestId(returning) }
     var error by useState<DisplayError?>(null)
     var busy by useState(false)
 
@@ -267,8 +284,8 @@ val GuestSignIn = FC<Props> {
                 +copy.t(AERR.ns, AERR.guestSignedIn, "You are already signed in. Log out first to continue as a guest.")
             }
             else -> {
-                // The deployment's word above it all, as the sign-in pages' intro (issue #2040): that it is a
-                // demonstration, on a reference deployment. Empty as shipped.
+                // The deployment's word above it all, as the sign-in pages' intro is (issue #2040). Empty as shipped, and on a
+                // reference deployment, whose band says it is a demonstration (issue #2154).
                 copy.opt(GUESTW.ns, "notice")?.takeIf { it.isNotBlank() }?.let { notice ->
                     div {
                         className = ClassName("heads-up auth-intro")
@@ -277,49 +294,50 @@ val GuestSignIn = FC<Props> {
                 }
                 p {
                     className = ClassName("subtitle")
-                    +t("intro", "Try this site without an email address. Choose a guest ID, and enter the same ID again to come back.")
+                    +t("limits", "We ask for no email and no name. Guests can't invite people, create API keys, or attach files to forms.")
                 }
-                // What a guest gives the site (issue #2040): nothing.
-                p {
-                    className = ClassName("subtitle privacy-promise")
-                    +t("privacy", "We ask for nothing: no email, no name. Your guest ID is all there is.")
+                div {
+                    // On a phone the field goes under its label, wide enough to read the whole ID the person is told to save.
+                    className = ClassName("guest-id-field")
+                    textField(t("idLabel", "Guest ID"), guestId, disabled = busy, maxLength = GUEST.idMaxLength) { guestId = it }
                 }
-                p {
-                    // A heads-up (issue #1904): the one thing to know before choosing an ID.
-                    className = ClassName("heads-up")
-                    +t("warning", "Anyone who enters this ID gets this account. For an account only you can use, register with your email.")
-                }
-                textField(t("idLabel", "Guest ID"), guestId, disabled = busy, maxLength = GUEST.idMaxLength) { guestId = it }
-                // Pick one for me (issue #2041): a readable ID hard to guess, rather than a common one others share.
                 div {
                     className = ClassName("row")
-                    Button {
-                        type = "link"
-                        disabled = busy
-                        onClick = {
-                            val picked = pickGuestId()
-                            guestId = picked
-                            pickedId = picked
+                    // Another readable ID hard to guess (issue #2041), rather than a common one others share.
+                    // Not for whoever is coming back: a picked ID would make them another account.
+                    if (!returning) {
+                        Button {
+                            type = "link"
+                            disabled = busy
+                            onClick = { guestId = pickGuestId() }
+                            +t("pick", "Pick another")
                         }
-                        +t("pick", "Pick one for me")
                     }
-                    if (pickedId != null && guestId == pickedId) {
+                    if (guestIdOf(guestId) != null) {
                         CopyButton {
-                            text = guestId
+                            text = guestId.trim()
                             label = t("copyLabel", "Copy the guest ID")
                         }
                     }
                 }
-                if (pickedId != null && guestId == pickedId) {
-                    p { className = ClassName("heads-up"); +t("keep", "Keep this ID. It's how you come back.") }
-                }
-                val problem = guestIdProblem(guestId, copy.t(AERR.ns, AERR.guestIdInvalid, guestIdRule))
+                val rule = copy.t(AERR.ns, AERR.guestIdInvalid, guestIdRule)
+                val problem = guestIdProblem(guestId, rule)
                 if (problem != null) {
                     p { className = ClassName("error-text"); +problem }
                 } else {
+                    val help = if (returning) {
+                        t("idHelpReturning", "Enter the guest ID you used before.")
+                    } else {
+                        t("idHelp", "Or type one of your own. To come back to an account you had before, enter its ID.")
+                    }
+                    p { className = ClassName("type-hint"); +guestIdHint(guestId, help, rule) }
+                }
+                // The one thing to know before going on, so a heads-up (issue #1904): the ID is the whole credential. Whoever
+                // is coming back has done it already.
+                if (!returning) {
                     p {
-                        className = ClassName("type-hint")
-                        +t("idHelp", "3 to 40 letters, digits, hyphens, or underscores. Capitals don't matter.")
+                        className = ClassName("heads-up")
+                        +t("keep", "Save this ID. It is the only way back to this account, and anyone who enters it gets the account too.")
                     }
                 }
                 div {
