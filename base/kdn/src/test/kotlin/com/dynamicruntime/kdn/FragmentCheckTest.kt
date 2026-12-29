@@ -49,7 +49,7 @@ class FragmentCheckTest : StringSpec({
 
         // A prod-shaped config built directly: `env` is fixed at construction, and `mkTestBootCxt` forces
         // `unit`, so a booted test instance cannot be turned into a production one after the fact.
-        val prodCxt = KdrCxt("fragProd", KdrInstanceConfig("fragProdTest", ENV.prod, ENV.deployed))
+        val prodCxt = KdrCxt("fragProd", KdrInstanceConfig("fragProdTest", ENV.prod))
         MarkdownFragmentService.fragmentCheckMode(prodCxt) shouldBe BootCheckMode.warn
     }
 

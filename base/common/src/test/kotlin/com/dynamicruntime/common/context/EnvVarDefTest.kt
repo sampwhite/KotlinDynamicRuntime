@@ -25,7 +25,7 @@ private val sample = EnvVarDef(
  */
 class EnvVarDefTest : StringSpec({
 
-    fun config(bootRole: String? = null) = KdrInstanceConfig("envDefTest", ENV.local, ENV.liveSource, bootRole)
+    fun config(bootRole: String? = null) = KdrInstanceConfig("envDefTest", ENV.local, bootRole)
 
     "a value in the instance config is read through the def, and unset reads null" {
         config().apply { put(sample.name, "hello") }.getEnvVar(sample) shouldBe "hello"

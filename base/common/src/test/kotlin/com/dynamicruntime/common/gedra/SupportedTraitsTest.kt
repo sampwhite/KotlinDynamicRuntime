@@ -17,7 +17,7 @@ import io.kotest.matchers.collections.shouldContainExactly
  */
 class SupportedTraitsTest : StringSpec({
 
-    val cxt = KdrCxt("traits", KdrInstanceConfig("supported", ENV.local, ENV.liveSource))
+    val cxt = KdrCxt("traits", KdrInstanceConfig("supported", ENV.local))
 
     /** A config of [client]'s declaring [traitIds]; a global id is rooted (issue #951), so type and field take its local part. */
     fun traitConfig(client: String, name: String, vararg traitIds: String): GedraConfig =

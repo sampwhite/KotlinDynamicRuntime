@@ -25,7 +25,7 @@ class CFactRegistryTest : StringSpec({
     fun def(name: String, group: String = "Test") = CFactDef(name, group, "True when $name.", scope = CScope.form)
 
     fun cxtFor(roles: Set<String> = emptySet(), loggedIn: Boolean = false): KdrCxt {
-        val cxt = KdrCxt("cfact", KdrInstanceConfig("cfactTest", ENV.unit, ENV.liveSource))
+        val cxt = KdrCxt("cfact", KdrInstanceConfig("cfactTest", ENV.unit))
         cxt.userProfile = UserProfile(authId = if (loggedIn) "someone" else null, roles = roles)
         return cxt
     }

@@ -35,7 +35,7 @@ class LocalFileRootsTest : StringSpec({
     val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>""".toByteArray()
 
     fun cxtWith(env: String, vararg settings: Pair<String, Any?>): KdrCxt {
-        val config = KdrInstanceConfig("localFileRoots${instances++}", env, ENV.liveSource)
+        val config = KdrInstanceConfig("localFileRoots${instances++}", env)
         settings.forEach { (key, value) -> config.put(key, value) }
         return KdrCxt("localFileRoots", config)
     }

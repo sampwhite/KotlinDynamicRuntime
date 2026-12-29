@@ -79,18 +79,18 @@ class PresenceTest : StringSpec({
     }
 
     "a node reads its role and tags from config, defaulting to the application role and no tags" {
-        val plain = KdrInstanceConfig("t", ENV.unit, ENV.liveSource, null)
+        val plain = KdrInstanceConfig("t", ENV.unit, null)
         NodeProfile.of(plain).role shouldBe BOOT.app
         NodeProfile.of(plain).tags shouldBe emptySet()
 
-        val tagged = KdrInstanceConfig("t", ENV.unit, ENV.liveSource, null)
+        val tagged = KdrInstanceConfig("t", ENV.unit, null)
         tagged.put(ACFG.bootTags, listOf("adminSurface", "consumerSurface"))
         NodeProfile.of(tagged).tags shouldBe setOf("adminSurface", "consumerSurface")
     }
 
     // Blank entries are dropped rather than becoming a tag no declaration can ever name.
     "tags are trimmed, and empty ones discarded" {
-        val c = KdrInstanceConfig("t", ENV.unit, ENV.liveSource, null)
+        val c = KdrInstanceConfig("t", ENV.unit, null)
         c.put(ACFG.bootTags, listOf(" adminSurface ", "", "  "))
         NodeProfile.of(c).tags shouldBe setOf("adminSurface")
     }

@@ -30,7 +30,7 @@ import io.kotest.matchers.string.shouldContain
  * reports, a report that does not bind costs itself alone, and a report id declared twice in a scope keeps the first.
  */
 class ReportRegistryTest : StringSpec({
-    val cxt = KdrCxt("reportRegistry", KdrInstanceConfig("reportRegistry", ENV.local, ENV.liveSource))
+    val cxt = KdrCxt("reportRegistry", KdrInstanceConfig("reportRegistry", ENV.local))
 
     val global = gedraConfig(cxt, "reports", GCFG.globalNamespace) {
         trait("SiteEntry", "kdr:site", setOf(GedraDataType.formDoc), "A site.") { property("city", "The city.") }
@@ -104,7 +104,7 @@ class ReportRegistryTest : StringSpec({
     "under off nothing is reported, and what does not bind is still left out" {
         val off = KdrCxt(
             "reportRegistryOff",
-            KdrInstanceConfig("reportRegistryOff", ENV.local, ENV.liveSource).apply { put(GCFG.checkEnvVar.name, "off") },
+            KdrInstanceConfig("reportRegistryOff", ENV.local).apply { put(GCFG.checkEnvVar.name, "off") },
         )
         val found = mutableListOf<GedraConfigIssue>()
         val registries = buildReportRegistries(off, collector, mapOf("acme" to acme), ::scopeOf, found)

@@ -131,7 +131,7 @@ class EndpointSkillExamplesTest : StringSpec({
     "a streamed download and a chunk endpoint are what the skill says" {
         val collector = SchemaCollector()
         collector.addFileBucket(FileBucketDef("client-files", "Files a client's people upload."))
-        val config = KdrInstanceConfig("endpointSkillStreamed", ENV.unit, ENV.liveSource)
+        val config = KdrInstanceConfig("endpointSkillStreamed", ENV.unit)
         config.put(SchemaCollector.key, collector)
         val fileCxt = KdrCxt("endpointSkillStreamed", config)
         config.put(FileStoreService.serviceName, FileStoreService().apply { onCreate(fileCxt); checkInit(fileCxt) })
@@ -259,7 +259,7 @@ class EndpointSkillExamplesTest : StringSpec({
     "a file is kept in the file store, in a bucket the component declared" {
         val collector = SchemaCollector()
         collector.addFileBucket(FileBucketDef("client-files", "Files a client's people upload."))
-        val config = KdrInstanceConfig("endpointSkillFiles", ENV.unit, ENV.liveSource)
+        val config = KdrInstanceConfig("endpointSkillFiles", ENV.unit)
         config.put(SchemaCollector.key, collector)
         val cxt = KdrCxt("endpointSkillFiles", config)
         config.put(FileStoreService.serviceName, FileStoreService().apply { onCreate(cxt); checkInit(cxt) })
@@ -294,7 +294,7 @@ class EndpointSkillExamplesTest : StringSpec({
     "a large file arrives in parts, is named by its hash, and is read in ranges" {
         val collector = SchemaCollector()
         collector.addFileBucket(FileBucketDef("client-files", "Files a client's people upload."))
-        val config = KdrInstanceConfig("endpointSkillLargeFiles", ENV.unit, ENV.liveSource)
+        val config = KdrInstanceConfig("endpointSkillLargeFiles", ENV.unit)
         config.put(SchemaCollector.key, collector)
         val cxt = KdrCxt("endpointSkillLargeFiles", config)
         config.put(FileStoreService.serviceName, FileStoreService().apply { onCreate(cxt); checkInit(cxt) })

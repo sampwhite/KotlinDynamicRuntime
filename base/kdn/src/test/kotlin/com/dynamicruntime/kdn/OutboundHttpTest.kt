@@ -110,7 +110,7 @@ private fun outboundHttpServiceTests() = stringSpec {
     // there. Handing back a client makes no network call -- the Jetty client is started lazily, on first
     // request -- so this stays hermetic.
     "a non-unit local instance is handed a client rather than refused" {
-        val localCxt = KdrCxt("outLocal", KdrInstanceConfig("outLocal", ENV.local, ENV.liveSource))
+        val localCxt = KdrCxt("outLocal", KdrInstanceConfig("outLocal", ENV.local))
         shouldNotThrowAny { OutboundHttpService().fast(localCxt).client.close() }
     }
 }

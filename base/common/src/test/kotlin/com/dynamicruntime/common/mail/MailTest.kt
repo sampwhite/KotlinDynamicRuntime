@@ -35,7 +35,7 @@ class MailTest : StringSpec({
 private fun mailSendingTests() = stringSpec {
 
     fun config(vararg settings: Pair<String, Any?>): KdrInstanceConfig =
-        KdrInstanceConfig("mail1250", ENV.unit, ENV.liveSource).also { c -> settings.forEach { (k, v) -> c.put(k, v) } }
+        KdrInstanceConfig("mail1250", ENV.unit).also { c -> settings.forEach { (k, v) -> c.put(k, v) } }
 
     "the endpoint and the from-address derive from the mail domain" {
         val sending = mailSendingFor(config(MAILENV.mailDomain.name to "mg.example.org"), keyLoaded = true)

@@ -57,7 +57,7 @@ class AdminUserTest : StringSpec({
 
     /** A context in a developer environment, with [domain] configured as the auto-admin domain (or none). */
     fun cxtWith(domain: String?): KdrCxt {
-        val config = KdrInstanceConfig("adminRules-$domain", ENV.local, ENV.liveSource)
+        val config = KdrInstanceConfig("adminRules-$domain", ENV.local)
         domain?.let { config.put(ACFG.adminEmailDomain, it) }
         return KdrCxt("adminRules", config)
     }

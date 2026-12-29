@@ -12,7 +12,7 @@ import io.kotest.matchers.shouldBe
  */
 class ErrorObfuscationConfigTest : StringSpec({
 
-    fun config(env: String) = KdrInstanceConfig("obfTest", env, ENV.liveSource)
+    fun config(env: String) = KdrInstanceConfig("obfTest", env)
 
     "off by default outside prod, on by default in prod" {
         RequestHandler.obfuscateSensitiveErrors(config(ENV.local)) shouldBe false

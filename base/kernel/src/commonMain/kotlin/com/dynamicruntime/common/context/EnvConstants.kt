@@ -8,7 +8,7 @@ package com.dynamicruntime.common.context
 // The package is unchanged, so nothing that referenced `ENV` had to be edited: this file and `CxtConstants.kt`
 // contribute to one package from two modules, exactly as `ClientConstants.kt` already does.
 
-/** Environment names and environment types. */
+/** Environment names. */
 @Suppress("ConstPropertyName", "unused")
 object ENV {
     // Environment names: what kind of run this is.
@@ -17,10 +17,6 @@ object ENV {
     const val prod = "prod"
     const val integration = "integration"
     const val unit = "unit"
-
-    // Environment types: what kind of system is running the instance.
-    const val liveSource = "liveSource"
-    const val deployed = "deployed"
 
     /**
      * Every environment that exists, in rough order of how far a run is from a developer's keyboard.

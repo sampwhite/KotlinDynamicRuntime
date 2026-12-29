@@ -14,7 +14,7 @@ import io.kotest.matchers.shouldBe
  */
 class CookieRulesTest : StringSpec({
 
-    fun config(env: String) = KdrInstanceConfig("cookie-$env", env, ENV.liveSource)
+    fun config(env: String) = KdrInstanceConfig("cookie-$env", env)
 
     "secure by default everywhere but local and unit, so plain-HTTP localhost keeps working" {
         CookieRules.isSecure(config(ENV.prod)) shouldBe true

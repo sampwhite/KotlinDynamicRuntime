@@ -27,7 +27,7 @@ private val secret = EnvVarDef(
 class EnvVarsInEffectTest : StringSpec({
 
     fun config(bootRole: String? = null, vararg values: Pair<String, String>) =
-        KdrInstanceConfig("inEffectTest", ENV.local, ENV.liveSource, bootRole).apply { putAll(values.toMap()) }
+        KdrInstanceConfig("inEffectTest", ENV.local, bootRole).apply { putAll(values.toMap()) }
 
     val known = mapOf(plain.name to false, secret.name to true)
 

@@ -82,7 +82,7 @@ class SimulatedEmailEndpointTest : StringSpec({
 
     "a non-test instance refuses to start when useSimulatedEmail is on" {
         // local + no inMemoryOnly + no env var => not a test instance; simulated email has no read-back path.
-        val config = KdrInstanceConfig("mailGuard", ENV.local, ENV.liveSource)
+        val config = KdrInstanceConfig("mailGuard", ENV.local)
             .apply { put(MAIL.useSimulatedEmail, true) }
         val ex = shouldThrow<KdrException> { MailService().onCreate(KdrCxt.mkSimpleCxt("mailGuard", config)) }
         ex.message.orEmpty() shouldContain "test instance"

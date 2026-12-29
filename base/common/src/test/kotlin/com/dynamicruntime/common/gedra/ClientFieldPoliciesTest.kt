@@ -15,7 +15,7 @@ import io.kotest.matchers.shouldBe
  * the definition editor, and the write check read from them.
  */
 class ClientFieldPoliciesTest : StringSpec({
-    val cxt = KdrCxt("policies", KdrInstanceConfig("policies", ENV.local, ENV.liveSource))
+    val cxt = KdrCxt("policies", KdrInstanceConfig("policies", ENV.local))
 
     "every field the definition's schema declares has a policy, and nothing else does" {
         val declared = ClientDefSchema.defs(cxt)[CLD.writtenInfoTypeQualified].toJsonMapOrEmpty()[SCH.properties].toJsonMapOrEmpty()

@@ -282,7 +282,7 @@ private fun envAuthReturnTests() = stringSpec {
  */
 private fun envAuthSessionTests() = stringSpec {
 
-    fun config(env: String) = KdrInstanceConfig("envAuthSession", env, ENV.liveSource)
+    fun config(env: String) = KdrInstanceConfig("envAuthSession", env)
 
     "production sessions are short, and everywhere else is longer" {
         ENVAUTH.sessionMillis(config(ENV.prod)) shouldBe ENVAUTH.prodSessionMillis

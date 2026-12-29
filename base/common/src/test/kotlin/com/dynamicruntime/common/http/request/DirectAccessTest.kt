@@ -14,7 +14,7 @@ import io.kotest.matchers.string.shouldContain
  */
 class DirectAccessTest : StringSpec({
 
-    fun config(value: String?): KdrInstanceConfig = KdrInstanceConfig("direct1255", ENV.unit, ENV.liveSource).also {
+    fun config(value: String?): KdrInstanceConfig = KdrInstanceConfig("direct1255", ENV.unit).also {
         if (value != null) it.put(DirectAccess.directAccessEnvVar.name, value)
     }
 

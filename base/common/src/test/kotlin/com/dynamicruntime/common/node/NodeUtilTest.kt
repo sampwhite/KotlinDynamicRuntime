@@ -62,7 +62,7 @@ class NodeUtilTest : StringSpec({
     }
 
     "under a boot role, the name is the role's own: KDR_EDGE_NODE_NAME, never the unprefixed KDR_NODE_NAME" {
-        val config = KdrInstanceConfig("nodeRole", ENV.local, ENV.liveSource, "edge")
+        val config = KdrInstanceConfig("nodeRole", ENV.local, "edge")
         config.put(NodeUtil.nodeName.name, "shared")
         config.put("KDR_EDGE_PORT", "7075")
         NodeUtil.extractNodeId(KdrCxt.mkSimpleCxt("nodeRole", config)).name shouldBe "node-7075"

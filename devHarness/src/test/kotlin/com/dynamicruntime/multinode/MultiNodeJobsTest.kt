@@ -45,7 +45,7 @@ class MultiNodeJobsTest : StringSpec({
 
     "the component is off unless configured or switched on, and never on a production node" {
         fun cxt(env: String, vararg entries: Pair<String, Any?>): KdrCxt {
-            val config = KdrInstanceConfig("mnTest-$env-${entries.size}", env, ENV.liveSource)
+            val config = KdrInstanceConfig("mnTest-$env-${entries.size}", env)
             entries.forEach { (k, v) -> config.put(k, v) }
             return KdrCxt.mkSimpleCxt("mnTest", config)
         }

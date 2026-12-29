@@ -64,7 +64,7 @@ class DeployFlavorsTest : StringSpec({
         settings: Map<String, Any?>,
         components: List<ComponentDefinition> = listOf(owner),
     ): Pair<KdrInstanceConfig, DeployFlavors> {
-        val config = KdrInstanceConfig("flavors1218", ENV.unit, ENV.liveSource)
+        val config = KdrInstanceConfig("flavors1218", ENV.unit)
         config.putAll(settings)
         return config to DeployFlavors.resolve(KdrCxt.mkSimpleCxt("flavors", config), components)
     }

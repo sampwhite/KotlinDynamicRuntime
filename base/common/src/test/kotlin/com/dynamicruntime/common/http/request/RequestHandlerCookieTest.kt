@@ -16,7 +16,7 @@ import kotlin.time.Instant
 class RequestHandlerCookieTest : StringSpec({
 
     fun handler(env: String) =
-        RequestHandler(KdrInstanceConfig("cookie-$env", env, ENV.liveSource), "GET", "/kda/thing", emptyMap(), mutableMapOf())
+        RequestHandler(KdrInstanceConfig("cookie-$env", env), "GET", "/kda/thing", emptyMap(), mutableMapOf())
 
     fun setCookieOf(h: RequestHandler): String = h.rptResponseHeaders["set-cookie"]!!.single()
 

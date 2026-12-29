@@ -20,7 +20,7 @@ import io.kotest.matchers.shouldBe
 class AddressRulesTest : StringSpec({
 
     fun cxtIn(env: String, adminDomain: String? = null): KdrCxt {
-        val config = KdrInstanceConfig("addr-$env-$adminDomain", env, ENV.liveSource)
+        val config = KdrInstanceConfig("addr-$env-$adminDomain", env)
         adminDomain?.let { config.put(ACFG.adminEmailDomain, it) }
         return KdrCxt("addr", config)
     }

@@ -24,7 +24,7 @@ import io.kotest.matchers.string.shouldContain
  */
 class ComponentOwnershipTest : StringSpec({
 
-    fun cxtIn(env: String): KdrCxt = KdrCxt("ownership", KdrInstanceConfig("ownership-$env", env, ENV.liveSource))
+    fun cxtIn(env: String): KdrCxt = KdrCxt("ownership", KdrInstanceConfig("ownership-$env", env))
     val devCxt = cxtIn(ENV.local)
 
     class Fixture(override val providerName: String, override val ownerRoot: String?) : ComponentDefinition

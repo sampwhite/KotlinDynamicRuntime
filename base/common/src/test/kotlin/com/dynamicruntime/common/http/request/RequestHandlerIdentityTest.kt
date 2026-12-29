@@ -14,7 +14,7 @@ import io.kotest.matchers.shouldBe
 class RequestHandlerIdentityTest : StringSpec({
 
     fun handler(headers: Map<String, List<String>> = emptyMap()) =
-        RequestHandler(KdrInstanceConfig("idTest", ENV.unit, ENV.liveSource), "GET", "/kda/x", headers, mutableMapOf())
+        RequestHandler(KdrInstanceConfig("idTest", ENV.unit), "GET", "/kda/x", headers, mutableMapOf())
 
     "appId and traceId come from their headers" {
         val h = handler(

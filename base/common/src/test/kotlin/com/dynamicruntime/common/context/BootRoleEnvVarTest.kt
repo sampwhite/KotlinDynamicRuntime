@@ -15,7 +15,7 @@ import io.kotest.matchers.shouldBe
 class BootRoleEnvVarTest : StringSpec({
 
     fun config(role: String? = null) =
-        KdrInstanceConfig("roleTest", ENV.local, ENV.liveSource, role)
+        KdrInstanceConfig("roleTest", ENV.local, role)
 
     /**
      * The half that protects every existing deployment: without a role nothing is prefixed, so this change can
@@ -80,7 +80,7 @@ class BootRoleEnvVarTest : StringSpec({
      * port a node actually binds.
      */
     "a role never inherits the unprefixed port, and falls to its own default instead" {
-        val c = KdrInstanceConfig("rolePort", ENV.local, ENV.liveSource, "edge").apply {
+        val c = KdrInstanceConfig("rolePort", ENV.local, "edge").apply {
             put("KDR_PORT", "7070")
             put(ACFG.defaultPort, 8010)
         }
@@ -92,7 +92,7 @@ class BootRoleEnvVarTest : StringSpec({
     }
 
     "an unrolled node still reads the plain port exactly as before" {
-        val c = KdrInstanceConfig("plainPort", ENV.local, ENV.liveSource).apply { put("KDR_PORT", "7070") }
+        val c = KdrInstanceConfig("plainPort", ENV.local).apply { put("KDR_PORT", "7070") }
         NodeUtil.extractNodeId(KdrCxt.mkSimpleCxt("t", c)).port shouldBe 7070
     }
 })

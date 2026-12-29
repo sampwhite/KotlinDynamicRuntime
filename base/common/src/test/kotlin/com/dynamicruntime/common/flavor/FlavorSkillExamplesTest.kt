@@ -38,7 +38,7 @@ private class ReferenceComponent : ComponentDefinition {
 class FlavorSkillExamplesTest : StringSpec({
 
     "the skill's component declares a flavor and sets its values when it is active" {
-        val config = KdrInstanceConfig("flavorSkill", ENV.unit, ENV.liveSource)
+        val config = KdrInstanceConfig("flavorSkill", ENV.unit)
         config.put(FLV.deployFlavorsEnvVar.name, "reference")
         val result = DeployFlavors.resolve(KdrCxt.mkSimpleCxt("flavorSkill", config), listOf(ReferenceComponent()))
         config.get("confDemoDocLinks") shouldBe true

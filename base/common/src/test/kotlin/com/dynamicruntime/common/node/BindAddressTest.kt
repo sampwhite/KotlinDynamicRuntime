@@ -13,7 +13,7 @@ import org.eclipse.jetty.server.Server
  */
 class BindAddressTest : StringSpec({
 
-    fun config(address: String?): KdrInstanceConfig = KdrInstanceConfig("bind1245", ENV.unit, ENV.liveSource).also {
+    fun config(address: String?): KdrInstanceConfig = KdrInstanceConfig("bind1245", ENV.unit).also {
         if (address != null) it.put(NodeUtil.bindAddress.name, address)
     }
 

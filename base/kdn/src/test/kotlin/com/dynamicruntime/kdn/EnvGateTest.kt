@@ -575,7 +575,7 @@ class EnvGateTest : StringSpec({
         refusal("gateBadMode", gateSettings(mapOf(EGATE.envGate to "always"))) shouldContain "takes one of"
 
         // A real deployment must say where Google returns; a test instance may build it from the request.
-        fun realNode(publicUrl: String?) = KdrInstanceConfig("gateReal", ENV.prod, ENV.liveSource).apply {
+        fun realNode(publicUrl: String?) = KdrInstanceConfig("gateReal", ENV.prod).apply {
             put(ACFG.isTestInstance, false)
             for ((k, v) in gateSettings()) put(k, v)
             if (publicUrl != null) put(INVITE.publicUrl.name, publicUrl)

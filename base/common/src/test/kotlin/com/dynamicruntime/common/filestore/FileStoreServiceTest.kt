@@ -47,7 +47,7 @@ class FileStoreServiceTest : StringSpec({
 
     /** A context over a fresh instance config holding [settings] and a collector declaring [buckets]. */
     fun cxtWith(env: String, vararg settings: Pair<String, Any?>, buckets: List<String> = listOf(bucket)): KdrCxt {
-        val config = KdrInstanceConfig("fileStoreService${instances++}", env, ENV.liveSource)
+        val config = KdrInstanceConfig("fileStoreService${instances++}", env)
         settings.forEach { (key, value) -> config.put(key, value) }
         val collector = SchemaCollector()
         buckets.forEach { collector.addFileBucket(FileBucketDef(it, "Files of a test.")) }
