@@ -31,6 +31,7 @@ import kotlin.math.pow
  *
  * Theme: #DTABL.
  */
+@Suppress("ConstPropertyName")
 object TableSummary {
     /** The functions a column offers, in the order a picker lists them: the five that say something of a column. */
     val combines: List<ReportCombine> =

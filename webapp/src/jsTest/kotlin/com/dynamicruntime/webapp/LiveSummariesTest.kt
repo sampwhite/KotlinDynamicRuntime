@@ -12,7 +12,6 @@ import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** A trait's stored summaries following the grid while its form is edited (issue #1956): pure, under Node. */
 class LiveSummariesTest {
