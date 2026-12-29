@@ -6,7 +6,6 @@ import com.dynamicruntime.common.context.timed
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.schema.runWriteFunctions
-import com.dynamicruntime.common.schema.validate
 import com.dynamicruntime.common.sql.PF
 import com.dynamicruntime.common.sql.SqlCxt
 import com.dynamicruntime.common.sql.SqlTopicService
@@ -28,6 +27,7 @@ import com.dynamicruntime.common.util.toOptStr
  * These run transactions of their own, or in the one they are handed, and read and write the gedra's rows through
  * [GedraDataService].
  */
+@Suppress("ConstPropertyName")
 object GedraRecompute {
     /** Name of the standalone derived-state recompute transaction (issue #675); prefixes the transaction id. */
     const val tranRecompute = "recomputeGedraState"
