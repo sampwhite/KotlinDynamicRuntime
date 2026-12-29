@@ -34,11 +34,11 @@ class EntryFailure(
     }
 
     companion object {
-        /** [failure] of [entry], a stored entry, its key read by the types of [union]. */
-        fun of(union: SchType?, entry: Map<String, Any?>, failure: SchFailure): EntryFailure {
+        /** [failure] of [entry], a stored entry, its key read by the types of [union], with what [more] the wire says of it. */
+        fun of(union: SchType?, entry: Map<String, Any?>, failure: SchFailure, more: Map<String, Any?> = emptyMap()): EntryFailure {
             val traitId = entry[GE.traitId].toOptStr().orEmpty()
             val data = entry[GE.data].toJsonMapOrEmpty()
-            return EntryFailure(traitId, failure, traitKeyIn(union, traitId).associateWith { data[it] }.filterValues { it != null })
+            return EntryFailure(traitId, failure, traitKeyIn(union, traitId).associateWith { data[it] }.filterValues { it != null }, more)
         }
     }
 }

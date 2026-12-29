@@ -1390,6 +1390,9 @@ object LayoutErrCtx {
     // [LayoutCtx.min] / [LayoutCtx.max] are reused for the bound a `belowMinimum` / `aboveMaximum` message names.
 }
 
+/** The failures with no value to show: a property that is missing, one that is not a field at all, and one not worked out. */
+private val valuelessFailures = setOf(SchFailCode.missingRequired, SchFailCode.additionalProperty, SchFailCode.notComputed)
+
 /**
  * The param names a layout error message for [code] on field [type] may reference (issue #588) -- what
  * [layoutTemplateProblems] holds an error template's `${'$'}{…}` against, so a placeholder the failure cannot
@@ -1408,8 +1411,7 @@ fun errorContextNames(code: SchFailCode?, hasMin: Boolean, hasMax: Boolean): Set
     add(LayoutErrCtx.field)
     add(LayoutErrCtx.label)
     if (code == null) return@buildSet
-    // A value exists for every failure except a property that is missing or one that is not a field at all.
-    if (code != SchFailCode.missingRequired && code != SchFailCode.additionalProperty) add(LayoutErrCtx.value)
+    if (code !in valuelessFailures) add(LayoutErrCtx.value)
     when (code) {
         SchFailCode.invalidOption -> add(LayoutErrCtx.options)
         SchFailCode.belowMinimum -> if (hasMin) add(LayoutCtx.min)
@@ -1436,7 +1438,7 @@ fun errorContextData(
 ): Map<String, Any?> = buildMap {
     put(LayoutErrCtx.field, fieldName)
     put(LayoutErrCtx.label, label)
-    if (code != SchFailCode.missingRequired && code != SchFailCode.additionalProperty) {
+    if (code !in valuelessFailures) {
         value?.let { put(LayoutErrCtx.value, it) }
     }
     when (code) {

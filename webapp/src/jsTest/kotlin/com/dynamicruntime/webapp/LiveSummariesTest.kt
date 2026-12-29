@@ -12,7 +12,6 @@ import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** A trait's stored summaries following the grid while its form is edited (issue #1956): pure, under Node. */
 class LiveSummariesTest {
@@ -33,7 +32,7 @@ class LiveSummariesTest {
                     // A list of objects: its rows are the form's own values.
                     "items" to mapOf(SCH.type to SCT.array, SCH.items to mapOf(SCH.dRef to "ns.Line")),
                     "total" to mapOf(SCH.type to SCT.number, SCH.derived to true),
-                    "itemTotal" to mapOf(SCH.type to SCT.number, SCH.derived to true),
+                    "itemTotal" to mapOf(SCH.type to SCT.number, SCH.derived to true, SCH.maximum to 1000),
                     "note" to mapOf(SCH.type to SCT.string),
                 ),
                 SCH.onWrite to listOf(
@@ -89,6 +88,9 @@ class LiveSummariesTest {
         val values = mapOf("items" to listOf(mapOf("amount" to 2L), mapOf("amount" to 3.5), mapOf("day" to "2026-11-02")), "itemTotal" to 1L)
         assertEquals(5.5, liveSummaryValue(usage("itemTotal"), claim, values, null))
         assertNull(liveSummaryValue(usage("itemTotal"), claim, mapOf("itemTotal" to 1L), null))
+        // Over the total's most: shown, since the save is refused for what it comes to (issue #2176).
+        val over = mapOf("items" to listOf(mapOf("amount" to 900L), mapOf("amount" to 300L)), "itemTotal" to 1L)
+        assertEquals(1200L, liveSummaryValue(usage("itemTotal"), claim, over, null))
     }
 
     @Test

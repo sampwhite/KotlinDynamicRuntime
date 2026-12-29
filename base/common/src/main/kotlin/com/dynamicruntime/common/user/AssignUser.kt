@@ -16,6 +16,7 @@ import com.dynamicruntime.common.schema.SchFunctionUsage
 import com.dynamicruntime.common.schema.SchInitTypeCache
 import com.dynamicruntime.common.schema.SchStoredData
 import com.dynamicruntime.common.schema.SchType
+import com.dynamicruntime.common.schema.SchWriteFault
 import com.dynamicruntime.common.schema.SchWriteFunction
 import com.dynamicruntime.common.schema.declaresPath
 import com.dynamicruntime.common.schema.isUser
@@ -102,7 +103,12 @@ class AssignUserFn(
         UserFieldLabels.paths(field.userLabels).forEach { add(it.substringBefore('.')) }
     }
 
-    override fun onWrite(cxt: KdrCxt, data: Map<String, Any?>, stored: SchStoredData?): Map<String, Any?> {
+    override fun onWrite(
+        cxt: KdrCxt,
+        data: Map<String, Any?>,
+        stored: SchStoredData?,
+        faults: MutableList<SchWriteFault>,
+    ): Map<String, Any?> {
         // A save changing nothing a caller supplies -- a re-sent entry, or a recompute, even one whose other functions'
         // values move -- names nobody, so stored data is never reassigned behind anyone's back. Compared as JSON values
         // (issue #2060), so a value that is only written another way is no change.
