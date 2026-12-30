@@ -54,6 +54,9 @@
 <section>
   <h2>2. Submit a form</h2>
   <form id="expenses" data-kdr-form="createForm" data-kdr-client="acme" data-kdr-dev>
+    <label><input name="sample:expenseReport.hasExpenses" type="checkbox"> I have expenses to report</label>
+    <p class="error" data-kdr-error-for="sample:expenseReport.hasExpenses"></p>
+
     <label for="year">Reporting year</label>
     <input id="year" name="sample:expenseReport.year" inputmode="numeric">
     <p class="error" data-kdr-error-for="sample:expenseReport.year"></p>
