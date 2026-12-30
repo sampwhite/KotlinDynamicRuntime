@@ -498,12 +498,18 @@ fields a condition on one decides come and go as with any other condition.
 - **What is typed in a field that goes is kept.** Retyping 500 as 600 passes through nothing, 6, and 60, and the reason
   typed for the 500 is still there. It stays in the page's `values`, hidden, and `withoutRuledOut` takes it out of
   whatever is checked, sent, or compared as unsaved, so a change to it alone is no unsaved change. A save leaves it with
-  the form (`keepingRuledOut`). An ordinary condition's field is taken off with its value, as before (`settle`).
+  the form (`keepingRuledOut`), each entry's with that entry, found by its trait and key. An ordinary condition's
+  field is taken off with its value, as before (`settle`).
 - **Ask with the values in hand.** `FormOpts.workingOn(type, values, tables)` gives the options for a form holding those
   values, so a page asks again for any others: the ones a save sends, or the ones an id lands in. Each page has this as
   `optsFor`. A check without it (`checkInput`, `checkFormInput`, `taskUnsaved`) treats the values as unknown.
 - **Unknown stays undecided** (issue #2111): an input the viewer is not shown, a table whose grid has not read its file, or
-  an edit that merges leaves the field offered and unmarked.
+  an edit that merges leaves the field offered and unmarked. A grid that leaves the page, as when another task is drawn, leaves
+  its rows with it for this (`TableDrafts.leave`), so a saved task does not read as unsaved.
+- **Numbers are the ones the save reads.** A 5 typed in a `number` field is a whole number once sent, and a script divides
+  two of those as whole numbers, so `pageValues` reads what is typed the same way.
+- **Stored data is judged by its stored value.** Whether a problem in a field the form does not draw was there already
+  (`withoutUnseen`) is asked with the computed value stored beside it, as the save asks it.
 
 ## A counter's id is shown before the form is saved (issue #1849)
 

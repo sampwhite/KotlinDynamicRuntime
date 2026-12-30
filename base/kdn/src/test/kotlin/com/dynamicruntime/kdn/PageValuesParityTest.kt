@@ -91,6 +91,15 @@ class PageValuesParityTest : StringSpec({
                 computeValue("note", "'Due ' ~ due ~ ', ' ~ whole"),
             )
         }
+        trait("SplitEntry", "split", setOf(GedraDataType.formDoc), "A bill, split.") {
+            property("bill", "How much.") { type = SCT.number }
+            property("ways", "Between how many.") { type = SCT.number }
+            property("share", "What each pays.") { type = SCT.number; derived = true }
+            property("large", "Whether a share is over 2.") { type = SCT.boolean; derived = true }
+            property("why", "Why so much.")
+            presentWhen("why", on = "large", value = true)
+            onWrite(computeValue("share", "bill / ways"), computeValue("large", "share > 2"))
+        }
         counter("permit", "PM-", digits = 2)
         trait("JobEntry", "job", setOf(GedraDataType.formDoc), "A job, with a permit when it is large.") {
             property("amount", "How much.", required = true) { type = SCT.integer }
@@ -111,7 +120,9 @@ class PageValuesParityTest : StringSpec({
     val user = TestUser.create(cxt, "pat@$client.test", userClient = client)
     val served = parseSchemaTypes(SchemaService.get(cxt).storeFor(client).servedDefs)
     fun typeOf(entry: String): SchType = served.getValue("${clientNamespace(client)}.${traitDataTypeName(entry)}")
-    val types = mapOf("buy" to typeOf("BuyEntry"), "order" to typeOf("OrderEntry"), "job" to typeOf("JobEntry"))
+    val types = mapOf(
+        "buy" to typeOf("BuyEntry"), "order" to typeOf("OrderEntry"), "split" to typeOf("SplitEntry"), "job" to typeOf("JobEntry"),
+    )
 
     /** What a page sends for [typed]: converted, without what the values it worked out rule out. */
     fun sent(type: SchType, typed: Map<String, Any?>, page: SchPageValues): Map<String, Any?> {
@@ -136,6 +147,11 @@ class PageValuesParityTest : StringSpec({
         "order" to mapOf("lines" to lines),
         "order" to mapOf("rate" to "0", "due" to "2026-12-31", "lines" to emptyList<Any?>()),
         "order" to mapOf("due" to "2026-12-31", "lines" to listOf(mapOf("kind" to "a"), mapOf("cost" to "", "kind" to "a"))),
+        // Two whole numbers divide as whole numbers, however they are typed: 5 between 2 is 2, which is not over 2.
+        "split" to mapOf("bill" to "5", "ways" to "2", "why" to "typed for 50"),
+        "split" to mapOf("bill" to "5.0", "ways" to "2.0", "why" to "typed for 50"),
+        "split" to mapOf("bill" to "5.5", "ways" to "2", "why" to "A long lunch."),
+        "split" to mapOf("bill" to "20.00000004", "ways" to "10"),
     )
 
     // Somebody types 100 where they had typed 500, and the reason they gave for the 500 is still in the form. The page works out that

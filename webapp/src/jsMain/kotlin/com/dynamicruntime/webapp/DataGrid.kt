@@ -474,11 +474,12 @@ private val GridEditor = FC<GridEditorProps> { props ->
             ),
         )
         // An effect is a coroutine here, cancelled when the grid goes: that is when it leaves the page's grids, its unsaved
-        // rows kept with the page until it is drawn again.
+        // rows kept with the page until it is drawn again, and saved ones left there for what follows from them (issue #2126).
         try {
             awaitCancellation()
         } finally {
             val last = latest.current
+            last?.takeIf { !it.unsaved }?.baseFileId?.let { fileId -> drafts.leave(key, fileId, last.typedRows()) }
             drafts.unregister(key)
             if (last != null && last.unsaved) drafts.keep(key, last.committed())
         }

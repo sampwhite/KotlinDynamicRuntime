@@ -82,10 +82,20 @@ fun checkFormInput(
  * The [check] of an edit's values without the failures the person at the form can neither see nor have caused (issue
  * #2139): in a field the form does not draw ([draws], which is [drawsFailure]'s answer), and in the [stored] data already, the
  * same way. The save takes those as they are. A problem at a field the form draws stays, since there it can be put right. Pure.
+ *
+ * What was wrong in the [stored] data is asked as the save asks it: a condition on a computed value goes by the value stored
+ * beside the rest (issue #2126), and not by what the form would work out from it now.
  */
 fun withoutUnseen(check: InputCheck, type: SchType, stored: Map<String, Any?>, draws: (SchFailure) -> Boolean): InputCheck {
     val (unseen, seen) = check.failures.partition { f -> !f.formRequirement && !draws(f) }
     if (unseen.isEmpty()) return check
-    val caused = unseen.causedBy(stored, check.coerced) { checkInput(type, stored).failures }.toSet()
+    val caused = unseen.causedBy(stored, check.coerced) { checkStored(type, stored) }.toSet()
     return InputCheck(check.failures.filter { it in seen || it in caused }, check.coerced)
+}
+
+/** What is wrong with [stored], a trait's data of [type] with its computed values in it, by the rules [checkInput] goes by. */
+private fun checkStored(type: SchType, stored: Map<String, Any?>): List<SchFailure> {
+    val holds = type.condition?.verdict(type, stored, written = true)
+    val opts = SchOpts(keepAdditionalProperties = true, forInput = true, workedOut = listOfNotNull(holds?.let { "" to it }).toMap())
+    return coerceAndValidate(type, stored, opts).failures
 }

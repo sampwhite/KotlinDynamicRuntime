@@ -5,6 +5,8 @@ import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.table.storedSummary
 import com.dynamicruntime.common.table.tableSummaryUsage
 import com.dynamicruntime.common.util.ScriptExpression
+import com.dynamicruntime.common.util.fmtD
+import com.dynamicruntime.common.util.toExactLongOrNull
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
@@ -90,7 +92,8 @@ class SchPageValues(val values: Map<String, Any?>, val faulted: Map<String, Any?
  * The derived values of an object of [type] whose form holds [entered] (issue #2126), as a save of it would work them out:
  *
  * - **What is typed is converted first**, as a request is: an amount is text while it is typed. Text that does not convert is
- *   no answer yet. One that converts and breaks a rule of its field, such as a maximum, is the answer the person gave.
+ *   no answer yet. One that converts and breaks a rule of its field, such as a maximum, is the answer the person gave. A
+ *   number is then the one the save reads ([numbersAsSent]).
  * - **Each function the server marked** ([SchType.pageFunctions]) runs in order over that and the values before it. One
  *   that reads a property the page has not got is not known: [onPage] says whether the form has it for this viewer, and
  *   [tableRows] gives a table field's rows, or null while they are not known.
@@ -118,7 +121,7 @@ fun pageValues(
         onPage = { present.getOrPut(it) { onPage(it) } },
         tableRows = { rows.getOrPut(it) { tableRows(it) } },
     )
-    val first = run.over(given)
+    val first = run.over(numbersAsSent(given).toJsonMapOrEmpty())
     val condition = type.condition ?: return first.answer(null)
     if (condition.property !in first.values || dependencies(functions, condition.property).any { it in condition.decided }) {
         return first.answer(null)
@@ -186,6 +189,20 @@ fun SchType.tablesDeciding(): Set<String> {
     pageFunctions.filter { it.tableField == null }.forEach { read.addAll(dependencies(pageFunctions, it.target)) }
     condition?.let { read.addAll(dependencies(pageFunctions, it.property)) }
     return tables intersect read
+}
+
+/**
+ * [value] with each number in it, at any depth, as a save reads it from the JSON the page sends: a whole one as a whole number,
+ * and a fraction to the digits that are written. Text typed in a `number` field converts to a decimal even when it is whole, and
+ * a script divides two whole numbers as whole numbers: 5 over 2 would be 2.5 here and 2 in what is stored.
+ */
+private fun numbersAsSent(value: Any?): Any? = when (value) {
+    is Map<*, *> -> value.mapValues { numbersAsSent(it.value) }
+    is Collection<*> -> value.map(::numbersAsSent)
+    is Long -> value
+    // Any other number, not only a Double: in JS a whole one is of every number type.
+    is Number -> value.toDouble().takeIf { it.isFinite() }?.fmtD()?.toDouble()?.let { it.toExactLongOrNull() ?: it }
+    else -> value
 }
 
 /** [data] without what is at [path]: a property, or one of an object it holds. What is in a list stays, for a summary to pass over. */

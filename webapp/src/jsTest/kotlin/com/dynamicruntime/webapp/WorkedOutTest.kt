@@ -200,6 +200,68 @@ class WorkedOutTest {
         assertEquals(other, keepingRuledOut(other, held, inEdits))
     }
 
+    /** The entry is found by its trait and key: a section taken out of the save is listed again after it, and moves the rest. */
+    @Test
+    fun theHiddenTextFollowsItsEntry() {
+        val keyed = parseSchemaTypes(
+            mapOf(
+                "t.trip" to mapOf(
+                    SCH.type to SCT.kObject, SCH.primaryKey to listOf("year"), SCH.required to listOf("year"),
+                    SCH.properties to mapOf("year" to mapOf(SCH.type to SCT.integer), "amount" to number, "large" to large, "why" to text),
+                    SCH.onWrite to listOf(computed("large", "amount > 100")),
+                ) + whenLarge("why"),
+                "t.trip.edit" to entry("trip", action = true),
+                "t.target" to mapOf(
+                    SCH.type to SCT.kObject,
+                    SCH.properties to mapOf(
+                        GPF.edits to mapOf(
+                            SCH.type to SCT.array,
+                            SCH.items to mapOf(
+                                SCH.oneOf to listOf(mapOf(SCH.dRef to "t.trip.edit")),
+                                SCH.discriminator to mapOf(SCH.propertyName to GE.traitId),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ).getValue("t.target")
+        fun edits(traitId: String, vararg data: Map<String, Any?>) = data.map {
+            mapOf(GE.traitId to traitId, GED.action to GedraEditAction.addOrReplace.name, GE.data to it)
+        }
+        fun kept(type: SchType, fresh: List<Map<String, Any?>>, held: List<Map<String, Any?>>): List<Any?> {
+            val values = mapOf(GPF.edits to held)
+            val back = keepingRuledOut(mapOf(GPF.edits to fresh), values, FormOpts(friendly = true).workingOn(type, values).workedOut)
+            return back[GPF.edits].toJsonListOfMaps().map { (it[GE.data] as Map<*, *>)["why"] }
+        }
+        val job = edits("job", mapOf("amount" to 5))
+        val spent = edits("spend", mapOf("amount" to 50))
+        assertEquals(listOf(null, "y"), kept(target, job + spent, edits("spend", mapOf("amount" to "50", "why" to "y"))))
+        // Of the trait's entries, the one of the same key, typed as text and stored as a number.
+        fun trip(year: Any, amount: Any, why: String? = null) =
+            mapOf("year" to year, "amount" to amount) + listOfNotNull(why?.let { "why" to it })
+        val stored = edits("trip", trip(2024L, 5L), trip(2025L, 6L), trip(2026L, 7L))
+        assertEquals(listOf(null, "b", "c"), kept(keyed, stored, edits("trip", trip("2026", "7", "c"), trip("2025", "6", "b"))))
+        // One that is gone has nowhere to go.
+        assertEquals(listOf(null), kept(keyed, stored.take(1), edits("trip", trip("2026", "7", "c"))))
+    }
+
+    /**
+     * Issue #2139's rule, over a computed condition: missing in what is stored already, and in a field the form does not draw,
+     * it is no reason to stop the save. The stored data is judged by its own computed value, as the save judges it.
+     */
+    @Test
+    fun anOldProblemAComputedValueDecidesIsLeftToTheSave() {
+        fun left(values: Map<String, Any?>, stored: Map<String, Any?>, vararg drawn: String) =
+            withoutUnseen(check(spend, values), spend, stored) { it.path in drawn }.failures.map { it.path }
+        val old = mapOf("amount" to 500, "large" to true, "reviewer" to "Dana")
+        assertEquals(emptyList(), left(old + ("reviewer" to "Kim"), old, "amount", "reviewer"))
+        // Drawn, it can be put right.
+        assertEquals(listOf("why"), left(old, old, "amount", "reviewer", "why"))
+        // And this edit's own, whether the answer changed or the stored value was worked out by an older rule.
+        assertEquals(listOf("why"), left(old, mapOf("amount" to 50, "large" to false), "amount"))
+        assertEquals(listOf("why"), left(old, old + ("large" to false), "amount"))
+    }
+
     /** A table's rows are its grid's: until it has read its file, what follows from them is not known. */
     @Test
     fun aTablesRowsAreItsGrids() {
@@ -238,5 +300,17 @@ class WorkedOutTest {
         cost = 5L
         assertEquals(false, holds(stored))
         assertEquals(listOf("lines"), decidingTables(claim, stored, section))
+        // The grid gone with nothing unsaved, as when another task is drawn, its rows still count for the file they are of.
+        val key = TableDraftKey("claim", "lines")
+        drafts.leave(key, "gd.df.c.1", draft.rows()!!)
+        drafts.unregister(key)
+        assertEquals(false, holds(stored))
+        assertNull(holds(mapOf("lines" to "gd.df.c.2")))
+        // So what the form kept out of sight is still no unsaved change.
+        val held = stored + ("why" to "y")
+        assertEquals(stored, withoutRuledOut(held, section.workingOn(claim, held, FormTables(drafts, "claim")).workedOut))
+        // Drawn again, it is its own once more, and what it left stands in until it has read its file.
+        drafts.register(key, TableDraft({ false }, { TableFlush.Unchanged }, {}, { null }))
+        assertEquals(false, holds(stored))
     }
 }

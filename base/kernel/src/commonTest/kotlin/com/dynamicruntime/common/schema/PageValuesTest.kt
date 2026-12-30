@@ -71,6 +71,21 @@ class PageValuesTest {
         assertNull(pageValues(share, mapOf("a" to 6, "b" to 0)).shown("share"))
     }
 
+    /** Text in a `number` field converts to a decimal, and the save reads a whole one back from the JSON as a whole number. */
+    @Test
+    fun numbersAreTheOnesTheSaveReads() {
+        val split = type(
+            mapOf("a" to number, "b" to number, "share" to number + (SCH.derived to true)), listOf(computed("share", "a / b")),
+        )
+        fun share(a: Any?, b: Any?) = pageValues(split, mapOf("a" to a, "b" to b)).shown("share")
+        assertEquals<Any?>(2L, share("5", "2"))
+        assertEquals<Any?>(2L, share(5, 2))
+        assertEquals<Any?>(2L, share(5.0, 2L))
+        assertEquals<Any?>(2.75, share("5.5", "2"))
+        // Typed, but nothing a save is sent.
+        assertNull(share("Infinity", "2"))
+    }
+
     /** Taking the field off would change the value that took it off: no answer, rather than one that flickers. */
     @Test
     fun aConditionOnAValueThatReadsTheFieldItDecidesIsLeftToTheSave() {

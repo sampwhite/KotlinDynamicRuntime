@@ -3,6 +3,7 @@ package com.dynamicruntime.webapp
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GED
 import com.dynamicruntime.common.gedra.GedraEditAction
+import com.dynamicruntime.common.gedra.canonicalKey
 import com.dynamicruntime.common.schema.SchPageRows
 import com.dynamicruntime.common.schema.SchPageValues
 import com.dynamicruntime.common.schema.SchType
@@ -11,6 +12,7 @@ import com.dynamicruntime.common.schema.indexPath
 import com.dynamicruntime.common.schema.pageValues
 import com.dynamicruntime.common.schema.tablesDeciding
 import com.dynamicruntime.common.schema.valuesAtPath
+import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
 import com.dynamicruntime.common.util.toOptStr
@@ -31,18 +33,23 @@ import react.useEffect
 
 /**
  * What a form worked out for one trait's data: its [values], and the fields its condition rules out, now that it can be read;
- * [ruledOut] is null when the condition is not on a computed value, or on one not known here.
+ * [ruledOut] is null when the condition is not on a computed value, or on one not known here. [primaryKey] is the trait's: the
+ * fields that tell its entries apart, none for a trait a form holds once.
  */
-class WorkedOut(val values: SchPageValues, val ruledOut: Set<String>?)
+class WorkedOut(val values: SchPageValues, val ruledOut: Set<String>?, val primaryKey: List<String> = emptyList())
 
 /** A form's data grids, as its computed values read them: the page's [drafts], in the form's [scope] there. */
 class FormTables(private val drafts: TableDrafts, private val scope: String = "") {
-    /** The rows of the table field at [path], holding [value]; null while its grid has not read its file. */
+    /**
+     * The rows of the table field at [path], holding [value]: its grid's, or those it left with the page when it was last drawn
+     * and the field still holds that file. Null while neither is there, as before a grid has first read its file.
+     */
     fun rowsAt(path: String, value: Any?): SchPageRows? {
         val key = TableDraftKey(scope, path)
         // It names no file and has nothing to upload: a save stores no summary of no table (see [liveSummaryValue]).
-        if (value.toOptStr().isNullOrBlank() && !drafts.unsavedAt(key)) return SchPageRows(null)
-        return drafts.rowsOf(key)?.let(::SchPageRows)
+        val fileId = value.toOptStr()?.ifBlank { null }
+        if (fileId == null && !drafts.unsavedAt(key)) return SchPageRows(null)
+        return (drafts.rowsOf(key) ?: fileId?.let { drafts.leftRowsOf(key, it) })?.let(::SchPageRows)
     }
 }
 
@@ -85,7 +92,7 @@ fun FormOpts.workingOn(type: SchType, values: Map<String, Any?>, tables: FormTab
             tableRows = { field -> tables?.rowsAt(childPath(place.path, field), place.data[field]) },
             onPage = { field -> plan[field]?.let { it.hidden == null || it.hidden == FieldHidden.forbidden } == true },
         )
-        place.path to WorkedOut(known, known.holds?.let { place.type.condition?.forbiddenWhen(it) })
+        place.path to WorkedOut(known, known.holds?.let { place.type.condition?.forbiddenWhen(it) }, place.type.primaryKey)
     }
     return if (worked.isEmpty()) plain else plain.copy(workedOut = worked)
 }
@@ -112,17 +119,25 @@ fun withoutRuledOut(values: Map<String, Any?>, workedOut: Map<String, WorkedOut>
 
 /**
  * [fresh], the values a form takes back from a save, with the text it was keeping out of sight in [values] ([workedOut] from
- * them), so that it is there still when an answer asks for its field. Entry by entry, where the entry is of the same trait.
+ * them), so that it is there still when an answer asks for its field. An entry's text goes to the same entry, by its trait and the
+ * values of the trait's key, wherever in the list it now is: a save that removed a section, or left one out, moves the others.
  */
 fun keepingRuledOut(fresh: Map<String, Any?>, values: Map<String, Any?>, workedOut: Map<String, WorkedOut>): Map<String, Any?> =
     workedOut.entries.fold(fresh) { acc, (path, worked) ->
-        val kept = objectAt(values, path).orEmpty().filterKeys { it in worked.ruledOut.orEmpty() }
-        val data = objectAt(acc, path)
+        val from = objectAt(values, path).orEmpty()
+        val kept = from.filterKeys { it in worked.ruledOut.orEmpty() }
+        if (kept.isEmpty()) return@fold acc
+        if (path.isEmpty()) return@fold kept + acc
         val entry = path.removeSuffix(".${GE.data}")
-        val same = path.isEmpty() || objectAt(values, entry)?.get(GE.traitId) == objectAt(acc, entry)?.get(GE.traitId)
-        if (kept.isEmpty() || data == null || !same) return@fold acc
-        val back = kept + data
-        if (path.isEmpty()) back else withValueAt(acc, path, back)
+        val list = entry.substringBeforeLast('[')
+        val traitId = objectAt(values, entry)?.get(GE.traitId)
+        fun keyOf(data: Map<String, Any?>) = worked.primaryKey.map { canonicalKey(data[it].let { v -> (v as? String)?.trim() ?: v }) }
+        val at = acc[list].toJsonListOfMaps().indexOfFirst {
+            it[GE.traitId] == traitId && it[GE.data] is Map<*, *> && keyOf(it[GE.data].toJsonMapOrEmpty()) == keyOf(from)
+        }
+        if (at < 0) return@fold acc
+        val now = childPath(indexPath(list, at), GE.data)
+        withValueAt(acc, now, kept + objectAt(acc, now).orEmpty())
     }
 
 private fun objectAt(values: Map<String, Any?>, path: String): Map<String, Any?>? =

@@ -55,10 +55,14 @@ class TableFlushOutcome(val updates: List<TableUpdate>, val refusal: String?)
  * another task takes a grid off the page, and its rows -- the grid's own state, unlike a field's typed value, which the
  * page holds -- would go with it. The page counts them as unsaved, and the grid takes them back ([takeKept]) when it is
  * drawn again.
+ *
+ * **One with nothing unsaved leaves its rows too** ([leave]), with the file they are the rows of, since a computed value the
+ * page works out may follow from them (issue #2126) wherever the person is on the page.
  */
 class TableDrafts {
     private val drafts = LinkedHashMap<TableDraftKey, TableDraft>()
     private val kept = LinkedHashMap<TableDraftKey, GridState>()
+    private val left = LinkedHashMap<TableDraftKey, LeftRows>()
     private val rowWatchers = LinkedHashMap<TableDraftKey, MutableList<() -> Unit>>()
 
     /** The page's: re-renders it, since a grid's unsaved rows count as an unsaved change. */
@@ -101,6 +105,14 @@ class TableDrafts {
         onChange()
         rowsChanged(key)
     }
+
+    /** [rows], those of the file [fileId], as the grid at [key] held them, with nothing unsaved, when it left the page (issue #2126). */
+    fun leave(key: TableDraftKey, fileId: String, rows: List<Map<String, Any?>>) {
+        left[key] = LeftRows(fileId, rows)
+    }
+
+    /** The rows of the file [fileId] in the field at [key], from a grid that has left the page ([leave]); null when it held another's. */
+    fun leftRowsOf(key: TableDraftKey, fileId: String): List<Map<String, Any?>>? = left[key]?.takeIf { it.fileId == fileId }?.rows
 
     /**
      * The rows of the grid at [key] as they now are (issue #1956), each row's typed values by column name -- the grid's
@@ -155,6 +167,9 @@ class TableDrafts {
         if (kept.keys.removeAll { scopes == null || it.scope in scopes }) onChange()
     }
 }
+
+/** A table's [rows] as a grid left them, and the file they are the rows of ([TableDrafts.leave]). */
+private class LeftRows(val fileId: String, val rows: List<Map<String, Any?>>)
 
 /** The page's grids, for a grid to register with; null outside a form surface, where a grid saves nothing. */
 val TableDraftsContext = createContext<TableDrafts?>(null)
