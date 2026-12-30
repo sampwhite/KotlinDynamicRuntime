@@ -332,36 +332,41 @@ object WVF {
     const val engaged = "engaged"
 
     /**
-     * On each task of a normal workflow's view (issue #856): whether this caller may save it, by the task's rule for
-     * who may ([WFD.saveWhen]) and, on the call to action, its filter (issue #1595) -- the rules the save endpoint
-     * enforces, so the page offers Save only where it works.
+     * On each task of a normal workflow's view (issue #856): whether this caller is one who may save it, by the task's
+     * rule for who may ([WFD.saveWhen]) and, on the call to action, its filter (issue #1595) -- the rules the save endpoint
+     * enforces. It is **only about who** (issue #2205), so that a page can tell somebody a step is not theirs before the
+     * workflow has started: the save endpoint also requires the form to be [engaged] and the workflow to be calculated
+     * ([phase]), which a caller offering Save checks beside this. [canApprove], [canTake], and [canRelease] do cover that.
      */
     const val canSave = "canSave"
 
     /**
      * On the task that is a normal workflow's call to action (issue #1595): who it is waiting on, when the CTA's filter
      * is what keeps this caller from acting -- the filter's label, resolved. Absent when the caller passes it, or the
-     * task carries none: then [canSave] and the reviewer fact say all there is.
+     * task has none: then [canSave] and the reviewer fact say all there is. Like [canSave], it is about who the step is
+     * for, and is given before the form is [engaged] too.
      */
     const val waitingOn = "waitingOn"
 
     /**
-     * On each approval task of a normal workflow's view (issue #1595): whether this caller may approve it, by its
-     * approval's rule ([WFD.approveWhen]) and, on the call to action, its filter -- the rules the approve endpoint
-     * enforces, so the page offers the button only where it works.
+     * On each approval task of a normal workflow's view (issue #1595): whether this caller may approve it now -- the form
+     * is [engaged], the workflow is being calculated, and the caller passes its approval's rule ([WFD.approveWhen]) and,
+     * on the call to action, its filter. The rules the approve endpoint enforces, so the page offers the button only
+     * where it works.
      */
     const val canApprove = "canApprove"
 
     /**
      * On the task that is a normal workflow's call to action, when a `ctaFilterByUser` function lets its pool take it
-     * (issue #1937): whether this caller may take it now -- they are in its pool, and nobody who still qualifies is
-     * assigned it -- the rule the take endpoint enforces, so the page offers the button only where it works.
+     * (issue #1937): whether this caller may take it now -- the workflow is under way on the form, they are in its pool,
+     * and nobody who still qualifies is assigned it -- the rule the take endpoint enforces, so the page offers the button
+     * only where it works.
      */
     const val canTake = "canTake"
 
     /**
-     * On the same task (issue #1937): whether this caller may give it back to its pool -- it is assigned to them -- the
-     * rule the release endpoint enforces.
+     * On the same task (issue #1937): whether this caller may give it back to its pool now -- the workflow is under way
+     * on the form, and it is assigned to them -- the rule the release endpoint enforces.
      */
     const val canRelease = "canRelease"
 

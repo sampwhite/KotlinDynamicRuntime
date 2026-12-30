@@ -23,7 +23,11 @@ import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.gedra.workflow.WFS
 import com.dynamicruntime.common.gedra.workflow.WVF
 import com.dynamicruntime.common.gedra.workflow.WfEntry
+import com.dynamicruntime.common.gedra.workflow.WfParams
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
+import com.dynamicruntime.common.gedra.workflow.WfWindow
+import com.dynamicruntime.common.gedra.workflow.WfWindows
+import com.dynamicruntime.common.gedra.workflow.WorkflowParamsService
 import com.dynamicruntime.common.gedra.workflow.ctaFilterByUser
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
 import com.dynamicruntime.common.http.request.ROLE
@@ -42,6 +46,7 @@ import io.kotest.matchers.string.shouldContain
 import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.hours
 
 /**
  * A step taken from its pool, and given back (issue #1937): a `ctaFilterByUser` function setting `selfAssign` lets an
@@ -285,6 +290,41 @@ class StepTakeTest : StringSpec({
         trail(gid).last()[WFS.kind] shouldBe WFS.stepTakenEvent
         nora.postData(GEP.workflowRelease, step)
         visit() shouldBe mapOf("region" to "northwest")
+    }
+
+    // Nora, an adjuster of the region, opens a visit nobody has taken. It is hers to take once the form is in the workflow,
+    // and not before. She takes it, and then the workflow closes: she can no longer give it back, nor Ned take the visit on
+    // another form, so neither is offered.
+    "a step is offered to take or give back only while the workflow is under way on the form" {
+        fun visitForm(): String = manager.postItem(
+            GEP.formDocCreate, mapOf(GDF.entries to listOf(mapOf(GE.traitId to "visit", GE.data to mapOf("region" to "northwest")))),
+        )[GDF.gedraId].toOptStr()!!
+        fun step(gid: String) = mapOf(GDF.gedraId to gid, WFD.workflowId to "visiting", GDF.taskId to "visitIt")
+        fun engage(gid: String) = manager.postData(GEP.workflowEngage, mapOf(GDF.gedraId to gid, WFD.workflowId to "visiting"))
+        fun task(gid: String, by: TestUser) =
+            by.getData(GEP.workflowView, mapOf(GDF.gedraId to gid, WFD.workflowId to "visiting"))[WFD.tasks].toJsonListOfMaps().single()
+        val taken = visitForm()
+        val open = visitForm()
+        task(taken, nora).containsKey(WVF.canTake) shouldBe false
+        // Whose step it is, someone outside the region is told before the start as well.
+        task(taken, sal)[WVF.waitingOn] shouldBe "Waiting on an adjuster of the region"
+        listOf(taken, open).forEach { engage(it) }
+        task(taken, nora)[WVF.canTake] shouldBe true
+        nora.postData(GEP.workflowTake, step(taken))
+        task(taken, nora)[WVF.canRelease] shouldBe true
+        val params = WorkflowParamsService.get(cxt)
+        val setup = cxt.mkSubContext("setup", client).also { it.userId = 19372L }
+        val now = cxt.instanceNow()
+        params.save(setup, client, "visiting", WfParams(WfWindows(relevancy = WfWindow(now - 2.hours, now - 1.hours))))
+        try {
+            task(taken, nora).containsKey(WVF.canRelease) shouldBe false
+            task(open, ned).containsKey(WVF.canTake) shouldBe false
+            nora.expectError(EXC.conflict, GEP.workflowRelease, step(taken))
+            ned.expectError(EXC.conflict, GEP.workflowTake, step(open))
+        } finally {
+            params.save(setup, client, "visiting", WfParams(WfWindows()))
+        }
+        task(open, ned)[WVF.canTake] shouldBe true
     }
 
     "a take and a give-back reverse no approval of the routing, which naming an adjuster by hand does" {

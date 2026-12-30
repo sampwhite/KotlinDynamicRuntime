@@ -147,6 +147,12 @@ fun resolveWorkflowView(
     // computation the save and approve endpoints judge by too, so the page's buttons and the endpoints' refusals agree.
     val judge = WorkflowTaskJudge(cxt, client, declared, entriesByTask, approvals, requestFacts, rowFacts, formEntries, storedFacts)
 
+    // Whether a normal workflow is under way on the form (issue #2205): the form is engaged with it, and it is being
+    // calculated -- what the approve, take, and release endpoints require before they ask who the caller is, so none of the
+    // three is offered without it. `canSave` and `waitingOn` are about who a step is for, which holds before it starts too.
+    val phase = if (declared.def.entry == WfEntry.normal) WorkflowPhases.of(cxt, client, declared.def) else null
+    val underWay = phase?.calculates == true && formFacts?.engaged == true
+
     fun label(text: String): String = fragments.backendPass(cxt, text)
 
     fun traitView(ref: WfTraitRef): Map<String, Any?> {
@@ -310,8 +316,9 @@ fun resolveWorkflowView(
             WVF.facts to taskFacts.toList(),
             WVF.status to taskStatus(statusById.getValue(task.id)),
         )
-        // Whether this caller may save the task (issue #856), by the rule the save endpoint enforces -- so the page
-        // offers Save only where it can succeed. A normal workflow's tasks only; the others have no such rule.
+        // Whether this caller is one who may save the task (issue #856), by the rule the save endpoint enforces. Only who:
+        // the page offers Save on a workflow under way, and before that tells whoever the step is not for so (issue #2205).
+        // A normal workflow's tasks only; the others have no such rule.
         // A form kept to its owner from this caller (issue #1433) can be saved in no task, whichever kind of workflow.
         if (keptToOwner) {
             raw[WVF.canSave] = false
@@ -320,10 +327,10 @@ fun resolveWorkflowView(
         }
         // Who the CTA waits on, when its filter is what keeps this caller from acting (issue #1595) -- said even of a
         // form kept to its owner, since it is who the step is for, not why this caller may not change the form.
-        if (declared.def.entry == WfEntry.normal) judge.waitingOn(task)?.let { raw[WVF.waitingOn] = label(it) }
+        if (phase != null) judge.waitingOn(task)?.let { raw[WVF.waitingOn] = label(it) }
         // Whether this caller may take the step from its pool, or give it back (issue #1937), by the rule the take and
-        // release endpoints enforce -- only on a form engaged with the workflow, which a step can be taken on.
-        if (declared.def.entry == WfEntry.normal && formFacts?.engaged == true) {
+        // release endpoints enforce.
+        if (underWay) {
             when (StepTakes.offer(cxt, client, judge, task)) {
                 StepTakes.Act.take -> raw[WVF.canTake] = true
                 StepTakes.Act.release -> raw[WVF.canRelease] = true
@@ -334,9 +341,9 @@ fun resolveWorkflowView(
         task.doneWhen?.let { raw[WFD.doneWhen] = it.text }
         task.approval?.let {
             raw[WVF.approval] = approvalView(task, it, declared.def.approvalShows(task))
-            // Whether this caller may approve it, by the rule the approve endpoint enforces -- so the page offers the
+            // Whether this caller may approve it now, by the rules the approve endpoint enforces -- so the page offers the
             // button only where it can succeed.
-            raw[WVF.canApprove] = judge.mayApprove(task, taskFacts)
+            raw[WVF.canApprove] = underWay && judge.mayApprove(task, taskFacts)
         }
         // How the task is shown (issue #788): usually a selector, which the filter below resolves against this
         // caller's task facts -- so what arrives is the one branch that applies, never the others or their tests.
@@ -438,7 +445,7 @@ fun resolveWorkflowView(
     // The users the form's user fields name (issue #1937), as the caller may be shown them, as a form's read is told.
     UserFieldUsers.namesIn(cxt, client, GedraDataType.formDoc, formEntries).takeIf { it.isNotEmpty() }?.let { view[GDF.users] = it }
     if (keptToOwner) view[WVF.keptToOwner] = true
-    if (declared.def.entry == WfEntry.normal) view[WVF.phase] = WorkflowPhases.of(cxt, client, declared.def).name
+    phase?.let { view[WVF.phase] = it.name }
     formFacts?.let { f ->
         view[WVF.engaged] = f.engaged
         if (!f.engaged) {

@@ -15,10 +15,12 @@ import com.dynamicruntime.common.gedra.workflow.CTKQ
 import com.dynamicruntime.common.gedra.workflow.FormWorkflow
 import com.dynamicruntime.common.gedra.workflow.SWF
 import com.dynamicruntime.common.home.HFRAG
+import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.util.renderMarkdownInline
 import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -431,6 +433,28 @@ class WorkflowColumnViewTest {
             }),
             cfacts = emptyMap(), phase = WfPhase.engageable.name, engaged = true,
         ).canWork)
+        // Whom an approval waits on is said only while the workflow is under way on the form (issue #2205): before the form is
+        // in it, and once it has closed, nobody may give it. That a step is somebody else's is said before the start too, so
+        // whoever opens the workflow learns it is not theirs, and not once it has closed.
+        val contact = parseSchemaTypes(mapOf("t.Contact" to mapOf("type" to "object"))).getValue("t.Contact")
+        val fields = WfTaskView(
+            "record", "Record", traits = listOf(WfTraitView("contact", true, contact, "t.Contact", null)),
+            saves = listOf(WfSaveView("s", "Save", "edit")), canSave = false,
+        )
+        val underWay = view(WfPhase.relevant, true)
+        assertTrue(underWay.underWay)
+        assertTrue(underWay.isSomeoneElses(fields))
+        assertNull(approvalNotUnderWay(underWay))
+        val notStarted = view(WfPhase.engageable, false, eligible = true)
+        assertFalse(notStarted.underWay)
+        assertTrue(notStarted.isSomeoneElses(fields))
+        assertEquals("This can be approved once the workflow has been started.", approvalNotUnderWay(notStarted))
+        val closed = view(WfPhase.lifetimeOnly, true)
+        assertFalse(closed.underWay)
+        assertFalse(closed.isSomeoneElses(fields))
+        assertEquals("The workflow is not open, so this cannot be approved.", approvalNotUnderWay(closed))
+        // With no form at hand, an approval keeps its own words for whom it waits on.
+        assertNull(approvalNotUnderWay(view(WfPhase.engageable, null)))
         // Kept to its owner (issue #1433): said once for the whole form, of any workflow, and no Engage either.
         fun kept(entry: WfEntry, engaged: Boolean?, eligible: Boolean? = null) = WorkflowView(
             workflowId = "audit", entry = entry.name, showTaskList = true, tasks = emptyList(), cfacts = emptyMap(),
