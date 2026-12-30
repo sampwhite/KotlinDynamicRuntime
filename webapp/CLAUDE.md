@@ -64,7 +64,7 @@ nothing -- no such ref, its file missing, or no hook at all, which is a mail's c
 the client's files can be fetched). The `Markdown` and `MarkdownInline` components pass the caller's client's refs
 from the shell config (`state.fileRefs`, each id to its `logo:<hash>` name; `ShellFacts.copyRefAddress`), so every
 copy surface draws refs with no prop of its own; a surface drawing *another* client's copy -- the copy editor --
-sets `refAddress` itself. A `[link](ref:logo)` is not a ref: refs are images, and it renders inert. Copy naming a
+sets `refAddress` itself. A `[link](ref:logo)` is not a ref: refs are images, and it is drawn as its text. Copy naming a
 ref the client does not have is refused at the write (the file-ref check, `FileRefService.build`), and so is
 removing a ref that copy still names.
 

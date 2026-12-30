@@ -41,7 +41,7 @@ class MarkdownFileRefTest {
     fun theAddressIsStillGuardedAndTheLinkResolverIsNeverAskedAboutARef() {
         val asked = mutableListOf<String>()
         val bad = MarkdownHooks(resolveUrl = { asked.add(it); "/docs/$it" }, refAddress = { "javascript:alert(1)" })
-        assertEquals("<img src=\"\" alt=\"a\">", "![a](ref:logo)".renderMarkdownInline(bad))
+        assertEquals("a", "![a](ref:logo)".renderMarkdownInline(bad))
         assertEquals("<img src=\"/docs/pic.png\" alt=\"b\">", "![b](pic.png)".renderMarkdownInline(bad))
         assertEquals(listOf("pic.png"), asked)
     }
@@ -54,8 +54,8 @@ class MarkdownFileRefTest {
         assertNull(imageRefIdOf("refs/logo.png"))
         assertNull(imageRefIdOf("/st/kdr/ref/logo:abc"))
         assertNull(imageRefIdOf("REF:logo"))
-        // A link to a ref is not one: refs are images (issue #1186 leaves link targets out), and it renders inert.
-        assertEquals("<a href=\"\">x</a>", "[x](ref:logo)".renderMarkdownInline(hooks))
+        // A link to a ref is not one: refs are images (issue #1186 leaves link targets out), and it is drawn as its text.
+        assertEquals("x", "[x](ref:logo)".renderMarkdownInline(hooks))
     }
 
     @Test
@@ -67,7 +67,7 @@ class MarkdownFileRefTest {
         val refs = report.links.filter { it.refId != null }
         assertEquals(listOf("/st/kdr/ref/logo:abc123", "", "/st/kdr/ref/logo:abc123"), refs.map { it.resolved })
         assertFalse(refs.any { it.inert })
-        // The link to a ref is still the inert link it renders as, and the only problem.
+        // The link to a ref is still reported as refused, and is the only problem.
         assertEquals(listOf(MarkdownIssue.inertLink), report.problems.map { it.code })
         assertEquals(emptyList(), "No images here, \${user.name}.".imageRefIds())
     }

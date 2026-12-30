@@ -59,5 +59,6 @@ private fun column(title: String, dataIndex: String, width: Int?): dynamic {
  */
 fun catalogRowText(description: String?): String = description.orEmpty().replace(markdownLinkRegex, "$1")
 
-// Every bracket escaped: JS reads a regex in Unicode mode, where a bare `]` is an error rather than a character.
-private val markdownLinkRegex = Regex("""\[([^\]]*)\]\([^)\s]*\)""")
+// Every bracket escaped: JS reads a regex in Unicode mode, where a bare `]` is an error rather than a character. The URL
+// may hold parentheses in pairs, as the renderer reads it (issue #2091), here one deep.
+private val markdownLinkRegex = Regex("""\[([^\]]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)""")
