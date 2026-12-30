@@ -80,6 +80,7 @@ the site's calls. The calls below use these:
 | `createForm` | `POST /gedra/<client>/workflow/save` |
 | `myForms` | `GET /gedra/<client>/formDocs` |
 | `getForm` | `GET /gedra/<client>/formDoc`, and with `withApprovals`, `GET /gedra/<client>/formDoc/states` |
+| `deleteForm` | `DELETE /gedra/<client>/formDoc` |
 | `copy`, `fillCopy` | `GET /app/site/copy` |
 | A form from your markup | `GET /gedra/<client>/workflow/view`, `POST /gedra/<client>/workflow/save`, and `GET /auth/self/info`; for [a form that edits one](#a-form-that-edits-one-that-exists) in a `normal` workflow, `POST /gedra/<client>/workflow/engage` too |
 
@@ -411,6 +412,7 @@ connection (no status), and quote the trace when it asks for help.
 | `kdr.signOut()` | Signs the visitor out. |
 | `kdr.myForms({ client, limit, offset, withApprovals })` | A page of the forms the visitor sees in a client, most recently changed first: their own, or, for one who is an editor or administrator there, the client's, as the web application's forms list shows them. Resolves with `forms`, `total`, and `hasMore`. Each form has its `id`, `client`, `createdAt`, `updatedAt`, `traits` (its trait data, by trait id), and `columns`, the forms list's columns, each a `label` and the form's `value`. With `withApprovals: true`, each also has `approvals`: every approval step given in a workflow the form is in, as its `workflow`, `task`, and `approvedAt`, counting only those of the form's current time through that workflow, as the web application does. |
 | `kdr.getForm({ client, id, withApprovals })` | One form, by the `id` that `myForms` gives, shaped as `myForms` shapes each, with its `approvals` when `withApprovals` is true. A form the visitor may not see is refused, with `status` 404. |
+| `kdr.deleteForm({ client, id })` | Deletes one form, by the `id` that `myForms` gives. It asks the visitor nothing, and your page has no call that brings the form back, so confirm with them first. Resolves once the form is gone, with its `id`. A form that is missing, already deleted, or not the visitor's to see is refused, with `status` 404; one the deployment's own rules keep is refused with the rule's message to show. An editor or administrator of the client can delete others' forms too, as `myForms` shows them. |
 | `kdr.copy(file)` | A [member site's page](#the-clients-words-on-the-page) only: the client's words in its fragment file `file`, each namespace to its keys' Markdown. |
 | `kdr.fillCopy(file)` | A member site's page only: puts the words of `file` into each element marked `data-kdr-copy`. Resolves with how many it filled. |
 | `kdr.createForm({ client, workflow, task, save, traits })` | Creates a form through a client's creation workflow: its id, the task and save that create, and the data of each trait the save collects, by trait id. Resolves with the save's answer: `saved` says whether the form was created, `item` is the form when it was (its id is `item.gedraId`), and, when it was not, `unmetTraits` lists the traits it still needs. |
