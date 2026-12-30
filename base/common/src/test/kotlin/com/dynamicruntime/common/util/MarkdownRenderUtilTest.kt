@@ -246,7 +246,7 @@ class MarkdownRenderUtilTest : StringSpec({
     }
 
     "plain text keeps what it does not recognize, a frontend template block included" {
-        "Hello \${user.name ?: \"there\"}, a * b and [x".renderMarkdownText() shouldBe "Hello \${user.name ?: \"there\"}, a * b and [x"
+        $$"Hello ${user.name ?: \"there\"}, a * b and [x".renderMarkdownText() shouldBe $$"Hello ${user.name ?: \"there\"}, a * b and [x"
         "code is [123456]{.code}.".renderMarkdownText() shouldBe "code is 123456."
         "KDR_WORKSPACE_DIR is set".renderMarkdownText() shouldBe "KDR_WORKSPACE_DIR is set"
     }

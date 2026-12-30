@@ -69,6 +69,6 @@ class MarkdownFileRefTest {
         assertFalse(refs.any { it.inert })
         // The link to a ref is still reported as refused, and is the only problem.
         assertEquals(listOf(MarkdownIssue.inertLink), report.problems.map { it.code })
-        assertEquals(emptyList(), "No images here, \${user.name}.".imageRefIds())
+        assertEquals(emptyList(), $$"No images here, ${user.name}.".imageRefIds())
     }
 }
