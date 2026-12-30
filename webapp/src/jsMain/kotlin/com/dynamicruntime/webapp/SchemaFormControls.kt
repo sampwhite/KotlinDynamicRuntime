@@ -142,7 +142,7 @@ internal fun choiceStyle(): dynamic = js("({ minWidth: 'min(300px, 100%)' })")
 internal fun ChildrenBuilder.widget(
     vt: SchType, value: Any?, required: Boolean, editable: Boolean, describedBy: String? = null,
     presentation: String? = vt.presentation, opts: FormOpts = FormOpts(),
-    /** The choices a form's layout offers in place of the schema's (issue #1022, [formChoiceList]). */
+    /** The choices a form's layout offers in place of the schema's (issue #1022, `formChoiceList`). */
     choices: List<SchOption>? = null,
     /** The id a date-time field's zone note takes, so the picker is described by it (issue #1235). */
     zoneNoteId: String? = null,

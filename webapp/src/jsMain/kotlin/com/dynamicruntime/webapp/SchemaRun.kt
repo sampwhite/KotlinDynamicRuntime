@@ -2,17 +2,13 @@ package com.dynamicruntime.webapp
 
 import com.dynamicruntime.common.schema.SchFailure
 import com.dynamicruntime.common.schema.causedBy
-import com.dynamicruntime.common.schema.offeredChoices
 import com.dynamicruntime.common.schema.formRequirementFailures
-import com.dynamicruntime.common.schema.SchOption
-import com.dynamicruntime.common.schema.SchLayoutField
 import com.dynamicruntime.common.schema.SchLabelSource
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchOpts
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
-import com.dynamicruntime.common.util.toOptStr
 
 /**
  * The outcome of checking a set of form values against an endpoint's **input** type: the [failures] to show,
@@ -80,18 +76,4 @@ fun withoutUnseen(check: InputCheck, type: SchType, stored: Map<String, Any?>, d
     if (unseen.isEmpty()) return check
     val caused = unseen.causedBy(stored, check.coerced) { checkInput(type, stored).failures }.toSet()
     return InputCheck(check.failures.filter { it in seen || it in caused }, check.coerced)
-}
-
-/**
- * The choices a form's choice control lists for a field of type [vt] under its layout entry [entry] (issue #1022):
- * the choices the form offers ([offeredChoices]), and -- when the field already holds a [value] the schema allows but
- * the form does not offer, saved elsewhere -- that value too, labeled from the schema and marked, so it reads as what
- * it is rather than as a bare value. Null when the field has no closed list. Pure.
- */
-fun formChoiceList(vt: SchType, entry: SchLayoutField?, value: Any?): List<SchOption>? {
-    val offered = offeredChoices(vt, entry) ?: return null
-    val held = value.toOptStr()?.takeIf { it.isNotBlank() } ?: return offered
-    if (offered.any { it.value == held }) return offered
-    val fromSchema = vt.options?.firstOrNull { it.value == held } ?: return offered
-    return offered + SchOption(held, "${fromSchema.label} (not offered on this form)")
 }

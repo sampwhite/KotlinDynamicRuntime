@@ -1,5 +1,6 @@
 package com.dynamicruntime.common.schema
 
+import com.dynamicruntime.common.gedra.report.plainNumberOrNull
 import com.dynamicruntime.common.util.toOptStr
 
 /**
@@ -40,6 +41,29 @@ fun SchType.choicesFor(siblingValue: Any?): List<SchOption>? {
 
 /** The choices of this type for the object or row [data], whose sibling field it names holds the value they follow (issue #2169). */
 fun SchType.choicesIn(data: Map<String, Any?>): List<SchOption>? = choicesFor(optionsBy?.let { data[it] })
+
+/**
+ * [values], an object of [type]'s as its form holds them, for a field whose choices follow another (issue #2169): a number
+ * typed in a box is held as its text until it is saved, and is read here as the number, so `2.0` is section 2.
+ */
+fun siblingValues(type: SchType, values: Map<String, Any?>): Map<String, Any?> {
+    if (type.properties.values.none { followedBy(it.valueType) != null }) return values
+    return values.mapValues { (name, value) ->
+        val jsonType = type.properties[name]?.valueType?.jsonType
+        val number = if (jsonType == SCT.integer || jsonType == SCT.number) (value as? String)?.let { plainNumberOrNull(it.trim()) } else null
+        number ?: value
+    }
+}
+
+/**
+ * The choices a field of an object holding [siblings] offers, when they follow another of its fields (issue #2169): its own,
+ * or a list's items'. Null when they follow none, so the field's own list stands.
+ */
+fun siblingChoices(vt: SchType, siblings: Map<String, Any?>): List<SchOption>? = when {
+    vt.optionsBy != null -> vt.choicesIn(siblings)
+    vt.jsonType == SCT.array && vt.itemType?.optionsBy != null -> vt.itemType?.choicesIn(siblings)
+    else -> null
+}
 
 /** The label of [value] among [choices], or null when it is none of them: a number's by its text ([choiceText]). */
 fun choiceLabelOf(value: Any?, choices: List<SchOption>?): String? {

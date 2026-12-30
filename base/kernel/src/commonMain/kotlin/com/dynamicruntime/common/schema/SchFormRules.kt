@@ -34,6 +34,29 @@ fun offeredChoices(vt: SchType, field: SchLayoutField?): List<SchOption>? {
 }
 
 /**
+ * The choices a form's choice control lists for a field of type [vt] under its layout entry [entry] (issue #1022):
+ * the choices the form offers ([offeredChoices]), and -- when the field already holds a [value] the schema allows but
+ * the form does not offer, saved elsewhere -- that value too, labeled from the schema and marked, so it reads as what
+ * it is rather than as a bare value. Null when the field has no closed list. Pure.
+ */
+fun formChoiceList(vt: SchType, entry: SchLayoutField?, value: Any?): List<SchOption>? {
+    val offered = offeredChoices(vt, entry) ?: return null
+    val held = value.toOptStr()?.takeIf { it.isNotBlank() } ?: return offered
+    if (offered.any { it.value == held }) return offered
+    val fromSchema = vt.options?.firstOrNull { it.value == held } ?: return offered
+    return offered + SchOption(held, "${fromSchema.label} (not offered on this form)")
+}
+
+/**
+ * The choices a form lists for a field of type [vt] in place of its schema's whole list: its layout [entry]'s, when that
+ * restates them ([formChoiceList], for the [value] the field holds); else, for choices that follow another field (issue
+ * #2169), those for its object's other values, [siblings] ([siblingValues]). Null when the whole list stands. What the web
+ * application's form and a website's own (`embed.js`, issue #2198) both draw.
+ */
+fun fieldChoices(vt: SchType, entry: SchLayoutField?, siblings: Map<String, Any?>, value: Any?): List<SchOption>? =
+    entry?.choices?.let { formChoiceList(vt, entry, value) } ?: siblingChoices(vt, siblings)
+
+/**
  * The form requirements [data] -- a value of [type] -- does not meet, under the field layouts [layouts] (keyed by
  * qualified type name, as a schema store holds them): a field the form requires that is absent, as
  * [SchFailCode.missingRequired], and a choice the schema allows but the form does not offer, as
