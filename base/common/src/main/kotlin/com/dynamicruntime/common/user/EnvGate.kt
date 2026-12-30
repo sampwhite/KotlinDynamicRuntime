@@ -29,6 +29,7 @@ import com.dynamicruntime.common.http.request.sectionOf
 import com.dynamicruntime.common.node.NodeService
 import com.dynamicruntime.common.schema.PRES
 import com.dynamicruntime.common.site.MemberSites
+import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.schema.SCT
 import com.dynamicruntime.common.sql.SecretsUtil
 import com.dynamicruntime.common.startup.hasClientCopy
@@ -457,6 +458,9 @@ object EnvGate {
      * So does a **direct read** of a section that admits one (`SectionRules.directReads`, the operator surface; issue
      * #2202), which that section's own gate then lets in. Not on a simulated host, whose browser reaches the node with no
      * proxy between: there it stands for a visitor, who would come through one.
+     *
+     * **A member site's own calls pass as an ordinary user's** ([actAsOrdinaryUser]): a site signs a person in with a mailed
+     * code, so an administrator or editor without env access reaches there what any visitor does, their own forms.
      */
     fun check(cxt: KdrCxt, handler: RequestHandler, focus: ContextFocus, applies: Boolean): Boolean {
         val config = cxt.instanceConfig
@@ -482,7 +486,12 @@ object EnvGate {
         if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in allowList(config)) return false
         // A live member site's calls, and the pages of those the node serves under its content root (issue #2006): what a
         // site's visitors use, who are not the deployment's people. Every path there is one of those sites' (issue #2144).
-        if (focus == ContextFocus.api && "${handler.method} ${handler.appPath}" in siteCalls(config)) return false
+        val call = "${handler.method} ${handler.appPath}"
+        if (focus == ContextFocus.api && call in siteCalls(config)) {
+            // Signing in and out keep the user's own roles, which the session's cookie is written with.
+            if (call !in SITE.signInCalls && call !in SITE.registerCalls) actAsOrdinaryUser(cxt)
+            return false
+        }
         if (focus == ContextFocus.content && MemberSites.pagesSites(config).isNotEmpty()) return false
         // A page -- the web app's or the content root's, the documents among them -- is a visit a browser makes, so it goes to
         // Google; anything else is answered with the 401 a page's own code follows.
@@ -498,6 +507,17 @@ object EnvGate {
                 EP.envAuthLoginUrl to "/${ContextRoot.apiOf(config)}${EGATE.startPath}",
             ),
         )
+    }
+
+    /**
+     * Has the caller act as an ordinary user for the rest of the request: without the roles that reach past their own rows
+     * (`operator`, `admin`, `editor`, `allClients`), here and wherever the roles are read again ([refreshActingRoles]). A
+     * role of the deployment's own is kept, since a site's visitor may hold one. The user's roles, and the session's, are
+     * as they were.
+     */
+    private fun actAsOrdinaryUser(cxt: KdrCxt) {
+        cxt.asOrdinaryUser = true
+        cxt.bindToUserProfile(withinAccess(cxt, cxt.userProfile))
     }
 
     /**

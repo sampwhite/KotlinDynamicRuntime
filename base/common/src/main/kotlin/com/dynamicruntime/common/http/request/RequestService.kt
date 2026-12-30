@@ -1193,6 +1193,8 @@ class RequestService : ServiceInitializer {
         if (cxt.request?.endpoint?.polled == true) return
         val nowMs = cxt.now().toEpochMilliseconds()
         if (!SessionLifetime.renewalDue(cxt, renewing, nowMs)) return
+        // The cookie keeps the user's own roles, though a site's call acted without some of them.
+        cxt.asOrdinaryUser = false
         if (cxt.userProfile.userId != renewing.userId || !refreshActingRoles(cxt)) return
         val profile = cxt.userProfile
         val expireMs = GuestAccounts.capSessionEnd(
