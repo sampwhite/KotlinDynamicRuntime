@@ -52,6 +52,7 @@ private fun countIn(options: Map<String, Any?>, key: String, call: String): Int?
  * budgetForm.setAttribute("data-kdr-id", form.id); // a form that edits this one (issue #2029)
  * const data = await kdr.loadForm(budgetForm);     // its controls filled from the form's data
  * await kdr.loadChoices(budgetForm);               // the server's choices in its controls, asked for afresh (issue #2198)
+ * await kdr.deleteForm({ client: "acme", id: form.id }); // gone, with no question asked: that is the page's (issue #2199)
  * await kdr.fillCopy("grantsSite"); // a member site's page: its client's words into each data-kdr-copy element
  * ```
  */
@@ -104,6 +105,14 @@ private fun facade(): dynamic {
             val client = r["client"] as? String ?: error("getForm needs 'client'.")
             val id = r["id"] as? String ?: error("getForm needs 'id', the form's id as myForms gives it.")
             EmbedApi.getForm(client, id, r["withApprovals"] == true)
+        }
+    }
+    kdr.deleteForm = { request: dynamic ->
+        call {
+            val r = EmbedJs.optionsOf(request)
+            val client = r["client"] as? String ?: error("deleteForm needs 'client'.")
+            val id = r["id"] as? String ?: error("deleteForm needs 'id', the form's id as myForms gives it.")
+            EmbedApi.deleteForm(client, id)
         }
     }
     kdr.copy = { file: String -> call { EmbedApi.copy(file) } }

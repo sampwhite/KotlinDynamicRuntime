@@ -10,6 +10,20 @@ import com.dynamicruntime.common.flavor.flavor
 import com.dynamicruntime.common.startup.ComponentDefinition
 import com.dynamicruntime.common.endpoint.EP
 import com.dynamicruntime.common.endpoint.HttpMethod
+import com.dynamicruntime.common.endpoint.clientPath
+import com.dynamicruntime.common.naming.clientNamespace
+import com.dynamicruntime.common.util.toOptStr
+import com.dynamicruntime.common.gedra.ClientAudience
+import com.dynamicruntime.common.gedra.ClientDef
+import com.dynamicruntime.common.gedra.ClientUsageType
+import com.dynamicruntime.common.gedra.GDF
+import com.dynamicruntime.common.gedra.GE
+import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.GedraConfigReload
+import com.dynamicruntime.common.gedra.GedraConfigService
+import com.dynamicruntime.common.gedra.GedraDataType
+import com.dynamicruntime.common.gedra.gedraConfig
+import com.dynamicruntime.common.startup.SchemaCollector
 import com.dynamicruntime.common.exception.EXC
 import com.dynamicruntime.common.exception.KdrException
 import com.dynamicruntime.common.http.request.ContentServer
@@ -26,6 +40,7 @@ import com.dynamicruntime.common.site.SITE
 import com.dynamicruntime.common.site.SiteDef
 import com.dynamicruntime.common.site.SiteSignIn
 import com.dynamicruntime.common.user.AEP
+import com.dynamicruntime.common.user.AFLD
 import com.dynamicruntime.common.user.TestUser
 import com.dynamicruntime.common.user.AUTHC
 import com.dynamicruntime.common.user.EGATE
@@ -492,6 +507,87 @@ class EnvGateTest : StringSpec({
         surface.first { it.path == "/cp/*" }.source shouldBe EGATE.sourceSite
     }
 
+    // What `kdr.deleteForm` asks (issue #2199), of two sites whose pages read their visitors' forms, one of which lets
+    // them delete.
+    "a live site's page deletes its visitor's form only where the site declares the call (issue #2199)" {
+        val opens = "gatedelete2199"
+        val keeps = "gatekeep2199"
+        fun site(client: String, vararg more: String) = SiteDef(
+            client, client, "A site whose visitors have forms.",
+            publicCalls = listOf(
+                "POST ${clientPath(GEP.formDocCreate, client)}", "GET ${clientPath(GEP.formDocs, client)}", *more,
+            ),
+        )
+        val cxt = Startup.mkTestBootCxt(
+            "gateDeletes", "envGateDeletes", gateSettings(mapOf(SITE.liveEnvVar.name to "$opens,$keeps")),
+            additionalComponents = listOf(
+                SiteFixture(listOf(site(opens, "DELETE ${clientPath(GEP.formDoc, opens)}"), site(keeps))), KeepSentComponent(),
+            ),
+        )
+        for (client in listOf(opens, keeps)) {
+            val config = gedraConfig(cxt, "main", clientNamespace(client), client) {
+                defineClient(
+                    ClientDef(
+                        clientId = client, name = client, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+                        enabledEnvironments = setOf(ENV.unit, ENV.local),
+                    ),
+                )
+                trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.") { property("text", "What it says.") }
+            }
+            GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
+            GedraConfigReload.reloadClient(cxt, client)
+        }
+        // Registered as the site's own page does it, since a gated node takes no caller's word for who they are.
+        fun visitor(client: String, name: String): TestUser {
+            val browser = TestHttpClient(cxt.instanceConfig)
+            val address = "$name@$client.test"
+            val token = browser.sendJsonGetRequest(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken]
+            browser.sendJsonPostRequest(
+                AEP.newContactSendVerify,
+                mapOf(AFLD.contactAddress to address, AFLD.contactType to "email", AFLD.formAuthToken to token, AFLD.site to client),
+            )
+            val code = NodeService.get(cxt).computeVerifyCode(token as String, address)
+            browser.sendJsonPostRequest(
+                AEP.loginOrRegister,
+                mapOf(AFLD.contactAddress to address, AFLD.formAuthToken to token, AFLD.verifyCode to code, AFLD.site to client),
+            )
+            return TestUser(browser, cxt, browser.sendJsonGetRequest(AEP.selfInfo)[EP.results].toJsonMapOrEmpty())
+                .also { it.selfClient() shouldBe client }
+        }
+        fun TestUser.make(client: String, text: String): String = postItem(
+            clientPath(GEP.formDocCreate, client),
+            mapOf(GDF.entries to listOf(mapOf(GE.traitId to "note", GE.data to mapOf("text" to text)))),
+        )[GDF.gedraId].toOptStr().shouldNotBeNull()
+        fun TestUser.forms(client: String) = getItems(clientPath(GEP.formDocs, client)).map { it[GDF.gedraId] }
+        fun TestUser.refusal(client: String, id: String, status: Int): String = expectError(
+            status, clientPath(GEP.formDoc, client), args = mapOf(GDF.gedraId to id), method = HttpMethod.DELETE,
+        )[EP.errorMessage].toString()
+
+        val pat = visitor(opens, "pat")
+        val mistake = pat.make(opens, "a mistake")
+        val sent = pat.make(opens, KeepSentComponent.sent)
+        pat.deleteData(clientPath(GEP.formDoc, opens), mapOf(GDF.gedraId to mistake))[GDF.gedraId] shouldBe mistake
+        pat.forms(opens) shouldBe listOf(sent)
+
+        // Gone already, never there, and another visitor's all read alike, and change nothing.
+        val theirs = visitor(opens, "kim").let { it to it.make(opens, "Kim's") }
+        for (id in listOf(mistake, "gd.fd.$opens.uNoSuchForm", theirs.second)) {
+            pat.refusal(opens, id, EXC.notFound) shouldBe "No form document '$id'."
+        }
+        theirs.first.forms(opens) shouldBe listOf(theirs.second)
+        // One a component's write guard keeps is refused in the guard's words.
+        pat.refusal(opens, sent, EXC.notAuthorized) shouldBe KeepSentComponent.refusal
+        pat.forms(opens) shouldBe listOf(sent)
+
+        // The other site's visitor is stopped by the gate, though the form is theirs.
+        val lee = visitor(keeps, "lee")
+        val kept = lee.make(keeps, "Lee's")
+        lee.expectError(
+            EXC.authNeeded, clientPath(GEP.formDoc, keeps), args = mapOf(GDF.gedraId to kept), method = HttpMethod.DELETE,
+        )[EP.errorCode] shouldBe EP.envAuthRequiredCode
+        lee.forms(keeps) shouldBe listOf(kept)
+    }
+
     "each live site's pages pass the gate, listed under their own address (issue #2144)" {
         val pages = object : ContentServer {
             override fun serve(cxt: KdrCxt, handler: RequestHandler): Boolean {
@@ -651,3 +747,23 @@ class EnvGateTest : StringSpec({
         publicRefusal("gateSimPublic", mapOf(EGATE.simulate to true)) shouldContain "simulated Google sign-in"
     }
 })
+
+/** A write guard that keeps a form whose note says it was sent (issue #2199), for the page that asks to delete it. */
+private class KeepSentComponent : ComponentDefinition {
+    override val providerName: String = "keepSent"
+    override val ownerRoot: String = "kpst"
+    override fun isLoaded(cxt: KdrCxt): Boolean = true
+    override fun addSchema(cxt: KdrCxt, collector: SchemaCollector) {
+        collector.addWriteGuard { _, write ->
+            val isSent = write.row.entries.any { it[GE.data].toJsonMapOrEmpty()["text"] == sent }
+            if (write.deletesGedra && isSent) throw KdrException(refusal, code = EXC.notAuthorized)
+            null
+        }
+    }
+
+    @Suppress("ConstPropertyName")
+    companion object {
+        const val sent = "sent"
+        const val refusal = "A form that was sent is kept."
+    }
+}

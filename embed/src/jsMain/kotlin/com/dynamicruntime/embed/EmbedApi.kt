@@ -6,6 +6,7 @@ import com.dynamicruntime.common.endpoint.clientPath
 import com.dynamicruntime.common.gedra.GDF
 import com.dynamicruntime.common.gedra.GE
 import com.dynamicruntime.common.gedra.GEP
+import com.dynamicruntime.common.gedra.SFORM
 import com.dynamicruntime.common.gedra.workflow.WFD
 import com.dynamicruntime.common.user.AEP
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -138,6 +139,15 @@ object EmbedApi {
         val query = queryString(mapOf(GDF.gedraId to id))
         val form = Http.getApi(clientPath(GEP.formDoc, client) + query)
         return EmbedForms.itemOf(form, if (withApprovals) Http.getApi(clientPath(GEP.formDocStates, client) + query) else null)
+    }
+
+    /**
+     * Deletes the visitor's form [id] in [client] (issue #2199), and answers its id once it is gone. One that is missing,
+     * already deleted, or not theirs to see is a 404, and one a component's write guard keeps is refused in its words.
+     */
+    suspend fun deleteForm(client: String, id: String): Map<String, Any?> {
+        val answer = Http.deleteApi(clientPath(GEP.formDoc, client), mapOf(GDF.gedraId to id))
+        return mapOf(SFORM.id to answer[EP.results].toJsonMapOrEmpty()[GDF.gedraId])
     }
 
     /**
