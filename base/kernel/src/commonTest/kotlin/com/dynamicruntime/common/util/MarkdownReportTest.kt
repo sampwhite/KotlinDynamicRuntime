@@ -39,7 +39,7 @@ class MarkdownReportTest {
         assertEquals(doc.renderMarkdown(), report.html)
         assertEquals(listOf("guide" to 1, "setup" to 5), report.headings.map { it.slug to it.line })
         assertEquals(listOf(1, 2), report.headings.map { it.level })
-        assertEquals(listOf("#setup", "#missing", "javascript:alert(1"), report.links.map { it.target })
+        assertEquals(listOf("#setup", "#missing", "javascript:alert(1)"), report.links.map { it.target })
         assertEquals(listOf(false, false, true), report.links.map { it.inert })
         assertEquals(listOf("kotlin" to 7), report.codeBlocks.map { it.language to it.line })
     }

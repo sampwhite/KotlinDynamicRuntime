@@ -41,6 +41,7 @@ class TraitNamesTest {
         assertEquals("Site visit, see guide", headingName("## **Site** _visit_, see [guide](doc:visits)"))
         assertEquals("Use form_id here", headingName("`Use` ~~form_id~~ *here*"))
         assertEquals("Logo Expenses", headingName("# ![Logo](img:logo) __Expenses__"))
+        assertEquals("See Mercury (planet)", headingName("## See [Mercury](https://example.com/Mercury_(planet)) (planet)"))
     }
 
     @Test

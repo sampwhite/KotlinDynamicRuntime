@@ -7,7 +7,7 @@ import com.dynamicruntime.common.exception.KdrException
 
 /**
  * What [analyzeMarkdown] finds in a Markdown document (issue #909). The renderer almost never fails -- it
- * degrades: a construct it does not support renders as text, an unsafe link renders inert, a ragged table row is
+ * degrades: a construct it does not support renders as text, an unsafe link is drawn as its text, a ragged table row is
  * padded. Each of those is delivered and silent, so these are mostly **warnings**; the one error is nesting past
  * the depth cap, which does stop the render.
  */
@@ -28,7 +28,7 @@ enum class MarkdownIssue : ProblemCode {
      */
     referenceLink,
 
-    /** A link or image whose target is not http, https, mailto, or relative, so it renders with an empty target. */
+    /** A link or image whose target is not http, https, mailto, or relative, so it is drawn as its text or alt text. */
     inertLink,
 
     /** A same-document `#anchor` link that no heading in the document has the slug of. */
@@ -239,14 +239,15 @@ class ReportingSink(private val html: HtmlSink, private val hooks: MarkdownHooks
             return
         }
         val resolved = hooks.resolveUrl?.invoke(target) ?: target
-        val inert = resolved.isNotBlank() && safeUrl(resolved).isEmpty()
+        val inert = isRefusedUrl(resolved)
         links.add(MdLink(target, resolved, image, inert, line + 1))
         val what = if (image) "An image source" else "A link"
+        val drawn = if (image) "its alt text" else "its text"
         if (inert) {
             problems.add(
                 mdWarning(
                     MarkdownIssue.inertLink,
-                    "$what '$target' is not http, https, mailto or relative, so it renders with an empty target.",
+                    "$what '$target' is not http, https, mailto, or relative, so it is drawn as $drawn.",
                     line + 1,
                 ),
             )
@@ -259,7 +260,6 @@ class ReportingSink(private val html: HtmlSink, private val hooks: MarkdownHooks
                 ),
             )
         } else if (hooks.resolveUrl != null && resolved.isBlank() && target.isNotBlank()) {
-            val drawn = if (image) "its alt text" else "its text"
             problems.add(
                 mdWarning(
                     MarkdownIssue.unresolvedLink,

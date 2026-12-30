@@ -91,10 +91,12 @@ class MarkdownRenderUtilTest : StringSpec({
         "a & b".renderMarkdown() shouldContain "a &amp; b"
     }
 
-    "renders a javascript: link inert but keeps its text" {
-        val html = "[click](javascript:alert(1))".renderMarkdown()
-        html shouldContain ">click</a>"
-        html shouldNotContain "javascript:"
+    "draws a link with a refused URL as its text alone, in both renderings (issue #2091)" {
+        "[click](javascript:alert(1))".renderMarkdown() shouldBe "<p>click</p>\n"
+        "a [**b** <i>](data:text/html,x) c".renderMarkdownInline() shouldBe "a <strong>b</strong> &lt;i&gt; c"
+        // The plain text leaves the URL out too, whether or not the text is the URL.
+        "a [click](javascript:alert(1)) b".renderMarkdownText() shouldBe "a click b"
+        "[data:x](data:x)".renderMarkdownText() shouldBe "data:x"
         // Relative, http(s), and mailto targets are kept.
         "[a](/docs/x.md)".renderMarkdown() shouldContain "href=\"/docs/x.md\""
         "[a](https://example.com)".renderMarkdown() shouldContain "href=\"https://example.com\""
@@ -120,9 +122,24 @@ class MarkdownRenderUtilTest : StringSpec({
         "- [a](x)\n- [b](y)".renderMarkdown(upper) shouldContain "href=\"https://x/X\""
         // safeUrl still guards the resolver's output, so a resolver cannot introduce an executable scheme.
         val toJs = { _: String -> "javascript:alert(1)" }
-        val html = "[click](anything.md)".renderMarkdown(toJs)
-        html shouldContain ">click</a>"
-        html shouldNotContain "javascript:"
+        "[click](anything.md)".renderMarkdown(toJs) shouldBe "<p>click</p>\n"
+    }
+
+    "a URL may hold parentheses in pairs, in a link and in an image (issue #2091)" {
+        "[t](https://example.com/a_(b))".renderMarkdownInline() shouldBe "<a href=\"https://example.com/a_(b)\">t</a>"
+        "([t](/a(b(c))d) e)".renderMarkdownInline() shouldBe "(<a href=\"/a(b(c))d\">t</a> e)"
+        "[t](/a_(b)) and (c)".renderMarkdownText() shouldBe "t (/a_(b)) and (c)"
+        "![t](https://example.com/a_(b).png){width=3}".renderMarkdownInline() shouldBe
+            "<img src=\"https://example.com/a_(b).png\" alt=\"t\" width=\"3\">"
+        // A title is still dropped, whatever it holds, and space around the URL ignored.
+        "[t]( /a_(b) \"title\" )".renderMarkdownInline() shouldBe "<a href=\"/a_(b)\">t</a>"
+        "[t](/a \"so :(\") b (c)".renderMarkdownInline() shouldBe "<a href=\"/a\">t</a> b (c)"
+        "[t](/a (title)) b".renderMarkdownInline() shouldBe "<a href=\"/a\">t</a> b"
+        // A `(` that nothing pairs makes no link, as in CommonMark, and a target missing its `)` takes in no later text.
+        "[t](/a_(b and (c))".renderMarkdownInline() shouldBe "[t](/a_(b and (c))"
+        "[t](/a_(b) and (c)".renderMarkdownInline() shouldBe "[t](/a_(b) and (c)"
+        "![t](/a_(b)".renderMarkdownInline() shouldBe "![t](/a_(b)"
+        "[t](/a".renderMarkdownInline() shouldBe "[t](/a"
     }
 
     // --- attributed spans and images (issue #795) ---------------------------------------------------------
@@ -165,8 +182,8 @@ class MarkdownRenderUtilTest : StringSpec({
         // The source is resolved like a link's, then guarded; the alt text is escaped.
         "![<x>](img.png)".renderMarkdown(MarkdownHooks(resolveUrl = { "https://x/$it" })) shouldContain
             "<img src=\"https://x/img.png\" alt=\"&lt;x&gt;\">"
-        // Inert like a link's, and the source ends at the first `)` as a link's target does.
-        "![a](javascript:alert(1))".renderMarkdownInline() shouldBe "<img src=\"\" alt=\"a\">)"
+        // A refused source leaves the alt text, as a refused link leaves its text.
+        "![<a>](javascript:alert(1))".renderMarkdownInline() shouldBe "&lt;a&gt;"
         "a ! b".renderMarkdownInline() shouldBe "a ! b"
     }
 
@@ -229,7 +246,7 @@ class MarkdownRenderUtilTest : StringSpec({
     }
 
     "plain text keeps what it does not recognize, a frontend template block included" {
-        "Hello \${user.name ?: \"there\"}, a * b and [x".renderMarkdownText() shouldBe "Hello \${user.name ?: \"there\"}, a * b and [x"
+        $$"Hello ${user.name ?: \"there\"}, a * b and [x".renderMarkdownText() shouldBe $$"Hello ${user.name ?: \"there\"}, a * b and [x"
         "code is [123456]{.code}.".renderMarkdownText() shouldBe "code is 123456."
         "KDR_WORKSPACE_DIR is set".renderMarkdownText() shouldBe "KDR_WORKSPACE_DIR is set"
     }

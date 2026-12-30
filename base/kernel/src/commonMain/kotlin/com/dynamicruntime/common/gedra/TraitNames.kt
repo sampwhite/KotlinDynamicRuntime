@@ -59,8 +59,9 @@ fun headingLine(heading: String): String =
     plainInline(heading.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.trimStart('#')?.trim().orEmpty())
 
 // An image or a link reads as its text; code, strong, emphasis, and strike lose their marks. A `*` or `_` counts as a
-// mark only where it opens and closes a run at word edges, so `snake_case` keeps its underscore.
-private val inlineLink = Regex("""!?\[([^\]]*)\]\([^)]*\)""")
+// mark only where it opens and closes a run at word edges, so `snake_case` keeps its underscore. A link's URL may hold
+// parentheses in pairs, as the renderer reads it (issue #2091), here one deep.
+private val inlineLink = Regex("""!?\[([^\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)""")
 private val inlineMarks = Regex("""`+|\*\*|__|~~""")
 private val inlineEmphasis = Regex("""(?<![\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])""")
 

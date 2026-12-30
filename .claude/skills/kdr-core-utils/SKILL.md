@@ -178,10 +178,12 @@ code guide's "When not to throw".
 a component ships, `![a](img:sample:diagram)` (`imageAddress`, issue #1339; `String.componentImageNames()`). Frontend and backend render the same. It
   takes an optional `resolveUrl: ((String) -> String)?` applied to each link target before the URL safety check
   (null = use links as written); a served **document** passes one so its repo-relative interior links resolve
-  from inside the app. `String.analyzeMarkdown(hooks)` renders the same HTML and reports the document's structure
-  (headings with slugs, links and images with how they resolved, fenced code blocks) and what it delivered degraded,
-  each a `MarkdownIssue` warning at its line: raw HTML, a setext heading, an indented list item, a reference link,
-  an inert or unresolved link, a broken `#anchor`, a ragged table row (issue #909).
+  from inside the app. A URL may hold parentheses in pairs, `[t](https://example.com/a_(b))`; one with an unpaired `(`
+  makes no link, so write it `%28`. A target the safety check refuses (`javascript:`, `data:`) leaves no link: the text
+  alone, or an image's alt text (issue #2091). `String.analyzeMarkdown(hooks)` renders the same HTML and reports the
+  document's structure (headings with slugs, links and images with how they resolved, fenced code blocks) and what it
+  delivered degraded, each a `MarkdownIssue` warning at its line: raw HTML, a setext heading, an indented list item, a
+  reference link, a refused or unresolved link, a broken `#anchor`, a ragged table row (issue #909).
 - `DocLinkUtil` — `resolveDocLink(...)`, that resolver for a document (issue #492): a repo-relative link becomes
   an in-app document link or a source-repo link, per the doc registry and configured repo base.
 - `CollectionUtil` — `Map.deepClone()` (depth-capped).

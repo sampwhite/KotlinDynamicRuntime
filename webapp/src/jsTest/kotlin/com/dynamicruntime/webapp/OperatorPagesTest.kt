@@ -353,6 +353,7 @@ class CatalogModelTest {
             "What each slot holds is in the client configuration reference.",
             catalogRowText("What each slot holds is in [the client configuration reference](/docs/reference/client-configuration.md)."),
         )
+        assertEquals("See a (b).", catalogRowText("See [a](https://example.com/a_(b)) (b)."))
         assertEquals("Plain, with `code` kept.", catalogRowText("Plain, with `code` kept."))
         assertEquals("", catalogRowText(null))
     }

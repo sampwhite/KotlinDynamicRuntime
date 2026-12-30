@@ -116,7 +116,8 @@ class HtmlSink(val hooks: MarkdownHooks) : MarkdownSink {
         // The resolver (if any) rewrites the target for where this is *rendered*; safeUrl still guards the result,
         // so a resolver can never turn a link into an executable scheme.
         val resolved = hooks.resolveUrl?.invoke(url) ?: url
-        if (hooks.resolveUrl != null && resolved.isBlank()) {
+        // Neither a target that resolves to nothing nor a refused one is a link: `<a href="">` leads to the page itself.
+        if ((hooks.resolveUrl != null && resolved.isBlank()) || isRefusedUrl(resolved)) {
             return label
         }
         return "<a href=\"" + escapeHtml(safeUrl(resolved)) + "\">" + label + "</a>"
@@ -130,6 +131,9 @@ class HtmlSink(val hooks: MarkdownHooks) : MarkdownSink {
             refId != null -> hooks.refAddress?.invoke(refId) ?: return escapeHtml(alt)
             imageName != null -> hooks.imageAddress?.invoke(imageName) ?: return escapeHtml(alt)
             else -> hooks.resolveUrl?.let { resolve -> resolve(src).ifBlank { return escapeHtml(alt) } } ?: src
+        }
+        if (isRefusedUrl(resolved)) {
+            return escapeHtml(alt)
         }
         val sb = StringBuilder("<img src=\"").append(escapeHtml(safeUrl(resolved))).append("\" alt=\"").append(escapeHtml(alt)).append('"')
         if (attrs != null) {
@@ -190,8 +194,15 @@ class HtmlSink(val hooks: MarkdownHooks) : MarkdownSink {
 object TextSink : MarkdownSink {
     override fun text(raw: String): String = raw
     override fun codeSpan(raw: String): String = raw
-    /** `text (url)`, or the bare URL when the text is the URL itself -- what a mail's `[url](url)` wants. */
-    override fun link(label: String, url: String): String = if (label == url || label.isEmpty()) url else "$label ($url)"
+    /**
+     * `text (url)`, or the bare URL when the text is the URL itself -- what a mail's `[url](url)` wants. A refused URL
+     * ([isRefusedUrl]) is left out, as the HTML leaves it out: the text alone.
+     */
+    override fun link(label: String, url: String): String = when {
+        isRefusedUrl(url) -> label
+        label == url || label.isEmpty() -> url
+        else -> "$label ($url)"
+    }
     override fun span(roles: List<String>, inner: String): String = inner
     override fun image(alt: String, src: String, attrs: MdAttrs?): String = alt
     override fun emphasis(strong: Boolean, inner: String): String = inner
@@ -269,10 +280,11 @@ private const val markdownSignificant = "\\*_`[]()!{}<>#"
  * inject markup.
  *
  * ## Safety
- * All text is HTML-escaped, and link URLs are restricted to http/https/mailto or a relative path
- * (see [safeUrl]) -- a `javascript:` URL renders inert. Content today is our own resources, but it is served
- * to a browser, so it is treated as untrusted. An image naming a file ref (`ref:logo`) is drawn from where
- * [MarkdownHooks.refAddress] says, still guarded, and as its alt text where it says nothing (issue #1186).
+ * All text is HTML-escaped, and link URLs are restricted to http/https/mailto or a relative path (see [safeUrl]) -- a
+ * link to a `javascript:` URL is drawn as its text, and an image from one as its alt text. Content today is our own
+ * resources, but it is served to a browser, so it is treated as untrusted. An image naming a file ref (`ref:logo`) is
+ * drawn from where [MarkdownHooks.refAddress] says, still guarded, and as its alt text where it says nothing (issue
+ * #1186).
  *
  * ## Link resolution
  * [resolveUrl] is an optional hook, applied to each link's raw target *before* [safeUrl] (so it can never
@@ -309,12 +321,12 @@ fun String.renderMarkdownInline(hooks: MarkdownHooks): String = renderInline(thi
  * a reader as syntax. The same parser as the HTML rendering, through [TextSink].
  *
  * A heading is its text on a line of its own; a paragraph's wrapped lines join into one; a list is one
- * `- item` (or `1. item`) per line; a quote is its lines, unmarked; a fenced code block is its lines verbatim;
- * a table is one row per line with cells joined by ` | `, the delimiter row dropped; a horizontal rule is
- * nothing. Blocks are separated by a blank line. Inline: emphasis marks and role blocks are dropped (a `{.code}`
- * span is its text), a code span is its text, a link is `text (url)` -- or the bare URL when its text is the URL -- an
- * image is its alt text, and a backslash escape is the character it escapes. Anything unrecognized is kept as
- * written, so a `${...}` block a fragment carries onward for the frontend passes through untouched, as it
+ * `- item` (or `1. item`) per line; a quote is its lines, unmarked; a fenced code block is its lines verbatim; a
+ * table is one row per line with cells joined by ` | `, the delimiter row dropped; a horizontal rule is nothing. Blocks are separated by a
+ * blank line. Inline: emphasis marks and role blocks are dropped (a `{.code}` span is its text), a code span is its
+ * text, a link is `text (url)` -- or the bare URL when its text is the URL, or the text alone when the URL is one the
+ * HTML refuses -- an image is its alt text, and a backslash escape is the character it escapes. Anything unrecognized
+ * is kept as written, so a `${...}` block a fragment carries onward for the frontend passes through untouched, as it
  * does in the HTML renderer.
  */
 fun String.renderMarkdownText(): String = renderBlocks(this, TextSink)
@@ -818,7 +830,7 @@ fun appendCodeSpan(sb: StringBuilder, text: String, start: Int, sink: MarkdownSi
 
 /**
  * A `[label](url)` link; returns the characters consumed, or 0 when [start] opens no complete link. A link title
- * (`[t](url "title")`) is accepted and dropped; only the URL is used, and it ends at the first `)`.
+ * (`[t](url "title")`) is accepted and dropped; only the URL is used, read by [parseLinkTarget].
  */
 @KdrPrivate
 fun appendLink(sb: StringBuilder, text: String, start: Int, depth: Int, sink: MarkdownSink): Int {
@@ -826,13 +838,40 @@ fun appendLink(sb: StringBuilder, text: String, start: Int, depth: Int, sink: Ma
     if (close < 0 || close + 1 >= text.length || text[close + 1] != '(') {
         return 0
     }
-    val paren = text.indexOf(')', close + 2)
-    if (paren < 0) {
-        return 0
-    }
-    val url = text.substring(close + 2, paren).trim().substringBefore(' ')
+    val (url, paren) = parseLinkTarget(text, close + 1) ?: return 0
     sb.append(sink.link(renderInline(text.substring(start + 1, close), depth + 1, sink), url))
     return paren - start + 1
+}
+
+/**
+ * The target of a link or an image, whose `(` is at [open]: the URL, and the index of the `)` that closes the target.
+ * Null when nothing closes it, and the caller then renders the text as literal.
+ *
+ * The URL runs to the first whitespace or to the closing `)`. As in CommonMark, parentheses inside it are paired, so
+ * `[t](https://example.com/a_(b))` links to all of `https://example.com/a_(b)` (issue #2091), and a URL with a `(` that
+ * nothing pairs is no target: it is written `%28`. What follows the whitespace, a title, is skipped. Its parentheses are
+ * paired too, except inside double quotes, so a target missing its `)` does not take in the text after it.
+ */
+@KdrPrivate
+fun parseLinkTarget(text: String, open: Int): Pair<String, Int>? {
+    var from = open + 1
+    while (from < text.length && text[from].isWhitespace()) from++
+    var urlEnd = -1 // unknown until the whitespace after the URL
+    var unpaired = 0
+    var i = from
+    while (i < text.length) {
+        val c = text[i]
+        when {
+            c == '(' -> unpaired++
+            c == ')' && unpaired > 0 -> unpaired--
+            c == ')' -> return text.substring(from, if (urlEnd < 0) i else urlEnd) to i
+            c.isWhitespace() && urlEnd < 0 -> if (unpaired > 0) return null else urlEnd = i
+            // A quoted title: on to its closing quote, when it has one.
+            c == '"' && urlEnd >= 0 -> i = text.indexOf('"', i + 1).takeIf { it > 0 } ?: i
+        }
+        i++
+    }
+    return null
 }
 
 /**
@@ -904,8 +943,8 @@ fun roleClasses(roles: List<String>): String = roles.joinToString(" ") { MDR.cla
 
 /**
  * An image `![alt](src)`, with an optional attribute block `{.role width=240}` placing and sizing it (issue
- * #795); returns the characters consumed, or 0 when [start] opens no image. The source ends at the first `)`,
- * as a link's target does, and goes through the same resolution and guarding -- or, naming a file ref, the
+ * #795); returns the characters consumed, or 0 when [start] opens no image. The source is read as a link's
+ * target is ([parseLinkTarget]), and goes through the same resolution and guarding -- or, naming a file ref, the
  * surface's address for it ([MarkdownHooks.refAddress]); the alt text is escaped. Roles
  * become classes as a span's do, and width and height are emitted as the plain attributes they are --
  * numbers, so nothing else can ride in on them.
@@ -915,10 +954,8 @@ fun appendImage(sb: StringBuilder, text: String, start: Int, sink: MarkdownSink)
     if (start + 1 >= text.length || text[start + 1] != '[') return 0
     val close = text.indexOf(']', start + 2)
     if (close < 0 || close + 1 >= text.length || text[close + 1] != '(') return 0
-    val paren = text.indexOf(')', close + 2)
-    if (paren < 0) return 0
+    val (src, paren) = parseLinkTarget(text, close + 1) ?: return 0
     val alt = text.substring(start + 2, close)
-    val src = text.substring(close + 2, paren).trim().substringBefore(' ')
     val attrs = parseAttrBlock(text, paren + 1)
     sb.append(sink.image(alt, src, attrs?.first))
     return paren + 1 + (attrs?.second ?: 0) - start
@@ -956,8 +993,8 @@ fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'
 
 /**
  * A link URL restricted to schemes that cannot execute a script: http, https, and mailto, plus relative paths
- * and same-page fragments. Anything else (notably `javascript:`) becomes an inert empty target rather than
- * being dropped, so the link text still renders.
+ * and same-page fragments. Anything else (notably `javascript:`) is refused, as an empty string; a sink asks
+ * [isRefusedUrl] and draws the link's text, or the image's alt text, in its place.
  */
 @KdrPrivate
 fun safeUrl(url: String): String {
@@ -974,6 +1011,10 @@ fun safeUrl(url: String): String {
     val scheme = u.substring(0, colon).lowercase()
     return if (scheme == "http" || scheme == "https" || scheme == "mailto") u else ""
 }
+
+/** Whether [url] names a target that [safeUrl] refuses. A blank one names none, so it is not refused. */
+@KdrPrivate
+fun isRefusedUrl(url: String): Boolean = url.isNotBlank() && safeUrl(url).isEmpty()
 
 /** Escapes the characters that could otherwise close or open markup in element text or an attribute value. */
 @KdrPrivate
