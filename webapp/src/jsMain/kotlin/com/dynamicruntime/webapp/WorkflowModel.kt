@@ -129,8 +129,9 @@ data class WfTaskView(
     /** The task's rule for when its work is finished (issue #2053), which [localTaskStatus] runs over unsaved values; null for none. */
     val doneWhen: WfDoneWhen? = null,
     /**
-     * Whether this caller may save the task (issue #856), by its rule for who may -- the rule the save endpoint
-     * enforces. True when the view says nothing (creation, core details workflow, or a task with no rule).
+     * Whether this caller is one who may save the task (issue #856), by its rule for who may -- the rule the save endpoint
+     * enforces. Only who (issue #2205): that a normal workflow is under way on the form is [WorkflowView.underWay], which
+     * [WorkflowView.canWork] asks too. True when the view says nothing (creation, or the core details workflow).
      */
     val canSave: Boolean = true,
     /**
@@ -139,9 +140,10 @@ data class WfTaskView(
      */
     val waitingOn: String? = null,
     /**
-     * Whether this caller may approve the task (issue #1595), by its approval's rule for who may -- by default a reviewer
-     * who does not own the form -- and the CTA's filter: what the approve endpoint enforces, and what an approval's
-     * button is shown to. False on a task that is not an approval task.
+     * Whether this caller may approve the task now (issue #1595), by its approval's rule for who may -- by default a
+     * reviewer who does not own the form -- the CTA's filter, and that the workflow is under way on the form (issue
+     * #2205): what the approve endpoint enforces, and what an approval's button is shown to. False on a task that is not
+     * an approval task.
      */
     val canApprove: Boolean = false,
     /**
@@ -331,10 +333,26 @@ data class WorkflowView(
     val isNormal: Boolean get() = entry == WfEntry.normal.name
 
     /**
-     * Whether this normal workflow's tasks may be worked on now: engaged, still calculated (not frozen), and with at
-     * least one task this caller can edit ([isEditable]).
+     * Whether this normal workflow is under way on the form (issue #2205): the form is engaged with it, and it is still
+     * calculated (not frozen). Until then, and after, nothing in it can be saved or approved, whoever asks.
      */
-    val canWork: Boolean get() = !isNormal || (engaged == true && (phase == WfPhase.relevant.name || phase == WfPhase.engageable.name) && tasks.any { isEditable(it, isEdit = true) })
+    val underWay: Boolean
+        get() = isNormal && engaged == true && (phase == WfPhase.relevant.name || phase == WfPhase.engageable.name)
+
+    /**
+     * Whether this normal workflow's tasks may be worked on now: it is [underWay], and has at least one task this caller
+     * can edit ([isEditable]).
+     */
+    val canWork: Boolean get() = !isNormal || (underWay && tasks.any { isEditable(it, isEdit = true) })
+
+    /**
+     * Whether [task] is someone else's to complete (issue #856), which its panel says rather than leave a read-only step
+     * among editable ones looking broken -- before the workflow is started too, so whoever opens it learns the step is not
+     * theirs. Not once the workflow has closed (issue #2205), when nobody completes it and the page says so above the
+     * steps, nor of a form kept to its owner, which is said once too (issue #1433).
+     */
+    fun isSomeoneElses(task: WfTaskView): Boolean =
+        !task.canSave && task.traits.isNotEmpty() && !keptToOwner && (engaged != true || underWay)
 
     /**
      * Whether [task] is one this caller can edit here: it offers a save of the page's kind -- an `edit` against a form
@@ -698,6 +716,18 @@ fun reversalTakesWith(view: WorkflowView, taskId: String, stepId: String): List<
 /** What the approve's confirmation asks: [approval]'s own words (issue #2017), else with the client's word for a [form]. */
 fun approveQuestion(approval: WfApprovalView, form: String): String =
     approval.words.confirm?.ifBlank { null } ?: "Approve this $form?"
+
+/**
+ * Why an approval not given yet can be given by nobody on [wf]'s form now (issue #2205), or null when it can and so waits
+ * on someone: the form is not in the workflow yet, or the workflow is not open. A view drawn with no form at hand says what
+ * the approval says of itself. It speaks of the step and never of approving, since an approval may be something else in the
+ * client's words (issue #2017), such as committing a decision.
+ */
+fun approvalNotUnderWay(wf: WorkflowView): String? = when {
+    wf.underWay || wf.engaged == null -> null
+    wf.engaged == false -> "This step opens once the workflow has been started."
+    else -> "The workflow is not open, so this step cannot be completed."
+}
 
 /** What is said while unsaved edits keep [approval] from being given: its own words (issue #2017), else the page's. */
 fun approveUnsavedText(approval: WfApprovalView): String =

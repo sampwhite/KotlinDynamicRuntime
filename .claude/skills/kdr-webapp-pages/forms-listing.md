@@ -183,6 +183,8 @@ alone also confines the rows to X: on a client's own copy, an `allClients` calle
   given, by its label (`givenStepLines`), above the prompt, in place of the one approved line once all are given; the
   approve names the step it showed (`stepId`), so a stale page is refused (409) rather than giving the next step. Who
   the step waits on is the view's `waitingOn` (the step's rule is the CTA filter), else the approval's `waiting`.
+  Neither is shown while the form is not in the workflow, or once it has closed (issue #2205): nobody can give it then, so
+  the page says that instead (`approvalNotUnderWay`), of the step and never of "approving", as the approval may be a commit.
 - **An approval says itself in its own words** (issue #2017), since it is often a commit or a filing rather than an
   approval. Beside its prompt and button, the view's approval sends the current step's `confirm`, `confirmNote`, `unsaved`,
   and `failed` (the kernel's `WfApprovalWords`, parsed as `words`), each where the configuration gives it, and the page

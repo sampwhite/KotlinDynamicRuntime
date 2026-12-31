@@ -32,9 +32,12 @@ import com.dynamicruntime.common.gedra.workflow.WfPhase
 import com.dynamicruntime.common.gedra.workflow.WfSaveKind
 import com.dynamicruntime.common.gedra.workflow.computeCFactsFromData
 import com.dynamicruntime.common.gedra.workflow.userHasLabel
+import com.dynamicruntime.common.http.request.ROLE
 import com.dynamicruntime.common.naming.clientNamespace
 import com.dynamicruntime.common.schema.SCT
+import com.dynamicruntime.common.simulation.Simulations
 import com.dynamicruntime.common.user.TestUser
+import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.toJsonListOfMaps
 import com.dynamicruntime.common.util.toJsonListOrEmpty
 import com.dynamicruntime.common.util.toJsonMapOrEmpty
@@ -123,6 +126,10 @@ class WorkflowWindowsTest : StringSpec({
     )
 
     val user = TestUser.create(cxt, "u@$client.test", userClient = client)
+    // Someone who may give the approval: a reviewer who does not own the forms.
+    val reviewer = TestUser.create(cxt, "reviewer@$client.test", capabilities = listOf(ROLE.editor), userClient = client).also {
+        Simulations.setLabels(cxt, UserService.get(cxt).queryByUserId(cxt, it.userId)!!, listOf("reviewer"))
+    }
 
     fun newForm(): String = user.postItem(
         GEP.formDocCreate,
@@ -147,6 +154,9 @@ class WorkflowWindowsTest : StringSpec({
         user.expectError(EXC.badInput, GEP.workflowEngage, mapOf(GDF.gedraId to gid, GDF.workflowId to "inspection"))[
             "errorMessage"].toOptStr().orEmpty()
     fun view(gid: String) = user.getData(GEP.workflowView, mapOf(GDF.workflowId to "inspection", GDF.gedraId to gid))
+    fun taskFor(who: TestUser, gid: String, taskId: String) =
+        who.getData(GEP.workflowView, mapOf(GDF.workflowId to "inspection", GDF.gedraId to gid))[WFD.tasks].toJsonListOfMaps()
+            .single { it[WFD.id] == taskId }
     fun viewFails(gid: String) =
         user.expectError(EXC.notFound, GEP.workflowView, args = mapOf(GDF.workflowId to "inspection", GDF.gedraId to gid))
     fun saveBody(gid: String, notes: String = "done") = mapOf(
@@ -220,13 +230,32 @@ class WorkflowWindowsTest : StringSpec({
         countsOf(aggregate()) shouldBe listOf(0L, 0L, 1L)
     }
 
+    // Two visit forms, one put into the inspection and one not. A reviewer opens the inspection for each. Only the form
+    // that is in it can be approved there, so only there is the approval offered. Whose the visit is to record is said of
+    // both, though neither can be saved until it is in the inspection.
+    "a task is offered to approve only on a form that is in the workflow" {
+        moveTo(35)
+        view(otherForm)[WVF.engaged] shouldBe false
+        taskFor(reviewer, otherForm, "approve")[WVF.canApprove] shouldBe false
+        // Only who may save it, which is not yet that it can be saved.
+        taskFor(user, otherForm, "record")[WVF.canSave] shouldBe true
+        reviewer.expectError(
+            EXC.badInput, GEP.workflowApprove,
+            mapOf(GDF.gedraId to otherForm, GDF.workflowId to "inspection", GDF.taskId to "approve"),
+        )["errorMessage"].toOptStr().orEmpty() shouldContain "has to be engaged"
+        user.expectError(EXC.badInput, GEP.workflowSave, saveBody(otherForm))
+        taskFor(reviewer, engagedForm, "approve")[WVF.canApprove] shouldBe true
+        taskFor(user, engagedForm, "approve")[WVF.canApprove] shouldBe false
+    }
+
     "once engagement closes, only the engaged form still sees the workflow" {
         moveTo(60)
         view(engagedForm)[WVF.phase] shouldBe WfPhase.relevant.name
         viewFails(otherForm)
         engageFails(otherForm) shouldContain "engagement closed at ${at(50)}"
-        // Still calculated, so the engaged form's work goes on.
+        // Still calculated, so the engaged form's work goes on, and is offered.
         user.postData(GEP.workflowSave, saveBody(engagedForm))
+        taskFor(reviewer, engagedForm, "approve")[WVF.canApprove] shouldBe true
     }
 
     // An inspection workflow has closed for good, and one form had finished it. Somebody then changes the notes that made it finished.
@@ -264,11 +293,16 @@ class WorkflowWindowsTest : StringSpec({
     }
 
     // In the same closed workflow, nobody may save its tasks or give its approval, and an administrator may not take back an
-    // approval either: what the workflow recorded is kept as it was when it closed.
+    // approval either: what the workflow recorded is kept as it was when it closed. Its page offers no approval.
     "past relevancy nothing is saved, approved, or taken back in the workflow" {
+        taskFor(reviewer, engagedForm, "approve")[WVF.canApprove] shouldBe false
         user.expectError(EXC.conflict, GEP.workflowSave, saveBody(engagedForm))["errorMessage"].toOptStr()
             .orEmpty() shouldContain "closed at ${at(80)}"
         user.expectError(
+            EXC.conflict, GEP.workflowApprove,
+            mapOf(GDF.gedraId to engagedForm, GDF.workflowId to "inspection", GDF.taskId to "approve"),
+        )
+        reviewer.expectError(
             EXC.conflict, GEP.workflowApprove,
             mapOf(GDF.gedraId to engagedForm, GDF.workflowId to "inspection", GDF.taskId to "approve"),
         )

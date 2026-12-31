@@ -167,7 +167,7 @@ says "approve". Here is the approval of the demo's **Commit the decision** task:
 | Key | What it says | Left out |
 | --- | --- | --- |
 | `label` | What its record calls it once it is given, before who gave it and when, and what it is called where it is reversed. | Approved |
-| `waiting` | Who it waits on, for anyone who may not give it, on the form and in the forms list. | Waiting for a reviewer to approve this. |
+| `waiting` | Who it waits on, for anyone who may not give it, on the form while the workflow is under way, and in the forms list. | Waiting for a reviewer to approve this. |
 | `confirm` | What the button asks before anything happens. | Approve this application? |
 | `confirmNote` | The line under that question. | Only an administrator can reverse an approval. |
 | `unsaved` | What is shown while unsaved changes keep it from being given. | Save or undo your changes before approving. |

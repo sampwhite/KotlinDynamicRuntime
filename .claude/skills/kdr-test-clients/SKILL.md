@@ -270,7 +270,10 @@ later schema rejects" test.
     step the owner confirms, which then needs no `userHasLabel`); an eligibility test, a form-fact rule, or a lock's
     `when` or `overrideWhen` naming it is a refused `reloadClient`. An approval with no `approveWhen` is
     `kdr:reviewer,~kdr:isOwner` (`WfApproval.defaultApproveWhen`), the second-person rule, and the view says whether
-    the caller may approve as `WVF.canApprove`. `OwnerFactTest` (kdn) is the reference.
+    the caller may approve as `WVF.canApprove`. `OwnerFactTest` (kdn) is the reference. That answer,
+    `canTake`, and `canRelease` are about **now** (issue #2205): none is true until the form is engaged, and while the
+    workflow is calculated, so a test engages the form before it reads one. `canSave` and `waitingOn` are about **who**
+    the step is for, whatever the form's state.
   - **An approval in its own words** (issue #2017): `approval(..., label = "Final decision", waiting = "Awaiting the
     decision", words = WfApprovalWords(confirm = "Commit this?", ...))`, or the same on a `WfApprovalStep`, replaces the
     page's "approve" words; an approval with steps has none of its own beside them. The `waiting` of one given at once is

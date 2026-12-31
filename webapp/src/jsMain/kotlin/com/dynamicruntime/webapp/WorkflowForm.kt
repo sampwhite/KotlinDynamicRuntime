@@ -887,10 +887,16 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 if (!task.canApprove || gid == null) {
                     p {
                         className = ClassName("subtitle")
-                        // Who it waits on, when the CTA's filter names someone other than this caller (issue #1595):
+                        // Nobody is waited on before the form is in the workflow, or once it has closed (issue #2205).
+                        // Otherwise who is, when the CTA's filter names someone other than this caller (issue #1595):
                         // copy, so drawn as copy is.
-                        (task.waitingOn ?: approval.waiting)?.let { MarkdownInline { source = it; linkResolver = copyLinks } }
-                            ?: +"Waiting for a reviewer to approve this."
+                        val notUnderWay = approvalNotUnderWay(wf)
+                        val waitsOn = task.waitingOn ?: approval.waiting
+                        when {
+                            notUnderWay != null -> +notUnderWay
+                            waitsOn != null -> MarkdownInline { source = waitsOn; linkResolver = copyLinks }
+                            else -> +"Waiting for a reviewer to approve this."
+                        }
                     }
                 } else {
                     val blocked = task.isDisabled || busy || anyUnsaved
@@ -1134,10 +1140,8 @@ val WorkflowForm = FC<WorkflowFormProps> { props ->
                 approvalNotice(task)
                 return@div
             }
-            // A step with fields this caller may not change (issue #856): say so, rather than leave a read-only
-            // panel among editable ones looking broken.
-            // A form kept to its owner says so once, above (issue #1433), rather than on every step.
-            if (!task.canSave && task.traits.isNotEmpty() && !wf.keptToOwner) {
+            // A step with fields this caller may not change (issue #856) says so.
+            if (wf.isSomeoneElses(task)) {
                 p {
                     className = ClassName("subtitle")
                     // Who it waits on, when the CTA's filter is what keeps this caller out (issue #1595): copy, so drawn
