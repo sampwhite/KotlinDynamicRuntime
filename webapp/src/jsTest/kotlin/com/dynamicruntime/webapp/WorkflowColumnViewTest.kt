@@ -448,11 +448,11 @@ class WorkflowColumnViewTest {
         val notStarted = view(WfPhase.engageable, false, eligible = true)
         assertFalse(notStarted.underWay)
         assertTrue(notStarted.isSomeoneElses(fields))
-        assertEquals("This can be approved once the workflow has been started.", approvalNotUnderWay(notStarted))
+        assertEquals("This step opens once the workflow has been started.", approvalNotUnderWay(notStarted))
         val closed = view(WfPhase.lifetimeOnly, true)
         assertFalse(closed.underWay)
         assertFalse(closed.isSomeoneElses(fields))
-        assertEquals("The workflow is not open, so this cannot be approved.", approvalNotUnderWay(closed))
+        assertEquals("The workflow is not open, so this step cannot be completed.", approvalNotUnderWay(closed))
         // With no form at hand, an approval keeps its own words for whom it waits on.
         assertNull(approvalNotUnderWay(view(WfPhase.engageable, null)))
         // Kept to its owner (issue #1433): said once for the whole form, of any workflow, and no Engage either.

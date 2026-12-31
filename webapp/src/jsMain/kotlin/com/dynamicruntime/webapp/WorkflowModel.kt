@@ -720,12 +720,13 @@ fun approveQuestion(approval: WfApprovalView, form: String): String =
 /**
  * Why an approval not given yet can be given by nobody on [wf]'s form now (issue #2205), or null when it can and so waits
  * on someone: the form is not in the workflow yet, or the workflow is not open. A view drawn with no form at hand says what
- * the approval says of itself.
+ * the approval says of itself. It speaks of the step and never of approving, since an approval may be something else in the
+ * client's words (issue #2017), such as committing a decision.
  */
 fun approvalNotUnderWay(wf: WorkflowView): String? = when {
     wf.underWay || wf.engaged == null -> null
-    wf.engaged == false -> "This can be approved once the workflow has been started."
-    else -> "The workflow is not open, so this cannot be approved."
+    wf.engaged == false -> "This step opens once the workflow has been started."
+    else -> "The workflow is not open, so this step cannot be completed."
 }
 
 /** What is said while unsaved edits keep [approval] from being given: its own words (issue #2017), else the page's. */
