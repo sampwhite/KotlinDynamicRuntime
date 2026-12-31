@@ -98,6 +98,7 @@ import com.dynamicruntime.common.schema.layoutPullProblems
 import com.dynamicruntime.common.schema.layoutTemplateProblems
 import com.dynamicruntime.common.schema.misplacedComputedProblems
 import com.dynamicruntime.common.schema.optionsSourceProblems
+import com.dynamicruntime.common.schema.pageFunctionsByType
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.requiredGateProblem
 import com.dynamicruntime.common.schema.requiredVisibleWhenProblems
@@ -347,7 +348,9 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
         // The raw defs ride along so the /schema/endpoints catalog can serve types with their `$ref`s intact.
         // The per-type layouts (issue #584) and the layout-stripped `servedDefs` are derived from them by the
         // store itself, so no construction site can hand it one and not the other.
-        val store = KdrSchemaStore(types, endpoints, tables, collected.defs)
+        val store = KdrSchemaStore(
+            types, endpoints, tables, collected.defs, pageFunctionsByType(cxt, collected.schemaFunctions.associateBy { it.fn }, types),
+        )
 
         // Fail fast: input resolution is deferred to request time (it needs the compiled types), so resolve
         // every endpoint's input once here. A missing referenced input type surfaces at boot instead of on
@@ -1243,6 +1246,8 @@ class SchemaService : ServiceInitializer, ClientSchemaSource {
             allEndpoints,
             store.tables,
             if (genDefs.isEmpty()) store.defs else store.defs + genDefs,
+            // A generated type is an endpoint's, which lists no write functions.
+            store.inPage,
         )
         val global = withGenerated(from.store)
         val clientStores = from.varyingClients.associateWith { client -> from.variants[client]?.let(::withGenerated) ?: global }

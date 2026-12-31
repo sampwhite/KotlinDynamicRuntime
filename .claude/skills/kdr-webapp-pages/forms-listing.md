@@ -489,6 +489,28 @@ Save, it says "See the fields marked above." until what the check found is put r
 field the form does not draw (`stoppedSave`); the other form pages have their summary there. A field flagged as it is left
 says nothing by Save.
 
+## Computed values follow what is typed (issue #2126)
+
+Every form page works a trait's computed values out as the form is filled in, where the served schema marks them as ones a
+page may (`WorkedOut.kt`; the rule is in the `kdr-schema-builder` skill). Each is drawn read-only as it now stands, and the
+fields a condition on one decides come and go as with any other condition.
+
+- **What is typed in a field that goes is kept.** Retyping 500 as 600 passes through nothing, 6, and 60, and the reason
+  typed for the 500 is still there. It stays in the page's `values`, hidden, and `withoutRuledOut` takes it out of
+  whatever is checked, sent, or compared as unsaved, so a change to it alone is no unsaved change. A save leaves it with
+  the form (`keepingRuledOut`), each entry's with that entry, found by its trait and key. An ordinary condition's
+  field is taken off with its value, as before (`settle`).
+- **Ask with the values in hand.** `FormOpts.workingOn(type, values, tables)` gives the options for a form holding those
+  values, so a page asks again for any others: the ones a save sends, or the ones an id lands in. Each page has this as
+  `optsFor`. A check without it (`checkInput`, `checkFormInput`, `taskUnsaved`) treats the values as unknown.
+- **Unknown stays undecided** (issue #2111): an input the viewer is not shown, a table whose grid has not read its file, or
+  an edit that merges leaves the field offered and unmarked. A grid that leaves the page, as when another task is drawn, leaves
+  its rows with it for this (`TableDrafts.leave`), so a saved task does not read as unsaved.
+- **Numbers are the ones the save reads.** A 5 typed in a `number` field is a whole number once sent, and a script divides
+  two of those as whole numbers, so `pageValues` reads what is typed the same way.
+- **Stored data is judged by its stored value.** Whether a problem in a field the form does not draw was there already
+  (`withoutUnseen`) is asked with the computed value stored beside it, as the save asks it.
+
 ## A counter's id is shown before the form is saved (issue #1849)
 
 A field a client's counter fills (`g-counter`) is drawn read-only on every form page, with no required mark, since
@@ -507,8 +529,8 @@ save sends the ids' tokens in `counterTokens`, which no page draws (`formCreateO
 
 **An id is asked for only once the form draws its field** (`wantsId`, issue #2112), by the form's own plan: not one the
 current answers rule out (the number only a refund has), the viewer is not offered, or the layout leaves out, nor one
-whose place a computed field decides (issue #2111, `forbiddenOnForm`), which only the save can settle. An answer
-that rules the field out takes its id off the form, and the page keeps the id (`KeptId`), so changing the answer back puts
+whose place a computed field decides that the page cannot work out (issue #2111, `forbiddenOnForm`), which only the save can
+settle. An answer that rules the field out takes its id off the form, and the page keeps the id (`KeptId`), so changing the answer back puts
 the same one back. On an edit the id the form stores comes first (`storedIds`), since a stored id never changes.
 
 Every ask uses up an id: a page left without saving, a refresh, or an id still kept when the form is saved is a gap in the

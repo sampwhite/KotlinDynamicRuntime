@@ -582,11 +582,23 @@ type("ExpenseData") {
   given a default by it, and a value the caller sends or the form stored before is not read: what will be stored is
   checked with the new one, after which the defaults it asks for are filled in, and the functions run once more over the
   data that has them (issue #2177). What a
-  workflow's layout requires of such a field is asked then too (`WorkflowFormRules.requireMetAsWritten`). A form
-  being filled in always offers the field, unmarked, and the save says if it was wanted or not; word the field's
-  description to say when. A counter's field under such a condition is given its id by the server on a create; an edit
-  that brings it about cannot be saved, since the page cannot know to ask for one. Nor can one that rules out an id the
-  form already stores, under this condition or any other: a stored id does not change.
+  workflow's layout requires of such a field is asked then too (`WorkflowFormRules.requireMetAsWritten`). An edit that
+  rules out an id the form already stores cannot be saved, under this condition or any other: a stored id does not change.
+- **A form works the value out as it is filled in, where it can** (issue #2126), and then the condition decides its fields
+  as any other does: `why` comes and goes, marked required, as the amount is typed. What is typed in a field that goes is
+  kept while the form is open and left out of what is saved. A counter's field that comes is given its id by the page, on
+  an edit too. The value is shown and never sent: the save works it out again. It can where:
+  - the function's kind says a page may run it (`SchFunctionCreation.runsInPage`): `computeValue` and `summarizeTable`
+    do, `stampWhen` (the server's clock) and `assignUser` (other users) do not, and a kind that says nothing does not.
+    A new kind a page may run also needs its code in the kernel (`pageFunctionsOf`);
+  - its script reads neither the zone nor the clock, as `formatDate` and `formatDay` do;
+  - everything it reads is entered, or is itself such a value: not a counter's id, nor another derived field;
+  - this form draws what it reads for this viewer, and holds the entry whole (an edit that merges does not).
+
+  The server marks the first three in the schema it serves (`inPage` on the usage, which a definition may not say), and
+  the page checks the last (`pageValues`, `WorkedOut.kt`). Only a trait's own top level has such values. **Where it cannot**,
+  the form always offers the field, unmarked, and the save says if it was wanted or not; word its description to say when. A
+  counter's field is then given its id by the server on a create, and an edit that brings it about cannot be saved.
 - **A client's alteration only adds to them** (`MergeRule.Append`): its functions follow the type's own, which it can
   neither change nor remove. An alteration that leaves `g-onWrite` out keeps the type's functions; one that mentions it
   and drops or changes any (`null`, or a list not starting with them) is refused as a whole, like a widening -- any merge

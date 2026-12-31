@@ -302,7 +302,8 @@ fun drawnEntryField(inputType: SchType?, values: Map<String, Any?>, list: String
     val entries = values[list].toJsonListOfMaps()
     val at = entries.indexOfFirst { it[GE.traitId] == traitId }.takeIf { it >= 0 } ?: return null
     val type = entryDataType(inputType, list, traitId) ?: return null
-    return "$list[$at].${GE.data}.$field".takeIf { drawsField(type, entries[at][GE.data].toJsonMapOrEmpty(), field, opts) }
+    val data = "$list[$at].${GE.data}"
+    return "$data.$field".takeIf { drawsField(type, entries[at][GE.data].toJsonMapOrEmpty(), field, opts.rootedAt(data)) }
 }
 
 /** How a page draws a form of this catalog's types, for naming its fields and asking which it draws (issue #1918). */

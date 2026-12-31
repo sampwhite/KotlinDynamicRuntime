@@ -517,6 +517,12 @@ data class SchOpts(
      * where there is no form, and the field's title then stands.
      */
     val labelOf: SchLabelSource? = null,
+    /**
+     * For a request a page is about to send (issue #2126): whether the condition on a computed value holds, by the path of the
+     * object it is on, where the page worked that value out ([pageValues]). Such a condition is then held to like any other.
+     * One not listed waits for the write.
+     */
+    val workedOut: Map<String, Boolean> = emptyMap(),
 ) {
     /**
      * These options with [skipCompleteness] set to [v] -- the same instance when it already matches, so the
@@ -907,7 +913,8 @@ private fun callFields(type: SchType, map: Map<*, *>, path: String, failures: Mu
  * somebody can go and fix.
  *
  * A request is not held to a condition on a computed property (issue #2111), whose value the write has yet to work out
- * ([SchCondition.awaitsWrite]). The check on what will be stored holds it to that.
+ * ([SchCondition.awaitsWrite]), unless the page it is from worked it out ([SchOpts.workedOut]). The check on what will be
+ * stored holds it to that.
  */
 @KdrPrivate
 fun checkCondition(
@@ -920,8 +927,7 @@ fun checkCondition(
     failures: MutableList<SchFailure>,
     opts: SchOpts,
 ) {
-    if (opts.forInput && condition.awaitsWrite(type)) return
-    val holds = condition.holds(type, map)
+    val holds = condition.verdict(type, map, written = !opts.forInput, workedOut = opts.workedOut[path]) ?: return
     fun supplied(name: String) = map.containsKey(name) && name !in dropped
     for (name in condition.requiredWhen(holds)) {
         if (!supplied(name)) {

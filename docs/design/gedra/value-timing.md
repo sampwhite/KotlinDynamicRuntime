@@ -140,9 +140,12 @@ whole trait, use its read rule: an edit that names a trait hidden from whoever s
 A purchase over 100 has to say why, and whether it is over 100 is computed. Somebody corrects the amount from 500 to 5, and
 the reason is still filled in.
 
-**What happens.** The save is refused, naming the reason, until the person clears it. If the reason is on none of the page's
-controls, it is cleared for them, since they have no way to do it. In both cases the new amount is what counts. What the
-stored entry, or the page, said about the purchase being large is not asked.
+**What happens.** The platform's own forms work out for themselves that 5 is not over 100. They take the reason off the form as
+the amount is typed, and leave it out of what they save. What was typed there is kept while the form is open, and comes back if
+the amount goes up again. A save that does send the reason is refused, naming it, until it is cleared. That is what happens on
+a page that cannot work the value out, because the value depends on the clock, say, or on an answer hidden from this person.
+If the reason is on none of the page's controls, it is cleared for them, since they have no way to do it. In every case the
+new amount is what counts. What the stored entry, or the page, said about the purchase being large is not asked.
 
 **Why.** What a person wrote is not dropped without their knowing, as long as they can see it.
 
@@ -153,6 +156,7 @@ field as null beside the answer that rules it out.
 
 - `ComputedConditionTest`: "an edit that makes a purchase large is asked for the reason, whatever was stored"
 - `ComputedConditionTest`: "an edit that makes a purchase small again is refused until its reason is cleared"
+- `PageValuesParityTest`: "a page and a save give the same values for the same answers"
 - `StoredProblemTest`: "an edit that contradicts a stored value is refused, naming it and not the form's old problem"
 - `PageFieldsTest`: "an answer that rules out a field the page does not show clears it, where it would otherwise refuse
   the save"

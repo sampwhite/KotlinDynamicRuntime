@@ -66,7 +66,7 @@ fun liveSummaryValue(
  * and a day as its own, also in a grouped summary's map -- so the field shows it as it shows the value once saved, a
  * moment in the client's zone rather than as the kernel's own text.
  */
-private fun storedForm(value: Any?): Any? = when (value) {
+internal fun storedForm(value: Any?): Any? = when (value) {
     is Map<*, *> -> value.entries.associate { (k, v) -> k.toString() to jsonValueOf(v) }
     else -> jsonValueOf(value)
 }

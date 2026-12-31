@@ -1,10 +1,12 @@
 package com.dynamicruntime.common.context
 
 import com.dynamicruntime.common.endpoint.KdrEndpoint
+import com.dynamicruntime.common.schema.SchFunctionUsage
 import com.dynamicruntime.common.schema.SchLayout
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.collectLayouts
 import com.dynamicruntime.common.schema.deliveredLayouts
+import com.dynamicruntime.common.schema.withPageFunctions
 import com.dynamicruntime.common.schema.withoutLayouts
 import com.dynamicruntime.common.sql.KdrTable
 
@@ -33,7 +35,8 @@ import com.dynamicruntime.common.sql.KdrTable
  * properties its type actually declares, so a client that narrowed a type inherits a layout that fits it.
  * They live here rather than on [SchType] because a layout varies by surface, not by validity. [servedDefs]
  * is [defs] with every `g-layout` stripped: what the catalog and the workflow view hand out, so the wire schema
- * stays documentation-grade while the layout travels out-of-band. Both are lazy — computed once, on first use,
+ * stays documentation-grade while the layout travels out-of-band. In them, each `g-onWrite` function a page may work
+ * out itself is marked so (issue #2126): the ones in [inPage], by type name. Both are lazy — computed once, on first use,
  * from a store that never changes after boot.
  *
  * Theme: #NARRW.
@@ -43,6 +46,7 @@ class KdrSchemaStore(
     val endpoints: Map<String, KdrEndpoint> = emptyMap(),
     val tables: Map<String, KdrTable> = emptyMap(),
     val defs: Map<String, Any?> = emptyMap(),
+    val inPage: Map<String, List<SchFunctionUsage>> = emptyMap(),
 ) {
     val layouts: Map<String, SchLayout> by lazy {
         collectLayouts(defs).mapValues { (name, layout) ->
@@ -50,7 +54,7 @@ class KdrSchemaStore(
         }
     }
 
-    val servedDefs: Map<String, Any?> by lazy { withoutLayouts(defs) }
+    val servedDefs: Map<String, Any?> by lazy { withPageFunctions(withoutLayouts(defs), inPage) }
 
     /**
      * The layouts to deliver beside a served `$defs` closure (issue #585): `{ typeName -> g-layout block }` for

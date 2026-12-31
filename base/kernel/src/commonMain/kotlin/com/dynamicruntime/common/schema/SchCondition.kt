@@ -73,20 +73,31 @@ class SchCondition(
     fun awaitsWrite(type: SchType): Boolean = type.properties[property]?.valueType?.derived == true
 
     /**
-     * The properties [data], an object of [type], must have by this condition: none while the answer is not known
-     * ([awaitsWrite]), unless the data is [written], with its computed values in it.
+     * Whether the condition holds for [data], an object of [type], or null while the answer is not known ([awaitsWrite]). It
+     * is known of data that is [written], with its computed values in it, and where the page has [workedOut] the answer
+     * (issue #2126, [pageValues]).
      */
-    fun requiredOf(type: SchType, data: Map<*, *>, written: Boolean = false): Set<String> =
-        if (!written && awaitsWrite(type)) emptySet() else requiredWhen(holds(type, data))
+    fun verdict(type: SchType, data: Map<*, *>, written: Boolean = false, workedOut: Boolean? = null): Boolean? =
+        if (!written && awaitsWrite(type)) workedOut else holds(type, data)
+
+    /** The properties [data], an object of [type], must have by this condition: none while the answer is not known ([verdict]). */
+    fun requiredOf(type: SchType, data: Map<*, *>, written: Boolean = false, workedOut: Boolean? = null): Set<String> =
+        verdict(type, data, written, workedOut)?.let(::requiredWhen).orEmpty()
 
     /** The properties [data], an object of [type], may not have by this condition; see [requiredOf]. */
-    fun forbiddenOf(type: SchType, data: Map<*, *>, written: Boolean = false): Set<String> =
-        if (!written && awaitsWrite(type)) emptySet() else forbiddenWhen(holds(type, data))
+    fun forbiddenOf(type: SchType, data: Map<*, *>, written: Boolean = false, workedOut: Boolean? = null): Set<String> =
+        verdict(type, data, written, workedOut)?.let(::forbiddenWhen).orEmpty()
 
-    /** The properties whose place in an object of [type] is settled only as it is written ([awaitsWrite]). */
+    /**
+     * The properties whose place in an object of [type] is settled only as it is written ([awaitsWrite]): none where the page
+     * has [workedOut] the answer.
+     */
+    fun undecidedOf(type: SchType, workedOut: Boolean? = null): Set<String> =
+        if (awaitsWrite(type) && workedOut == null) decided else emptySet()
+
+    /** Every property this condition requires or forbids, whichever way it comes out. */
     @Suppress("CollectionConcatenationToBuildCollection")
-    fun undecidedOf(type: SchType): Set<String> =
-        if (awaitsWrite(type)) thenRequired + thenForbidden + elseRequired + elseForbidden else emptySet()
+    val decided: Set<String> get() = thenRequired + thenForbidden + elseRequired + elseForbidden
 
     /** The properties that must be present, given whether the condition [holds]. */
     fun requiredWhen(holds: Boolean): Set<String> = if (holds) thenRequired else elseRequired

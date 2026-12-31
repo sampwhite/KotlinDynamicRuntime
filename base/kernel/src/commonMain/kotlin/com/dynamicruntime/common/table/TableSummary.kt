@@ -8,6 +8,7 @@ import com.dynamicruntime.common.gedra.report.coerceReportValue
 import com.dynamicruntime.common.gedra.report.combineReportValues
 import com.dynamicruntime.common.gedra.report.isEmptyReportValue
 import com.dynamicruntime.common.gedra.report.reportNumber
+import com.dynamicruntime.common.schema.SchFunctionUsage
 import com.dynamicruntime.common.schema.SchResult
 import com.dynamicruntime.common.schema.SchType
 import com.dynamicruntime.common.schema.coerceAndValidate
@@ -219,12 +220,15 @@ class TableSummaryUsage(
  * This type's stored summaries ([TableSummaryUsage]): each `summarizeTable` its `g-onWrite` lists, in run order. A usage
  * whose settings do not read is left out; the server's load refuses it anyway.
  */
-fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.fn == STF.fn }.mapNotNull { usage ->
+fun SchType.tableSummaryUsages(): List<TableSummaryUsage> = onWrite.filter { it.fn == STF.fn }.mapNotNull(::tableSummaryUsage)
+
+/** The `summarizeTable` [usage] as its settings read, or null when they do not. */
+fun tableSummaryUsage(usage: SchFunctionUsage): TableSummaryUsage? {
     val m = usage.initData
-    val target = m[STF.target].toOptStr() ?: return@mapNotNull null
-    val table = m[STF.table].toOptStr() ?: return@mapNotNull null
-    val combine = TableSummary.combines.firstOrNull { it.name == m[STF.combine].toOptStr() } ?: return@mapNotNull null
-    TableSummaryUsage(target, table, m[STF.column].toOptStr(), combine, m[STF.groupBy].toOptStr(), m[STF.where].toOptStr())
+    val target = m[STF.target].toOptStr() ?: return null
+    val table = m[STF.table].toOptStr() ?: return null
+    val combine = TableSummary.combines.firstOrNull { it.name == m[STF.combine].toOptStr() } ?: return null
+    return TableSummaryUsage(target, table, m[STF.column].toOptStr(), combine, m[STF.groupBy].toOptStr(), m[STF.where].toOptStr())
 }
 
 /**

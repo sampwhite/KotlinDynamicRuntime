@@ -34,6 +34,7 @@ import com.dynamicruntime.common.schema.narrowingProblems
 import com.dynamicruntime.common.schema.overlayDefs
 import com.dynamicruntime.common.schema.withoutUnknownLayoutKeys
 import com.dynamicruntime.common.schema.overlayTypeOutcome
+import com.dynamicruntime.common.schema.pageFunctionsByType
 import com.dynamicruntime.common.schema.parseSchemaTypes
 import com.dynamicruntime.common.schema.resolveExtensions
 import com.dynamicruntime.common.util.toJsonMap
@@ -196,6 +197,7 @@ fun buildClientVariants(
             // (issue #985), and an unmentioned one is inherited from global by reference -- then pruned to
             // whatever properties the client kept.
             defs = defs,
+            inPage = pageFunctionsByType(cxt, creations, types),
         )
         LogSchema.debug(cxt) {
             "Built a schema variant for '$client': ${authored.size} altered definition(s)."

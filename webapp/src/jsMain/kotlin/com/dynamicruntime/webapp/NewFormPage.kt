@@ -95,12 +95,19 @@ val NewFormPage = FC<Props> {
     useFocusOnFailure(focusRequest, failures)
 
     val entryLabel = useShellFacts().entryLabel
+    /** How the form is drawn when it holds [held], its computed values worked out from them (issue #2126). */
+    fun optsFor(held: Map<String, Any?>): FormOpts {
+        val cat = catalog ?: return FormOpts()
+        val opts = cat.formOpts(entryLabel)
+        return endpoint?.let { opts.workingOn(cat.inputType(it), held, FormTables(drafts)) } ?: opts
+    }
+
     // A unique field (issue #1851): asked about as it is left, for whoever the form is being made for.
     val uniqueChecks = useUniqueChecks(
         userRef = pickedUser?.ref,
         pathOf = { traitId, field ->
             val type = catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }
-            drawnEntryField(type, values, GDF.entries, traitId, field, catalog?.formOpts(entryLabel) ?: FormOpts())
+            drawnEntryField(type, values, GDF.entries, traitId, field, optsFor(values))
         },
     ) { path ->
         uniqueAskInEntries(values, path) { entryDataType(catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, GDF.entries, it) }
@@ -110,8 +117,7 @@ val NewFormPage = FC<Props> {
     // for it (issue #2112) -- unless its counter gives ids when the form is saved (issue #1852), when the field is left to
     // the server and not drawn.
     val counterIds = useCounterIds(
-        catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, values, updateValues,
-        catalog?.formOpts(entryLabel) ?: FormOpts(),
+        catalog?.let { cat -> endpoint?.let { cat.inputType(it) } }, values, updateValues, ::optsFor,
     )
 
     div {
@@ -197,7 +203,7 @@ val NewFormPage = FC<Props> {
 
                 // The create itself, from [sending]: the form's values with any grid's new file in its field.
                 fun createWith(sending: Map<String, Any?>) {
-                    val check = checkInput(inputType, sending)
+                    val check = checkInput(inputType, sending, workedOut = optsFor(sending).workedOut)
                     failures = check.failures
                     revalidate = false
                     val payload = check.payload
