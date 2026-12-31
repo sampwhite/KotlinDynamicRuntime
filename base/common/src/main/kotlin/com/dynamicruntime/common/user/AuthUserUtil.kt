@@ -113,7 +113,7 @@ fun refreshActingRoles(cxt: KdrCxt): Boolean {
     // In a sandbox, the roles and the organization the person's users outside it say (issues #929, #1196,
     // `SandboxAccess`); a disabled or detached user acts with no roles at all.
     val acts = row.actsForSession(profile)
-    val live = if (acts) row.toActingProfile(cxt) else row.toUserProfile().copy(roles = emptySet())
+    val live = withinAccess(cxt, if (acts) row.toActingProfile(cxt) else row.toUserProfile().copy(roles = emptySet()))
     if (live.roles != profile.roles) {
         LogAuth.debug(cxt) { "Roles for user ${profile.userId} changed since login: ${live.roles}." }
     }
@@ -136,3 +136,10 @@ fun refreshActingRoles(cxt: KdrCxt): Boolean {
  */
 fun AuthUserRow.actsForSession(profile: UserProfile): Boolean =
     enabled && (profile.identityId == null || identityId == profile.identityId)
+
+/**
+ * [profile] as the request may act as it: without its privileged roles ([RegistrationClient.isPrivileged]) when the env
+ * gate has the caller act as an ordinary user ([KdrCxt.asOrdinaryUser]), else as it is.
+ */
+fun withinAccess(cxt: KdrCxt, profile: UserProfile): UserProfile =
+    if (cxt.asOrdinaryUser) profile.copy(roles = profile.roles.filterNotTo(LinkedHashSet(), RegistrationClient::isPrivileged)) else profile

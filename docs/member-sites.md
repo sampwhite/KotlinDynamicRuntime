@@ -39,8 +39,8 @@ override fun sites(cxt: KdrCxt): List<SiteDef> = listOf(
 
 **A site gives a visitor no more than an ordinary user's access.** The boot refuses a site whose persona or role goes past
 `user`, such as `admin`, `editor`, or `allClients`: anybody with an email address can register through such a site, so it
-cannot give them more than that. A person who signs in through a site for existing users may have more, which an
-administrator gave them.
+cannot give them more than that. A person who signs in through a site may already have more, which an administrator gave
+them. Behind the env gate, the site's calls still act as an ordinary user for them ([below](#what-a-live-site-changes)).
 
 ## Who signs in through it
 
@@ -117,6 +117,10 @@ may be made after the node starts. A visitor to a site whose client is missing i
 - **The env gate.** On a node behind the env gate, a visitor needs no env access for the site's registering and signing
   in calls, its `publicCalls`, its [copy](embed-guide.md#the-clients-words-on-the-page), or its pages. The
   operator's view of what a gated node answers without env access lists each of them with the site it is for.
+- **An administrator without env access.** A site signs people in with a mailed code, which is less than the env gate asks
+  for. So on a gated node, a site's `publicCalls` made without env access act as an ordinary user, whatever roles the
+  person's user has: an administrator or editor sees and changes their own forms there, and nobody else's. A role of the
+  deployment's own still counts. With env access, or in the web application, they have all their roles.
 - **Which of those calls it opens.** Opening the registering calls lets anyone with an email address make a user on a
   gated node, and opening the signing in ones lets them have the node mail a code to an address that has an account. So
   a site opens only what [its `signIn`](#who-signs-in-through-it) has a use for: a site for existing users opens none

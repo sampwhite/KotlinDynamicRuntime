@@ -55,6 +55,7 @@ import com.dynamicruntime.common.user.JwtKeySource
 import com.dynamicruntime.common.user.LSRC
 import com.dynamicruntime.common.user.PTD
 import com.dynamicruntime.common.user.REGC
+import com.dynamicruntime.common.user.UserAuthCookie
 import com.dynamicruntime.common.user.UserService
 import com.dynamicruntime.common.util.base64Encode
 import com.dynamicruntime.common.util.jsonMap
@@ -72,6 +73,7 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.interfaces.RSAPublicKey
+import kotlin.time.Duration.Companion.hours
 
 /**
  * The env gate (issue #1865): a node behind a Google sign-in. A visit to the web app without env access goes straight
@@ -586,6 +588,90 @@ class EnvGateTest : StringSpec({
             EXC.authNeeded, clientPath(GEP.formDoc, keeps), args = mapOf(GDF.gedraId to kept), method = HttpMethod.DELETE,
         )[EP.errorCode] shouldBe EP.envAuthRequiredCode
         lee.forms(keeps) shouldBe listOf(kept)
+    }
+
+    // A site signs a person in with a mailed code, which the gate does not take for its own sign-in.
+    "a site's calls without env access act as an ordinary user, whatever roles the person's user holds" {
+        val client = "gateordinary"
+        val formDoc = clientPath(GEP.formDoc, client)
+        val site = SiteDef(
+            client, client, "A site for people with an account, some of whom administer it.", signIn = SiteSignIn.existingUsers,
+            publicCalls = listOf(
+                "POST ${clientPath(GEP.formDocCreate, client)}", "GET ${clientPath(GEP.formDocs, client)}", "GET $formDoc", "DELETE $formDoc",
+            ),
+        )
+        val cxt = Startup.mkTestBootCxt(
+            "gateOrdinary", "envGateOrdinary", gateSettings(mapOf(SITE.liveEnvVar.name to client)),
+            additionalComponents = listOf(SiteFixture(listOf(site))),
+        )
+        val config = gedraConfig(cxt, "main", clientNamespace(client), client) {
+            defineClient(
+                ClientDef(
+                    clientId = client, name = client, usageType = ClientUsageType.dev, audience = ClientAudience.internal,
+                    enabledEnvironments = setOf(ENV.unit, ENV.local),
+                ),
+            )
+            trait("NoteEntry", "note", setOf(GedraDataType.formDoc), "A note.") { property("text", "What it says.") }
+        }
+        GedraConfigService.get(cxt).writeConfig(cxt.mkSubContext("setup", client), config)
+        GedraConfigReload.reloadClient(cxt, client)
+
+        /** Signs [address] in through the site on [browser], with a mailed code. */
+        fun throughSite(address: String, browser: TestHttpClient = TestHttpClient(cxt.instanceConfig)): TestUser {
+            val token = browser.sendJsonGetRequest(AEP.createToken)[EP.results].toJsonMapOrEmpty()[AFLD.formAuthToken] as String
+            browser.sendJsonPostRequest(
+                AEP.loginByCode,
+                mapOf(
+                    AFLD.loginId to address, AFLD.formAuthToken to token, AFLD.site to client,
+                    AFLD.verifyCode to NodeService.get(cxt).computeVerifyCode(token, address),
+                ),
+            )
+            return TestUser(browser, cxt, browser.sendJsonGetRequest(AEP.selfInfo)[EP.results].toJsonMapOrEmpty())
+        }
+        fun TestUser.make(text: String): String = postItem(
+            clientPath(GEP.formDocCreate, client),
+            mapOf(GDF.entries to listOf(mapOf(GE.traitId to "note", GE.data to mapOf("text" to text)))),
+        )[GDF.gedraId].toOptStr().shouldNotBeNull()
+        fun TestUser.forms() = getItems(clientPath(GEP.formDocs, client)).map { it[GDF.gedraId] }.toSet()
+
+        val people = mapOf(
+            "member" to listOf(ROLE.user), "editor" to listOf(ROLE.user, ROLE.editor), "admin" to listOf(ROLE.user, ROLE.admin),
+            "global" to listOf(ROLE.user, ROLE.admin, ROLE.allClients),
+        )
+        val users = UserService.get(cxt)
+        for ((name, roles) in people) users.provisionUser(cxt, "$name@$client.test", client, roles, createdAt = cxt.now())
+        val member = throughSite("member@$client.test")
+        val theirs = member.make("the member's")
+        for (name in people.keys - "member") {
+            val person = throughSite("$name@$client.test")
+            // Still who they are, with the roles they have.
+            person.selfRoles().toSet() shouldBe people.getValue(name).toSet()
+            val own = person.make("their own")
+            person.forms() shouldBe setOf(own)
+            for (method in listOf(HttpMethod.GET, HttpMethod.DELETE)) {
+                person.expectError(EXC.notFound, formDoc, args = mapOf(GDF.gedraId to theirs), method = method)
+            }
+            person.deleteData(formDoc, mapOf(GDF.gedraId to own))[GDF.gedraId] shouldBe own
+        }
+        member.forms() shouldBe setOf(theirs)
+
+        // The same person, let in by Google first, has the reach their roles give.
+        val browser = TestHttpClient(cxt.instanceConfig)
+        signIn(browser, "staff@$domain")
+        val vouched = throughSite("admin@$client.test", browser)
+        vouched.forms() shouldBe setOf(theirs)
+        vouched.deleteData(formDoc, mapOf(GDF.gedraId to theirs))[GDF.gedraId] shouldBe theirs
+
+        // Past half the session's lifetime a site's call renews it, with the roles the user has and not those it acted with.
+        val admin = throughSite("admin@$client.test")
+        fun cookie(user: TestUser) = UserAuthCookie.decode(NodeService.get(cxt), user.client.cookies[AUTHC.authCookie].orEmpty()).shouldNotBeNull()
+        val issued = cookie(admin).issuedEpochMs
+        cxt.instanceConfig.clock.advanceBy(30.hours)
+        admin.forms() shouldBe emptySet()
+        cookie(admin).let {
+            (it.issuedEpochMs > issued) shouldBe true
+            it.roles.toSet() shouldBe people.getValue("admin").toSet()
+        }
     }
 
     "each live site's pages pass the gate, listed under their own address (issue #2144)" {

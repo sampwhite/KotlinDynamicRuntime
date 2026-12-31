@@ -207,6 +207,8 @@ object ServicePrincipals {
         cxt.envAuthSuppressed = false
         cxt.envAuthDebug = false
         cxt.restoredSession = null
+        // The limit was on whoever called; the principal's roles are fixed in the code.
+        cxt.asOrdinaryUser = false
         cxt.bindToUserProfile(row.toUserProfile().copy(roles = SVCP.roles))
         cxt.apiKey = ApiKeyAccess(SVCP.keyIdPrefix + name, AKEY.read, servicePrincipal = name)
     }

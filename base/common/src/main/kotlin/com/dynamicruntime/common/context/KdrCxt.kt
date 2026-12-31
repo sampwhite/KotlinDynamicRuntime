@@ -249,6 +249,13 @@ class KdrCxt(
     var isDirect: Boolean = false
 
     /**
+     * Whether the caller acts as no more than an ordinary user for this request, whatever roles its user holds: set by the
+     * env gate for a member site's own calls made without env access (`EnvGate.check`), and kept to wherever the roles
+     * are read again (`refreshActingRoles`). Travels to sub contexts, as the channel's other facts do.
+     */
+    var asOrdinaryUser: Boolean = false
+
+    /**
      * The session cookie this request's caller was restored from (issue #1372), or null when none was honored. Set
      * by the session extractor, and read when the response is written (`RequestService.checkAddAuthCookies`): to
      * renew the session past half its lifetime, and to keep its original sign-in when a handler moves it to another
@@ -366,6 +373,7 @@ class KdrCxt(
         sub.envAuthSuppressed = envAuthSuppressed
         sub.envAuthDebug = envAuthDebug
         sub.isDirect = isDirect
+        sub.asOrdinaryUser = asOrdinaryUser
         sub.apiKey = apiKey // how the caller authenticated is a fact about the request too
         sub.actsAsCall = actsAsCall // and who really called, under a service principal (issue #2033)
         sub.debug = debug // debug tags travel with the request

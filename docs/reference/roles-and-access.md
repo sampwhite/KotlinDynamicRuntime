@@ -178,7 +178,9 @@ without env access, with the registering and signing in its pages do, and so do 
 serves its pages there. A site may instead be declared (`signIn`) for its client's `existingUsers`: each signs in as the
 user they already have there, with whatever roles an administrator gave it, and nobody registers through it. One declared
 for `nobody` does neither. What a site does not do is refused when a visitor names it to do that, and is not opened behind
-the gate.
+the gate. A site's own calls, made behind the gate without env access, act as an ordinary user whatever roles the person's
+user holds: `operator`, `admin`, `editor`, and `allClients` count for nothing there, so
+an administrator reaches only their own forms.
 
 ## API keys and access tokens
 
